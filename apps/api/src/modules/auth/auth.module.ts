@@ -18,6 +18,7 @@ export class AuthModule {
   static register(opts: AuthOptions): DynamicModule {
     return {
       module: AuthModule,
+      global: true, // SessionService: locking a country (reference module) makes every session's countries be read again
       controllers: [AuthController, MeController],
       providers: [
         { provide: AUTH_OPTIONS, useValue: opts },

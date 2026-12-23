@@ -66,8 +66,11 @@ export class SessionService {
     if (opts.jwks) this.verifier.cacheJwks(opts.jwks);
   }
 
-  /** Active countries for the user, and whether they may hold a session at all (spec lockdown rule). */
-  private async verdict(userId: string): Promise<Verdict> {
+  /**
+   * Active countries for the user, and whether they may hold a session at all (spec lockdown rule). Someone whose every country is
+   * locked but who may unlock one keeps a web session with no country in it, to do that; a phone's session ends as for anyone.
+   */
+  private async verdict(userId: string, onPhone: boolean): Promise<Verdict> {
     const [roles, locked] = await Promise.all([
       sql<{ country_id: string; role: string }>`select country_id, role from app.user_roles(${userId}::uuid)`.execute(this.db),
       sql<{ id: string }>`select id from countries where locked_at is not null`.execute(this.db),
@@ -80,7 +83,10 @@ export class SessionService {
     }
     const lockedIds = new Set(locked.rows.map((r) => r.id));
     const open = all.filter((c) => !lockedIds.has(c));
-    return { ok: all.length === 0 || open.length > 0, countryIds: open };
+    if (all.length === 0 || open.length > 0) return { ok: true, countryIds: open };
+    if (onPhone) return { ok: false, countryIds: [] };
+    const can = await sql<{ n: number }>`select cardinality(app.unlockable_country_ids(${userId}::uuid)) as n`.execute(this.db);
+    return { ok: can.rows[0]!.n > 0, countryIds: [] };
   }
 
   /** Verify the Cognito ID token, find the invited/bound user, and open a session. */
@@ -97,7 +103,7 @@ export class SessionService {
     if (tokenClient !== client) return { kind: 'wrong_client', expected: tokenClient };
     const userId = await this.resolveUser(claims);
     if (!userId) return { kind: 'forbidden' };
-    if (!(await this.verdict(userId)).ok) return { kind: 'forbidden' };
+    if (!(await this.verdict(userId, client === 'field' || deviceId !== undefined)).ok) return { kind: 'forbidden' };
     const token = randomBytes(32).toString('base64url');
     const now = this.clock.now();
     await sql`insert into sessions (token_hash, user_id, created_at, last_seen_at, device_id)
@@ -179,7 +185,7 @@ export class SessionService {
     }
     let cached = this.checked.get(row.id);
     if (!cached || now.getTime() - cached.at >= RECHECK_MS) {
-      const v = row.deactivated_at ? { ok: false, countryIds: [] } : await this.verdict(row.user_id);
+      const v = row.deactivated_at ? { ok: false, countryIds: [] } : await this.verdict(row.user_id, row.device_id !== null);
       if (!v.ok) {
         await this.endById(row.id, now);
         return null;
@@ -195,6 +201,11 @@ export class SessionService {
     if (!touched.numAffectedRows) return null;
     const deviceBlocked = row.device_id ? (await sql<{ b: boolean }>`select app.device_blocked(${row.device_id}::uuid) as b`.execute(this.db)).rows[0]!.b : false;
     return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked, deviceId: row.device_id };
+  }
+
+  /** A country was locked or unlocked: every session's countries are read again on its next request. */
+  recheckAll(): void {
+    this.checked.clear();
   }
 
   async end(token: string): Promise<void> {

@@ -16,6 +16,8 @@ export interface MeResponse {
   locale: 'ar' | 'en';
   isSystemAdmin: boolean;
   countries: Array<{ countryId: string; code: string; roles: Role[]; permissions: PermissionName[] }>;
+  /** Locked countries the person may unlock and otherwise cannot open (a System Admin opens them anyway, so none are listed). */
+  lockedCountries: string[];
 }
 
 const countrySchema = {
@@ -31,7 +33,7 @@ const countrySchema = {
 
 const meResponseSchema = {
   type: 'object',
-  required: ['id', 'email', 'name_ar', 'name_en', 'locale', 'isSystemAdmin', 'countries'],
+  required: ['id', 'email', 'name_ar', 'name_en', 'locale', 'isSystemAdmin', 'countries', 'lockedCountries'],
   properties: {
     id: { type: 'string', format: 'uuid' },
     email: { type: 'string' },
@@ -40,6 +42,7 @@ const meResponseSchema = {
     locale: { type: 'string', enum: ['ar', 'en'] },
     isSystemAdmin: { type: 'boolean' },
     countries: { type: 'array', items: countrySchema },
+    lockedCountries: { type: 'array', items: { type: 'string', format: 'uuid' }, description: 'Locked countries the person may unlock; nothing else in them opens' },
   },
 } as const;
 
@@ -67,17 +70,19 @@ export class MeController {
       select id, email::text as email, name_ar, name_en, locale from users where id = ${userId}::uuid`.execute(this.db);
     const user = u.rows[0];
     if (!user) throw new NotFoundException();
-    const [summary, codes] = await Promise.all([
+    const [summary, codes, unlockable] = await Promise.all([
       this.perms.summary(userId, countryIds),
       countryIds.length
         ? sql<{ id: string; code: string }>`select id, code from countries where id = any(${countryIds}::uuid[])`.execute(this.db)
         : Promise.resolve({ rows: [] as Array<{ id: string; code: string }> }),
+      sql<{ ids: string[] }>`select app.unlockable_country_ids(${userId}::uuid) as ids`.execute(this.db),
     ]);
     const code = new Map(codes.rows.map((c) => [c.id, c.code]));
     return {
       ...user,
       isSystemAdmin: await this.perms.isSystemAdmin(userId),
       countries: summary.map((c) => ({ ...c, code: code.get(c.countryId) ?? '' })),
+      lockedCountries: unlockable.rows[0]!.ids.filter((id) => !countryIds.includes(id)),
     };
   }
 

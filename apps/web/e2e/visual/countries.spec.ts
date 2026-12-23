@@ -49,3 +49,24 @@ forEachLook('countries', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `countries-${lang}-${vp}`);
 });
+
+// A Country Manager who was given "Lock and unlock the country": the country is closed to them too, and the page says they can open it.
+forEachLook('countries-can-unlock', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const locked = { ...countries.items[0]!, lockedAt: '2026-06-01T00:00:00Z' };
+  await mockApi(page, withLang({ ...adminMe, isSystemAdmin: false, countries: [], lockedCountries: [locked.id] } as typeof adminMe, lang), {
+    'GET /api/countries': { items: [locked], nextCursor: null },
+  });
+  await page.goto('/');
+  const note = page.locator('.app-locked');
+  await expect(note).toContainText(lang === 'ar' ? locked.nameAr : locked.nameEn);
+  await note.getByRole('link', { name: T.nav.countries }).click();
+  const card = page.locator('.ct-grid > .card');
+  await card.getByRole('button', { name: T.countries.lockActions }).click();
+  await expect(card.getByRole('button', { name: T.countries.unlock })).toBeVisible();
+  await expect(card.getByRole('textbox')).toHaveCount(0);
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `countries-can-unlock-${lang}-${vp}`);
+});

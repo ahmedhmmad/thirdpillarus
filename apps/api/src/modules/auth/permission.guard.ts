@@ -82,7 +82,7 @@ export class PermissionGuard implements CanActivate {
     // No country (or a malformed one): say so, so a client that forgot the header knows what to send.
     if (!UUID.test(countryId)) throw new ForbiddenException({ error: 'country_required', message: 'This request needs the x-country-id header with the id of the country you are working in.', params: {} });
     // The country must also be one the session is scoped to (locked countries are dropped from ctx).
-    if (!ctx.countryIds.includes(countryId)) {
+    if (!ctx.countryIds.includes(countryId) && !(meta.whileLocked && (await perms.can(ctx.userId, countryId, meta.permission)))) {
       await this.refuseLocked(req, perms, ctx.userId, countryId);
       throw new ForbiddenException({ error: 'country_not_allowed', message: 'You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there.', params: {} });
     }
@@ -108,7 +108,7 @@ export class PermissionGuard implements CanActivate {
     const countryName = ar ? c.name_ar : c.name_en;
     throw new HttpException({
       error: 'country_locked',
-      message: `${countryName} is locked, so nothing in it can be opened or changed right now. Only a System Admin can unlock it. Until then, work in another country, or ask a System Admin to unlock it.`,
+      message: `${countryName} is locked, so nothing in it can be opened or changed right now. A System Admin can unlock it, or a Country Manager they gave that permission. Until then, work in another country, or ask a System Admin to unlock it.`,
       params: { countryName },
     }, 423);
   }

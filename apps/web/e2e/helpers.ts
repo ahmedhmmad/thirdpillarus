@@ -12,7 +12,7 @@ export const financeMe = {
 export const adminMe = {
   id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', email: 'admin@example.org', name_ar: 'مدير', name_en: 'Admin', locale: 'en',
   isSystemAdmin: true,
-  countries: [{ countryId: GZ, code: 'GZ', roles: ['system_admin'], permissions: ['dashboard', 'users', 'programs', 'country_settings', 'audit'] }],
+  countries: [{ countryId: GZ, code: 'GZ', roles: ['system_admin'], permissions: ['dashboard', 'users', 'programs', 'country_settings', 'country_lock', 'audit'] }],
 };
 export const caseWorkerMe = {
   ...financeMe, name_en: 'Case Worker',

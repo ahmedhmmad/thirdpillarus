@@ -204,7 +204,8 @@
                     "name_en",
                     "locale",
                     "isSystemAdmin",
-                    "countries"
+                    "countries",
+                    "lockedCountries"
                   ],
                   "properties": {
                     "id": {
@@ -263,6 +264,14 @@
                           }
                         }
                       }
+                    },
+                    "lockedCountries": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "description": "Locked countries the person may unlock; nothing else in them opens"
                     }
                   }
                 }
@@ -298,7 +307,8 @@
                     "name_en",
                     "locale",
                     "isSystemAdmin",
-                    "countries"
+                    "countries",
+                    "lockedCountries"
                   ],
                   "properties": {
                     "id": {
@@ -357,6 +367,14 @@
                           }
                         }
                       }
+                    },
+                    "lockedCountries": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "description": "Locked countries the person may unlock; nothing else in them opens"
                     }
                   }
                 }
@@ -16334,7 +16352,8 @@
                 "messaging_settings",
                 "consent_migration",
                 "distributions_view",
-                "programs_view"
+                "programs_view",
+                "country_lock"
               ]
             }
           }
@@ -16471,7 +16490,8 @@
               "messaging_settings",
               "consent_migration",
               "distributions_view",
-              "programs_view"
+              "programs_view",
+              "country_lock"
             ]
           },
           "effect": {

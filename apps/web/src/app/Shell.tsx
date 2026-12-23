@@ -66,7 +66,7 @@ function ShellLayout() {
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
 
   const me = useMe().data;
-  useCountries(); // session-level reference data: loaded once here, shared by every screen
+  const countryRows = useCountries().data?.items; // session-level reference data: loaded once here, shared by every screen
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -74,6 +74,7 @@ function ShellLayout() {
   const locked = useLockedRefusal();
   useEffect(() => { clearLocked(); }, [pathname]); // the notice is about the last screen's request
   const roleLine = useRoleLine(me, lang);
+  const canUnlock = countryRows?.filter((c) => me?.lockedCountries?.includes(c.id)) ?? [];
 
   // Signed in: the user's stored locale wins over the localStorage/browser fallback.
   useEffect(() => {
@@ -100,7 +101,7 @@ function ShellLayout() {
   const msgHome = messagesHome(me);
   const progHome = programsHome(me);
   // "Admin & settings" only for someone with an admin page beyond the Countries list everyone can read (the mockup's Case Worker has none).
-  const showAdmin = adminTabs(me).length > 1;
+  const showAdmin = adminTabs(me).length > 1 || canUnlock.length > 0 || hasPermission(me, 'country_lock');
   // Beneficiaries is current on its whole section, the household page included (it has no tab row of its own).
   const benCurrent = section === 'beneficiaries' || pathname.startsWith('/beneficiaries');
   const userName = (lang === 'ar' && me?.name_ar) || me?.name_en;
@@ -208,6 +209,12 @@ function ShellLayout() {
           <p role="status" className="notice error app-locked">
             {apiErrorText(locked, t)}{' '}
             <button type="button" className="compact" onClick={clearLocked}>{t('exports.close')}</button>
+          </p>
+        )}
+        {canUnlock.length > 0 && (
+          <p role="status" className="notice app-locked">
+            {t('shell.lockedCanUnlock', { countries: new Intl.ListFormat(lang, { type: 'conjunction' }).format(canUnlock.map((c) => nameFor(c, lang))) })}{' '}
+            <Link to="/countries">{t('nav.countries')}</Link>
           </p>
         )}
         <Outlet />

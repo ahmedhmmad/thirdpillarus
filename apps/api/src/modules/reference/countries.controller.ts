@@ -45,14 +45,14 @@ export class CountriesController {
   }
 
   @Post(':countryId/lock')
-  @Permission('country_settings', 'country')
+  @Permission('country_lock', 'country')
   @ApiBody({ type: LockDoc })
   lock(@Param('countryId', uuidParam) id: string, @Body(new ZodPipe(CountryLockSchema)) body: CountryLockInput, @Req() req: { ctx: RequestCtx }) {
     return this.countries.lock(req.ctx, id, body);
   }
 
   @Post(':countryId/unlock')
-  @Permission('country_settings', 'country')
+  @Permission('country_lock', 'country', { whileLocked: true })
   unlock(@Param('countryId', uuidParam) id: string, @Req() req: { ctx: RequestCtx }) {
     return this.countries.unlock(req.ctx, id);
   }

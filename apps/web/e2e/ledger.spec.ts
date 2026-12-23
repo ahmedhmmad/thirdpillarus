@@ -230,7 +230,7 @@ test('a locked country on the ledger says why, who can unlock it and what to do,
   await page.goto('/ledger');
   const note = page.getByRole('status').filter({ hasText: 'Gaza is locked' });
   await expect(note).toBeVisible({ timeout: 5000 });
-  await expect(note).toContainText('Only a System Admin can unlock it');
+  await expect(note).toContainText('A System Admin can unlock it, or a Country Manager they gave that permission');
   await expect(note).toContainText('work in another country');
   await expect(note).not.toContainText('country_locked');
 });

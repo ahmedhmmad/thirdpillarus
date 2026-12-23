@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startHarness } from '../../../test/harness';
+import { FIELD_CLIENT, startHarness } from '../../../test/harness';
 
 describe('countries and programs', () => {
   let h: Awaited<ReturnType<typeof startHarness>>;
@@ -150,5 +150,50 @@ describe('countries and programs', () => {
     await h.post(`/api/countries/${eg}/lock`, admin, { reason: 'drill 2' }).expect(201);
     await h.post(`/api/countries/${eg}/unlock`, other, {}).expect(201);
     expect(await lockedAt()).toBeNull();
+  });
+
+  it('a Country Manager given country_lock locks and unlocks their own country, and nothing else in it opens meanwhile', async () => {
+    const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const mgr = await h.newUser([[eg, 'country_manager']]);
+    const plain = await h.login(await h.newUser([[eg, 'country_manager']]));
+    const worker = await h.login(await h.newUser([[eg, 'case_worker']]));
+    const twoCountries = await h.login(await h.newUser([[eg, 'case_worker'], [gz, 'case_worker']]));
+    const give = (userId: string, effect: 'grant' | 'revoke') =>
+      h.post(`/api/users/${userId}/overrides`, admin, { countryId: eg, permission: 'country_lock', effect, reason: 'trusted' });
+
+    // not by default, and never to someone who is not a Country Manager
+    await h.post(`/api/countries/${eg}/lock`, plain, { reason: 'x' }).expect(403);
+    const cw = await h.newUser([[eg, 'case_worker']]);
+    expect((await give(cw.id, 'grant')).status).toBeGreaterThanOrEqual(400);
+
+    await give(mgr.id, 'grant').expect(201);
+    const m = await h.login(mgr);
+    await h.post(`/api/countries/${gz}/lock`, m, { reason: 'x' }).expect(403); // not their country
+    await h.post(`/api/countries/${eg}/lock`, m, { reason: 'stolen phone' }).expect(201);
+
+    // everyone else is out; someone with another country keeps working there; the manager stays, with the country closed
+    await h.get('/api/me', worker).expect(401);
+    await h.get('/api/me', plain).expect(401);
+    expect((await h.get('/api/me', twoCountries).expect(200)).body.countries.map((c: { code: string }) => c.code)).toEqual(['GZ']);
+    const me = (await h.get('/api/me', m).expect(200)).body;
+    expect(me).toMatchObject({ countries: [], lockedCountries: [eg] });
+    expect((await h.get('/api/countries', m).expect(200)).body.items.map((c: { code: string }) => c.code)).toEqual(['EG']);
+    await h.get('/api/households', m).set('x-country-id', eg).expect(423);
+    await h.patch(`/api/countries/${eg}/settings`, m, { settings: { x: 1 } }).expect(423);
+
+    // also after signing in again; the phone app does not let them in
+    const again = await h.login(mgr);
+    const phone = await h.withOrigin(h.http().post('/api/auth/exchange'))
+      .send({ idToken: await h.sign({ sub: mgr.sub, email: mgr.email, email_verified: true }, FIELD_CLIENT), client: 'field', deviceId: '00000000-0000-4000-8000-00000000000a' });
+    expect(phone.status).toBe(403);
+    await h.post(`/api/countries/${eg}/unlock`, again, {}).expect(201);
+    const back = (await h.get('/api/me', again).expect(200)).body; // at once, not after the 60 s recheck
+    expect(back).toMatchObject({ countries: [{ code: 'EG' }], lockedCountries: [] });
+
+    // taken away: they can neither unlock nor stay
+    await h.post(`/api/countries/${eg}/lock`, admin, { reason: 'incident' }).expect(201);
+    await give(mgr.id, 'revoke').expect(201);
+    expect([401, 423]).toContain((await h.post(`/api/countries/${eg}/unlock`, again, {})).status);
+    await h.post(`/api/countries/${eg}/unlock`, admin, {}).expect(201);
   });
 });

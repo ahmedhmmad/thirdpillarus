@@ -14,11 +14,13 @@ export type PermissionMeta = {
   anyOf?: [PermissionName, ...PermissionName[]];
   /** Holding every one of these is required. */
   allOf?: PermissionName[];
+  /** Also answers in a locked country, to whoever holds the permission there (unlocking it). */
+  whileLocked?: boolean;
 };
 
 /** Declares the permission a route needs. Enforced by PermissionGuard. */
-export const Permission = (permission: PermissionName, scope: 'country' | 'global') =>
-  SetMetadata(PERMISSION_KEY, { permission, scope } satisfies PermissionMeta);
+export const Permission = (permission: PermissionName, scope: 'country' | 'global', opts: Pick<PermissionMeta, 'whileLocked'> = {}) =>
+  SetMetadata(PERMISSION_KEY, { permission, scope, ...opts } satisfies PermissionMeta);
 
 /** The route needs at least one of the permissions (for example a read open to several roles). */
 export const AnyPermission = (permissions: [PermissionName, ...PermissionName[]], scope: 'country' | 'global') =>
