@@ -108,7 +108,7 @@ test('if the list was stale, the server refusal for the second side is told in E
 test('the same refusal in Arabic, and the note before any attempt', async ({ page }) => {
   const done = reversal(R2, 'held_trust', { waitingFor: ['finance'], approvals: { manager: { by: ME_ID, at: '2026-12-12T10:00:00Z' }, finance: null } });
   await open(page, meWith(BOTH, ['country_manager', 'finance'], 'ar'), { reversals: [done], flagged: [] });
-  await expect(page.getByTestId('approved-by-you')).toContainText('لقد وافقت بصفتك مدير الدولة');
+  await expect(page.getByTestId('approved-by-you')).toContainText('لقد وافقت بصفتك مدير المكتب');
   await expect(page.getByRole('button', { name: 'موافقة', exact: true })).toHaveCount(0);
   const state = { reversals: [reversal(R2, 'held_trust')], flagged: [] };
   await page.unroute('**/api/reversals*').catch(() => undefined);
@@ -116,7 +116,7 @@ test('the same refusal in Arabic, and the note before any attempt', async ({ pag
   await page.goto('/review?view=money');
   await page.route(`**/api/reversals/${R2}/decision`, (r) => r.fulfill({ status: 403, json: { error: 'same_approver', approvedSide: 'manager', missingRole: 'finance' } }));
   await page.getByRole('button', { name: 'موافقة', exact: true }).click();
-  const alert = page.getByRole('alert').filter({ hasText: 'لقد وافقت عليه بصفتك مدير الدولة' });
+  const alert = page.getByRole('alert').filter({ hasText: 'لقد وافقت عليه بصفتك مدير المكتب' });
   await expect(alert).toContainText('صلاحية المالية');
 });
 
@@ -293,7 +293,7 @@ test('held zakat in Arabic: right to left, the same decisions, Latin digits', as
   await open(page, meWith(CM, ['country_manager'], 'ar'), { reversals: [], flagged: [heldEvent()] });
   const card = page.getByTestId('money-flagged-item');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(card).toContainText('بانتظار قرار مدير الدولة');
+  await expect(card).toContainText('بانتظار قرار مدير المكتب');
   await expect(card.getByRole('button')).toHaveText(['موافقة', 'النقل إلى الصدقة', 'رفض']);
   await card.getByRole('button', { name: 'رفض' }).click();
   await expect(card.getByRole('form', { name: 'رفض هذا التسليم' }).getByLabel('لماذا يُرفض؟')).toBeVisible();

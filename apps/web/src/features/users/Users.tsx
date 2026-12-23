@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { roleName } from '../../i18n/role-name';
 import { ROLES, type Role } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList, type CountryRow } from '../../api/hooks';
@@ -90,6 +91,10 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
   const [shown, setShown] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
+  const chip = (g: { countryId: string; role: Role }) => {
+    const [country, name] = [cname(g.countryId), roleName(t, g.role, cname(g.countryId))];
+    return name.includes(country) ? name : `${country} · ${name}`;
+  };
 
   // System Admin in one country is System Admin in all of them, so it counts next to a role in another one too.
   const adminRole = grants.filter((g) => g.role === 'system_admin').slice(0, 1).map((g) => g.role);
@@ -177,8 +182,8 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
       <ul className="chips">
         {grants.map((g) => (
           <li key={`${g.countryId}-${g.role}`} className="chip">
-            {cname(g.countryId)} · {t(`roles.${g.role}`)}{' '}
-            <button type="button" aria-label={t('users.removeGrantAria', { role: t(`roles.${g.role}`), country: cname(g.countryId) })}
+            {chip(g)}{' '}
+            <button type="button" aria-label={t('users.removeGrantAria', { role: roleName(t, g.role), country: cname(g.countryId) })}
               onClick={() => setGrants(grants.filter((x) => x !== g))}>{t('users.removeGrant')}</button>
           </li>
         ))}
@@ -188,7 +193,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
           {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countries.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}</select>}
         </Field>
         <Field id="cr-role" label={t('common.role')}>
-          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}</select>}
+          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{roleName(t, r, countryId ? cname(countryId) : undefined)}</option>)}</select>}
         </Field>
       </div>
       <div className="us-actions"><button type="button" className="compact" onClick={() => { setConfirmed(false); addGrant(); }}>{t('users.addGrant')}</button></div>
@@ -365,7 +370,7 @@ export function Users() {
   const cname = (id: string) => nameFor(cs.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
   const join = (words: string[]) => words.join(i18n.language === 'ar' ? '، ' : ', ');
   const roleLine = (g: ReturnType<typeof accessGroups>[number]) => {
-    const role = join(g.roles.map((r) => t(`roles.${r}`)));
+    const role = join(g.roles.map((r) => roleName(t, r, g.countryIds.length === 1 ? cname(g.countryIds[0]!) : undefined)));
     return isCustomised(g) ? t('users.roleCustomised', { role }) : role;
   };
   return (

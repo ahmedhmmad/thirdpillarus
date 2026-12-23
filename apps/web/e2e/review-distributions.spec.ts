@@ -98,7 +98,7 @@ for (const c of cases) {
 }
 
 const refusals: Array<{ code: string; status: number; params: Record<string, unknown>; en: RegExp; ar: RegExp }> = [
-  { code: 'own_entry', status: 403, params: { needsRole: 'Country Manager' }, en: /Ask another Country manager\./, ar: /اطلب من مدير الدولة آخر|مدير الدولة/ },
+  { code: 'own_entry', status: 403, params: { needsRole: 'Country Manager' }, en: /Ask another Country manager\./, ar: /اطلب من مدير المكتب آخر|مدير المكتب/ },
   { code: 'already_decided', status: 409, params: { previousAt: '2026-12-14T09:00:00.000Z' }, en: /already decided at 14 Dec 2026/, ar: /2026/ },
   { code: 'duplicate_already_reversed', status: 409, params: {}, en: /Choose Keep as recorded/, ar: /الإبقاء/ },
   { code: 'decision_needs_reopen', status: 409, params: { distributionRef: 'DST-GZ-0031', needsPermission: 'approve_overrides' }, en: /DST-GZ-0031 is closed.*Approve overrides \(Country Manager or System Admin\) permission to reopen/, ar: /DST-GZ-0031/ },

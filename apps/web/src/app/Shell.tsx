@@ -16,6 +16,7 @@ import { adminHome, adminTabs, beneficiariesHome, distributionsHome, ledgerHome,
 import { WorkspaceBox, WorkspaceProvider } from './workspace';
 import { applyDocumentLang, LANG_KEY, switchLanguage } from '../i18n';
 import type { Lang } from '../i18n/format';
+import { roleName, rolesWithCountry } from '../i18n/role-name';
 import './shell.css';
 
 /** The section of the deepest matched route that names one (`handle.section` in routes.tsx). */
@@ -36,7 +37,7 @@ function useRoleLine(me: Me | undefined, lang: Lang): string {
   const { t } = useTranslation();
   const countries = useCountries().data?.items;
   const held = me?.countries ?? [];
-  const rolesOf = (c: (typeof held)[number]) => c.roles.map((r) => t(`roles.${r}`, { defaultValue: r })).join(', ');
+  const rolesOf = (c: (typeof held)[number]) => c.roles.map((r) => roleName(t, r)).join(', ');
   const nameOf = (c: (typeof held)[number]) => {
     const row = countries?.find((x) => x.id === c.countryId);
     return row ? nameFor(row, lang) : c.code;
@@ -46,7 +47,7 @@ function useRoleLine(me: Me | undefined, lang: Lang): string {
     const everyCountry = countries !== undefined && countries.every((x) => held.some((c) => c.countryId === x.id));
     return `${rolesOf(first)} · ${everyCountry ? t('shell.roleAllCountries') : held.map(nameOf).join(', ')}`;
   }
-  return held.map((c) => `${rolesOf(c)} · ${nameOf(c)}`).join(' / ');
+  return held.map((c) => rolesWithCountry(t, c.roles, nameOf(c))).join(' / ');
 }
 
 /** The shell inside the user's country workspace (keyed by user, so another user in this browser starts afresh). */

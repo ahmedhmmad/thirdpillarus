@@ -150,7 +150,7 @@ void main() {
       'Not on the list',
       'ask a Country Manager to do it in the web app',
       'خارج القائمة',
-      'اطلب من مدير الدولة',
+      'اطلب من مدير المكتب',
       'not_on_list',
     ),
     (

@@ -23,20 +23,20 @@ const meFor = (role: Role, countries: string[]) => ({
   countries: countries.map((countryId) => ({ countryId, code: COUNTRIES.find((c) => c.id === countryId)!.code, roles: [role], permissions: [...ROLE_PERMISSIONS[role]] })),
 });
 
-function mount(me: ReturnType<typeof meFor>) {
+function mount(me: ReturnType<typeof meFor>, lang: 'en' | 'ar' = 'en') {
   vi.stubGlobal('fetch', vi.fn(async (p: string) => {
     const u = new URL(p, 'http://localhost');
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
-    if (u.pathname === '/api/me') return json(me);
+    if (u.pathname === '/api/me') return json({ ...me, locale: lang });
     if (u.pathname === '/api/countries') return json({ items: COUNTRIES, nextCursor: null });
     return json({ items: [], nextCursor: null });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(['me'], me);
+  client.setQueryData(['me'], { ...me, locale: lang });
   const router = createMemoryRouter([{ path: '/', element: <Shell />, children: [{ index: true, element: <p>home</p> }] }], { initialEntries: ['/'] });
   return render(
     <QueryClientProvider client={client}>
-      <I18nextProvider i18n={createI18n('en')}><RouterProvider router={router} /></I18nextProvider>
+      <I18nextProvider i18n={createI18n(lang)}><RouterProvider router={router} /></I18nextProvider>
     </QueryClientProvider>,
   );
 }
@@ -67,6 +67,14 @@ describe('the sidebar shows what each role may open (Sidebar.dc.html)', () => {
     mount(meFor('system_admin', [EG, GZ, WB]));
     expect((await items())[0]).toBe('Dashboard');
     expect(await screen.findByText(`${en.roles.system_admin} · ${en.shell.roleAllCountries}`)).toBeTruthy();
+  });
+
+  it('in Arabic a Country Manager is named by the office, and by the office alone in several countries', async () => {
+    mount(meFor('country_manager', [EG]), 'ar');
+    expect(await screen.findByText('مدير مكتب مصر')).toBeTruthy();
+    cleanup();
+    mount(meFor('country_manager', [EG, GZ]), 'ar');
+    expect(await screen.findByText('مدير المكتب · مصر, غزة')).toBeTruthy();
   });
 
   it('with two or more countries the workspace starts at All countries', async () => {

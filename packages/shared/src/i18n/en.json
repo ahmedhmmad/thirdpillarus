@@ -260,6 +260,7 @@
   "roles": {
     "system_admin": "System admin",
     "country_manager": "Country manager",
+    "country_manager_of": "Country manager",
     "finance": "Finance",
     "case_worker": "Case worker",
     "intake_only": "Intake only",

@@ -5,6 +5,7 @@ import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries } from '../../api/hooks';
 import { LANG_KEY, switchLanguage } from '../../i18n';
 import type { Lang } from '../../i18n/format';
+import { roleName } from '../../i18n/role-name';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { useMe, type Me } from '../auth/me';
@@ -119,10 +120,11 @@ function ProfileForm({ me, lang, countries, setLang, onSaved }: {
           <ul className="st-roles">
             {me.countries.map((c) => {
               const row = countries?.find((x) => x.id === c.countryId);
+              const country = row ? nameFor(row, lang) : c.code;
               return (
                 <li key={c.countryId}>
-                  <span className="st-country" dir="auto">{row ? nameFor(row, lang) : c.code}</span>
-                  {c.roles.map((r) => <Badge key={r} tone="tag">{t(`roles.${r}`, { defaultValue: r })}</Badge>)}
+                  <span className="st-country" dir="auto">{country}</span>
+                  {c.roles.map((r) => <Badge key={r} tone="tag">{roleName(t, r, country)}</Badge>)}
                 </li>
               );
             })}
