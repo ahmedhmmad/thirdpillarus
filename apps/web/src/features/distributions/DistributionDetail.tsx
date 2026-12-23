@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { Money } from '@bms/shared';
@@ -17,6 +17,7 @@ import { DateText, Ltr } from '../../ui/Ltr';
 import { useMe } from '../auth/me';
 import { AddRecipients } from './AddRecipients';
 import { CloseBar } from './CloseBar';
+import { EmergencyEdit } from './EmergencyEdit';
 import { canRequestReversal, ltr, exceptionCounts, isOpen, kpiExceptions, perUnit, tally, valueGiven, type DistView, type FundingSummaryData, type RecipientData, type SheetData } from './detail-model';
 import { FundingTable } from './FundingTable';
 import { RecipientRow } from './RecipientRow';
@@ -64,6 +65,8 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const [tab, setTab] = useState<Tab>('all');
   const [text, setText] = useState('');
   const [adding, setAdding] = useState(false);
+  const [emergency, setEmergency] = useState(false);
+  const emergencyOpener = useRef<HTMLButtonElement>(null);
   const rows = useMemo(() => recipients.data?.pages.flatMap((p) => p.items) ?? [], [recipients.data]);
   const sheets = (sheetsQ.data ?? []).filter((s) => s.removedAt === null);
 
@@ -85,6 +88,10 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
     collecting: d.status === 'scheduled' && !readOnly, afterMainDay,
     canReverse: canRequestReversal(permissions), readOnly, seeFiles: permissions.includes('records'),
   };
+  // On the day itself: a Country Manager, or a System Admin (view only otherwise), can still change the place or the dates, with a reason.
+  const canEmergency = d.live && canReopen;
+  const emergencyButton = canEmergency
+    && <button ref={emergencyOpener} type="button" className="dd-edit" aria-expanded={emergency} onClick={() => setEmergency((e) => !e)}>{t('distributions.detail.emergency.open')}</button>;
   const editable = d.status === 'pending' || (d.status === 'scheduled' && !d.live);
   const q = text.trim().toLowerCase();
   const shown = rows.filter((r) => r.status !== 'removed' && (q === '' || `${r.name} ${r.householdRef ?? ''}`.toLowerCase().includes(q))
@@ -113,11 +120,12 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
                   {' · '}<span dir="auto">{d.locationName}</span>
                 </span>
               </div>
-              {readOnly ? <div className="dd-hero-side"><span className="dd-lock">{t('distributions.detail.viewOnly')}</span></div> : <div className="dd-hero-side">
+              {readOnly ? <div className="dd-hero-side"><span className="dd-lock">{t('distributions.detail.viewOnly')}</span>{emergencyButton}</div> : <div className="dd-hero-side">
                 {editable
                   ? <Link to={`/distributions/${d.id}/edit`} className="dd-edit">{t('distributions.detail.edit')}</Link>
                   : <span className="dd-edit off" aria-disabled="true" role="link">{t('distributions.detail.edit')}</span>}
                 <span className="dd-lock">{lockNote}</span>
+                {emergencyButton}
                 {d.status === 'scheduled' && <Link to={`/distributions/${d.id}/scan`} className="dd-edit">{t('distributions.detail.scan')}</Link>}
                 {open && <Link to={`/distributions/${d.id}/tokens/print`} className="dd-edit">{t('distributions.detail.cards')}</Link>}
               </div>}
@@ -137,6 +145,8 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
               </div>
             </div>
           </section>
+
+          {canEmergency && emergency && <EmergencyEdit dist={d} countryId={countryId} canAddLocation={permissions.includes('locations')} onSaved={refresh} onClose={() => { setEmergency(false); emergencyOpener.current?.focus(); }} />}
 
           {funding.data && <FundingTable dist={d} summary={funding.data} countryId={countryId} lang={lang} onSaved={refresh} readOnly={readOnly} />}
           {funding.isError && !isCountryLocked(funding.error) && <Notice kind="error">{apiErrorText(funding.error, t)}</Notice>}

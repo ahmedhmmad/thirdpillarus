@@ -20,6 +20,12 @@ export const DISTRIBUTION_ERRORS = {
   insufficient_balance: { status: 409, params: ['names'] },
   distribution_closed: { status: 409, params: ['needsPermission'] },
   distribution_cancelled: { status: 409, params: [] },
+  // The day itself: only the staff list changes, unless a lead makes an emergency edit with a reason
+  distribution_live: { status: 409, params: ['needsPermission'] },
+  emergency_not_live: { status: 409, params: [] },
+  emergency_date_past: { status: 422, params: ['minDate'] },
+  date_fixed_collected: { status: 409, params: ['date'] },
+  cancel_collected: { status: 409, params: [] },
   person_deceased: { status: 422, params: ['names'] },
   staff_not_assigned: { status: 403, params: ['distributionRef'] },
   household_in_distribution: { status: 409, params: ['householdRef'] },

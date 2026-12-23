@@ -185,6 +185,24 @@ describe('distribution reminders (4c task 5)', () => {
     expect(await liveDays(d.id)).toEqual([['2099-03-10', '2099-03-10']]);
   });
 
+  it('more collection days on the day itself do not repeat what a family was already told; another place does', async () => {
+    await setting('d1', 'none');
+    const day = async (n: number) => (await h.admin<{ d: string }>(`select to_char((now() at time zone c.time_zone)::date + $2::int, 'YYYY-MM-DD') as d from countries c where c.id = $1`, [gz, n]))[0]!.d;
+    const [today, tomorrow, yesterday] = [await day(0), await day(1), await day(-1)];
+    const d = await dist({ date: today });
+    const told = await family();
+    await add(d.id, [told.householdId]);
+    // the reminder that went out yesterday, for today
+    await h.admin(`update outbox_messages set status = 'sent', vars = vars || jsonb_build_object('reminderDate', $2::text) where left(idempotency_key, length($1)) = $1`, [`remind:${d.id}:`, yesterday]);
+    const late = (await h.admin<{ x: boolean }>(`select (now() at time zone c.time_zone)::time >= time '21:00' as x from countries c where c.id = $1`, [gz]))[0]!.x;
+    const emergency = (b: object) => inC(h.post(`/api/distributions/${d.id}/emergency-edit`, manager, { reason: 'The truck came too late', ...b })).expect(200);
+    await emergency({ lateUntil: tomorrow });
+    expect(await liveDays(d.id)).toEqual([]);
+    const other = (await inC(h.post('/api/locations', manager, { name: 'School', address: 'Side St', mapUrl: 'https://maps.google.com/?q=3,4' })).expect(201)).body.id;
+    await emergency({ locationId: other });
+    expect(await liveDays(d.id)).toEqual(late ? [] : [[today, today]]);
+  });
+
   it('type off (the 4c default) -> no rows, and scheduling succeeds', async () => {
     await h.admin(`delete from messaging_type_settings where country_id = $1 and purpose = 'distribution_reminder'`, [gz]);
     const d = await dist();

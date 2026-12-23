@@ -429,6 +429,8 @@ describe('field offline package', () => {
     const inside = await setup(1, { date: await day(-2), status: 'pending' });
     const inside2 = await setup(1, { date: await day(14) });
     const tooOld = await setup(1, { date: await day(-3) });
+    const extended = await setup(1, { date: await day(-5) });
+    await h.admin(`update distributions set late_until = date + 6 where id = $1`, [extended.id]);
     const tooFar = await setup(1, { date: await day(15) });
     const closed = await setup(1, { status: 'pending' });
     await h.admin(`update distributions set status = 'closed' where id = $1`, [closed.id]);
@@ -439,7 +441,7 @@ describe('field offline package', () => {
 
     const ids = async (p: Phone) => ((await p.get('/api/field/distributions')).body.items as { id: string }[]).map((x) => x.id);
     const seen = await ids(worker);
-    expect(seen).toEqual(expect.arrayContaining([inside.id, inside2.id]));
+    expect(seen).toEqual(expect.arrayContaining([inside.id, inside2.id, extended.id]));
     for (const x of [tooOld, tooFar, closed, held]) expect(seen).not.toContain(x.id);
     expect(await ids(assigned)).toContain(held.id);
     expect(await ids(manager)).toContain(held.id);

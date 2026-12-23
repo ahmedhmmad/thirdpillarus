@@ -201,6 +201,9 @@
 .dd-deny { color: var(--tone-danger-fg); border-color: var(--tone-danger-line); }
 .dd-collector { display: flex; flex-direction: column; gap: var(--sp-4); max-inline-size: 28rem; }
 .dd-deny-form { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12); border-radius: var(--r-lg); background: var(--tone-danger-bg); border: 1px solid var(--tone-danger-line); }
+.dd-emergency-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: var(--sp-12); }
+.dd-emergency-cancel { display: flex; align-items: flex-start; gap: var(--sp-8); }
+button.dd-edit { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
 .dd-addpanel { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-14); border-radius: var(--r-lg); background: var(--c-tile); border: 1px dashed var(--c-divider); }
 .dd-empty { margin: 0; padding: var(--sp-14); border-radius: var(--r-lg); background: var(--c-tile); color: var(--c-slate); }
 .dd-sheet { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-10); padding: var(--sp-12) var(--sp-14); border-radius: var(--r-lg); background: var(--c-tile); border: 1px solid var(--c-tile-line); }

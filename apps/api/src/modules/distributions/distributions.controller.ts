@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import {
-  AddRecipientsSchema, CreateDistributionSchema, DISTRIBUTION_STATUSES, FundingSchema, PageQuerySchema, StationSchema, UpdateDistributionSchema, uuidSchema,
-  RECIPIENT_STATUSES, type AddRecipientsInput, type CreateDistributionInput, type FundingInput, type Page, type StationInput, type UpdateDistributionInput,
+  AddRecipientsSchema, CreateDistributionSchema, DISTRIBUTION_STATUSES, FundingSchema, PageQuerySchema, StationSchema, EmergencyEditSchema, UpdateDistributionSchema, uuidSchema,
+  RECIPIENT_STATUSES, type AddRecipientsInput, type CreateDistributionInput, type FundingInput, type Page, type StationInput, type EmergencyEditInput, type UpdateDistributionInput,
 } from '@bms/shared';
 import { z } from 'zod';
 import { Idempotent, AnyPermission, Permission } from '../../platform/permission';
@@ -129,6 +129,18 @@ export class DistributionsController {
     @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
   ): Promise<DistributionView> {
     return this.distributions.update(req.ctx, country(c), id, body);
+  }
+
+  /** On the day itself, when the PATCH above takes only the staff list: a Country Manager or System Admin, with a reason. */
+  @Post('distributions/:id/emergency-edit')
+  @Permission('approve_overrides', 'country')
+  @HttpCode(200)
+  @ApiBody({ schema: toSchema(EmergencyEditSchema) })
+  emergencyEdit(
+    @Param('id', uuidParam) id: string, @Body(new ZodPipe(EmergencyEditSchema)) body: EmergencyEditInput,
+    @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
+  ): Promise<DistributionView> {
+    return this.distributions.emergencyEdit(req.ctx, country(c), id, body);
   }
 
   @Put('distributions/:id/funding')

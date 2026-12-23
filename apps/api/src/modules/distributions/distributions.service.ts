@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  effectivePermissions, Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type PermissionOverride, type Role, type UpdateDistributionInput,
+  effectivePermissions, Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type PermissionOverride, type Role, type EmergencyEditInput, type UpdateDistributionInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -134,6 +134,30 @@ export async function lockOpenDistribution(tx: Kysely<DB>, countryId: string, id
   return d;
 }
 
+interface Schedule {
+  title: string; date: string; late_until: string | null; start_time: string | null; end_time: string | null; location_id: string; location_name: string;
+  recipients: string; collected: boolean; today: string; live: boolean;
+}
+/** What an edit compares with, read after lockOpenDistribution. `collected`: a handover stands. `today` and `live` are the country's (call 5). */
+async function scheduleOf(tx: Kysely<DB>, id: string): Promise<Schedule> {
+  return (await sql<Schedule>`
+    select d.title, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until,
+           to_char(d.start_time, 'HH24:MI') as start_time, to_char(d.end_time, 'HH24:MI') as end_time, d.location_id, l.name as location_name,
+           (select count(*) from distribution_recipients r where r.distribution_id = d.id)::text as recipients,
+           exists (select 1 from collection_events ce where ce.distribution_id = d.id and not ce.reversed) as collected,
+           to_char(t.today, 'YYYY-MM-DD') as today,
+           (d.status = 'scheduled' and t.today between d.date and coalesce(d.late_until, d.date)) as live
+      from distributions d join countries c on c.id = d.country_id join locations l on l.id = d.location_id
+      cross join lateral (select (now() at time zone c.time_zone)::date as today) t
+     where d.id = ${id}::uuid`.execute(tx)).rows[0]!;
+}
+
+/** Zakat is decided by the main date, so it stays once somebody has collected. */
+const dateFixed = (date: string) => new DistributionError('date_fixed_collected',
+  `Aid was already handed over in this distribution, so its date stays ${date}. To give families more time, set a later last collection date instead.`, { date });
+const cancelCollected = () => new DistributionError('cancel_collected',
+  'Aid was already handed over in this distribution, so it cannot be cancelled or set back to pending. Close it instead; families who have not collected can be added to a new distribution.');
+
 function minorOf(m: MoneyView, currency: CurrencyCode, path: string[]): bigint {
   if (m.currency !== currency) throw invalid('Every amount uses the distribution currency.', path);
   const minor = Money.parse(m.amount, m.currency).minor;
@@ -198,11 +222,15 @@ export class DistributionsService {
   async update(ctx: RequestCtx, countryId: string, id: string, input: UpdateDistributionInput): Promise<DistributionView> {
     return withTx(ctx, async (tx) => {
       const d = await lockOpenDistribution(tx, countryId, id);
-      const cur = (await sql<{ date: string; late_until: string | null; location_id: string; recipients: string }>`
-        select to_char(date, 'YYYY-MM-DD') as date, to_char(late_until, 'YYYY-MM-DD') as late_until, location_id,
-               (select count(*) from distribution_recipients r where r.distribution_id = d.id)::text as recipients
-        from distributions d where id = ${id}::uuid`.execute(tx)).rows[0]!;
+      const cur = await scheduleOf(tx, id);
+      if (cur.live && Object.entries(input).some(([k, v]) => k !== 'staffIds' && v !== undefined)) {
+        throw new DistributionError('distribution_live',
+          'This distribution is running, so only its staff can be changed. If something urgent happened, ask a Country Manager or a System Admin to make an emergency edit.', { needsPermission: 'approve_overrides' });
+      }
       const date = input.date ?? cur.date;
+      if (cur.collected && date !== cur.date) throw dateFixed(cur.date);
+      // pending -> scheduled stays open: a phone may have handed over while it was still pending, and scheduling is how that is put right
+      if (cur.collected && input.status !== undefined && input.status !== 'scheduled' && input.status !== d.status) throw cancelCollected();
       const late = input.lateUntil ?? cur.late_until;
       if (late !== null && late < date) throw invalid('The late-collection date cannot be before the distribution date.', ['lateUntil']);
       if (input.locationId !== undefined) await this.assertLocation(tx, countryId, input.locationId);
@@ -234,6 +262,41 @@ export class DistributionsService {
       const moved = (input.status !== undefined && input.status !== d.status) || date !== cur.date || late !== cur.late_until
         || (input.locationId !== undefined && input.locationId !== cur.location_id);
       if (moved) await this.rescheduleReminders(tx, id);
+      return this.load(tx, countryId, id);
+    });
+  }
+
+  /**
+   * The way round `distribution_live` when something urgent happens on the day: the place, the times, more collection days, or (while
+   * nothing was handed over) another date or a cancellation. The caller holds approve_overrides; the reason and what changed are audited.
+   */
+  emergencyEdit(ctx: RequestCtx, countryId: string, id: string, input: EmergencyEditInput): Promise<DistributionView> {
+    return withTx(ctx, async (tx) => {
+      await lockOpenDistribution(tx, countryId, id);
+      const cur = await scheduleOf(tx, id);
+      if (!cur.live) throw new DistributionError('emergency_not_live', 'This distribution is not running today, so an emergency edit is not needed. Use Edit instead, or ask a Country Manager to change it.');
+      const status = input.cancel ? 'cancelled' : 'scheduled';
+      if (input.cancel && cur.collected) throw cancelCollected();
+      const date = input.date ?? cur.date;
+      if (date !== cur.date && cur.collected) throw dateFixed(cur.date);
+      const late = input.lateUntil === undefined ? cur.late_until : input.lateUntil;
+      if (late !== null && late < date) throw invalid('The late-collection date cannot be before the distribution date.', ['lateUntil']);
+      if ((late ?? date) < cur.today) {
+        throw new DistributionError('emergency_date_past', `The last collection date cannot be before today (${cur.today}). Choose ${cur.today} or later.`, { minDate: cur.today });
+      }
+      if (input.locationId !== undefined) await this.assertLocation(tx, countryId, input.locationId);
+      await sql`update distributions set status = ${status}, title = ${input.title ?? cur.title}, date = ${date}::date, late_until = ${late}::date,
+          start_time = ${input.startTime === undefined ? cur.start_time : input.startTime}::time, end_time = ${input.endTime === undefined ? cur.end_time : input.endTime}::time,
+          location_id = ${input.locationId ?? cur.location_id}::uuid
+        where id = ${id}::uuid`.execute(tx);
+      const now = await scheduleOf(tx, id);
+      const said = (x: Schedule, s: string) => ({
+        status: s, title: x.title, date: x.date, lateUntil: x.late_until, startTime: x.start_time, endTime: x.end_time, locationId: x.location_id, locationName: x.location_name,
+      });
+      await sql`select app.audit_business('distribution_emergency_edit', ${input.reason}, ${JSON.stringify({
+        distributionId: id, countryId, before: said(cur, 'scheduled'), after: said(now, status),
+      })}::jsonb)`.execute(tx);
+      if (input.cancel || date !== cur.date || late !== cur.late_until || now.location_id !== cur.location_id) await this.rescheduleReminders(tx, id);
       return this.load(tx, countryId, id);
     });
   }

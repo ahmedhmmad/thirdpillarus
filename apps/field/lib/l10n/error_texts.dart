@@ -23,6 +23,7 @@ String? errorTextFor(
     'auth_token_invalid' => t.errors_auth_token_invalid,
     'batch_not_applied' => t.errors_batch_not_applied(p('status')),
     'batch_not_found' => t.errors_batch_not_found,
+    'cancel_collected' => t.errors_cancel_collected,
     'client_mismatch' => t.errors_client_mismatch(p('expected')),
     'close_files_needs_lead' => t.errors_close_files_needs_lead(
       p('needsPermission'),
@@ -50,6 +51,7 @@ String? errorTextFor(
     'credentials_incomplete' => t.errors_credentials_incomplete(p('fields')),
     'credentials_invalid' => t.errors_credentials_invalid(p('endpoints')),
     'cutoff_in_future' => t.errors_cutoff_in_future,
+    'date_fixed_collected' => t.errors_date_fixed_collected(p('date')),
     'decision_needs_reopen' => t.errors_decision_needs_reopen(
       p('distributionRef'),
       p('needsPermission'),
@@ -63,6 +65,7 @@ String? errorTextFor(
     'digital_id_not_found' => t.errors_digital_id_not_found,
     'distribution_cancelled' => t.errors_distribution_cancelled,
     'distribution_closed' => t.errors_distribution_closed(p('needsPermission')),
+    'distribution_live' => t.errors_distribution_live(p('needsPermission')),
     'distribution_not_downloadable' => t.errors_distribution_not_downloadable(
       p('status'),
     ),
@@ -76,6 +79,8 @@ String? errorTextFor(
     'dry_run_stale' => t.errors_dry_run_stale,
     'duplicate_already_reversed' => t.errors_duplicate_already_reversed,
     'duplicate_name' => t.errors_duplicate_name,
+    'emergency_date_past' => t.errors_emergency_date_past(p('minDate')),
+    'emergency_not_live' => t.errors_emergency_not_live,
     'endpoint_account' => t.errors_endpoint_account,
     'endpoint_content' => t.errors_endpoint_content,
     'endpoint_incoming_phone_numbers' =>

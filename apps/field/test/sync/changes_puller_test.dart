@@ -250,6 +250,39 @@ void main() {
     expect(jsonDecode((await package()).headerJson)['lateUntil'], '2026-12-22');
   });
 
+  test('an edit on the server changes the title, date and place here; an older server changes none of them', () async {
+    Future<Map<String, dynamic>> header() async =>
+        jsonDecode((await package()).headerJson) as Map<String, dynamic>;
+    final id = (await package()).packageId;
+    final before = await header();
+    await puller.apply(
+      id,
+      Changes.fromJson(feed(distribution: {'status': 'scheduled'})),
+    );
+    expect(
+      await header(),
+      {...before, 'status': 'scheduled'}..remove('lateUntil'),
+    );
+    await puller.apply(
+      id,
+      Changes.fromJson(
+        feed(
+          distribution: {
+            'status': 'scheduled',
+            'title': 'Moved',
+            'date': '2026-12-21',
+            'location': {'name': 'School', 'address': 'Sea St'},
+          },
+        ),
+      ),
+    );
+    final after = await header();
+    expect(after['title'], 'Moved');
+    expect(after['date'], '2026-12-21');
+    expect(after['location'], {'name': 'School', 'address': 'Sea St'});
+    expect(after['id'], before['id']);
+  });
+
   test(
     'a removed recipient stays removed when a collection for it arrives',
     () async {

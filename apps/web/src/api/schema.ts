@@ -2132,6 +2132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/distributions/{id}/emergency-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DistributionsController_emergencyEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/distributions/{id}/funding": {
         parameters: {
             query?: never;
@@ -9222,6 +9238,37 @@ export interface operations {
             };
         };
     };
+    DistributionsController_emergencyEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    title?: string;
+                    date?: string;
+                    startTime?: string | null;
+                    endTime?: string | null;
+                    lateUntil?: string | null;
+                    locationId?: string;
+                    /** @enum {unknown} */
+                    cancel?: true;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     DistributionsController_setFunding: {
         parameters: {
             query?: never;
@@ -11316,6 +11363,12 @@ export interface operations {
                             /** @enum {string} */
                             status: "pending" | "scheduled" | "closed" | "cancelled";
                             lateUntil?: string;
+                            title?: string;
+                            date?: string;
+                            location?: {
+                                name: string;
+                                address: string;
+                            };
                         };
                         /** @enum {string} */
                         wipe?: "distribution" | "all";

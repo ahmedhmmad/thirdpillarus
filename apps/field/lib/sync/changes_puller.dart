@@ -23,6 +23,7 @@ class Changes {
     this.collected = const [],
     this.status,
     this.lateUntil,
+    this.edited = const {},
     this.wipe,
     this.wipeReason,
     this.namesHub = false,
@@ -69,6 +70,11 @@ class Changes {
       lateUntil: distribution is Map
           ? distribution['lateUntil'] as String?
           : null,
+      edited: {
+        if (distribution is Map)
+          for (final k in const ['title', 'date', 'location'])
+            if (distribution[k] != null) k: distribution[k] as Object,
+      },
       wipe: j['wipe'] as String?,
       wipeReason: j['wipeReason'] as String?,
       namesHub: j.containsKey('hub'),
@@ -92,6 +98,9 @@ class Changes {
   final List<CollectedChange> collected;
   final String? status;
   final String? lateUntil;
+
+  /// The header fields that can be edited after the download (title, date, location). Empty from an older server.
+  final Map<String, Object> edited;
 
   /// `distribution` or `all`.
   final String? wipe;
@@ -446,6 +455,7 @@ class ChangesPuller {
       } else {
         h.remove('lateUntil');
       }
+      h.addAll(changes.edited);
       header = jsonEncode(h);
       if (header != row.headerJson) changed = true;
     }

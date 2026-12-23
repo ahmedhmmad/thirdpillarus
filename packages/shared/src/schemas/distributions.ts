@@ -183,6 +183,24 @@ export const UpdateDistributionSchema = z
   .refine((o) => Object.keys(o).length > 0, 'nothing to change');
 export type UpdateDistributionInput = z.output<typeof UpdateDistributionSchema>;
 
+/**
+ * A change to a distribution on its day (or in its late-collection days), when PATCH takes only the staff list. Needs `approve_overrides`
+ * and a reason. `null` takes the late-collection date or a time away. `cancel` stands alone.
+ */
+export const EmergencyEditSchema = z
+  .object({
+    reason: z.string().trim().min(10).max(1000),
+    title: text(200).optional(), date: IsoDateSchema.optional(), startTime: time.nullable().optional(), endTime: time.nullable().optional(),
+    lateUntil: IsoDateSchema.nullable().optional(), locationId: uuidSchema.optional(), cancel: z.literal(true).optional(),
+  })
+  .strict()
+  .superRefine((o, ctx) => {
+    const changes = Object.entries(o).filter(([k, v]) => k !== 'reason' && v !== undefined).length;
+    if (changes === 0) ctx.addIssue({ code: 'custom', message: 'nothing to change' });
+    if (o.cancel && changes > 1) ctx.addIssue({ code: 'custom', path: ['cancel'], message: 'cancelling cannot be combined with another change' });
+  });
+export type EmergencyEditInput = z.output<typeof EmergencyEditSchema>;
+
 export const AddRecipientsSchema = z.object({ ids: z.array(uuidSchema).min(1).max(200) });
 export type AddRecipientsInput = z.output<typeof AddRecipientsSchema>;
 

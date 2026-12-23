@@ -63,11 +63,14 @@ export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, dist
       and (${recipientIds ?? null}::uuid[] is null or r.id = any (${recipientIds ?? null}::uuid[]))
     order by r.added_at, r.id`.execute(tx)).rows;
 
+  // Today only because the timing's own day has passed (or the timing is "immediate"): whoever was already told this date and place needs no other.
+  const catchUp = d.date >= d.today && !(repeat !== 'none' && d.date === d.today) && (timing === 'immediate' || addDays(d.date, -Number(timing.slice(1))) !== d.today);
   const beforeDay = dates.some((x) => x < d.date);
   const sent = new Set((await sql<{ k: string }>`
     select concat_ws(':', vars ->> 'recipientId', vars ->> 'reminderDate', vars ->> 'distributionDate', vars ->> 'locationId') as k from outbox_messages
     where left(idempotency_key, length(${reminderPrefix(distributionId)})) = ${reminderPrefix(distributionId)}
       and status in ('processing', 'accepted', 'sent', 'delivered', 'read', 'awaiting_investigation')`.execute(tx)).rows.map((x) => x.k));
+  const told = new Set([...sent].map((k) => k.replace(/:[^:]*/, ''))); // the same without the reminder's own day
   for (const r of recipients) {
     if (!r.person_id) {
       if (beforeDay) await openReviewItem(tx, 'message_problem', { countryId: d.country_id, householdId: r.household_id });
@@ -76,6 +79,7 @@ export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, dist
     for (const day of dates) {
       // the same day's reminder saying the same thing (date and place) already went out under an earlier version: never twice
       if (sent.has(`${r.id}:${day}:${d.date}:${d.location_id}`)) continue;
+      if (catchUp && day === d.today && told.has(`${r.id}:${d.date}:${d.location_id}`)) continue;
       const at = starts.get(day)!;
       const res = await outbox.queueHouseholdMessage(tx, {
         purpose: 'distribution_reminder', householdId: r.household_id, personId: r.person_id, trigger: distributionId,

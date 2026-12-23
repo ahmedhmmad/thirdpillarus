@@ -9660,6 +9660,61 @@
         }
       }
     },
+    "/api/distributions/{id}/emergency-edit": {
+      "post": {
+        "operationId": "DistributionsController_emergencyEdit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "startTime": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "endTime": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "lateUntil": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "locationId": {
+                    "type": "string"
+                  },
+                  "cancel": {
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/distributions/{id}/funding": {
       "put": {
         "operationId": "DistributionsController_setFunding",
@@ -13710,6 +13765,27 @@
                         },
                         "lateUntil": {
                           "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "location": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "address"
+                          ]
                         }
                       },
                       "required": [

@@ -94,7 +94,7 @@ class Wiper {
        hubIdentities = hubIdentities ?? HubIdentities(),
        _clock = clock ?? DateTime.now;
 
-  /// Plan call 17: a distribution is deleted this many days after its date, synced or not.
+  /// Plan call 17: a distribution is deleted this many days after its last collection day, synced or not.
   static const retentionDays = 14;
 
   final AppDatabase db;
@@ -116,13 +116,16 @@ class Wiper {
 
   // ---- one distribution
 
-  /// The distribution's date, from its package header (`YYYY-MM-DD`), or null.
+  /// The distribution's last collection day (the later of `date` and `lateUntil`), from its package header, or null.
   static DateTime? _dateOf(String headerJson) {
     try {
       final h = jsonDecode(headerJson);
       final d = h is Map ? h['date'] : null;
       if (d is! String) return null;
-      final p = DateTime.parse(d);
+      final late = (h as Map)['lateUntil'];
+      final p = DateTime.parse(
+        late is String && late.compareTo(d) > 0 ? late : d,
+      );
       return DateTime.utc(p.year, p.month, p.day);
     } on Object {
       return null;
@@ -311,7 +314,7 @@ class Wiper {
 
   // ---- 14 days
 
-  /// The distributions whose date is 14 or more days behind the phone's clock ([now]) or the server's date
+  /// The distributions whose last collection day is 14 or more days behind the phone's clock ([now]) or the server's date
   /// ([serverDate], from its last answer; the phone's clock may be wrong).
   Future<List<String>> expired({DateTime? now, DateTime? serverDate}) async {
     final phone = (now ?? _clock()).toLocal();

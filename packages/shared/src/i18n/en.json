@@ -2578,6 +2578,11 @@
     "family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
     "person_not_found": "A person in the request is not in this country. This distribution lists people, so send person ids; check them with a Country Manager.",
     "distribution_cancelled": "This distribution was cancelled, so it cannot be changed. Create a new distribution instead.",
+    "distribution_live": "This distribution is running, so only its staff can be changed. If something urgent happened, someone with the {needsPermission} permission can make an emergency edit.",
+    "emergency_not_live": "This distribution is not running today, so an emergency edit is not needed. Reload the page and use Edit, or ask a Country Manager to change it.",
+    "emergency_date_past": "The last collection date cannot be before today ({minDate}). Choose {minDate} or later.",
+    "date_fixed_collected": "Aid was already handed over in this distribution, so its date stays {date}. To give families more time, set a later last collection date instead.",
+    "cancel_collected": "Aid was already handed over in this distribution, so it cannot be cancelled or set back to pending. Close it instead; families who have not collected can be added to a new distribution.",
     "person_deceased": "{names} is recorded as deceased, so cannot be listed. Ask a case worker to correct the record if that is wrong.",
     "document_not_found": "This file does not exist or is not in your countries. Upload it again, then attach it.",
     "document_not_uploaded": "This file has not finished uploading. Finish the upload, then attach it.",
@@ -2974,9 +2979,22 @@
         "closed": "Closed",
         "cancelled": "Cancelled"
       },
+      "emergency": {
+        "open": "Emergency edit",
+        "title": "Emergency edit",
+        "intro": "Use this only when something urgent happens on the day, such as a closed site or a late delivery. Your name, the time, the reason and what changed are recorded.",
+        "tellStaff": "Phones working offline do not see this change until they connect. Tell the staff on site and the families directly. If you add collection days, every phone that works without internet must connect and download the distribution again before those days.",
+        "dateFixed": "The date cannot change after aid was handed over. Set a later last collection date to give families more time.",
+        "reason": "Reason (at least 10 characters)",
+        "cancel": "Cancel this distribution",
+        "cancelHelp": "Possible only while no aid was handed over. A cancelled distribution cannot be opened again.",
+        "save": "Save emergency edit",
+        "saveCancel": "Cancel the distribution",
+        "back": "Go back"
+      },
       "lock": {
         "editable": "Editable while {status}",
-        "live": "Locked while the distribution is live. The assigned staff can still be changed below.",
+        "live": "Locked while the distribution is live. The assigned staff can still be changed below. In an emergency, a Country Manager or a System Admin can change the place or the dates.",
         "closed": "Closed distributions cannot be edited",
         "cancelled": "Cancelled distributions cannot be edited"
       },

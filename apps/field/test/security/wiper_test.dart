@@ -248,6 +248,31 @@ void main() {
       expect((await queueRow(h.db, id)).status, QueueStatus.lost);
     });
 
+    test(
+      'more collection days (header lateUntil) move the 14 days with them',
+      () async {
+        final row = await h.db.select(h.db.distributions).getSingle();
+        final header = jsonDecode(row.headerJson) as Map<String, dynamic>;
+        await h.db
+            .update(h.db.distributions)
+            .write(
+              DistributionsCompanion(
+                headerJson: Value(
+                  jsonEncode({...header, 'lateUntil': '2027-01-05'}),
+                ),
+              ),
+            );
+        expect(
+          await wiper.expired(now: DateTime.utc(2027, 1, 18, 12)),
+          isEmpty,
+        );
+        expect(
+          await wiper.expired(now: DateTime.utc(2027, 1, 19, 1)),
+          hasLength(1),
+        );
+      },
+    );
+
     test('a phone clock set a year back: the server date from the last contact still wipes it', () async {
       await queueHandover(h.db, n: 1);
       phoneNow = DateTime.utc(2025, 12, 21);

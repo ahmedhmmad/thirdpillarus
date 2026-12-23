@@ -208,6 +208,17 @@ describe('field changes feed and config', () => {
     expect(r.body).toMatchObject({ distribution: { status: 'cancelled' }, wipe: 'distribution', wipeReason: 'closed' });
   });
 
+  it('gives the title, date and place as they are now, so a phone follows an edit made after its download', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const first = await changes(p, d.id);
+    const [l] = await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'School','Sea St','https://maps.google.com/?q=1,2') returning id`, [gz]);
+    await h.admin(`update distributions set title = 'Moved', location_id = $2 where id = $1`, [d.id, l!.id]);
+    const [{ d: date }] = (await h.admin<{ d: string }>(`select to_char(date, 'YYYY-MM-DD') as d from distributions where id = $1`, [d.id])) as [{ d: string }];
+    const r = await changes(p, d.id, first.body.cursor);
+    expect(r.body.distribution).toMatchObject({ status: 'scheduled', title: 'Moved', date, location: { name: 'School', address: 'Sea St' } });
+  });
+
   it('gives wipe "distribution" when the country is locked down', async () => {
     const admin = await phone([[gz, 'system_admin'], [gz, 'country_manager']]);
     const d = await setup();

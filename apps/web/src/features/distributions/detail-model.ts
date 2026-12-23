@@ -1,4 +1,4 @@
-import { Money, type CurrencyCode } from '@bms/shared';
+import { Money, type CurrencyCode, type EmergencyEditInput } from '@bms/shared';
 import type { operations } from '../../api/schema';
 
 /** What a handover can carry besides its receipt. The API names what exists (`attachments`) and gives the link only when asked for one. */
@@ -135,6 +135,7 @@ export interface DistView {
   stations: { id: string; name: string; position: number }[];
   /** Who is assigned: they can use the main phone and the supervisor PIN. */
   staff?: { userId: string; nameEn: string }[];
+  location?: { id: string; name: string; address: string; directions: string | null; mapUrl: string };
 }
 
 /** GET /api/distributions/:id/funding-summary. */
@@ -163,4 +164,22 @@ export function overBudget(budgets: string[], total: Money): boolean {
     try { sum += Money.parse(b, total.currency).minor; } catch { /* a budget still being typed adds nothing */ }
   }
   return sum > total.minor;
+}
+
+export interface EmergencyForm { title: string; date: string; startTime: string; endTime: string; lateUntil: string; locationId: string }
+const hhmm = (s: string | null): string => (s ? s.slice(0, 5) : '');
+export const emergencyStart = (d: DistView): EmergencyForm => ({
+  title: d.title, date: d.date, startTime: hhmm(d.startTime), endTime: hhmm(d.endTime), lateUntil: d.lateUntil ?? '', locationId: d.location?.id ?? '',
+});
+
+/** Only what changed, so what a colleague saved meanwhile is not put back; null when nothing changed. An emptied late date or time takes it away. */
+export function emergencyPayload(d: DistView, f: EmergencyForm): Omit<EmergencyEditInput, 'reason'> | null {
+  const was = emergencyStart(d);
+  const out: Omit<EmergencyEditInput, 'reason'> = {};
+  for (const k of ['title', 'date', 'locationId'] as const) {
+    const v = f[k].trim();
+    if (v && v !== was[k]) out[k] = v;
+  }
+  for (const k of ['startTime', 'endTime', 'lateUntil'] as const) if (f[k] !== was[k]) out[k] = f[k] || null;
+  return Object.keys(out).length > 0 ? out : null;
 }

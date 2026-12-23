@@ -173,7 +173,11 @@ export const ChangesSchema = z.object({
   collectedRecipientIds: z.array(z.object({ id: uuidSchema, collectionId: uuidSchema, at: dateTime, stationName: z.string(), staffName: z.string() })),
   /** The hub to use now, or null: none is registered or usable, or this person is not on the staff list. */
   hub: FieldHubSchema.nullable(),
-  distribution: z.object({ status: z.enum(DISTRIBUTION_STATUSES), lateUntil: IsoDateSchema.optional() }).optional(),
+  /** `title`, `date` and `location` follow an edit made after the download (an emergency edit on the day). Older servers do not send them. */
+  distribution: z.object({
+    status: z.enum(DISTRIBUTION_STATUSES), lateUntil: IsoDateSchema.optional(), title: z.string().optional(), date: IsoDateSchema.optional(),
+    location: z.object({ name: z.string(), address: z.string() }).optional(),
+  }).optional(),
   wipe: z.enum(['distribution', 'all']).optional(),
   /** Why a `distribution` wipe: it is closed or cancelled (the phone may first send what it still holds), or its country is locked down (wipe at the next contact). */
   wipeReason: z.enum(['closed', 'lockdown']).optional(),

@@ -37,9 +37,10 @@ export class ChangesService {
    */
   changes(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, since: string | undefined, lead: boolean): Promise<Changes> {
     return withTx(ctx, async (tx) => {
-      const dist = (await sql<{ status: DistributionStatus; late_until: string | null; locked: boolean }>`
-        select d.status, to_char(d.late_until, 'YYYY-MM-DD') as late_until, c.locked_at is not null as locked
-        from distributions d join countries c on c.id = d.country_id
+      const dist = (await sql<{ status: DistributionStatus; late_until: string | null; locked: boolean; title: string; date: string; location_name: string; location_address: string }>`
+        select d.status, to_char(d.late_until, 'YYYY-MM-DD') as late_until, c.locked_at is not null as locked,
+               d.title, to_char(d.date, 'YYYY-MM-DD') as date, l.name as location_name, l.address as location_address
+        from distributions d join countries c on c.id = d.country_id join locations l on l.id = d.location_id
         where d.id = ${distributionId}::uuid and d.country_id = ${countryId}::uuid
           and (d.funding_source <> 'held_trust' or ${lead}::boolean
                or exists (select 1 from distribution_staff s where s.distribution_id = d.id and s.user_id = ${ctx.userId}::uuid))`.execute(tx)).rows[0];
@@ -99,7 +100,10 @@ export class ChangesService {
         removedRecipientIds: removed.map((r) => r.id),
         collectedRecipientIds: collected.map((r) => ({ id: r.id, collectionId: r.collection, at: r.at, stationName: r.station, staffName: r.staff })),
         hub,
-        distribution: { status: dist.status, ...(dist.late_until ? { lateUntil: dist.late_until } : {}) },
+        distribution: {
+          status: dist.status, ...(dist.late_until ? { lateUntil: dist.late_until } : {}),
+          title: dist.title, date: dist.date, location: { name: dist.location_name, address: dist.location_address },
+        },
         ...(closed || dist.locked
           ? { wipe: 'distribution' as const, wipeReason: dist.locked ? ('lockdown' as const) : ('closed' as const) }
           : {}),

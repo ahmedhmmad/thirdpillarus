@@ -285,3 +285,112 @@ for (const lang of ['en', 'ar'] as const) {
     expect(seen.filter((r) => r.method === 'PATCH').map((r) => r.body)).toEqual([{ staffIds: STAFF.map((s) => s.id) }]);
   });
 }
+
+const HALL = { id: 'f1000000-0000-4000-8000-0000000000a1', name: 'Hall', address: 'Main St', directions: null, mapUrl: 'https://maps.google.com/?q=1,2' };
+const sysAdmin = { ...manager, isSystemAdmin: true, countries: [{ ...manager.countries[0]!, roles: ['system_admin'], permissions: ['dashboard', 'distributions_view', 'locations', 'records', 'approve_overrides'] }] };
+for (const lang of ['en', 'ar'] as const) {
+  test(`an emergency edit on the day sends only what changed, with the reason, in ${lang}`, async ({ page }) => {
+    const T = (lang === 'ar' ? ar : en).distributions;
+    const state = { ...fresh(), view: { location: HALL } as Record<string, unknown> };
+    const seen = await mockApi(page, { ...manager, locale: lang }, { ...detailRoutes(state), [`POST /api/distributions/${DET_ID}/emergency-edit`]: () => ({}) });
+    await page.goto(url);
+    await page.getByRole('button', { name: T.detail.emergency.open }).click();
+    const panel = page.getByRole('region', { name: T.detail.emergency.title });
+    // one family has collected: the date stays and there is no cancelling
+    await expect(panel.getByLabel(T.form.date, { exact: true })).toBeDisabled();
+    await expect(panel.getByText(T.detail.emergency.dateFixed)).toBeVisible();
+    await expect(panel.getByRole('checkbox')).toHaveCount(0);
+    const save = panel.getByRole('button', { name: T.detail.emergency.save });
+    await panel.getByLabel(T.detail.emergency.reason).fill('The hall was closed today');
+    await expect(save).toBeDisabled();
+    await panel.getByLabel(T.form.lateUntil).fill('2026-12-22');
+    await panel.getByLabel(T.detail.emergency.reason).fill('short');
+    await expect(save).toBeDisabled();
+    await panel.getByLabel(T.detail.emergency.reason).fill('The hall was closed today');
+    await save.click();
+    await expect(panel).toHaveCount(0);
+    expect(seen.filter((r) => r.path.endsWith('/emergency-edit')).map((r) => r.body)).toEqual([{ lateUntil: '2026-12-22', reason: 'The hall was closed today' }]);
+  });
+}
+
+test('a System Admin, view only otherwise, can cancel a running distribution nobody collected from; a refusal says why', async ({ page }) => {
+  const state = { ...fresh(), recipients: DET_RECIPIENTS.items.map((r) => ({ ...r, status: 'waiting', collection: null })) as Record<string, unknown>[], view: { location: HALL } as Record<string, unknown> };
+  await mockApi(page, sysAdmin, detailRoutes(state));
+  const bodies: unknown[] = [];
+  await page.route(`**/api/distributions/${DET_ID}/emergency-edit`, (route) => { bodies.push(route.request().postDataJSON()); return route.fulfill({ status: 409, json: { error: 'cancel_collected', message: 'x', params: {} } }); });
+  await page.goto(url);
+  await page.getByRole('button', { name: en.distributions.detail.emergency.open }).click();
+  const panel = page.getByRole('region', { name: en.distributions.detail.emergency.title });
+  await panel.getByRole('checkbox').check();
+  await expect(panel.getByLabel(en.distributions.form.date, { exact: true })).toHaveCount(0);
+  await panel.getByLabel(en.distributions.detail.emergency.reason).fill('The area is not safe today');
+  await panel.getByRole('button', { name: en.distributions.detail.emergency.saveCancel }).click();
+  await expect(panel.getByRole('alert')).toHaveText(en.errors.cancel_collected);
+  expect(bodies).toEqual([{ cancel: true, reason: 'The area is not safe today' }]);
+});
+
+test('no emergency edit for a Case Worker, or when the distribution is not running', async ({ page, context }) => {
+  await mockApi(page, caseWorker, detailRoutes(fresh()));
+  await page.goto(url);
+  await expect(page.getByText(en.distributions.detail.lock.live)).toBeVisible();
+  await expect(page.getByRole('button', { name: en.distributions.detail.emergency.open })).toHaveCount(0);
+  const p2 = await context.newPage();
+  await mockApi(p2, manager, detailRoutes({ ...fresh(), view: { live: false } }));
+  await p2.goto(url);
+  await expect(p2.getByRole('link', { name: en.distributions.detail.edit })).toBeVisible();
+  await expect(p2.getByRole('button', { name: en.distributions.detail.emergency.open })).toHaveCount(0);
+});
+
+test('the edit form opened on the day is locked and says who can make an emergency edit', async ({ page }) => {
+  await mockApi(page, caseWorker, detailRoutes({ ...fresh(), view: { location: HALL } }));
+  await page.goto(`${url}/edit`);
+  await expect(page.getByText(/This distribution is running/)).toBeVisible();
+  await expect(page.getByLabel(en.distributions.form.titleLabel)).toBeDisabled();
+});
+
+test('an emergency edit does not put back what a colleague saved while the panel was open, and asks for a late date after the new date', async ({ page }) => {
+  const school = { ...HALL, id: 'f1000000-0000-4000-8000-0000000000a2', name: 'School' };
+  const state = { ...fresh(), recipients: DET_RECIPIENTS.items.map((r) => ({ ...r, status: 'waiting', collection: null })) as Record<string, unknown>[], view: { location: HALL } as Record<string, unknown> };
+  const seen = await mockApi(page, manager, {
+    ...detailRoutes(state),
+    [`POST /api/distributions/${DET_ID}/emergency-edit`]: () => ({}),
+    [`PATCH /api/distributions/${DET_ID}`]: () => { state.view = { location: school, title: 'Renamed' }; return {}; },
+  });
+  await page.goto(url);
+  const opener = page.getByRole('button', { name: en.distributions.detail.emergency.open });
+  await opener.press('Enter');
+  const panel = page.getByRole('region', { name: en.distributions.detail.emergency.title });
+  await expect(panel.getByRole('heading')).toBeFocused();
+  // any save on the page loads the distribution again: now at the school, renamed
+  const staff = page.getByRole('region', { name: en.distributions.form.staff });
+  await staff.getByRole('button', { name: en.distributions.detail.staff.change }).click();
+  await staff.getByRole('button', { name: en.distributions.detail.staff.save }).click();
+  await expect(page.locator('h1')).toHaveText('Renamed');
+  await panel.getByLabel(en.distributions.detail.emergency.reason).fill('The road is closed today');
+  const save = panel.getByRole('button', { name: en.distributions.detail.emergency.save });
+  await panel.getByLabel(en.distributions.form.date).fill('2026-12-28');
+  await expect(panel.getByRole('alert')).toHaveText(en.distributions.form.block.lateBeforeDate);
+  await expect(save).toBeDisabled();
+  await panel.getByLabel(en.distributions.form.lateUntil).fill('');
+  await save.click();
+  await expect(panel).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  expect(seen.filter((r) => r.path.endsWith('/emergency-edit')).map((r) => r.body)).toEqual([{ date: '2026-12-28', lateUntil: null, reason: 'The road is closed today' }]);
+});
+
+test('scheduling for today and adding a family: when the family call fails, trying again reaches it without sending the details again', async ({ page }) => {
+  const state = { ...fresh(), view: { location: HALL, status: 'pending', live: false } as Record<string, unknown> };
+  const seen = await mockApi(page, manager, { ...detailRoutes(state), [`PATCH /api/distributions/${DET_ID}`]: () => { state.view = { location: HALL, status: 'scheduled', live: true }; return {}; } });
+  let calls = 0;
+  await page.route(`**/api/distributions/${DET_ID}/recipients/*`, (route) => (route.request().method() !== 'DELETE' ? route.fallback() : ++calls === 1 ? route.fulfill({ status: 503, json: { error: 'unavailable', message: 'x' } }) : route.fulfill({ status: 200, json: {} })));
+  await page.goto(`${url}/edit`);
+  await page.getByLabel(en.distributions.form.status, { exact: true }).selectOption('scheduled');
+  await page.getByRole('button', { name: new RegExp(`^${en.distributions.form.remove}`) }).first().click();
+  const save = page.getByRole('button', { name: en.distributions.form.saveChanges, exact: true });
+  await save.click();
+  await expect(page.getByRole('alert').first()).toBeVisible();
+  await save.click();
+  await expect(page).toHaveURL(new RegExp(`${DET_ID}$`));
+  expect(calls).toBe(2);
+  expect(seen.filter((r) => r.method === 'PATCH')).toHaveLength(1);
+});

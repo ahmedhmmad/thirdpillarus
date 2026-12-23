@@ -57,6 +57,7 @@
     }
   },
   "errors_batch_not_found": "This migration batch was not found in the countries you can open. Reload the list and try again.",
+  "errors_cancel_collected": "Aid was already handed over in this distribution, so it cannot be cancelled or set back to pending. Close it instead; families who have not collected can be added to a new distribution.",
   "errors_client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
   "@errors_client_mismatch": {
     "placeholders": {
@@ -131,6 +132,12 @@
     }
   },
   "errors_cutoff_in_future": "The cutoff date cannot be later than today, because consent can only be recorded for people registered up to that date. Choose today or an earlier date.",
+  "errors_date_fixed_collected": "Aid was already handed over in this distribution, so its date stays {date}. To give families more time, set a later last collection date instead.",
+  "@errors_date_fixed_collected": {
+    "placeholders": {
+      "date": {}
+    }
+  },
   "errors_decision_needs_reopen": "Distribution {distributionRef} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask someone with the {needsPermission} permission to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening.",
   "@errors_decision_needs_reopen": {
     "placeholders": {
@@ -162,6 +169,12 @@
       "needsPermission": {}
     }
   },
+  "errors_distribution_live": "This distribution is running, so only its staff can be changed. If something urgent happened, someone with the {needsPermission} permission can make an emergency edit.",
+  "@errors_distribution_live": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
   "errors_distribution_not_downloadable": "This distribution is {status}, so it cannot be downloaded for offline use. Choose a distribution that is pending or scheduled.",
   "@errors_distribution_not_downloadable": {
     "placeholders": {
@@ -183,6 +196,13 @@
   "errors_dry_run_stale": "The data changed since this dry run (people, numbers or consent). Nothing was written. Run a new dry run, review it, then authorize that one.",
   "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
   "errors_duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
+  "errors_emergency_date_past": "The last collection date cannot be before today ({minDate}). Choose {minDate} or later.",
+  "@errors_emergency_date_past": {
+    "placeholders": {
+      "minDate": {}
+    }
+  },
+  "errors_emergency_not_live": "This distribution is not running today, so an emergency edit is not needed. Reload the page and use Edit, or ask a Country Manager to change it.",
   "errors_endpoint_account": "This API key cannot read the Twilio account. Check the Account SID and the API Key SID.",
   "errors_endpoint_content": "This API key cannot read message templates. Give it Content read access in Twilio.",
   "errors_endpoint_incoming_phone_numbers": "This API key cannot read phone numbers. Give it Phone Numbers read access in Twilio.",

@@ -34,8 +34,8 @@ export function FundNote({ badge }: { badge: FundBadge }) {
  * "suggested by program rule" block needs tags (Phase 5) and is not drawn. Candidates read their zakat status from the
  * household list; the API decides again when the family is added.
  */
-export function FamilyPicker({ countryId, rule, picked, listed, removed, canAdd, onAdd, onRemove, onToggleListed, onClear }: {
-  countryId: string; rule: FundRule; picked: Picked[]; listed: Listed[]; removed: ReadonlySet<string>; canAdd: boolean;
+export function FamilyPicker({ countryId, rule, picked, listed, removed, canAdd, people, onAdd, onRemove, onToggleListed, onClear }: {
+  countryId: string; rule: FundRule; picked: Picked[]; listed: Listed[]; removed: ReadonlySet<string>; canAdd: boolean; /** The distribution lists people, who are added from its page. */ people: boolean;
   onAdd: (p: Picked) => void; onRemove: (id: string) => void; onToggleListed: (id: string) => void; onClear: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -119,7 +119,7 @@ export function FamilyPicker({ countryId, rule, picked, listed, removed, canAdd,
             </div>
           )}
         </div>
-      ) : <p className="dl-hint">{t('distributions.form.addElsewhere')}</p>}
+      ) : people && <p className="dl-hint">{t('distributions.form.addElsewhere')}</p>}
     </section>
   );
 }

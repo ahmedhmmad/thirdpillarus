@@ -63,7 +63,7 @@ export class PackageService {
   }
 
   /**
-   * The distributions a phone can download: pending or scheduled, dated from 2 days ago to 14 days ahead in the country's time zone.
+   * The distributions a phone can download: pending or scheduled, from 14 days before the date to 2 days after the last collection day, in the country's time zone.
    * A held-trust distribution shows only to its assigned staff and to Country Managers (`lead`).
    */
   list(ctx: RequestCtx, countryId: string, lead: boolean): Promise<FieldDistributionHeader[]> {
@@ -76,7 +76,7 @@ export class PackageService {
           (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name) order by s.position), '[]'::json) from distribution_stations s where s.distribution_id = d.id) as stations
         from distributions d join countries c on c.id = d.country_id join locations l on l.id = d.location_id
         where d.country_id = ${countryId}::uuid and d.status in ('pending', 'scheduled')
-          and d.date between (now() at time zone c.time_zone)::date - ${WINDOW_DAYS_BACK}::int and (now() at time zone c.time_zone)::date + ${WINDOW_DAYS_AHEAD}::int
+          and coalesce(d.late_until, d.date) >= (now() at time zone c.time_zone)::date - ${WINDOW_DAYS_BACK}::int and d.date <= (now() at time zone c.time_zone)::date + ${WINDOW_DAYS_AHEAD}::int
           and (d.funding_source <> 'held_trust' or ${lead}::boolean
                or exists (select 1 from distribution_staff s where s.distribution_id = d.id and s.user_id = ${ctx.userId}::uuid))
         order by d.date, d.ref_code`.execute(tx)).rows;

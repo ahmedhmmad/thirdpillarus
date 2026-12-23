@@ -57,6 +57,7 @@
     }
   },
   "errors_batch_not_found": "لم يتم العثور على دفعة الترحيل هذه في الدول التي يمكنك فتحها. أعد تحميل القائمة وحاول مرة أخرى.",
+  "errors_cancel_collected": "سُلّمت مساعدات في هذا التوزيع، فلا يمكن إلغاؤه أو إعادته إلى «قيد الإعداد». أغلقه بدلًا من ذلك، ويمكن إضافة الأسر التي لم تستلم إلى توزيع جديد.",
   "errors_client_mismatch": "تسجيل الدخول هذا يخص تطبيق {expected} وليس التطبيق الذي تستخدمه، فتم رفضه. سجّل الدخول من جديد من هذا التطبيق.",
   "@errors_client_mismatch": {
     "placeholders": {
@@ -131,6 +132,12 @@
     }
   },
   "errors_cutoff_in_future": "لا يمكن أن يكون تاريخ الإغلاق بعد اليوم، لأن الموافقة تُسجَّل فقط لمن سُجّلوا حتى ذلك التاريخ. اختر اليوم أو تاريخًا أسبق.",
+  "errors_date_fixed_collected": "سُلّمت مساعدات في هذا التوزيع، فيبقى تاريخه {date}. لإعطاء الأسر وقتًا أطول، حدّد تاريخًا أبعد لآخر استلام.",
+  "@errors_date_fixed_collected": {
+    "placeholders": {
+      "date": {}
+    }
+  },
   "errors_decision_needs_reopen": "التوزيع {distributionRef} مغلق، فلا يمكن لهذا القرار نقل مساعدته أو عكسها ولم يُسجَّل شيء. اطلب من صاحب صلاحية {needsPermission} إعادة فتح التوزيع ثم قرّر من جديد. يمكن البتّ في إبقاء المساعدة كما سُجّلت دون إعادة الفتح.",
   "@errors_decision_needs_reopen": {
     "placeholders": {
@@ -162,6 +169,12 @@
       "needsPermission": {}
     }
   },
+  "errors_distribution_live": "هذا التوزيع جارٍ الآن، فلا يمكن تغيير شيء فيه إلا الموظفين. في الحالات الطارئة يستطيع صاحب صلاحية {needsPermission} إجراء تعديل طارئ.",
+  "@errors_distribution_live": {
+    "placeholders": {
+      "needsPermission": {}
+    }
+  },
   "errors_distribution_not_downloadable": "حالة هذا التوزيع {status}، فلا يمكن تنزيله للعمل دون اتصال. اختر توزيعاً قيد الانتظار أو مجدولاً.",
   "@errors_distribution_not_downloadable": {
     "placeholders": {
@@ -183,6 +196,13 @@
   "errors_dry_run_stale": "تغيّرت البيانات منذ هذه التجربة الجافة (الأشخاص أو الأرقام أو الموافقات). لم يُكتب شيء. أجرِ تجربة جافة جديدة وراجعها ثم أذن بها.",
   "errors_duplicate_already_reversed": "سبق عكس مساعدة هذا الاستلام الثاني، فلا يمكن نقلها إلى الصدقة أو عكسها مرة أخرى ولم يُسجَّل شيء. اختر الإبقاء كما سُجّل لإغلاق البند.",
   "errors_duplicate_name": "يوجد نوع مستند بهذا الاسم بالفعل. استخدم اسمًا مختلفًا أو عدّل النوع الموجود.",
+  "errors_emergency_date_past": "لا يمكن أن يكون آخر يوم للاستلام قبل اليوم ({minDate}). اختر {minDate} أو بعده.",
+  "@errors_emergency_date_past": {
+    "placeholders": {
+      "minDate": {}
+    }
+  },
+  "errors_emergency_not_live": "هذا التوزيع ليس جاريًا اليوم، فلا حاجة إلى تعديل طارئ. حدّث الصفحة واستخدم «تعديل»، أو اطلب من مدير الدولة تغييره.",
   "errors_endpoint_account": "لا تسمح Twilio لمفتاح API هذا بقراءة الحساب. تحقق من Account SID ومن API Key SID.",
   "errors_endpoint_content": "لا يستطيع مفتاح API هذا قراءة قوالب الرسائل. امنحه صلاحية قراءة Content في Twilio.",
   "errors_endpoint_incoming_phone_numbers": "لا يستطيع مفتاح API هذا قراءة أرقام الهاتف. امنحه صلاحية قراءة Phone Numbers في Twilio.",

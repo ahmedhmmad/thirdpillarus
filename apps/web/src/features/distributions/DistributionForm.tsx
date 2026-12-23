@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { AID_KINDS, FUND_RULES, Money, normalizeDigits, type AidKind, type CurrencyCode, type FundRule, type RecipientUnit } from '@bms/shared';
@@ -17,21 +17,19 @@ import { DateText } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { useMe } from '../auth/me';
-import { EMPTY_LOCATION, locationBody, locationReady, mapNote, searchUrl, type LocationForm, type LocationRow } from '../locations/locations-model';
 import {
   blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, sortKinds, suggestTitle, toCreatePayload, toUpdatePayload, totalMinor, withProgram,
   type DistributionForm, type ProgramDefaults,
 } from './distribution-model';
 import { settingsIn, type ProgramRow } from '../programs/program-model';
 import { FamilyPicker, type Listed, type Picked } from './FamilyPicker';
+import { LocationPicker, type PickedLocation } from './LocationPicker';
 import { StaffPicker, type AssignedStaff } from './StaffPicker';
-import '../locations/locations.css';
 import './distributions.css';
 
 interface ItemView { kind: AidKind; money: { amount: string; currency: CurrencyCode }; item: string | null }
-interface PickedLocation { id: string; name: string; address: string; directions: string | null; mapUrl: string }
 interface DistributionView {
-  id: string; refCode: string; title: string; status: string; date: string; startTime: string | null; endTime: string | null; lateUntil: string | null;
+  id: string; refCode: string; title: string; status: string; live?: boolean; date: string; startTime: string | null; endTime: string | null; lateUntil: string | null;
   programId: string; programNameAr: string; programNameEn: string; locationId: string; unit: RecipientUnit; fundRule: FundRule; fundingSource: string;
   currency: CurrencyCode; recipientsTotal: number; disclaimerEn: string | null; disclaimerAr: string | null; items: ItemView[]; location: PickedLocation; staff?: AssignedStaff[];
 }
@@ -39,7 +37,6 @@ interface RecipientView { id: string; householdRef: string | null; name: string;
 interface Refused { id: string; error: string; params?: Record<string, unknown> }
 interface AddResult { added: number; refused: Refused[] }
 
-const SEARCH_DEBOUNCE_MS = 300;
 const hhmm = (s: string | null): string => (s ? s.slice(0, 5) : '');
 
 /** Countries where the user can create and edit distributions. */
@@ -73,9 +70,9 @@ function FormScreen({ countryId, id, canAddLocation }: { countryId: string; id?:
   const countries = useCountries();
   const editing = id !== undefined;
   const programs = useQuery({ queryKey: ['programs'], queryFn: () => api<Page<ProgramRow>>('/api/programs?limit=200'), staleTime: 30 * 60_000, retry: false, enabled: !editing });
-  const view = useQuery({ queryKey: ['distribution', id], queryFn: () => api<DistributionView>(`/api/distributions/${encodeURIComponent(id ?? '')}`, { headers }), enabled: editing, retry: false });
+  const view = useQuery({ queryKey: ['distribution', id], queryFn: () => api<DistributionView>(`/api/distributions/${encodeURIComponent(id ?? '')}`, { headers }), enabled: editing, retry: false, gcTime: 0 }); // never start the form on an old copy
   const recipients = useQuery({
-    queryKey: ['distribution-recipients', id], retry: false, enabled: editing,
+    queryKey: ['distribution-recipients', id], retry: false, enabled: editing, gcTime: 0,
     queryFn: () => api<Page<RecipientView>>(`/api/distributions/${encodeURIComponent(id ?? '')}/recipients?limit=200`, { headers }),
   });
   const failed = (editing ? view.error ?? recipients.error : null) ?? programs.error ?? countries.error;
@@ -117,7 +114,10 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const qc = useQueryClient();
   const headers = { 'x-country-id': countryId };
   const editing = view !== undefined;
-  const locked = view?.status === 'closed' || view?.status === 'cancelled';
+  // The details last saved while adding or removing families failed: scheduling it for today locks the details, and trying again must still reach the families.
+  const [saved, setSaved] = useState<string | null>(null);
+  const live = view?.live === true && saved === null;
+  const locked = view?.status === 'closed' || view?.status === 'cancelled' || live;
   const itemsEditable = !editing || (view.status === 'pending' && view.recipientsTotal === 0);
 
   const currencies = [...new Set<CurrencyCode>([localCurrency, 'USD'])];
@@ -170,13 +170,16 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
         created.current = true;
         return { id: made.id, refused: await addRecipients(made.id) };
       }
-      await api(`/api/distributions/${id}`, { method: 'PATCH', headers, json: toUpdatePayload(eff, itemsEditable) });
+      const details = toUpdatePayload(eff, itemsEditable);
+      if (JSON.stringify(details) !== saved) await api(`/api/distributions/${id}`, { method: 'PATCH', headers, json: details });
+      setSaved(JSON.stringify(details));
       for (const rid of removed) await api(`/api/distributions/${id}/recipients/${rid}`, { method: 'DELETE', headers });
       return { id: id ?? '', refused: await addRecipients(id ?? '') };
     },
     onSuccess: async (r) => {
       keys.current = { create: newIdempotencyKey(), add: newIdempotencyKey() };
       created.current = false;
+      setSaved(null);
       await qc.invalidateQueries({ queryKey: ['distributions', countryId] });
       await qc.invalidateQueries({ queryKey: ['distribution', r.id] });
       await qc.invalidateQueries({ queryKey: ['distribution-recipients', r.id] });
@@ -195,7 +198,8 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   };
 
   const lockedNote = view?.status === 'closed' ? refusalText('distribution_closed', { needsPermission: 'approve_overrides' }, t)
-    : view?.status === 'cancelled' ? refusalText('distribution_cancelled', {}, t) : null;
+    : view?.status === 'cancelled' ? refusalText('distribution_cancelled', {}, t)
+    : live ? refusalText('distribution_live', { needsPermission: 'approve_overrides' }, t) : null;
   const kindLabel = (k: AidKind) => t(`distributions.kinds.${k}`);
   const toggleKind = (k: AidKind) => setForm((f) => {
     const next = f.kinds.includes(k) ? f.kinds.filter((x) => x !== k) : [...f.kinds, k];
@@ -372,7 +376,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
             </section>
 
             <FamilyPicker
-              countryId={countryId} rule={form.fundRule} picked={picked} listed={listedRows} removed={removed} canAdd={form.unit === 'household' && !locked}
+              countryId={countryId} rule={form.fundRule} picked={picked} listed={listedRows} removed={removed} canAdd={form.unit === 'household' && !locked} people={form.unit === 'person'}
               onAdd={(p) => setPicked((a) => [...a, p])} onRemove={(rid) => setPicked((a) => a.filter((p) => p.id !== rid))}
               onToggleListed={(rid) => setRemoved((s) => { const n = new Set(s); if (n.has(rid)) n.delete(rid); else n.add(rid); return n; })} onClear={() => setPicked([])}
             />
@@ -408,94 +412,5 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
         </form>
       </fieldset>
     </section>
-  );
-}
-
-/** Location (mockup): the chosen place as a card with Change, a search over saved locations, and an inline "Add a new location". */
-function LocationPicker({ countryId, chosen, canAdd, onPick }: { countryId: string; chosen: PickedLocation | null; canAdd: boolean; onPick: (l: PickedLocation) => void }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const headers = { 'x-country-id': countryId };
-  const [mode, setMode] = useState<'show' | 'pick' | 'new'>(chosen ? 'show' : 'pick');
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
-  const [nl, setNl] = useState<LocationForm>(EMPTY_LOCATION);
-  useEffect(() => {
-    const id = setTimeout(() => setQ(text.trim()), SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [text]);
-  const list = useQuery({
-    queryKey: ['locations', countryId, q], enabled: mode === 'pick', retry: false,
-    queryFn: () => api<Page<LocationRow>>(`/api/locations?${new URLSearchParams({ limit: '200', ...(q ? { q } : {}) })}`, { headers }),
-  });
-  const choices = (list.data?.items ?? []).filter((l) => l.active);
-  const create = useMutation({
-    mutationFn: () => api<LocationRow>('/api/locations', { headers, json: locationBody(nl) }),
-    onSuccess: async (l) => { onPick(l); setMode('show'); setNl(EMPTY_LOCATION); await qc.invalidateQueries({ queryKey: ['locations', countryId] }); },
-  });
-  const note = mapNote(nl.mapUrl);
-  const setF = (k: keyof LocationForm) => (v: string) => setNl((f) => ({ ...f, [k]: v }));
-  const preview = chosen
-    ? t('distributions.form.msgPreview', { name: chosen.name, address: chosen.address, directions: chosen.directions ? ` (${chosen.directions})` : '', map: chosen.mapUrl })
-    : t('distributions.form.msgPreviewNone');
-  return (
-    <div className="dl-loc">
-      <span className="dl-loc-head">
-        <span className="label" id="dl-loc-label">{t('distributions.form.location')}<span className="required" aria-hidden="true" /> <span className="dl-hint">{t('distributions.form.locationHelp')}</span></span>
-        <Link to="/locations" className="dl-link">{t('distributions.form.manageLocations')}<Chevron /></Link>
-      </span>
-      {mode === 'show' && chosen && (
-        <div className="dl-loc-card" role="group" aria-labelledby="dl-loc-label">
-          <span className="dl-loc-place">
-            <svg className="icon dl-pin" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" /></svg>
-            <span className="dl-loc-text">
-              <strong dir="auto">{chosen.name}</strong>
-              <span dir="auto">{chosen.address}</span>
-              {chosen.directions && <span className="dl-hint" dir="auto">{chosen.directions}</span>}
-              <a href={chosen.mapUrl} target="_blank" rel="noopener noreferrer" className="dl-link">{t('distributions.form.openMap')}</a>
-            </span>
-          </span>
-          <button type="button" className="neutral compact" onClick={() => { setText(''); setMode('pick'); }}>{t('distributions.form.change')}</button>
-        </div>
-      )}
-      {mode === 'pick' && (
-        <>
-          <input type="search" aria-label={t('distributions.form.searchLocations')} placeholder={t('distributions.form.searchLocationsPlaceholder')} value={text} onChange={(e) => setText(e.target.value)} />
-          {list.isError && !isCountryLocked(list.error) && <Notice kind="error">{apiErrorText(list.error, t)}</Notice>}
-          <div className="dl-list">
-            {list.isPending && <p className="dl-empty">{t('common.loading')}</p>}
-            {choices.map((l) => (
-              <button key={l.id} type="button" className="dl-loc-option" onClick={() => { onPick(l); setMode('show'); }}>
-                <strong dir="auto">{l.name}</strong><span dir="auto">{l.address}</span>
-              </button>
-            ))}
-            {list.data && choices.length === 0 && <p className="dl-empty">{t('distributions.form.noLocations')}</p>}
-            {canAdd && <button type="button" className="dl-loc-option add" onClick={() => { setNl(EMPTY_LOCATION); create.reset(); setMode('new'); }}>{t('distributions.form.addLocation')}</button>}
-          </div>
-        </>
-      )}
-      {mode === 'new' && (
-        <div className="dl-newloc">
-          <Field id="dl-nl-name" label={t('locations.name')} required>{(fid, a) => <TextInput id={fid} {...a} value={nl.name} onValueChange={setF('name')} placeholder={t('locations.namePlaceholder')} />}</Field>
-          <Field id="dl-nl-address" label={t('locations.address')} required>{(fid, a) => <TextInput id={fid} {...a} value={nl.address} onValueChange={setF('address')} />}</Field>
-          <div className="lc-steps">
-            <span>{t('locations.steps')}</span>
-            <a className="lc-link-primary" href={searchUrl(nl, '')} target="_blank" rel="noopener noreferrer">{t('locations.searchMaps')}</a>
-          </div>
-          <div className="field">
-            <label htmlFor="dl-nl-map" className="label">{t('locations.mapLink')}<span className="required" aria-hidden="true" /></label>
-            <input id="dl-nl-map" type="url" dir="ltr" aria-required="true" aria-invalid={note === 'bad' ? true : undefined} aria-describedby="dl-nl-map-note" value={nl.mapUrl} onChange={(e) => setF('mapUrl')(e.target.value)} placeholder={t('locations.mapPlaceholder')} />
-            <span id="dl-nl-map-note" className="dl-hint">{t(note === 'empty' ? 'locations.mapNoteEmpty' : note === 'ok' ? 'locations.mapNoteOk' : 'locations.mapNoteBad')}</span>
-          </div>
-          <Field id="dl-nl-dir" label={t('locations.directions')}>{(fid) => <TextInput id={fid} value={nl.directions} onValueChange={setF('directions')} />}</Field>
-          <div className="dl-actions">
-            <button type="button" className="primary" disabled={!locationReady(nl) || create.isPending} onClick={() => create.mutate()}>{t('distributions.form.saveLocation')}</button>
-            <button type="button" className="neutral" onClick={() => setMode(chosen ? 'show' : 'pick')}>{t('common.cancel')}</button>
-          </div>
-          {create.isError && !isCountryLocked(create.error) && <Notice kind="error">{apiErrorText(create.error, t)}</Notice>}
-        </div>
-      )}
-      <div className="dl-preview"><span className="label">{t('distributions.form.messagePreview')}</span><span dir="auto">{preview}</span></div>
-    </div>
   );
 }
