@@ -25,7 +25,7 @@ function Editor({ country }: { country: CountryRow }) {
   const m = useMutation({
     mutationFn: async (fn: () => Promise<{ unlocked?: boolean } | undefined>) => fn(),
     onSuccess: async (r) => {
-      setMsg(r && 'unlocked' in r ? t(r.unlocked ? 'countries.unlocked' : 'countries.unlockPending') : null);
+      setMsg(r && 'unlocked' in r ? t('countries.unlocked') : null);
       await qc.invalidateQueries({ queryKey: ['countries'] });
     },
   });

@@ -128,29 +128,27 @@ describe('countries and programs', () => {
     await h.post(`/api/countries/${wb}/lock`, a, { reason: 'again' }).expect(409);
   });
 
-  it('unlock by same admin twice is refused; by a second admin succeeds', async () => {
-    const a1 = await h.login(await h.newUser([[gz, 'system_admin']]));
-    const a2 = await h.login(await h.newUser([[gz, 'system_admin']]));
-    const cm = await h.login(await h.newUser([[gz, 'country_manager']]));
-    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'drill' }).expect(201);
-    await h.post(`/api/countries/${eg}/unlock`, cm, {}).expect(403);
-    const first = await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(202);
-    expect(first.body).toMatchObject({ unlocked: false, approvals: 1 });
-    await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(409);
-    expect((await h.admin<{ locked_at: Date | null }>(`select locked_at from countries where id=$1`, [eg]))[0]!.locked_at).not.toBeNull();
-    const second = await h.post(`/api/countries/${eg}/unlock`, a2, {}).expect(201);
-    expect(second.body).toMatchObject({ unlocked: true, approvals: 2 });
-    expect((await h.admin<{ locked_at: Date | null }>(`select locked_at from countries where id=$1`, [eg]))[0]!.locked_at).toBeNull();
-    await h.post(`/api/countries/${eg}/unlock`, a2, {}).expect(409); // not locked
-  });
+  it('one System Admin alone unlocks a country, even the one who locked it; the audit log says who', async () => {
+    const adminUser = await h.newUser([[gz, 'system_admin']]);
+    const other = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const admin = await h.login(adminUser);
+    const cm = await h.login(await h.newUser([[eg, 'country_manager'], [gz, 'country_manager']]));
+    const lockedAt = async () => (await h.admin<{ locked_at: Date | null }>(`select locked_at from countries where id=$1`, [eg]))[0]!.locked_at;
 
-  it('approvals older than 24 h do not count', async () => {
-    const a1 = await h.login(await h.newUser([[gz, 'system_admin']]));
-    const a2 = await h.login(await h.newUser([[gz, 'system_admin']]));
-    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'stale test' }).expect(201);
-    await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(202);
-    await h.admin(`update country_unlock_approvals set approved_at = now() - interval '25 hours' where country_id=$1 and consumed_at is null`, [eg]);
-    const r = await h.post(`/api/countries/${eg}/unlock`, a2, {}).expect(202);
-    expect(r.body).toMatchObject({ unlocked: false, approvals: 1 });
+    await h.post(`/api/countries/${eg}/lock`, admin, { reason: 'drill' }).expect(201);
+    await h.post(`/api/countries/${eg}/unlock`, cm, {}).expect(423); // a Country Manager cannot
+    expect(await lockedAt()).not.toBeNull();
+
+    const r = await h.post(`/api/countries/${eg}/unlock`, admin, {}).expect(201);
+    expect(r.body).toEqual({ unlocked: true });
+    expect(await lockedAt()).toBeNull();
+    const audit = await h.admin<{ user_id: string }>(`select user_id from audit_log where action='country_unlock' and context->>'countryId'=$1`, [eg]);
+    expect(audit.map((a) => a.user_id)).toEqual([adminUser.id]);
+    await h.post(`/api/countries/${eg}/unlock`, admin, {}).expect(409); // not locked
+
+    // another System Admin may open what this one locked
+    await h.post(`/api/countries/${eg}/lock`, admin, { reason: 'drill 2' }).expect(201);
+    await h.post(`/api/countries/${eg}/unlock`, other, {}).expect(201);
+    expect(await lockedAt()).toBeNull();
   });
 });

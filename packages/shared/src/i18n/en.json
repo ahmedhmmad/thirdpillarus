@@ -286,7 +286,6 @@
     "saveSetting": "Save setting",
     "lock": "Lock country",
     "unlock": "Unlock country",
-    "unlockPending": "Unlock recorded. A second system admin must approve within 24 hours.",
     "unlocked": "Country unlocked.",
     "edit": "Edit",
     "noSettings": "No settings",
