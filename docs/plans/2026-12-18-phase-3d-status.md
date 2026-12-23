@@ -1,6 +1,6 @@
 # Phase 3d status and sequencing
 
-Phase 3d is in progress. See `2026-12-18-bms-phase-3d-field-extended.md` for the implementation plan.
+The software of Phase 3d is complete on this branch, apart from iPhone builds and family intake on the phone, which are not part of it. It has not been tested on real phones. See `2026-12-18-bms-phase-3d-field-extended.md` for the implementation plan and `2026-12-22-phase-3d-completion.md` for the completion rules.
 
 ## Roadmap dependency
 
@@ -14,17 +14,17 @@ The December 18 completion brief on `feat/3c-followups` permits Phase 3d work in
 - The package response can carry a separately signed, distribution-scoped staff credential. The phone checks its signature and expiry. A loopback test exercises pinned TLS, local roster checks, transactional queue writes, conflicting retries and duplicate reporting. It uses a temporary test certificate.
 - An assigned Android lead can register a per-distribution certificate fingerprint and start or stop hosting. OkHttp TLS generates the certificate on the host. The key stays in platform secure storage. Migration 0099 stores only the public pin and assignment. The shared package schema adds optional hub metadata to the first signed chunk. The relay requires the registered device and a valid scanner credential.
 - For a device test, enable the Android hotspot, register the hub online and download fresh scanner packages after registration. Join the hotspot on the scanners. The Android scanner tries the Wi-Fi gateway on port 38443 when the API gives no answer. It retains a copy of an acknowledged handover under the original UUID. A duplicate reports the original staff member and time.
-- Test backup takeover, receipt recovery across process death, delayed uploads, iOS discovery and three-phone operation before deployment. Transfer requires the primary to drain and release online. A supervisor approves the replacement, then scanners refresh their signed lists. An unreachable primary cannot be overridden offline. The host currently requires the Android hotspot to be enabled manually.
+- Test backup takeover, receipt recovery across process death, delayed uploads, iOS discovery and three-phone operation before deployment. A planned transfer requires the primary to send its queue and release online. If the primary is lost or broken, the new host says so with a reason. In both cases a supervisor approves with a PIN, the new host needs internet to register, and scanners then download the distribution again. While it hosts, the phone runs an Android foreground service so that a locked screen should not stop it. The host currently requires the Android hotspot to be enabled manually.
 - Supervisor approval uses distribution-specific six-digit PINs and Argon2. Five failures lock the credential. Refresh packages after enrollment so a hub can check a scanner's supervisor. Verify the signed policy for the assigned country.
-- Queue recovery authorizes only declared items on the original device for the original staff member. The audited session is short lived and exits after sending. A deactivated user's handovers need review.
+- Queue recovery authorizes only declared items on the original device for the original staff member. The audited session is short lived and exits after sending. A deactivated user's handovers need review. Aid already given is recorded for review, not refused, when the distribution is pending, closed or cancelled or when the receipt is missing.
 - An assigned list can enable a separate offline assistance form for pooled aid. The phone UUID is the event identifier on retry.
-- Signed lists with heldReview enable offline trust handovers. Their event is recorded immediately but the balance does not change until an independent manager approves and Finance posts it. Use Needs review, Money. A rejection leaves the original record flagged for correction. Do not re-enter it as a new payment.
+- Signed lists with heldReview enable offline trust handovers. Their event is recorded immediately but the balance does not change until an independent manager approves and Finance posts it. Use Needs review, Money. A Country Manager or Finance can reject it, and a Country Manager can move it to sadaqah. A Country Manager's rejection reverses the record at once. A Finance rejection opens a reversal request that a Country Manager decides. A payout or a wakalah revocation is refused while handovers wait.
 - Camera attachments are optional JPEGs. They cannot replace a cash receipt. Each is encrypted before queue storage and uploaded only after its collection is accepted. Refresh lists to receive the attachments capability.
 - Migrations 0099 through 0106 and their compatible API are prerequisites for all features. An APK by itself cannot enable them. Do not discard queued records when upgrading.
 
 ## Remaining verification
 
-See [device test results](2026-12-20-field-device-test-results.md). Verify the device journeys with synthetic accounts, including recovery after loss of connectivity and a three-phone hub. Check Linux visual baselines in CI. Confirm iOS builds and signing on macOS before release. No paid macOS CI has been added.
+See [device test results](2026-12-20-field-device-test-results.md). Verify the device journeys with synthetic accounts, including recovery after loss of connectivity and a three-phone hub. Test the hub with its screen locked, the hotspot connection of the scanners, and the notification permission prompt. Confirm iOS builds and signing on macOS before release. No paid macOS CI has been added.
 
 ## Design coverage
 
