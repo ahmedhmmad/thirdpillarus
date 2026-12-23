@@ -204,7 +204,7 @@ export class InvitationsService {
   async create(ctx: RequestCtx, countryId: string, input: InvitationInput): Promise<{ id: string; status: InvitationStatus }> {
     return withTx(ctx, async (tx) => {
       const c = await this.country(tx, countryId);
-      if (!c.applicationsOpen) throw new InvitationError('applications_off', 'Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch them on in the country settings.');
+      if (!c.applicationsOpen) throw new InvitationError('applications_off', 'Applications are switched off for this country, so invitations cannot be sent. A System Admin can switch them on in the country settings.');
       const p = this.prepare(input, c);
       if ('problem' in p) throw new InvitationError(PROBLEM_CODE[p.problem], PROBLEM_TEXT[p.problem]!);
       const refused = await this.refusal(tx, c, p);
@@ -252,7 +252,7 @@ export class InvitationsService {
     }
     return withTx(ctx, async (tx) => {
       const probe = await this.country(tx, countryId);
-      if (!probe.applicationsOpen) throw new InvitationError('applications_off', 'Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch them on in the country settings.');
+      if (!probe.applicationsOpen) throw new InvitationError('applications_off', 'Applications are switched off for this country, so invitations cannot be sent. A System Admin can switch them on in the country settings.');
       const { checks, ready, c } = await this.checkRows(tx, countryId, rows);
       for (const r of ready) await this.insert(tx, c, r.p);
       const refused = checks.filter((x) => x.problem !== null).map((x) => ({ row: x.row, reason: x.problem! }));
@@ -313,7 +313,7 @@ export class InvitationsService {
       if (old.status === 'submitted') throw new InvitationError('invitation_submitted', 'This family already sent an application, so there is nothing to resend.');
       if (old.status === 'cancelled') throw new InvitationError('invitation_cancelled', 'This invitation was cancelled. Invite the person again instead.');
       const c = await this.country(tx, countryId);
-      if (!c.applicationsOpen) throw new InvitationError('applications_off', 'Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch them on in the country settings.');
+      if (!c.applicationsOpen) throw new InvitationError('applications_off', 'Applications are switched off for this country, so invitations cannot be sent. A System Admin can switch them on in the country settings.');
 
       const oldPhone = old.e164 ?? '';
       const p = this.prepare({

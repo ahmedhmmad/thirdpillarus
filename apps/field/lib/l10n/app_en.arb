@@ -47,7 +47,7 @@
       "minVersion": {}
     }
   },
-  "errors_applications_off": "Applications are switched off for this country, so invitations cannot be sent. A Country Manager can switch applications on in the country settings.",
+  "errors_applications_off": "Applications are switched off for this country, so invitations cannot be sent. A System Admin can switch applications on in the country settings.",
   "errors_assistance_not_on_list": "This person is not in a family on this distribution, or the program is not the one it pays for, so the aid was not saved. Ask a Country Manager to check the list, or log the aid on the web.",
   "errors_auth_token_invalid": "Twilio did not accept this Auth Token for the account, so nothing was saved and the current settings are unchanged. Copy the Auth Token again from the Twilio console and try again.",
   "errors_batch_not_applied": "This batch has not been applied (status: {status}), so there is nothing to undo.",
@@ -622,7 +622,7 @@
   "errors_sheet_removed": "This file was removed from the signed sheets and cannot be attached again. Upload it again, then attach it.",
   "errors_signature_self_test_failed": "The webhook signature check failed with this Auth Token, so nothing was saved and the current settings are unchanged. Ask the system administrator to look at the logs if it keeps happening.",
   "errors_snapshot_stale": "The dashboard figures changed since you opened the page. Reload the dashboard, then export again.",
-  "errors_spouse_cards_off": "Spouse cards are switched off for this country, so only the head of household can hold a card. A Country Manager can switch them on in the country settings.",
+  "errors_spouse_cards_off": "Spouse cards are switched off for this country, so only the head of household can hold a card. A System Admin can switch them on in the country settings.",
   "errors_staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
   "@errors_staff_not_assigned": {
     "placeholders": {
