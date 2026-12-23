@@ -92,7 +92,7 @@ export class TokensService {
       throw new DistributionError('holder_invalid', `The card holder must be the living head of household or spouse of the household ${ref}. Pick one of them.`, { householdRef: ref });
     }
     if (role === 'spouse' && !(await this.spouseCardsOn(tx, countryId))) {
-      throw new DistributionError('spouse_cards_off', 'Spouse cards are switched off for this country, so only the head of household can hold a card. A Country Manager can switch them on in the country settings.');
+      throw new DistributionError('spouse_cards_off', 'Spouse cards are switched off for this country, so only the head of household can hold a card. A System Admin can switch them on in the country settings.');
     }
     return { personId: p.id, name: p.name, role };
   }
