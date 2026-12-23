@@ -21,6 +21,7 @@ import { canRequestReversal, ltr, exceptionCounts, isOpen, kpiExceptions, perUni
 import { FundingTable } from './FundingTable';
 import { RecipientRow } from './RecipientRow';
 import { SignedSheets } from './SignedSheets';
+import { StaffPanel } from './StaffPanel';
 import { StationsPanel } from './StationsPanel';
 import './distributions.css';
 
@@ -82,7 +83,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const readOnly = !permissions.includes('distributions');
   const perms = {
     collecting: d.status === 'scheduled' && !readOnly, afterMainDay,
-    canReverse: canRequestReversal(permissions), readOnly,
+    canReverse: canRequestReversal(permissions), readOnly, seeFiles: permissions.includes('records'),
   };
   const editable = d.status === 'pending' || (d.status === 'scheduled' && !d.live);
   const q = text.trim().toLowerCase();
@@ -141,6 +142,8 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
           {funding.isError && !isCountryLocked(funding.error) && <Notice kind="error">{apiErrorText(funding.error, t)}</Notice>}
 
           <StationsPanel dist={d} rows={rows} countryId={countryId} lang={lang} onChanged={refresh} readOnly={readOnly} />
+
+          <StaffPanel dist={d} countryId={countryId} onChanged={refresh} readOnly={readOnly} />
 
           <section className="card dd-card dd-recipients" aria-labelledby="dd-h-recipients">
             <div className="dd-card-head">

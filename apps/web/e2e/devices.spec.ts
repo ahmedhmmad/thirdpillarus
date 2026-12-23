@@ -58,7 +58,7 @@ async function closeWithFilesPending(page: Page, me: typeof manager) {
 test('a Country Manager sees the missing count and can Close anyway with a reason', async ({ page }) => {
   await closeWithFilesPending(page, manager);
   const dialog = page.getByRole('alertdialog', { name: 'Close anyway' });
-  await expect(dialog).toContainText('3 signature or thumbprint files have not reached the server');
+  await expect(dialog).toContainText('Files still missing: 3');
   await expect(dialog.getByRole('button', { name: 'Close anyway' })).toBeDisabled();
   const sent = page.waitForRequest((r) => r.url().endsWith('/close') && !!r.postDataJSON()?.closeWithMissingFiles);
   await dialog.getByLabel('Why close with files missing').fill('The phone was lost');

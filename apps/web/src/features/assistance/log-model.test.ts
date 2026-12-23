@@ -121,6 +121,8 @@ describe('logErrorText', () => {
     expect(text(ar, 'ar', big)).not.toMatch(/assistance\.err/);
     const q = new ApiError(422, { error: 'validation_failed', issues: [{ path: ['quantity'], message: 'quantity_too_large: x' }] });
     expect(logErrorText(q, 'en').key).toBe('assistance.err.quantityTooLarge');
+    // held zakat that handovers waiting in Needs review already gave to the family
+    expect(logErrorText(new ApiError(409, { error: 'held_handovers_waiting', params: { count: 2 } }), 'en')).toEqual({ key: 'ledger.err.heldHandoversWaiting', vars: { action: 'spend', count: '2' } });
   });
   it('a missing proof document type says to ask an administrator', () => {
     expect(text(en, 'en', new ApiError(0, { error: 'no_proof_document_type' }))).toMatch(/administrator/);

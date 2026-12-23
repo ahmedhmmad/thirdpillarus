@@ -1,4 +1,4 @@
-import { ApiError, readCookie } from './client';
+import { api, ApiError, readCookie } from './client';
 
 /** GETs a file the API sends as an attachment and saves it under `name`. Throws ApiError with the server's reason when it refuses. */
 export async function downloadFile(path: string, opts: { countryId: string; lang: 'en' | 'ar'; name: string }): Promise<void> {
@@ -15,4 +15,10 @@ export async function downloadFile(path: string, opts: { countryId: string; lang
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Asks for the short-lived link to a private file and opens it in a new tab. The API records each request as an opening, so call it only on a click. */
+export async function openFile(path: string, countryId: string): Promise<void> {
+  const r = await api<{ url: string }>(path, { headers: { 'x-country-id': countryId }, cache: 'no-store' });
+  window.open(r.url, '_blank', 'noopener,noreferrer');
 }

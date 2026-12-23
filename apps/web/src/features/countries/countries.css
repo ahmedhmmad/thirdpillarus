@@ -28,11 +28,3 @@
 .ct-check input { inline-size: auto; margin-block-start: var(--sp-2); }
 .ct-hint { display: block; margin: 0; font-size: var(--fs-meta); font-weight: 400; color: var(--c-slate); overflow-wrap: anywhere; }
 .ct-check-row { display: flex; flex-direction: column; gap: var(--sp-2); }
-
-.ct-editor .ct-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 48px;
-}
-.ct-editor .ct-option input { inline-size: auto; }

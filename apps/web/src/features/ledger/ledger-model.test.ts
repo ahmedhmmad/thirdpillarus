@@ -101,10 +101,10 @@ const holder = (over: Partial<Holder>): Holder => ({
 describe('helpers', () => {
   it('knows when another wakalah stays live (not revoked, no end or ending today or later)', () => {
     const h = holder({ wakalahs: [
-      { id: 'a', scopes: ['orphan'], validFrom: '2026-01-01', validUntil: null, status: 'active' },
-      { id: 'b', scopes: ['rent'], validFrom: '2026-01-01', validUntil: '2026-12-14', status: 'active' },
-      { id: 'c', scopes: ['rent'], validFrom: '2026-01-01', validUntil: '2026-12-01', status: 'expired' },
-      { id: 'd', scopes: ['rent'], validFrom: '2027-01-01', validUntil: null, status: 'future' },
+      { id: 'a', scopes: ['orphan'], validFrom: '2026-01-01', validUntil: null, revokedAt: null, status: 'active' },
+      { id: 'b', scopes: ['rent'], validFrom: '2026-01-01', validUntil: '2026-12-14', revokedAt: null, status: 'active' },
+      { id: 'c', scopes: ['rent'], validFrom: '2026-01-01', validUntil: '2026-12-01', revokedAt: null, status: 'expired' },
+      { id: 'd', scopes: ['rent'], validFrom: '2027-01-01', validUntil: null, revokedAt: null, status: 'future' },
     ] });
     expect(otherLiveWakalahs(h, 'a', '2026-12-14')).toBe(true);
     expect(otherLiveWakalahs(holder({ wakalahs: [h.wakalahs[0]!, h.wakalahs[2]!] }), 'a', '2026-12-14')).toBe(false);
@@ -126,6 +126,7 @@ describe('ledgerErrorText: every refusal says why and what is needed, in en and 
     [422, 'not_eligible', {}], [422, 'wakalah_scope', {}], [422, 'no_wakalah', {}], [422, 'not_enrolled', {}], [422, 'program_country', {}], [422, 'person_household', {}],
     [403, 'forbidden_fund', {}], [409, 'possible_duplicate', { previous: { eventDate: '2026-11-30', amount: '165.00', currency: 'ILS' } }],
     [422, 'validation_failed', { issues: [{ code: 'invalid_cursor' }] }], [422, 'validation_failed', { issues: [{ code: 'custom' }] }],
+    [409, 'held_handovers_waiting', { params: { count: 3 } }],
     [403, 'forbidden', {}], [404, 'not_found', {}], [500, 'internal_error', {}],
   ];
   it('has an en and an ar text for every code and action, with no unfilled placeholder', () => {
@@ -159,6 +160,29 @@ describe('ledgerErrorText: every refusal says why and what is needed, in en and 
     expect(en.t(n.key, n.vars)).toMatch(/press the button again; it will not be saved twice/);
     const l = ledgerErrorText(new TypeError('fetch failed'), 'load', 'en', tEn);
     expect(en.t(l.key, l.vars)).toMatch(/reload the page/);
+  });
+
+  it('a payout refused because handovers wait says how many, who decides them and where', () => {
+    const t = (i18n: typeof en, lang: 'en' | 'ar', action: 'revoke' | 'payout', body: object) => {
+      const r = ledgerErrorText(new ApiError(409, { error: 'held_handovers_waiting', message: 'English for logs', ...body }), action, lang, (k) => i18n.t(k));
+      return i18n.t(r.key, r.vars);
+    };
+    for (const body of [{ params: { count: 3 } }, { count: 3 }]) {
+      const text = t(en, 'en', 'revoke', body);
+      expect(text).toMatch(/^3 handovers paid from this person's held zakat still wait for a decision/);
+      expect(text).toMatch(/Country Manager/);
+      expect(text).toMatch(/Finance/);
+      expect(text).toMatch(/Needs review/);
+      expect(text).toMatch(/wakalah was not revoked/);
+      const arabic = t(ar, 'ar', 'revoke', body);
+      expect(arabic).toMatch(/3 عمليات تسليم/);
+      expect(arabic).toMatch(/مدير الدولة/);
+      expect(arabic).toMatch(/المالية/);
+    }
+    expect(t(en, 'en', 'payout', { params: { count: 1 } })).toMatch(/^1 handover paid from this person's held zakat still waits for a decision, so nothing was paid out/);
+    // a spend or a conversion that the waiting handovers leave no money for
+    const spend = ledgerErrorText(new ApiError(409, { error: 'held_handovers_waiting', params: { count: 2 } }), 'spend', 'en', tEn);
+    expect(en.t(spend.key, spend.vars)).toMatch(/still wait for a decision, so nothing was saved/);
   });
 
   it('a stale cursor reuses the shared "list changed" text', () => {

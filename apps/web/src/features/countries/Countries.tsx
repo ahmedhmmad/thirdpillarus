@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries, type CountryRow } from '../../api/hooks';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
@@ -51,7 +52,7 @@ function Editor({ country }: { country: CountryRow }) {
           ? <button type="button" onClick={() => guarded(() => api<{ unlocked: boolean }>(`${base}/unlock`, { method: 'POST', json: {} }), false)}>{t('countries.unlock')}</button>
           : <button type="button" className="danger compact" onClick={() => guarded(() => api(`${base}/lock`, { json: { reason } }))}>{t('countries.lock')}</button>}
       </p>
-      {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
+      {m.isError && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
       <CountryMessagingSettings country={country} />
     </div>

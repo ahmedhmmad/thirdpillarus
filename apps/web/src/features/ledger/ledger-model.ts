@@ -321,6 +321,7 @@ const CODES: Record<string, string> = {
   person_household: 'personHousehold',
   forbidden_fund: 'forbiddenFund',
   possible_duplicate: 'duplicate',
+  held_handovers_waiting: 'heldHandoversWaiting',
 };
 
 /**
@@ -332,7 +333,7 @@ export function ledgerErrorText(
   e: unknown, action: LedgerAction, lang: Lang, t: (key: string) => string, ctx: { from?: string; to?: string; date?: string } = {},
 ): Text {
   if (!(e instanceof ApiError)) return { key: 'ledger.err.network', vars: { action } };
-  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; issues?: Array<{ code?: string }>; currency?: unknown; revokedAt?: unknown; previous?: { eventDate?: string; amount?: string; currency?: CurrencyCode } };
+  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; issues?: Array<{ code?: string }>; currency?: unknown; revokedAt?: unknown; count?: unknown; params?: { count?: unknown }; previous?: { eventDate?: string; amount?: string; currency?: CurrencyCode } };
   const code = typeof b.error === 'string' ? b.error : '';
   if (code === 'validation_failed') {
     if ((b.issues?.[0] as { message?: string } | undefined)?.message?.startsWith('amount_too_large')) return { key: 'assistance.err.amountTooLarge', vars: {} };
@@ -352,6 +353,8 @@ export function ledgerErrorText(
         action, from: ctx.from ?? '', to: ctx.to ?? '', currency: typeof b.currency === 'string' ? b.currency : '',
         date: day(b.revokedAt),
         previousDate: day(b.previous?.eventDate),
+        // held_handovers_waiting: how many handovers still wait for a decision in Needs review
+        count: String(b.params?.count ?? b.count ?? ''),
       },
     };
   }

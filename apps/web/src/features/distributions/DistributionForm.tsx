@@ -24,6 +24,7 @@ import {
 } from './distribution-model';
 import { settingsIn, type ProgramRow } from '../programs/program-model';
 import { FamilyPicker, type Listed, type Picked } from './FamilyPicker';
+import { StaffPicker, type AssignedStaff } from './StaffPicker';
 import '../locations/locations.css';
 import './distributions.css';
 
@@ -32,10 +33,9 @@ interface PickedLocation { id: string; name: string; address: string; directions
 interface DistributionView {
   id: string; refCode: string; title: string; status: string; date: string; startTime: string | null; endTime: string | null; lateUntil: string | null;
   programId: string; programNameAr: string; programNameEn: string; locationId: string; unit: RecipientUnit; fundRule: FundRule; fundingSource: string;
-  currency: CurrencyCode; recipientsTotal: number; disclaimerEn: string | null; disclaimerAr: string | null; items: ItemView[]; location: PickedLocation; staff?: Array<{ userId: string }>;
+  currency: CurrencyCode; recipientsTotal: number; disclaimerEn: string | null; disclaimerAr: string | null; items: ItemView[]; location: PickedLocation; staff?: AssignedStaff[];
 }
 interface RecipientView { id: string; householdRef: string | null; name: string; size: number; status: string; fund: 'zakat' | 'sadaqah' | null }
-interface StaffRow { id: string; name: string }
 interface Refused { id: string; error: string; params?: Record<string, unknown> }
 interface AddResult { added: number; refused: Refused[] }
 
@@ -337,7 +337,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
                 </label>
               )}
 
-              {form.heldTrust && form.fundRule === 'zakat_only' && <StaffPicker countryId={countryId} chosen={form.staffIds} onChange={(ids) => set('staffIds', ids)} />}
+              <StaffPicker countryId={countryId} held={form.heldTrust && form.fundRule === 'zakat_only'} chosen={form.staffIds} assigned={view?.staff ?? []} onChange={(ids) => set('staffIds', ids)} />
 
               <LocationPicker countryId={countryId} chosen={location} canAdd={canAddLocation} onPick={(l) => { setLocation(l); set('locationId', l.id); }} />
 
@@ -497,25 +497,5 @@ function LocationPicker({ countryId, chosen, canAdd, onPick }: { countryId: stri
       )}
       <div className="dl-preview"><span className="label">{t('distributions.form.messagePreview')}</span><span dir="auto">{preview}</span></div>
     </div>
-  );
-}
-
-/** Held-trust only: who may record collections. The country's staff who hold `distributions`; at least one is needed. */
-function StaffPicker({ countryId, chosen, onChange }: { countryId: string; chosen: string[]; onChange: (ids: string[]) => void }) {
-  const { t } = useTranslation();
-  const staff = useQuery({ queryKey: ['distribution-staff', countryId], retry: false, queryFn: () => api<StaffRow[]>('/api/distributions/staff', { headers: { 'x-country-id': countryId } }) });
-  const toggle = (id: string) => onChange(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
-  return (
-    <fieldset className="pill-group dl-staff" aria-describedby="dl-staff-help">
-      <legend>{t('distributions.form.staff')}<span className="required" aria-hidden="true" /></legend>
-      <span id="dl-staff-help" className="dl-hint">{t('distributions.form.staffHelp')}</span>
-      {staff.isPending && <p className="dl-hint">{t('common.loading')}</p>}
-      {staff.isError && !isCountryLocked(staff.error) && <Notice kind="error">{apiErrorText(staff.error, t)}</Notice>}
-      <div className="pill-choices">
-        {(staff.data ?? []).map((s) => (
-          <label key={s.id} className="pill-choice"><input type="checkbox" checked={chosen.includes(s.id)} onChange={() => toggle(s.id)} /><span dir="auto">{s.name}</span></label>
-        ))}
-      </div>
-    </fieldset>
   );
 }

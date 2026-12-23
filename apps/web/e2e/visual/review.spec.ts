@@ -107,7 +107,7 @@ const poolReversal = {
 };
 const flaggedEvent = (id: string, flags: string[]) => ({
   id, type: 'food_parcel', typeOther: null, amount: '555.00', currency: 'EGP', usdAmount: '11.10', fundingSource: 'pool', eventDate: '2026-12-01', flags,
-  createdBy: 'someone-else', person: { id: MONEY_PERSON.id, nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, householdRefCode: 'TP-EG-00418', program: { id: PROG, nameAr: 'غذاء', nameEn: 'Food' },
+  createdBy: 'someone-else', person: { id: MONEY_PERSON.id, nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, householdRefCode: 'TP-EG-00418', program: { id: PROG, nameAr: 'غذاء', nameEn: 'Food' }, reviewReasons: [], recordedBy: null, clockGap: false,
 });
 
 // A family's reply: the "New reply" card links to the household's Communications tab and can be marked handled.

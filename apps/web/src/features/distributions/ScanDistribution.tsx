@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { isCountryLocked } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import { DISTRIBUTION_DENY_REASONS, Money, OVERRIDE_REASONS } from '@bms/shared';
+import { DISTRIBUTION_DENY_REASONS, Money, OVERRIDE_REASONS, type CurrencyCode } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { useCountries } from '../../api/hooks';
@@ -19,7 +19,7 @@ import { newCollectionId, stepFor, toCollectionInput, type ScanRecipient, type S
 import './scan.css';
 
 type Step = 'scan' | ScanStep | 'override' | 'deny' | 'dupoverride' | 'done' | 'denied';
-interface DistributionHead { title: string; currency: string; recipientsTotal: number; recipientsCollected: number; stations?: { id: string; name: string }[] }
+interface DistributionHead { title: string; currency: CurrencyCode; recipientsTotal: number; recipientsCollected: number; stations?: { id: string; name: string }[] }
 interface Outcome { title: string; text: string; tone: 'ok' | 'bad' }
 
 /** The online scan screen (ScanDistribution.dc.html): one distribution, one card at a time, for staff with `distributions`. */

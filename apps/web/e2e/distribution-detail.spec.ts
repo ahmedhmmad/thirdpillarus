@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
+import ar from '../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
+import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { mockApi } from './helpers';
-import { DET_ID, DET_SHEET, detailRoutes, DET_RECIPIENTS, manager, R3 } from './distributions-fixtures';
+import { DET_ID, DET_SHEET, detailRoutes, DET_RECIPIENTS, manager, R3, STAFF } from './distributions-fixtures';
 
 const caseWorker = { ...manager, countries: [{ ...manager.countries[0]!, roles: ['case_worker'], permissions: ['dashboard', 'distributions'] }] };
 const fresh = () => ({ closed: false, recipients: DET_RECIPIENTS.items.map((r) => ({ ...r })) as Record<string, unknown>[], sheets: [] as unknown[] });
@@ -235,3 +237,51 @@ test('Add a partner from this program lists only linked partners not yet funding
     { partnerId: 'b0000000-0000-4000-8000-000000000009', budget: { amount: '0', currency: 'EGP' }, fund: 'sadaqah' },
   ] });
 });
+
+test('the family photo of a handover opens from the family row on a click, only for staff with the records permission', async ({ page }) => {
+  const HANDOVER = 'f7000000-0000-4000-8000-000000000003';
+  const file = `/api/distributions/${DET_ID}/collections/${HANDOVER}/files/family_photo`;
+  const withPhoto = () => {
+    const s = fresh();
+    s.recipients = s.recipients.map((r) => (r.id === R3.id ? { ...r, collection: { ...(R3.collection as unknown as object), id: HANDOVER, attachments: ['family_photo'] } } : r));
+    return s;
+  };
+  const seen = await mockApi(page, manager, { ...detailRoutes(withPhoto()), [`GET ${file}`]: { url: 'http://localhost:4173/__file' } });
+  await page.goto(url);
+  const button = row(page, 'Hala Saleh').getByRole('button', { name: 'Family photo' });
+  await expect(button).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Document' })).toHaveCount(0);
+  expect(seen.filter((r) => r.path.includes('/files/'))).toEqual([]);
+  const popup = page.waitForEvent('popup');
+  await button.click();
+  await popup;
+  expect(seen.filter((r) => r.path.includes('/files/')).map((r) => r.path)).toEqual([file]);
+
+  const p2 = await page.context().newPage();
+  await mockApi(p2, caseWorker, detailRoutes(withPhoto()));
+  await p2.goto(url);
+  await expect(row(p2, 'Hala Saleh')).toBeVisible();
+  await expect(p2.getByRole('button', { name: 'Family photo' })).toHaveCount(0);
+});
+
+for (const lang of ['en', 'ar'] as const) {
+  test(`the assigned staff can be changed while the distribution is live, and nothing else, in ${lang}`, async ({ page }) => {
+    const T = (lang === 'ar' ? ar : en).distributions;
+    const state = { ...fresh(), view: { staff: [{ userId: STAFF[0]!.id, nameEn: STAFF[0]!.name }] } as Record<string, unknown> };
+    const seen = await mockApi(page, { ...manager, locale: lang }, {
+      ...detailRoutes(state),
+      [`PATCH /api/distributions/${DET_ID}`]: () => { state.view = { staff: STAFF.map((s) => ({ userId: s.id, nameEn: s.name })) }; return {}; },
+    });
+    await page.goto(url);
+    await expect(page.getByText(T.detail.lock.live)).toBeVisible();
+    await expect(page.getByRole('link', { name: T.detail.edit })).toHaveAttribute('aria-disabled', 'true');
+    const panel = page.getByRole('region', { name: T.form.staff });
+    await expect(panel.getByRole('listitem')).toHaveText([STAFF[0]!.name]);
+    await panel.getByRole('button', { name: T.detail.staff.change }).press('Enter');
+    await panel.getByLabel(STAFF[1]!.name).check();
+    await panel.getByRole('button', { name: T.detail.staff.save }).click();
+    await expect(panel.getByRole('listitem')).toHaveText(STAFF.map((s) => s.name));
+    await expect(panel.getByRole('button', { name: T.detail.staff.change })).toBeFocused();
+    expect(seen.filter((r) => r.method === 'PATCH').map((r) => r.body)).toEqual([{ staffIds: STAFF.map((s) => s.id) }]);
+  });
+}

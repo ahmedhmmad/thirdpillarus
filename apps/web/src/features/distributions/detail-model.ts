@@ -1,4 +1,8 @@
 import { Money, type CurrencyCode } from '@bms/shared';
+import type { operations } from '../../api/schema';
+
+/** What a handover can carry besides its receipt. The API names what exists (`attachments`) and gives the link only when asked for one. */
+export type HandoverAttachment = operations['DistributionsController_collectionFile']['parameters']['path']['kind'];
 
 /** One recipient as GET /api/distributions/:id/recipients returns it (the fields this screen reads). */
 export interface RecipientData {
@@ -16,7 +20,8 @@ export interface RecipientData {
   fund: 'zakat' | 'sadaqah' | null;
   heldBalance: string | null;
   collectors: { id: string; name: string; role: string }[];
-  collection: { receivedAt: string; late: boolean; collectedByName: string | null; eventIds: string[] } | null;
+  /** `id` and `attachments` come only for a viewer with the `records` permission. */
+  collection: { receivedAt: string; late: boolean; collectedByName: string | null; eventIds: string[]; id?: string | null; attachments?: HandoverAttachment[] } | null;
   deniedReason: string | null;
 }
 
@@ -31,6 +36,8 @@ export interface RecipientPerms {
   afterMainDay: boolean;
   /** The person may ask for a reversal (holds a money permission). */
   canReverse: boolean;
+  /** The person holds `records`, so they may open the family photo and document of a handover. */
+  seeFiles?: boolean;
 }
 
 /**
@@ -120,12 +127,14 @@ export interface DistView {
   startTime: string | null; endTime: string | null; programId: string; programNameAr: string; programNameEn: string; locationName: string;
   unit: 'household' | 'person' | string; fundRule: string; fundingSource: string; currency: CurrencyCode; recipientsTotal: number; recipientsCollected: number;
   closedWithoutSheet: boolean; closedAt: string | null; duplicateCount: number; pendingRateCount: number;
-  /** Files (signature, strokes, thumbprint) that had not arrived when it was closed: a snapshot, a file can still arrive later. */
+  /** Files (signature, strokes, thumbprint, family photo, document) that had not arrived when it was closed: a snapshot, a file can still arrive later. */
   filesMissing?: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' | 'family_photo' | 'document' }[];
   /** Files still missing now. */
   filesPendingCount?: number;
   items: { id: string; kind: string; money: { amount: string; currency: CurrencyCode }; item: string | null; quantity: number | null }[];
   stations: { id: string; name: string; position: number }[];
+  /** Who is assigned: they can use the main phone and the supervisor PIN. */
+  staff?: { userId: string; nameEn: string }[];
 }
 
 /** GET /api/distributions/:id/funding-summary. */

@@ -60,6 +60,7 @@ const CODES: Record<string, string> = {
   wakalah_not_found: 'beneficiaries.err.notFound',
   person_not_found: 'beneficiaries.err.notFound',
   held_balance: 'beneficiaries.err.heldBalance',
+  held_handovers_waiting: 'ledger.err.heldHandoversWaiting',
   outside_aid_dates: 'outsideAid.err.dates',
   'no id number on file': 'beneficiaries.err.noId',
   no_assessment: 'beneficiaries.err.noAssessment',
@@ -96,6 +97,7 @@ export function errorVars(e: unknown, lang: Lang): Record<string, string> {
     const amounts = (body.balances as Array<{ currency: CurrencyCode; amount: string }>).map((b) => formatMoney(Money.parse(b.amount, b.currency), lang));
     return { amounts: amounts.join(lang === 'ar' ? '، ' : ', ') };
   }
+  if (body.error === 'held_handovers_waiting') return { action: 'revoke', count: String((body.params as { count?: number } | undefined)?.count ?? '') };
   return {};
 }
 

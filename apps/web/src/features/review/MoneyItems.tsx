@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Money } from '@bms/shared';
 import { api } from '../../api/client';
@@ -11,14 +12,15 @@ import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { newIdempotencyKey } from '../assistance/log-model';
 import { nameOf } from '../beneficiaries/types';
+import { isolate } from '../distributions/detail-model';
 import {
-  type HeldDecision, heldActions, approvalSides, approvedByYou, canDecide, moneyErrorText, moneyListErrorText, resolvableFlag, resolveBody, RESOLVE_REASON_MIN,
-  type EventFlag, type FlaggedEvent, type ReversalItem,
+  approvalSides, approvedByYou, canDecide, canSeeDistributions, duplicateFirst, heldActions, heldBody, heldErrorText, heldNote, moneyErrorText, moneyListErrorText, mustBeReversed, reasonCodes, resolvableFlag, resolveBody,
+  RESOLVE_REASON_MIN, type EventFlag, type FlaggedEvent, type HeldDecision, type ReversalItem,
 } from './review-model';
 
 /**
- * The Money tab of Needs review: flagged assistance events (Resolve with a reason; a missing rate clears itself) and open
- * reversal requests (Approve / Reject, with the approvals each needs and who gave them). Two lists, two API calls.
+ * The Money tab of Needs review: flagged assistance events (Resolve with a reason; a missing rate clears itself; a handover
+ * paid from held zakat without internet is decided by a Country Manager, then by Finance) and open reversal requests (Approve / Reject, with the approvals each needs and who gave them). Two lists, two API calls.
  */
 export function MoneyItems({ countryId, userId, perms, lang }: { countryId: string; userId: string | undefined; perms: readonly string[]; lang: Lang }) {
   const { t } = useTranslation();
@@ -80,8 +82,12 @@ function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedE
   const manager = perms.includes('approve_overrides');
   const [open, setOpen] = useState<EventFlag | HeldDecision | null>(null);
   const own = userId !== undefined && e.createdBy === userId;
-  const actions = heldActions(e.heldState, perms, !userId || own || !!e.approvedByMe, e.flags.includes('duplicate'));
-  const resolvable = e.flags.filter((f) => resolvableFlag(f, e.fundingSource));
+  const actions = heldActions(e, perms, userId);
+  const note = heldNote(e, perms, userId);
+  const resolvable = e.flags.filter((f) => resolvableFlag(f, e));
+  const reasons = [...new Set(reasonCodes(e).map((r) => t(`review.money.reason.${r}`, { defaultValue: t('review.money.reason.other') })))];
+  const action = actions.find((a) => a === open);
+  const flag = resolvable.find((f) => f === open);
   return (
     <article className="card rv-item" data-testid="money-flagged-item">
       <div className="rv-row">
@@ -96,15 +102,31 @@ function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedE
           </p>
           <p className="rv-meta" dir="auto">{t('review.money.program')}: {lang === 'ar' ? e.program.nameAr : e.program.nameEn}</p>
           {e.flags.includes('pending_rate') && <p className="rv-meta" data-testid="waiting-rate">{t('review.money.pendingRate', { currency: e.currency })}</p>}
-          {e.flags.includes('needs_review') && e.fundingSource === 'held_trust' && <p className="rv-meta">{e.heldState ? t('review.money.trust.' + e.heldState) : t('review.money.heldReview')}</p>}
+          {e.flags.includes('needs_review') && reasons.length > 0 && <p className="rv-meta" data-testid="review-reasons">{t('review.money.why', { reasons: reasons.join(' · ') })}</p>}
+          {e.flags.includes('needs_review') && mustBeReversed(e) && <p className="rv-meta" data-testid="must-reverse">{t('review.money.err.zakatNeedsEligibility')}</p>}
+          {e.heldState && <p className="rv-meta" data-testid="held-state">{t(`review.money.trust.${e.heldState}`)}</p>}
+          {e.approvedBy && (
+            <p className="rv-meta" data-testid="held-approved-by">
+              {t('review.money.trust.approvedBy', { name: isolate(nameOf(e.approvedBy, lang) || t('review.money.role.country_manager')), reason: isolate(e.approvedBy.reason) })}
+            </p>
+          )}
+          {note && (
+            <p className="rv-meta" data-testid="held-note">
+              {t(note.key, note.vars)}
+              {duplicateFirst(e) && canSeeDistributions(perms) && <> <Link to="/review?view=distributions">{t('review.money.trust.duplicateLink')}</Link></>}
+            </p>
+          )}
           {!manager && resolvable.length > 0 && <p className="rv-meta">{t('review.money.managerOnly')}</p>}
           {manager && own && resolvable.length > 0 && <p className="rv-meta" data-testid="own-event">{t('review.money.ownEvent')}</p>}
         </div>
-        {actions.map((action) => (
-          <button key={action} type="button" className="primary compact" aria-expanded={open === action}
-            onClick={() => setOpen(open === action ? null : action)}>{t('review.money.trust.' + action)}</button>
-        ))}
-        {manager && !own && (
+        {actions.length > 0 && (
+          <div className="rv-actions">
+            {actions.map((a) => (
+              <button key={a} type="button" className={HELD_BUTTON[a]} aria-expanded={open === a} onClick={() => setOpen(open === a ? null : a)}>{t(`review.money.trust.${a}.button`)}</button>
+            ))}
+          </div>
+        )}
+        {manager && !own && resolvable.length > 0 && (
           <div className="rv-actions">
             {resolvable.map((f) => (
               <button key={f} type="button" className="primary compact" aria-expanded={open === f} onClick={() => setOpen(open === f ? null : f)}>
@@ -114,25 +136,40 @@ function FlaggedCard({ e, countryId, userId, perms, lang, label }: { e: FlaggedE
           </div>
         )}
       </div>
-      {open && (resolvable.some(f => f === open) || actions.some(a => a === open)) && <ResolvePanel key={open} e={e} flag={open} countryId={countryId} onClose={() => setOpen(null)} />}
+      {action && (
+        <ReasonPanel key={action} eventId={e.id} countryId={countryId} path="held-review" mode={action === 'reject' ? 'deny' : 'approve'} body={(reason) => heldBody(action, reason)}
+          title={t(`review.money.trust.${action}.title`)} label={t(`review.money.trust.${action}.reason`)} confirm={t(`review.money.trust.${action}.confirm`)}
+          help={t(action === 'reject' && !manager ? 'review.money.trust.reject.helpFinance' : `review.money.trust.${action}.help`)}
+          failureText={(err) => heldErrorText(err, t)} onClose={() => setOpen(null)} />
+      )}
+      {flag && (
+        <ReasonPanel key={flag} eventId={e.id} countryId={countryId} path="resolve" body={(reason) => resolveBody(flag, reason)}
+          title={t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) })} label={t('review.money.reasonLabel')} confirm={t('review.money.confirmResolve')}
+          failureText={(err) => { const x = moneyErrorText(err, 'resolve'); return t(x.key, x.vars); }} onClose={() => setOpen(null)} />
+      )}
     </article>
   );
 }
 
-function ResolvePanel({ e, flag, countryId, onClose }: { e: FlaggedEvent; flag: EventFlag | HeldDecision; countryId: string; onClose: () => void }) {
+const HELD_BUTTON: Record<HeldDecision, string> = { approve: 'primary compact', post: 'primary compact', move_to_sadaqah: 'neutral compact', reject: 'compact rv-deny' };
+
+/** One decision on an aid event with its written reason: what will happen, the reason, and the refusal in words. The input stays when it fails. */
+function ReasonPanel({ eventId, countryId, path, mode, body: toBody, title, help, label, confirm, failureText, onClose }: {
+  eventId: string; countryId: string; path: 'resolve' | 'held-review'; mode?: 'approve' | 'deny'; body: (reason: string) => object | null;
+  title: string; help?: string; label: string; confirm: string; failureText: (e: unknown) => string; onClose: () => void;
+}) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const key = useRef(newIdempotencyKey());
   const [reason, setReason] = useState('');
   const [short, setShort] = useState(false);
-  const held = flag === 'approve' || flag === 'post' || flag === 'reject';
-  const title = held ? t('review.money.trust.' + flag) : t('review.money.resolveTitle', { flag: t(`history.flag.${flag}`) });
-  const body = held ? (reason.trim().length >= RESOLVE_REASON_MIN ? { decision: flag, reason: reason.trim() } : null) : resolveBody(flag, reason);
+  const body = toBody(reason);
   const m = useMutation({
-    mutationFn: (b: NonNullable<typeof body>) => api(`/api/assistance-events/${e.id}/${held ? 'held-review' : 'resolve'}`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key.current }, json: b }),
+    mutationFn: (b: object) => api(`/api/assistance-events/${eventId}/${path}`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key.current }, json: b }),
     onSuccess: async () => {
       key.current = newIdempotencyKey();
-      await qc.invalidateQueries({ queryKey: ['review-money', countryId, 'flagged'] });
+      // both lists: a payment that Finance rejects opens a reversal request
+      await qc.invalidateQueries({ queryKey: ['review-money', countryId] });
       onClose();
     },
   });
@@ -142,18 +179,18 @@ function ResolvePanel({ e, flag, countryId, onClose }: { e: FlaggedEvent; flag: 
     setShort(false);
     if (!m.isPending) m.mutate(body);
   };
-  const failure = m.isError ? moneyErrorText(m.error, 'resolve') : null;
-  const id = `rv-res-${e.id}`;
+  const id = `rv-res-${eventId}`;
   return (
-    <form className="tile rv-panel" noValidate aria-label={title} onSubmit={submit}>
+    <form className="tile rv-panel" data-mode={mode} noValidate aria-label={title} onSubmit={submit}>
       <h3>{title}</h3>
-      <Field id={id} label={t('review.money.reasonLabel')} error={short ? t('review.money.reasonShort') : undefined}>
+      {help && <p className="rv-help">{help}</p>}
+      <Field id={id} label={label} error={short ? t('review.money.reasonShort') : undefined}>
         {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={reason} maxLength={1000} onChange={(ev) => {key.current = newIdempotencyKey(); setReason(ev.target.value);}} {...a11y} />}
       </Field>
       <p className="rv-help">{t('review.money.reasonHelp', { n: RESOLVE_REASON_MIN })}</p>
-      {failure && <Notice kind="error">{t(failure.key, failure.vars)}</Notice>}
+      {m.isError && <Notice kind="error">{failureText(m.error)}</Notice>}
       <div className="rv-panel-actions">
-        <button type="submit" className="primary" disabled={m.isPending}>{m.isPending ? t('review.money.working') : held ? title : t('review.money.confirmResolve')}</button>
+        <button type="submit" className="primary" disabled={m.isPending}>{m.isPending ? t('review.money.working') : confirm}</button>
         <button type="button" className="neutral" onClick={onClose}>{t('review.money.cancel')}</button>
       </div>
     </form>

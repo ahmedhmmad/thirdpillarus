@@ -55,4 +55,9 @@ describe('error mapping', () => {
     expect(ar1).not.toContain('English');
     expect(errorVars(new ApiError(409, { error: 'wakalah_revoked' }), 'en')).toEqual({});
   });
+  it('held_handovers_waiting says the wakalah was not revoked and who decides the handovers', () => {
+    const e = new ApiError(409, { error: 'held_handovers_waiting', params: { count: 2 } });
+    expect(en.t(errorKey(e), errorVars(e, 'en'))).toMatch(/^2 handovers .* the wakalah was not revoked .* A Country Manager decides them/);
+    expect(ar.t(errorKey(e), errorVars(e, 'ar'))).toMatch(/لم تُلغَ الوكالة.*مدير الدولة/);
+  });
 });

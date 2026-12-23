@@ -22,10 +22,11 @@ describe('toCreatePayload', () => {
     expect(toCreatePayload({ ...base, fundRule: 'zakat_only', heldTrust: true }).fundingSource).toBe('held_trust');
     expect(toCreatePayload({ ...base, fundRule: 'zakat_and_sadaqah', heldTrust: true }).fundingSource).toBe('pool');
   });
-  it('sends the chosen unit and, for held trust only, the assigned staff', () => {
+  it('sends the chosen unit and, for every distribution, the assigned staff', () => {
     expect(toCreatePayload({ ...base, unit: 'person' }).unit).toBe('person');
     expect(toCreatePayload({ ...base, fundRule: 'zakat_only', heldTrust: true, staffIds: ['u1', 'u2'] }).staffIds).toEqual(['u1', 'u2']);
-    expect(toCreatePayload({ ...base, staffIds: ['u1'] })).not.toHaveProperty('staffIds');
+    expect(toCreatePayload({ ...base, staffIds: ['u1'] }).staffIds).toEqual(['u1']);
+    expect(toCreatePayload(base).staffIds).toEqual([]);
   });
   it('leaves out an empty late date and times', () => {
     const p = toCreatePayload(base);
@@ -66,6 +67,10 @@ describe('toUpdatePayload', () => {
     expect(toUpdatePayload(base, false)).not.toHaveProperty('items');
     expect(toUpdatePayload(base, true).items).toHaveLength(1);
   });
+  it('always sends the staff list, so clearing it is saved too', () => {
+    expect(toUpdatePayload({ ...base, staffIds: ['u1'] }, false).staffIds).toEqual(['u1']);
+    expect(toUpdatePayload(base, false).staffIds).toEqual([]);
+  });
 });
 
 describe('fund rule', () => {
@@ -105,6 +110,10 @@ describe('blockReason', () => {
   it('held trust without assigned staff is blocked', () => {
     expect(blockReason({ ...base, fundRule: 'zakat_only', heldTrust: true }, 0)?.key).toBe('noStaff');
     expect(blockReason({ ...base, fundRule: 'zakat_only', heldTrust: true, staffIds: ['u1'] }, 0)).toBeNull();
+  });
+  it('any other distribution can be saved with nobody assigned', () => {
+    expect(blockReason({ ...base, staffIds: [] }, 0)).toBeNull();
+    expect(blockReason({ ...base, fundRule: 'zakat_only', heldTrust: false, staffIds: [] }, 0)).toBeNull();
   });
   it('a late date before the day is refused', () => {
     expect(blockReason({ ...base, lateUntil: '2026-12-01' }, 0)?.key).toBe('lateBeforeDate');
