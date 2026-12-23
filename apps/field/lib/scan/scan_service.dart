@@ -3,10 +3,11 @@ import 'dart:convert';
 import '../api/client.dart';
 import '../api/errors.dart';
 import '../data/db.dart';
-import '../util/uuid.dart';
+import '../sync/hub_decisions.dart';
 import 'classify.dart';
 import 'distribution_info.dart';
 import 'recipient_view.dart';
+import 'scan_denial.dart';
 import 'token.dart';
 
 enum ScanSource { online, local }
@@ -50,16 +51,15 @@ class NoLocalList implements Exception {
   String toString() => 'NoLocalList';
 }
 
-/// A held-trust distribution pays from held zakat and is online-only: with no answer in time there is no offline
-/// decision to show (plan call 2).
+/// A legacy held-trust list does not advertise offline journal review.
 class HeldTrustOffline implements Exception {
   const HeldTrustOffline();
   @override
   String toString() => 'HeldTrustOffline';
 }
 
-/// Resolves one scanned or typed token. Online it asks `POST /api/distributions/:id/scan` (the one place the token is
-/// sent in plain text, in the body); with no answer inside the API client's timeout, or offline, it classifies on the
+/// Resolves one scanned or typed token. Online it asks `POST /api/distributions/:id/scan` with only the token hash.
+/// With no answer inside the API client's timeout, or offline, it classifies on the
 /// phone from the downloaded package and the token's SHA-256. A blocked answer from the phone is queued as a
 /// `scan_denial` (SyncItem shape of `packages/shared/src/schemas/field.ts`) so the server's scan log gets it; the
 /// server already logs what it classified itself.
@@ -73,6 +73,7 @@ class ScanService {
     this.countryCode,
     DateTime Function()? clock,
     this.onReachable,
+    this.checkHub,
   }) : _clock = clock ?? DateTime.now;
 
   final AppDatabase db;
@@ -89,6 +90,10 @@ class ScanService {
   /// Told whether the last attempt reached the server.
   final void Function(bool reachable)? onReachable;
 
+  /// Asks the distribution's hub whether a family collected, when the server gave no answer or may not know yet; null in
+  /// a build without one. No answer leaves the phone's own list to decide.
+  final CheckHub? checkHub;
+
   /// [stationId] is the station the staff member works at when the distribution has several (null otherwise); it is
   /// what "at another station" is judged against. Throws [ApiError] for a refusal and [NoLocalList] when offline
   /// with no package.
@@ -98,30 +103,38 @@ class ScanService {
     required String raw,
     String? stationId,
   }) async {
-    final token = extractToken(raw);
-    final hash = hashToken(token);
+    final hash = hashToken(extractToken(raw));
     try {
       final body = await api.post(
         '/api/distributions/${dist.id}/scan',
-        body: {'token': token, 'stationId': ?stationId},
+        body: {'tokenHash': hash, 'stationId': ?stationId},
         headers: {'x-country-id': countryId},
       ) as Map<String, dynamic>;
       onReachable?.call(true);
-      return await _fromOnline(dist, body, hash);
+      final online = await _fromOnline(dist, body, hash);
+      // The hub may hold a handover the server has not got yet (rule 4).
+      if (checkHub != null &&
+          !online.blocked &&
+          await db.hubUsed(dist.id) &&
+          await ScanFacts.hasPackage(db, dist.id) &&
+          await _collectedAtHub(dist, online.recipient?.id)) {
+        return await _local(dist, hash, stationId);
+      }
+      return online;
     } on ApiUnreachable {
       onReachable?.call(false);
-      if (dist.heldTrust) throw const HeldTrustOffline();
+      if (dist.requiresConnection) throw const HeldTrustOffline();
     } on TypeError {
       // An answer that is not a scan result (a proxy page, a newer server): the phone's own list decides, except on a
       // held-trust distribution, which never falls back.
-      if (dist.heldTrust) throw const HeldTrustOffline();
+      if (dist.requiresConnection) throw const HeldTrustOffline();
     } on ApiError catch (e) {
       // A server that failed (5xx), a session that ended (401) or an app the server wants updated (426) gave no answer
       // about this token: the person at the table must not be stopped, so the phone's own list decides, except on a
       // held-trust distribution, which keeps its own sentence. Every other refusal is real and is shown.
       if (e.status < 500 && e.status != 401 && e.status != 426) rethrow;
       if (e.status >= 500) onReachable?.call(false);
-      if (dist.heldTrust) throw const HeldTrustOffline();
+      if (dist.requiresConnection) throw const HeldTrustOffline();
     }
     return _local(dist, hash, stationId);
   }
@@ -142,7 +155,7 @@ class ScanService {
     }
     final prev = body['previous'] as Map?;
     return ScanOutcome(
-      result: body['result'] as String,
+      result: await _finishable(dist, body['result'] as String, view?.id),
       source: ScanSource.online,
       tokenHash: hash,
       recipient: view,
@@ -162,8 +175,14 @@ class ScanService {
     String? stationId,
   ) async {
     if (!await ScanFacts.hasPackage(db, dist.id)) throw const NoLocalList();
-    final facts = await ScanFacts.fromLocal(db, dist.id, hash, stationId);
-    final result = classifyScan(facts);
+    var facts = await ScanFacts.fromLocal(db, dist.id, hash, stationId);
+    var result = classifyScan(facts);
+    // Each round notes one more family member as collected, so this ends.
+    while (!isBlocked(result.result) &&
+        await _collectedAtHub(dist, result.recipientId)) {
+      facts = await ScanFacts.fromLocal(db, dist.id, hash, stationId);
+      result = classifyScan(facts);
+    }
     RecipientView? view;
     String? householdId;
     if (result.recipientId != null) {
@@ -179,12 +198,13 @@ class ScanService {
       householdId = view?.householdId;
     }
     final r = facts.recipient;
+    final code = await _finishable(dist, result.result, result.recipientId);
     final outcome = ScanOutcome(
-      result: result.result,
+      result: code,
       source: ScanSource.local,
       tokenHash: hash,
       recipient: view,
-      previous: result.result == 'already_collected' && r != null
+      previous: code == 'already_collected' && r != null
           ? CollectedInfo(
               at: r.collectedAt,
               station: r.collectedStation,
@@ -194,15 +214,66 @@ class ScanService {
     );
     if (outcome.blocked) {
       householdId ??= (await _knownElsewhere(dist, hash))?.householdId;
-      await _queueDenial(
-        dist,
-        result.result,
-        hash,
-        householdId,
-        stationId ?? view?.stationId,
+      await queueScanDenial(
+        db,
+        dist: dist,
+        result: result.result,
+        at: _clock(),
+        tokenHash: hash,
+        householdId: householdId,
+        stationId: stationId ?? view?.stationId,
+        ownerUserId: ownerUserId,
+        ownerName: ownerName,
+        countryId: countryId,
+        countryCode: countryCode,
       );
     }
     return outcome;
+  }
+
+  /// Whether the hub knows that [recipientId] collected, which this phone's list did not; it is noted here. This
+  /// person's own unanswered handover does not count: they finish it (see [_finishable]).
+  Future<bool> _collectedAtHub(
+    DistributionInfo dist,
+    String? recipientId,
+  ) async {
+    final ask = checkHub;
+    if (ask == null || recipientId == null) return false;
+    final facts = await ScanFacts.factsForRecipient(db, dist.id, recipientId);
+    if (facts == null || facts.status == 'collected') return false;
+    final answer = await ask(dist.id, recipientId);
+    if (answer.status != HubStatus.alreadyCollected) return false;
+    final mine = await db.openAttempts(
+      ownerUserId,
+      distributionId: dist.id,
+      recipientId: recipientId,
+    );
+    if (mine.any((a) => a.collectionId == answer.collectionId)) return false;
+    await markCollected(
+      db,
+      recipientId,
+      at: answer.at,
+      station: answer.station,
+      staff: answer.staff,
+      collectionId: answer.collectionId,
+    );
+    return true;
+  }
+
+  /// A family this person already tried to save, without an answer, may show as collected because of that very handover:
+  /// it opens, so they can finish it (see [Confirm]). Every other result stands.
+  Future<String> _finishable(
+    DistributionInfo dist,
+    String result,
+    String? recipientId,
+  ) async {
+    if (result != 'already_collected' || recipientId == null) return result;
+    final open = await db.openAttempts(
+      ownerUserId,
+      distributionId: dist.id,
+      recipientId: recipientId,
+    );
+    return open.isEmpty ? result : 'on_list';
   }
 
   /// A card of a family that is in another downloaded distribution: its name and reference tell who it is.
@@ -232,37 +303,5 @@ class ScanService {
       );
     }
     return null;
-  }
-
-  /// A `scan_denial` for the sync queue. The station is required by the server: the staff member's station, else the
-  /// family's, else the distribution's first; with none known nothing is queued.
-  Future<void> _queueDenial(
-    DistributionInfo dist,
-    String result,
-    String hash,
-    String? householdId,
-    String? stationId,
-  ) async {
-    final station =
-        stationId ?? (dist.stations.isEmpty ? null : dist.stations.first.id);
-    if (station == null) return;
-    await db.enqueue(
-      ownerUserId: ownerUserId,
-      payloadJson: jsonEncode({
-        'type': 'scan_denial',
-        'distributionId': dist.id,
-        'denial': {
-          'id': uuidV4(),
-          'tokenHash': hash,
-          'householdId': ?householdId,
-          'stationId': station,
-          'result': result,
-          'deviceTime': _clock().toUtc().toIso8601String(),
-        },
-        'ownerName': ?ownerName,
-        'countryId': ?countryId,
-        'countryCode': ?countryCode,
-      }),
-    );
   }
 }

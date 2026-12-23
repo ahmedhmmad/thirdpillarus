@@ -1,12 +1,14 @@
 import { ApiError } from '../../api/client';
+import type { operations } from '../../api/schema';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type OutsideAidReview, type ProgramMatch, type SuggestedProgram } from '@bms/shared';
+import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type HeldDecision, type OutsideAidReview, type ProgramMatch, type SuggestedProgram } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
 import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
 import { reversalErrorText } from '../assistance/money-model';
 import type { Text } from '../assistance/log-model';
 import { bodyOf, errorKey } from '../beneficiaries/errors';
+import type { HandoverAttachment } from '../distributions/detail-model';
 
 export type Meeting = { date: string; method: 'in_person' | 'video' };
 
@@ -149,24 +151,51 @@ export const canSeeMessaging = (perms: readonly string[]): boolean => perms.incl
 /** The application, safeguarding and zakat queue: Finance alone has no part in it. */
 export const canReviewQueue = (perms: readonly string[]): boolean => perms.includes('beneficiaries') || perms.includes('zakat_review');
 
-export type EventFlag = 'pending_rate' | 'needs_review' | 'duplicate';
+type FlaggedItem = operations['FlagsController_list']['responses'][200]['content']['application/json']['items'][number];
+export type EventFlag = FlaggedItem['flags'][number];
 export type Role = 'country_manager' | 'finance';
 
-/** GET /api/money/flagged, one row. */
-export interface FlaggedEvent {
-  id: string;
-  type: string;
-  typeOther: string | null;
-  amount: string;
-  currency: import('@bms/shared').CurrencyCode;
-  usdAmount: string | null;
-  fundingSource: 'pool' | 'held_trust';
-  eventDate: string;
-  flags: EventFlag[];
-  createdBy: string;
-  person: { id: string; nameAr: string | null; nameEn: string | null };
-  householdRefCode: string | null;
-  program: { id: string; nameAr: string; nameEn: string };
+/**
+ * GET /api/money/flagged, one row: the generated type of the API's response (the fields this page reads). `heldState`, `approvedBy` and
+ * `approvedByMe` come only for a handover paid from held zakat without internet, whose payment is not in the ledger.
+ */
+export type FlaggedEvent = Pick<FlaggedItem, 'id' | 'type' | 'typeOther' | 'amount' | 'currency' | 'usdAmount' | 'fund' | 'fundingSource' | 'eventDate' | 'flags' | 'createdBy' | 'person'
+  | 'householdRefCode' | 'program' | 'reviewReasons' | 'recordedBy' | 'clockGap' | 'heldState' | 'approvedBy' | 'approvedByMe'>;
+
+export type { HeldDecision };
+type HeldItem = Pick<FlaggedEvent, 'heldState' | 'approvedByMe' | 'flags' | 'createdBy' | 'recordedBy'>;
+const isManager = (perms: readonly string[]): boolean => perms.includes('approve_overrides');
+const isFinance = (perms: readonly string[]): boolean => perms.includes('ledger_record_spend');
+
+/** The handover may be a second collection: that decision (Distributions view) comes before every other one. */
+export const duplicateFirst = (e: Pick<HeldItem, 'heldState' | 'flags'>): boolean => e.heldState !== undefined && e.flags.includes('duplicate');
+const isOwn = (e: HeldItem, userId: string): boolean => e.createdBy === userId || e.recordedBy?.id === userId;
+
+/**
+ * What this person may decide now: a Country Manager approves, and may move or reject until the payment is posted; Finance may reject
+ * until it was rejected once, and posts after the approval. Nobody decides a handover they recorded, and the person who approved it does not post it.
+ */
+export function heldActions(e: HeldItem, perms: readonly string[], userId: string | undefined): HeldDecision[] {
+  if (!e.heldState || !userId || duplicateFirst(e) || isOwn(e, userId)) return [];
+  const out: HeldDecision[] = [];
+  if (e.heldState === 'held' && isManager(perms)) out.push('approve');
+  if (e.heldState === 'approved' && isFinance(perms) && !e.approvedByMe) out.push('post');
+  if (isManager(perms)) out.push('move_to_sadaqah');
+  if (isManager(perms) || (isFinance(perms) && e.heldState !== 'rejected')) out.push('reject');
+  return out;
+}
+
+/** What this person cannot do and who must act instead (a text under `review.money.trust`), or null. */
+export function heldNote(e: HeldItem, perms: readonly string[], userId: string | undefined): Text | null {
+  if (!e.heldState || !userId) return null;
+  const note = (key: string, role: Role): Text => ({ key: `review.money.trust.${key}`, vars: { role } });
+  const role: Role = e.heldState === 'approved' ? 'finance' : 'country_manager';
+  if (duplicateFirst(e)) return note('duplicateFirst', role);
+  // rejected once: only a Country Manager is left, whoever recorded it
+  if (e.heldState === 'rejected' && !isManager(perms)) return note('managerOnlyNow', role);
+  if (isOwn(e, userId)) return note('own', role);
+  if (role === 'finance' ? !isFinance(perms) && !isManager(perms) : !isManager(perms)) return note(role === 'finance' ? 'financeNext' : 'managerNext', role);
+  return e.heldState === 'approved' && e.approvedByMe && isFinance(perms) ? note('approvedByMe', role) : null;
 }
 
 /** GET /api/reversals, one row (the parts the tab reads). */
@@ -185,11 +214,22 @@ export interface ReversalItem {
   createdAt: string;
 }
 
-/** Only a Country Manager resolves a flag, and the sweep resolves pending_rate; a held-trust needs_review waits for the field-app phase. */
-export const resolvableFlag = (flag: EventFlag, fundingSource: 'pool' | 'held_trust'): boolean =>
-  flag === 'duplicate' || (flag === 'needs_review' && fundingSource === 'pool');
+/** Why the aid waits, as codes: the failed checks, and the phone's clock. */
+export const reasonCodes = (e: Pick<FlaggedEvent, 'reviewReasons' | 'clockGap'>): string[] => [...new Set([...e.reviewReasons, ...(e.clockGap ? ['clock_gap'] : [])])];
+
+/** Pool zakat given to a person who was not eligible: the server never accepts it as it is, so it is reversed, not resolved. */
+export const mustBeReversed = (e: Pick<FlaggedEvent, 'fund' | 'fundingSource' | 'reviewReasons'>): boolean =>
+  e.fundingSource === 'pool' && e.fund === 'zakat' && e.reviewReasons.includes('not_eligible');
+
+/**
+ * The flags a Country Manager clears with a reason. The sweep clears pending_rate; a held-zakat needs_review ends with its decision
+ * (`heldActions`), and a waiting handover's duplicate with the collected-twice decision.
+ */
+export const resolvableFlag = (flag: EventFlag, e: Pick<FlaggedEvent, 'fund' | 'fundingSource' | 'heldState' | 'reviewReasons'>): boolean =>
+  (flag === 'duplicate' && !e.heldState) || (flag === 'needs_review' && e.fundingSource === 'pool' && !mustBeReversed(e));
 
 export const RESOLVE_REASON_MIN = 5;
+export const heldBody = (decision: HeldDecision, reason: string) => (reason.trim().length < RESOLVE_REASON_MIN ? null : { decision, reason: reason.trim() });
 export const resolveBody = (flag: EventFlag, reason: string) => (reason.trim().length < RESOLVE_REASON_MIN ? null : { flag, reason: reason.trim() });
 
 export type SideState = 'waiting' | 'given' | 'given_by_you';
@@ -219,6 +259,8 @@ const FLAG_ERRORS: Record<string, string> = {
   use_rates: 'useRates',
   country_manager_required: 'countryManagerRequired',
   held_review_not_available: 'heldReviewNotAvailable',
+  held_duplicate_open: 'heldDuplicateOpen',
+  zakat_needs_eligibility: 'zakatNeedsEligibility',
   flag_not_set: 'flagNotSet',
 };
 
@@ -239,6 +281,34 @@ export function moneyErrorText(e: unknown, action: 'resolve' | 'decide'): Text {
     }
   }
   return reversalErrorText(e);
+}
+
+const HELD_ERRORS: Record<string, string> = {
+  held_review_state: 'heldReviewState',
+  held_duplicate_open: 'heldDuplicateOpen',
+  held_not_eligible: 'heldNotEligible',
+  held_no_wakalah: 'heldNoWakalah',
+  held_same_approver: 'heldSameApprover',
+  insufficient_balance: 'heldInsufficientBalance',
+  account_closed: 'heldAccountClosed',
+  own_entry: 'heldOwnEntry',
+  event_not_found: 'eventNotFound',
+};
+const HELD_STATES = ['held', 'approved', 'posted', 'rejected', 'reversed', 'reversal_open'];
+
+/** The words of a refused held-zakat decision: its own codes under `review.money.err`, a missing role, then the shared `errors.<code>` texts. */
+export function heldErrorText(e: unknown, t: TFunction): string {
+  const { code, status } = refusal(e);
+  const key = code ? HELD_ERRORS[code] : undefined;
+  if (e instanceof ApiError && key) {
+    const b = bodyOf(e);
+    return t(`review.money.err.${key}`, {
+      state: typeof b.state === 'string' && HELD_STATES.includes(b.state) ? b.state : 'other',
+      approver: b.approverRole === 'finance' ? 'finance' : 'manager',
+    });
+  }
+  if (status === 403 && code !== 'permission_denied') return t('review.money.err.heldForbidden');
+  return apiErrorText(e, t);
 }
 
 /** A list that failed to load: a stale cursor says to reload from the first page; anything else is a general load failure. */
@@ -280,8 +350,8 @@ export interface CollectionDetailData {
   receipt?: 'signature' | 'thumbprint' | 'paper' | null;
   /** The phone's clock was far from the server's, so the order follows the server's time. */
   clockGap?: boolean;
-  /** Five-minute links, present only once the file arrived and only for records holders. */
-  files?: { signature?: string; thumbprint?: string };
+  /** Five-minute links, present only once the file arrived and only for records holders. `attachments` names the photo and document, which open on a click. */
+  files?: { signature?: string; thumbprint?: string; attachments?: HandoverAttachment[] };
   duplicate: boolean;
   reversed: boolean;
   overrideReason: string | null;

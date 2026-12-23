@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCAN_RESULTS } from '@bms/shared';
-import { newCollectionId, stepFor, toCollectionInput, type ScanResponse } from './scan-model';
+import { cardDigest, newCollectionId, stepFor, toCollectionInput, type ScanResponse } from './scan-model';
 
 const r = (result: ScanResponse['result']): ScanResponse => ({ result });
 
@@ -25,4 +25,10 @@ describe('collection input', () => {
     expect(body).toEqual({ id: 'i', recipientId: 'r', method: 'scan', mode: 'online', deviceTime: '2026-12-12T10:00:00.000Z', collectedByPersonId: 'p', identityChecked: true });
     expect(toCollectionInput({ id: 'i', recipientId: 'r', collectorId: 'p', deviceTime: 'x', stationReason: ' far ' }).otherStationReason).toBe('far');
   });
+});
+
+it('matches the Android card hash for raw and URL scans', async () => {
+  for (const raw of ['tp1.abc', ' https://example.org/id/tp1.abc/?a=1#b ']) {
+    expect(await cardDigest(raw)).toBe('1f146c52a1e1eea133582ae0b78af78e7ee1213efe8a23331e3e54a6981c2e55');
+  }
 });

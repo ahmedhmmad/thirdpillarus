@@ -17,7 +17,7 @@ describe('card holders and digital IDs', () => {
   let gz: string, today: string, programId: string, locationId: string;
   let worker: Session, manager: Session, managerId: string;
   let n = 0;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0xa000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0xa000).toString(16).padStart(12, '0')}`;
   const inC = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
   const setSpouseCards = (on: boolean) => h.admin(`update countries set settings = coalesce(settings, '{}'::jsonb) || $2::jsonb where id = $1`, [gz, JSON.stringify({ spouseCards: on })]);
 

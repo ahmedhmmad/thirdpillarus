@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api/errors.dart';
 import '../app.dart';
@@ -11,9 +14,13 @@ import '../scan/distribution_info.dart';
 import '../scan/lookup_index.dart';
 import '../scan/recipient_view.dart';
 import '../theme.dart';
+import '../widgets/latin_digits.dart';
 import '../widgets/marks.dart';
 import '../widgets/mode_banner.dart';
+import '../widgets/notice_dialog.dart';
 import '../widgets/person_photo.dart';
+import 'assistance_screen.dart';
+import 'receipt_screen.dart' show OpenAttemptNote;
 
 const denyReasonCodes = [
   'outside_area',
@@ -43,6 +50,30 @@ String roleLabel(AppLocalizations t, String role) => switch (role) {
   'other_adult' => t.field_family_role_other_adult,
   _ => role,
 };
+
+/// The server and the hub take 500 characters, counted as Dart's `length`; the `maxLength` of a field counts an emoji or a
+/// letter with its marks as one. Nothing is cut later, unseen.
+class _ReasonLimit extends TextInputFormatter {
+  const _ReasonLimit();
+  static const max = 500;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (newValue.text.length <= max) return newValue;
+    final kept = StringBuffer();
+    for (final c in newValue.text.characters) {
+      if (kept.length + c.length > max) break;
+      kept.write(c);
+    }
+    return TextEditingValue(
+      text: '$kept',
+      selection: TextSelection.collapsed(offset: kept.length),
+    );
+  }
+}
 
 /// The family at the table (ProfileMobile.dc.html): the photo of the person collecting, which must be opened before
 /// Confirm works, the "may receive" notes for zakat, the Confirm button that starts the handover, and the Absent and
@@ -89,8 +120,27 @@ class _FamilyScreenState extends State<FamilyScreen> {
   bool _markFailed = false;
   (String, String)? _marked;
 
+  /// This person already tried to save this family and has no answer: Confirm leads to finishing that one.
+  bool _open = false;
+
   AppServices get _s => widget.services;
   RecipientView get _r => widget.recipient;
+  late final _program = assistanceProgram(_s.db, widget.dist.id);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOpen();
+  }
+
+  Future<void> _loadOpen() async {
+    final open = await _s.db.openAttempts(
+      widget.session.userId,
+      distributionId: widget.dist.id,
+      recipientId: _r.id,
+    );
+    if (mounted) setState(() => _open = open.isNotEmpty);
+  }
 
   @override
   void dispose() {
@@ -114,18 +164,20 @@ class _FamilyScreenState extends State<FamilyScreen> {
       eligibleForFund: _r.fund == 'zakat',
     );
     final code = classifyRecipient(facts);
+    // "Collected" may be that very save: it is finished here, and the server decides.
+    if (code == 'already_collected' && _open) return null;
     return code == 'on_list' ? null : code;
   }
 
   bool get _heldOffline =>
-      widget.dist.heldTrust && _s.connection.online != true;
+      widget.dist.requiresConnection && _s.connection.online != true;
 
   bool get _canConfirm =>
       !_heldOffline &&
       _blockedBy() == null &&
       _r.collector != null &&
       (_hasPhoto ? _viewed : _identity) &&
-      (!_otherStation || _reason.text.trim().isNotEmpty);
+      (!_otherStation || _open || _reason.text.trim().isNotEmpty);
 
   Future<void> _openPhoto() async {
     setState(() => _viewed = true);
@@ -182,6 +234,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
         otherStationReason: _otherStation ? _reason.text.trim() : null,
         tokenHash: widget.tokenHash,
         heldTrust: widget.dist.heldTrust,
+        heldReview: widget.dist.heldReview,
       ),
     );
     if (!mounted) return;
@@ -192,7 +245,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
     // The receipt step recorded a handover (or learned the family had already collected): this family is done, back to the
     // scanner for the next one.
     final now = await RecipientView.local(_s.db, widget.dist, _r.id);
-    if (mounted && now?.status == 'collected') Navigator.of(context).pop();
+    await _loadOpen();
+    if (mounted && !_open && now?.status == 'collected') {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _mark(String status, {String? reason}) async {
@@ -218,7 +274,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
         _marked = status == 'absent'
             ? (
                 t.field_family_markedAbsent,
-                t.field_family_markedAbsentText(time, widget.dist.lastDay),
+                t.field_family_markedAbsentText(
+                  time,
+                  isolatedDate(widget.dist.lastDay),
+                ),
               )
             : (
                 t.field_family_markedDenied,
@@ -233,14 +292,12 @@ class _FamilyScreenState extends State<FamilyScreen> {
       // Denied and not-present marks need the server: say so, and that nothing was saved.
       if (mounted) {
         setState(() => _markFailed = true);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(t.field_family_markOffline)));
+        unawaited(showNotice(context, t.field_family_markOffline));
       }
     } on ApiError catch (e) {
       if (mounted) {
         setState(() => _markFailed = true);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(errorText(context, e))));
+        unawaited(showNotice(context, errorText(context, e)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -615,7 +672,10 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _note(context, t.field_family_noCollector),
               ),
-            if (_otherStation) ...[
+            if (_open) ...[
+              OpenAttemptNote(t.field_receipt_openAttempt),
+              const SizedBox(height: 10),
+            ] else if (_otherStation) ...[
               Text(
                 t.field_scan_result_on_list_other_station_text(
                   _r.name,
@@ -630,8 +690,12 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 key: const Key('station-reason'),
                 controller: _reason,
                 onChanged: (_) => setState(() {}),
+                maxLines: null,
+                keyboardType: TextInputType.text,
+                inputFormatters: const [_ReasonLimit()],
                 decoration: InputDecoration(
                   labelText: t.field_family_stationReason,
+                  counterText: '${_reason.text.length}/${_ReasonLimit.max}',
                   border: const OutlineInputBorder(),
                 ),
               ),
@@ -650,6 +714,38 @@ class _FamilyScreenState extends State<FamilyScreen> {
                 ),
               ),
             _confirmButton(t),
+            if (widget.dist.heldTrust &&
+                widget.dist.heldReview &&
+                _s.connection.online != true)
+              Text(t.field_scan_heldReview),
+            if (!widget.dist.heldTrust && _r.people.isNotEmpty)
+              FutureBuilder<String?>(
+                future: _program,
+                builder: (context, state) {
+                  final program = state.data;
+                  if (program == null) return const SizedBox.shrink();
+                  return TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: _busy
+                        ? null
+                        : () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => AssistanceScreen(
+                                services: _s,
+                                session: widget.session,
+                                dist: widget.dist,
+                                recipient: _r,
+                                programId: program,
+                              ),
+                            ),
+                          ),
+                    icon: const Icon(Icons.note_add_outlined),
+                    label: Text(t.field_assistanceLog_title),
+                  );
+                },
+              ),
             if (_heldOffline)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

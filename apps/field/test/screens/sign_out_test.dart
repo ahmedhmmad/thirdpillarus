@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/screens/distributions_screen.dart';
+import 'package:bms_field/screens/home_screen.dart';
+import 'package:bms_field/screens/queue_screen.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +73,45 @@ void main() {
     expect(session, isNotNull);
     await real(tester);
   }
+
+  for (final lang in ['en', 'ar']) {
+    testWidgets('home opens tools and even an empty queue in $lang', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() => signInAs(h.db));
+      await tester.pumpWidget(
+        h.app(
+          HomeScreen(session: h.session, services: h.services),
+          lang: lang,
+        ),
+      );
+      await real(tester);
+      expect(find.byKey(const Key('home-summary')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('nav-tools')));
+      await tester.pump();
+      expect(find.byKey(const Key('home-summary')), findsNothing);
+      await tester.tap(find.byKey(const Key('nav-queue')));
+      await real(tester, 10);
+      expect(find.byType(QueueScreen), findsOneWidget);
+    });
+  }
+
+  testWidgets('the chosen language survives sign-out', (tester) async {
+    await show(tester);
+    await tester.runAsync(() => h.services.chooseLanguage('ar'));
+    await tester.tap(find.byKey(const Key('sign-out')));
+    await real(tester);
+    await tester.tap(find.byKey(const Key('sign-out-confirm')));
+    await real(tester, 12);
+    expect(signedOutCount, 1);
+    // As after a restart of the app.
+    h.services.language.value = null;
+    await tester.runAsync(h.services.restoreLanguage);
+    expect(h.services.language.value, const Locale('ar'));
+  });
 
   Future<int> rows(WidgetTester tester, String table) async =>
       (await tester.runAsync(
@@ -216,6 +257,25 @@ void main() {
       expect(signedOutCount, 1);
       expect(await rows(tester, 'queue'), 0);
       expect(await rows(tester, 'session'), 0);
+    },
+  );
+
+  testWidgets(
+    'a save without an answer: the question says so and how to keep it; nothing goes until they choose',
+    (tester) async {
+      await tester.runAsync(() => openAttempt(h.db, n: 1));
+      await show(tester);
+      expect(find.textContaining('(1)'), findsOneWidget, reason: 'counted');
+      await tester.tap(find.byKey(const Key('sign-out')));
+      await real(tester);
+      expect(
+        find.textContaining('Saves without an answer yet: 1'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('sign-out-keep')));
+      await real(tester);
+      expect(await rows(tester, 'handover_attempts'), 1);
+      expect(signedOutCount, 0);
     },
   );
 

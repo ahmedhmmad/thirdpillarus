@@ -17,7 +17,7 @@ async function admin(url: string, text: string, params: unknown[] = []): Promise
 
 const SHA = 'a'.repeat(64);
 const OTHER = 'b'.repeat(64);
-const TYPES: Record<string, string> = { signature: 'image/png', signature_strokes: 'application/json', thumbprint: 'image/jpeg' };
+const TYPES: Record<string, string> = { signature: 'image/png', signature_strokes: 'application/json', thumbprint: 'image/jpeg', family_photo: 'image/jpeg', document: 'image/jpeg' };
 
 /** 0050: the files a handover declared, and how one becomes uploaded. */
 describe('collection files (0050)', () => {
@@ -67,6 +67,20 @@ describe('collection files (0050)', () => {
     await expect(insertFile(bad, 'selfie')).rejects.toMatchObject({ code: '23514' });
     await expect(insertFile(bad, 'signature', { content_type: 'image/jpeg' })).rejects.toMatchObject({ code: '23514' });
     await expect(insertFile(c)).rejects.toMatchObject({ code: '23505' }); // one row per kind
+  });
+
+  it('takes a family photo and a document as JPEG only, one of each, under the same rules (0106)', async () => {
+    const c = await collection();
+    for (const kind of ['family_photo', 'document']) {
+      for (const content_type of ['image/png', 'application/pdf']) await expect(insertFile(c, kind, { content_type })).rejects.toMatchObject({ code: '23514' });
+      await expect(insertFile(c, kind, { size: 2_097_153 })).rejects.toMatchObject({ code: '23514' });
+      await expect(insertFile(c, kind, {}, [other])).rejects.toThrow(/row-level security/);
+      await insertFile(c, kind);
+      await expect(insertFile(c, kind)).rejects.toMatchObject({ code: '23505' });
+      await expect(complete(c, kind, OTHER)).rejects.toMatchObject({ code: 'BR409' });
+      await complete(c, kind);
+      expect((await row(c, kind)).uploaded_at).not.toBeNull();
+    }
   });
 
   it('cannot be written outside the caller scope', async () => {

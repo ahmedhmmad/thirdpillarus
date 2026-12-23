@@ -155,7 +155,7 @@ describe('flags: pending-rate sweep and resolutions', () => {
     await resolve(cm2, id, { flag: 'needs_review', reason: 'reviewed the file' }).expect(201);
   });
 
-  it('pending_rate cannot be resolved by hand (422 use_rates); held-trust needs_review waits for the field-app release (422)', async () => {
+  it('pending_rate cannot be resolved by hand (422 use_rates); held-trust needs_review is not cleared by hand (422)', async () => {
     const p = await person(gz);
     const pending = await log(caseWorker, pool(p.id, { money: { amount: '10.000', currency: 'JOD' } })).expect(201);
     for (const s of [cm2, finGz]) {
@@ -164,7 +164,26 @@ describe('flags: pending-rate sweep and resolutions', () => {
     }
     const held = await rawEvent(cm1Id, gz, p, { fund: 'zakat', funding_source: 'held_trust', flag_needs_review: true });
     const r = await resolve(cm2, held, { flag: 'needs_review', reason: 'reviewed the file' }).expect(422);
-    expect(r.body).toMatchObject({ error: 'held_review_not_available', fundingSource: 'held_trust', message: expect.stringMatching(/revers/) });
+    expect(r.body).toMatchObject({ error: 'held_review_not_available', fundingSource: 'held_trust', message: expect.stringMatching(/Country Manager approves it for Finance/) });
+  });
+
+  it('zakat saved without an eligibility cannot stay as it is (422 zakat_needs_eligibility); with one, or as sadaqah, it can', async () => {
+    const p = await person(gz);
+    const id = await rawEvent(cm1Id, gz, p, { fund: 'zakat', flag_needs_review: true });
+    const r = await resolve(cm2, id, { flag: 'needs_review', reason: 'reviewed the file' }).expect(422);
+    expect(r.body).toMatchObject({ error: 'zakat_needs_eligibility', flag: 'needs_review', message: expect.stringMatching(/reversal.*Country Manager/s) });
+    expect((await h.admin(`select flag_needs_review from assistance_events where id = $1`, [id]))[0]).toEqual({ flag_needs_review: true });
+  });
+
+  it('a reversed event and its reversal row leave the list, also while both wait for a rate', async () => {
+    const p = await person(gz);
+    const event = await log(caseWorker, pool(p.id, { money: { amount: '10.000', currency: 'JOD' } })).expect(201);
+    const mine = async () => (await flagged(cm2, '?limit=200').expect(200)).body.items.filter((i: { person: { id: string } }) => i.person.id === p.id).map((i: { id: string }) => i.id);
+    expect(await mine()).toEqual([event.body.id]);
+    const req = await idem(inGz(h.post('/api/reversals', cm1, { target: 'event', targetId: event.body.id, reason: 'logged by mistake' }))).expect(201);
+    await idem(inGz(h.post(`/api/reversals/${req.body.id}/decision`, cm2, { decision: 'approve' }))).expect(201);
+    expect(await mine()).toEqual([]);
+    expect(await h.admin(`select flag_pending_rate from assistance_events where person_id = $1`, [p.id])).toEqual([{ flag_pending_rate: true }, { flag_pending_rate: true }]);
   });
 
   it('404 event_not_found for an event of another country or none', async () => {

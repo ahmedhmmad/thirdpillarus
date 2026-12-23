@@ -100,6 +100,45 @@ void main() {
     expect(ar, isNot(contains('{')));
   });
 
+  testWidgets('the Log assistance permission reads as its name', (
+    tester,
+  ) async {
+    for (final (lang, name) in [
+      ('en', 'Log assistance'),
+      ('ar', 'تسجيل المساعدات'),
+    ]) {
+      final text = await textFor(
+        tester,
+        const ApiError(
+          code: 'permission_denied',
+          status: 403,
+          params: {
+            'missingPermission': 'assistance_log',
+            'needsRole': 'case_worker',
+          },
+        ),
+        lang,
+      );
+      expect(text, contains(name));
+      expect(text, isNot(contains('assistance_log')));
+    }
+  });
+
+  testWidgets('a date in an Arabic refusal keeps its order', (tester) async {
+    for (final (code, param, value) in [
+      ('not_started', 'date', '2026-12-24'),
+      ('collection_window_closed', 'until', '2026-12-24'),
+      ('already_collected', 'at', '2026-12-20 09:41'),
+      ('already_collected', 'at', '2026-12-20T09:41:00.000Z'),
+    ]) {
+      final e = ApiError(code: code, status: 409, params: {param: value});
+      expect(await textFor(tester, e, 'ar'), contains('\u2066$value\u2069'));
+      final en = await textFor(tester, e, 'en');
+      expect(en, contains(value));
+      expect(en, isNot(contains('\u2066')));
+    }
+  });
+
   testWidgets('an unknown code shows the generic text, never the raw code', (
     tester,
   ) async {

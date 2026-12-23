@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/queue-exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AuthController_queueExchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/logout": {
         parameters: {
             query?: never;
@@ -1860,6 +1876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistance-events/{id}/held-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["FlagsController_heldReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/assistance-events/{id}/resolve": {
         parameters: {
             query?: never;
@@ -2082,6 +2114,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["DistributionsController_update"];
+        trace?: never;
+    };
+    "/api/distributions/{id}/collections/{collectionId}/files/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DistributionsController_collectionFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/distributions/{id}/emergency-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DistributionsController_emergencyEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/distributions/{id}/funding": {
@@ -2846,6 +2910,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["FilesController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SupervisorPinController_list"];
+        put?: never;
+        post: operations["SupervisorPinController_issue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupervisorPinController_releaseHub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin/takeover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupervisorPinController_replaceHub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/distributions/{distributionId}/supervisor-pin/enroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SupervisorPinController_enroll"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3775,6 +3903,52 @@ export interface operations {
                         token?: string;
                     };
                 };
+            };
+        };
+    };
+    AuthController_queueExchange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    idToken: string;
+                    deviceId: string;
+                    itemIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description A bearer token that can only send the listed items (and their files) from this phone. It ends at sign-out or after ten minutes. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        userId: string;
+                        token: string;
+                    };
+                };
+            };
+            /** @description device_revoked (the caller's own phone), queue_signin_denied (anything else) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe (the caller's own phone) */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5233,7 +5407,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout. */
+            /** @description wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout. held_handovers_waiting (params.count): offline handovers paid from held zakat wait in Needs review; a Country Manager and Finance decide them first. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6995,7 +7169,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description wakalah_revoked (with revokedAt) */
+            /** @description wakalah_revoked (with revokedAt); held_handovers_waiting (params.count): offline handovers paid from this balance wait in Needs review; a Country Manager and Finance decide them first */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7006,6 +7180,9 @@ export interface operations {
                         message: string;
                         /** Format: date-time */
                         revokedAt?: string;
+                        params?: {
+                            count: number;
+                        };
                     };
                 };
             };
@@ -7233,11 +7410,20 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description insufficient_balance; account_closed; held_handovers_waiting (params.count): the rest of the balance would not cover the offline handovers that wait in Needs review */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params?: {
+                            count: number;
+                        };
+                    };
+                };
             };
         };
     };
@@ -8178,9 +8364,167 @@ export interface operations {
                                 nameAr: string;
                                 nameEn: string;
                             };
+                            /** @description Why it needs review: the codes of the checks that failed when a phone sent it (texts review.money.reason.<code>); empty for held zakat that passed them all */
+                            reviewReasons: ("future_date" | "person_household" | "person_deceased" | "program_country" | "not_enrolled" | "not_eligible" | "no_wakalah" | "wakalah_scope" | "proof_document" | "clock_gap" | "not_started" | "collection_window_closed" | "recipient_marked" | "eligibility_differs" | "approval_missing" | "not_scheduled" | "distribution_closed" | "distribution_cancelled" | "receipt_missing" | "no_head" | "staff_not_assigned" | "device_revoked" | "staff_deactivated" | "country_locked" | "origin_unconfirmed")[];
+                            /** @description The staff member who gave the aid; on a handover sent by a hub this is not createdBy */
+                            recordedBy: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                            } | null;
+                            /** @description The phone clock was over 72 hours behind or 10 minutes ahead of the server */
                             clockGap: boolean;
+                            /**
+                             * @description Only for held zakat handed over offline whose spend is not in the ledger. held: waits for a Country Manager; approved: waits for Finance; rejected: Finance rejected it, and a Country Manager must reverse the aid or move it to sadaqah. With the duplicate flag, the collected-twice decision comes first
+                             * @enum {string}
+                             */
+                            heldState?: "held" | "approved" | "rejected";
+                            /** @description With heldState: the Country Manager who approved it for Finance, and why */
+                            approvedBy?: {
+                                /** Format: uuid */
+                                id: string;
+                                nameAr: string | null;
+                                nameEn: string | null;
+                                reason: string;
+                            } | null;
+                            /** @description With heldState: the caller approved it, so another person must post it */
+                            approvedByMe?: boolean;
                         }[];
                         nextCursor: string | null;
+                    };
+                };
+            };
+        };
+    };
+    FlagsController_heldReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description approve: Country Manager, from held. post: Finance, from approved, not the person who approved; the spend is posted and the event leaves Needs review. reject: either; nothing is posted. By a Country Manager the event is reversed at once; by Finance a reversal request is opened for a Country Manager. move_to_sadaqah: Country Manager; the event is reversed, the same aid is recorded as sadaqah, and the family stays collected. A Country Manager may still reject or move what Finance rejected
+                     * @enum {string}
+                     */
+                    decision: "approve" | "post" | "reject" | "move_to_sadaqah";
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The event after the decision. status reversed after a move to sadaqah or a rejection by a Country Manager; journalId set after post */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description The person the aid is for
+                         */
+                        personId: string;
+                        /**
+                         * Format: uuid
+                         * @description The household member who received it
+                         */
+                        collectedByPersonId: string;
+                        /** Format: uuid */
+                        programId: string;
+                        /** @enum {string} */
+                        type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                        typeOther: string | null;
+                        /** @enum {string} */
+                        method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                        item: string | null;
+                        quantity: number | null;
+                        /**
+                         * @description Decimal string in the currency's digits; negative on a reversal
+                         * @example 555.00
+                         */
+                        amount: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                        /**
+                         * @description USD value; null while pending a rate
+                         * @example 150.00
+                         */
+                        usdAmount: string | null;
+                        /** @enum {string} */
+                        fund: "zakat" | "sadaqah";
+                        /** @enum {string} */
+                        fundingSource: "pool" | "held_trust";
+                        /** @example 2026-12-01 */
+                        eventDate: string;
+                        /** @enum {string} */
+                        status: "recorded" | "reversed";
+                        flags: ("pending_rate" | "needs_review" | "duplicate")[];
+                        /** Format: uuid */
+                        reversesEventId: string | null;
+                        /**
+                         * Format: uuid
+                         * @description The held-trust spend journal; null for pool events
+                         */
+                        journalId: string | null;
+                        /** Format: uuid */
+                        createdBy: string;
+                        /** Format: date-time */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description permission_denied (missingPermission, params.needsRole): this decision belongs to the other side; own_entry (createdKind event, approverRole): you recorded the handover; held_same_approver: you approved it, so another person with Finance access must post it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        missingPermission?: string;
+                        params?: Record<string, never>;
+                        /** @enum {string} */
+                        approverRole?: "country_manager" | "finance";
+                        /** @enum {string} */
+                        createdKind?: "event";
+                    };
+                };
+            };
+            /** @description event_not_found: no such handover of held zakat in this country */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description held_review_state (state): the decision does not fit where the handover stands (held: a Country Manager approves first; approved: Finance posts or rejects; posted, reversed: nothing left to decide; rejected: a Country Manager reverses it or moves it to sadaqah; reversal_open: decide the open reversal request first); held_duplicate_open: a second collection first needs its collected-twice decision by a Country Manager; held_not_eligible, held_no_wakalah (approve, post): held zakat cannot pay for it, a Country Manager moves it to sadaqah or rejects it; insufficient_balance (post): Finance records a receipt first, or a Country Manager moves it to sadaqah; account_closed (post): the balance was paid out, a Country Manager moves or rejects it; distribution_closed (params.needsPermission; reject, move_to_sadaqah): a Country Manager reopens the distribution first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        /** @enum {string} */
+                        state?: "held" | "approved" | "posted" | "rejected" | "reversed" | "reversal_open";
+                        params?: Record<string, never>;
                     };
                 };
             };
@@ -8299,7 +8643,19 @@ export interface operations {
                     };
                 };
             };
-            /** @description use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): a held-trust needs_review is resolved in the field-app phase (plan call 12) */
+            /** @description held_duplicate_open: a second collection of held zakat is decided in the collected-twice review, not here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                    };
+                };
+            };
+            /** @description use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): the needs_review of held zakat ends with its decision (POST assistance-events/:id/held-review); zakat_needs_eligibility (flag): zakat for a person who was not eligible cannot stay as it is, so it is reversed */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8738,10 +9094,16 @@ export interface operations {
                             personId: string | null;
                             status: string;
                         };
-                        /** @description Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded). */
+                        /**
+                         * Format: uuid
+                         * @description The handover recorded for this recipient (records holders only; null before it).
+                         */
+                        collectionId: string | null;
+                        /** @description Records holders only, once uploaded: five-minute links to the handover signature and thumbprint photo, and which photos or documents were added to it (each is opened by GET /api/distributions/{id}/collections/{collectionId}/files/{kind}). */
                         files: {
                             signature?: string;
                             thumbprint?: string;
+                            attachments?: ("family_photo" | "document")[];
                         };
                         items: {
                             /** Format: uuid */
@@ -8769,7 +9131,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution. */
+            /** @description Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a distribution. Any distribution may have assigned staff; one paid from held zakat needs at least one. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8833,6 +9195,68 @@ export interface operations {
                         quantity?: number;
                     }[];
                     staffIds?: string[];
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DistributionsController_collectionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "family_photo" | "document";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A five-minute link to the family photo or document taken at the handover. Each call writes a document_view audit entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            /** @description collection_file_not_found: none was taken, or it has not reached the server yet */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DistributionsController_emergencyEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    title?: string;
+                    date?: string;
+                    startTime?: string | null;
+                    endTime?: string | null;
+                    lateUntil?: string | null;
+                    locationId?: string;
+                    /** @enum {unknown} */
+                    cancel?: true;
                 };
             };
         };
@@ -9095,7 +9519,7 @@ export interface operations {
                     receipt?: "signature" | "thumbprint" | "paper";
                     files?: {
                         /** @enum {string} */
-                        kind: "signature" | "signature_strokes" | "thumbprint";
+                        kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                         sha256: string;
                         size: number;
                     }[];
@@ -9222,7 +9646,7 @@ export interface operations {
                     receipt?: "signature" | "thumbprint" | "paper";
                     files?: {
                         /** @enum {string} */
-                        kind: "signature" | "signature_strokes" | "thumbprint";
+                        kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                         sha256: string;
                         size: number;
                     }[];
@@ -9252,6 +9676,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    tokenHash: string;
+                    stationId?: string;
+                } | {
                     token: string;
                     stationId?: string;
                 };
@@ -9319,11 +9746,17 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    token: string;
+                    tokenHash: string;
+                    stationId?: string;
                     /** @enum {string} */
                     reason: "outside_area" | "not_enrolled" | "not_zakat_eligible" | "photo_mismatch" | "similar_aid_this_month" | "other";
                     note?: string;
+                } | {
+                    token: string;
                     stationId?: string;
+                    /** @enum {string} */
+                    reason: "outside_area" | "not_enrolled" | "not_zakat_eligible" | "photo_mismatch" | "similar_aid_this_month" | "other";
+                    note?: string;
                 };
             };
         };
@@ -9615,6 +10048,7 @@ export interface operations {
                             files: {
                                 signature?: string;
                                 thumbprint?: string;
+                                attachments?: ("family_photo" | "document")[];
                             };
                             station: {
                                 /** Format: uuid */
@@ -9667,6 +10101,7 @@ export interface operations {
                             files: {
                                 signature?: string;
                                 thumbprint?: string;
+                                attachments?: ("family_photo" | "document")[];
                             };
                             station: {
                                 /** Format: uuid */
@@ -10651,6 +11086,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        hubToken?: string;
                         packageId: string;
                         distributionId: string;
                         generatedAt: string;
@@ -10661,7 +11097,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned */
+            /** @description device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned, hub_registration_denied */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10675,7 +11111,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description distribution_not_downloadable */
+            /** @description distribution_not_downloadable, hub_takeover_needed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10713,6 +11149,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @enum {unknown} */
+                        attachments?: true;
+                        /** @enum {unknown} */
+                        heldReview?: true;
+                        assistanceProgramId?: string;
                         index: number;
                         recipients: {
                             id: string;
@@ -10771,6 +11212,28 @@ export interface operations {
                                 note: string;
                             }[];
                         }[];
+                        hubApprovals?: {
+                            deviceId: string;
+                            supervisorId: string;
+                        }[];
+                        supervisors?: {
+                            id: string;
+                            name: string;
+                        }[];
+                        hubStaff?: {
+                            id: string;
+                            name: string;
+                        }[];
+                        hub?: {
+                            deviceId: string;
+                            fingerprint: string;
+                        };
+                        /** @enum {string} */
+                        hubState?: "ready" | "none" | "not_assigned";
+                        fieldPolicy?: {
+                            hubRequired: boolean;
+                            supervisorPinRequired: boolean;
+                        };
                     };
                 };
             };
@@ -10880,16 +11343,32 @@ export interface operations {
                         revokedHashes: string[];
                         removedRecipientIds: string[];
                         reversedRecipientIds: string[];
+                        reversals?: {
+                            id: string;
+                            reversalId: string;
+                            at: string;
+                        }[];
                         collectedRecipientIds: {
                             id: string;
+                            collectionId: string;
                             at: string;
                             stationName: string;
                             staffName: string;
                         }[];
+                        hub: {
+                            deviceId: string;
+                            fingerprint: string;
+                        } | null;
                         distribution?: {
                             /** @enum {string} */
                             status: "pending" | "scheduled" | "closed" | "cancelled";
                             lateUntil?: string;
+                            title?: string;
+                            date?: string;
+                            location?: {
+                                name: string;
+                                address: string;
+                            };
                         };
                         /** @enum {string} */
                         wipe?: "distribution" | "all";
@@ -10998,31 +11477,7 @@ export interface operations {
                         /** @enum {unknown} */
                         type: "collection";
                         distributionId: string;
-                        collection: {
-                            id: string;
-                            recipientId: string;
-                            stationId?: string;
-                            /** @enum {string} */
-                            method: "scan" | "manual";
-                            /** @enum {string} */
-                            mode: "online" | "offline";
-                            deviceTime: string;
-                            collectedByPersonId: string;
-                            /** @enum {unknown} */
-                            identityChecked: true;
-                            otherStationReason?: string;
-                            /** @enum {string} */
-                            receipt?: "signature" | "thumbprint" | "paper";
-                            files?: {
-                                /** @enum {string} */
-                                kind: "signature" | "signature_strokes" | "thumbprint";
-                                sha256: string;
-                                size: number;
-                            }[];
-                            tokenHash?: string;
-                            eligibilityId?: string;
-                            deviceId?: string;
-                        };
+                        collection: unknown;
                     } | {
                         /** @enum {unknown} */
                         type: "scan_denial";
@@ -11036,6 +11491,51 @@ export interface operations {
                             result: "on_list" | "on_list_other_station" | "not_on_list" | "already_collected" | "revoked" | "not_valid_for_distribution" | "not_eligible_for_fund" | "unknown_token";
                             reason?: string;
                             deviceTime: string;
+                        };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "hub_collection";
+                        distributionId: string;
+                        collection: unknown;
+                        relay: {
+                            staffId: string;
+                            packageId: string;
+                            token: string;
+                        };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "assistance";
+                        distributionId: string;
+                        assistance: {
+                            id: string;
+                            recipientId: string;
+                            deviceTime?: string;
+                            event: {
+                                personId: string;
+                                collectedByPersonId: string;
+                                programId: string;
+                                /** @enum {string} */
+                                type: "monthly_cash" | "food_parcel" | "rent" | "sponsorship_stipend" | "medical" | "education" | "winter_kit" | "other";
+                                typeOther?: string;
+                                /** @enum {string} */
+                                method: "mobile_wallet" | "cash" | "bank_transfer" | "voucher" | "in_kind";
+                                item?: string;
+                                quantity?: number;
+                                money: {
+                                    amount: string;
+                                    /** @enum {string} */
+                                    currency: "USD" | "EGP" | "ILS" | "JOD";
+                                };
+                                /** @enum {string} */
+                                fund: "zakat" | "sadaqah";
+                                /** @enum {string} */
+                                fundingSource: "pool" | "held_trust";
+                                eventDate: string;
+                                reference?: string;
+                                notes?: string;
+                                proofDocumentId?: string;
+                                duplicateReason?: string;
+                            };
                         };
                     })[];
                 };
@@ -11051,17 +11551,17 @@ export interface operations {
                         items: {
                             id: string;
                             /** @enum {string} */
-                            status: "accepted" | "replay" | "duplicate" | "rejected";
+                            status: "accepted" | "replay" | "duplicate" | "rejected" | "retry";
                             error?: string;
                             params?: {
                                 [key: string]: unknown;
                             };
-                            flags?: ("needs_review" | "clock_gap")[];
+                            flags?: ("needs_review" | "duplicate" | "clock_gap")[];
                         }[];
                     };
                 };
             };
-            /** @description device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result */
+            /** @description device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11082,7 +11582,7 @@ export interface operations {
                 "application/json": {
                     collectionId: string;
                     /** @enum {string} */
-                    kind: "signature" | "signature_strokes" | "thumbprint";
+                    kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                     sha256: string;
                     size: number;
                     /** @enum {string} */
@@ -11102,7 +11602,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description queue_owner_only (the handover was made by someone else), device_not_registered */
+            /** @description queue_owner_only (someone else recorded the handover, and this phone is not the hub that sent it), queue_signin_denied, device_not_registered */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11130,12 +11630,12 @@ export interface operations {
                 "application/json": {
                     collectionId: string;
                     /** @enum {string} */
-                    kind: "signature" | "signature_strokes" | "thumbprint";
+                    kind: "signature" | "signature_strokes" | "thumbprint" | "family_photo" | "document";
                 };
             };
         };
         responses: {
-            /** @description queue_owner_only, device_not_registered */
+            /** @description queue_owner_only, queue_signin_denied, device_not_registered */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11144,6 +11644,322 @@ export interface operations {
             };
             /** @description file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            name: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_issue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    replace?: boolean;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pin: string;
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description pin_issued, field_distribution_over */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_releaseHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fingerprint: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description hub_changed, field_distribution_over */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_replaceHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    supervisorId: string;
+                    pin: string;
+                    fingerprint: string;
+                    previous?: string;
+                    lost?: {
+                        reason: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed, hub_registration_denied, pin_denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description hub_in_use, hub_changed, hub_certificate_used, pin_missing, field_distribution_over */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description pin_locked, pin_locked_everywhere */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SupervisorPinController_enroll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    supervisorId: string;
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        supervisorId: string;
+                    };
+                };
+            };
+            /** @description device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed, pin_denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description distribution_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description pin_missing, field_distribution_over */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description pin_locked, pin_locked_everywhere */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -11178,8 +11994,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    accountSid?: unknown;
-                    apiKeySid?: unknown;
+                    accountSid?: "" | string;
+                    apiKeySid?: "" | string;
                     apiKeySecret?: string;
                     authToken?: string;
                     turnstileSiteKey?: string;
@@ -11366,7 +12182,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    contact: unknown;
+                    contact: {
+                        phoneNumberId: string;
+                    } | {
+                        email: string;
+                    };
                     /** @enum {string} */
                     status: "granted" | "withdrawn";
                     purposes: ("invitation" | "application_updates" | "digital_id" | "assistance_notifications" | "distribution_reminders")[];

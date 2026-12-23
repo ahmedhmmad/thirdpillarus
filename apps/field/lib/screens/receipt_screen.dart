@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../api/errors.dart';
 import '../app.dart';
 import '../format.dart';
+import '../data/db.dart';
 import '../handover/confirm.dart';
 import '../handover/handover_request.dart';
 import '../handover/photo.dart';
@@ -15,6 +17,7 @@ import '../l10n/app_localizations_en.dart';
 import '../scan/distribution_info.dart';
 import '../scan/recipient_view.dart';
 import '../theme.dart';
+import 'supervisor_pin.dart';
 import '../widgets/marks.dart';
 import '../widgets/mode_banner.dart';
 import '../widgets/signature_pad.dart';
@@ -34,6 +37,35 @@ Future<void> openReceipt(
 
 enum _Tab { signature, thumbprint, paper }
 
+/// "An earlier save has no answer yet": on the family screen and here, in the tone of the other things to check first.
+class OpenAttemptNote extends StatelessWidget {
+  const OpenAttemptNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      key: const Key('open-attempt'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.warnBg,
+        border: Border.all(color: AppColors.warnLine),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: const Color(0xFF4D3008),
+        ),
+      ),
+    ),
+  );
+}
+
 class ReceiptScreen extends StatefulWidget {
   const ReceiptScreen({
     super.key,
@@ -52,8 +84,22 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   final _pad = SignaturePadController();
   _Tab _tab = _Tab.signature;
   Uint8List? _photo;
-  bool _photoBusy = false;
+  final _attachments = <String, Uint8List>{};
+  String get _scope => [
+    _req.ownerUserId,
+    _req.countryId,
+    _req.distributionId,
+    _r.id,
+    _req.collectedByPersonId,
+  ].join('/');
+  static const _pendingShot = 'camera.pending';
+  Future<void> _clearShot() => (_s.db.delete(
+    _s.db.meta,
+  )..where((m) => m.key.equals(_pendingShot))).go().then((_) {});
+
+  bool _photoBusy = true;
   String? _photoError;
+  String? _attachmentError;
   bool _paper = false;
   bool _busy = false;
   String? _message;
@@ -62,8 +108,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
   AlreadyCollected? _already;
   DistributionInfo? _dist;
 
-  /// The UUID of a handover that got no answer on a held-trust distribution; sent again while the receipt is unchanged.
-  String? _retryId;
+  /// An earlier save of this family without an answer: Save sends that one again, with the receipt it had.
+  AttemptRow? _open;
 
   AppServices get _s => widget.services;
   HandoverRequest get _req => widget.request;
@@ -77,22 +123,51 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     DistributionInfo.load(_s.db, _req.distributionId).then((d) {
       if (mounted) setState(() => _dist = d);
     });
+    _loadOpen();
     _recoverPhoto();
+  }
+
+  Future<void> _loadOpen() async {
+    final open = await Confirm.openAttempt(_s.db, _req);
+    if (mounted) setState(() => _open = open);
   }
 
   /// Android may end the app while the camera is open; the photo then arrives after the restart.
   Future<void> _recoverPhoto() async {
     try {
+      final pending = await (_s.db.select(
+        _s.db.meta,
+      )..where((m) => m.key.equals(_pendingShot))).getSingleOrNull();
       final raw = await _s.photoCamera.recoverLostPhoto();
-      if (raw == null) return;
+      if (pending != null) await _clearShot();
+      if (raw == null || pending == null) return;
+      final kind = pending.value.split('/').last;
+      if (pending.value != '$_scope/$kind' ||
+          !const {'thumbprint', 'document', 'family_photo'}.contains(kind)) {
+        return;
+      }
+      if (kind != 'thumbprint' &&
+          (await DistributionInfo.load(
+                _s.db,
+                _req.distributionId,
+              ))?.attachments !=
+              true) {
+        return;
+      }
       final jpeg = await _s.resizer.shrink(raw);
       if (!mounted) return;
       setState(() {
+        if (kind != 'thumbprint') {
+          _attachments[kind] = jpeg;
+          return;
+        }
         _photo = jpeg;
         _tab = _Tab.thumbprint;
       });
     } on Object {
       // Nothing to recover, or the picture cannot be used: the person takes it again.
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
     }
   }
 
@@ -103,9 +178,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     super.dispose();
   }
 
-  /// Any change of the receipt is a different handover again: the UUID of an earlier try is not reused for it.
   void _changed() {
-    _retryId = null;
     if (mounted) setState(() => _message = null);
   }
 
@@ -115,25 +188,51 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     _Tab.paper => _paper,
   };
 
-  bool get _canSave => !_busy && (!_cash || _hasReceipt);
+  bool get _canSave =>
+      !_busy && (_open != null || !_photoBusy && (!_cash || _hasReceipt));
 
-  Future<void> _takePhoto() async {
+  Future<void> _takePhoto([String kind = 'thumbprint']) async {
+    final receipt = kind == 'thumbprint';
     setState(() {
       _photoBusy = true;
-      _photoError = null;
+      if (receipt) _photoError = null;
+      if (!receipt) _attachmentError = null;
     });
     final t = AppLocalizations.of(context);
+    // An optional photo is no receipt: without it the handover can still be saved.
+    void failed(String receiptText, String attachmentText) {
+      if (!mounted) return;
+      setState(() {
+        if (receipt) {
+          _photoError = receiptText;
+        } else {
+          _attachmentError = attachmentText;
+        }
+      });
+    }
+
     try {
+      await _s.db
+          .into(_s.db.meta)
+          .insertOnConflictUpdate(
+            MetaCompanion.insert(key: _pendingShot, value: '$_scope/$kind'),
+          );
       final raw = await _s.photoCamera.takePhoto();
+      await _clearShot();
       if (raw == null) return;
       final jpeg = await _s.resizer.shrink(raw);
       if (!mounted) return;
-      _retryId = null;
-      setState(() => _photo = jpeg);
+      setState(() {
+        if (receipt) {
+          _photo = jpeg;
+        } else {
+          _attachments[kind] = jpeg;
+        }
+      });
     } on ReceiptPhotoTooLarge {
-      if (mounted) setState(() => _photoError = t.field_receipt_photoTooLarge);
+      failed(t.field_receipt_photoTooLarge, t.field_receipt_attachmentTooLarge);
     } on Object {
-      if (mounted) setState(() => _photoError = t.field_receipt_photoFailed);
+      failed(t.field_receipt_photoFailed, t.field_receipt_attachmentFailed);
     } finally {
       if (mounted) setState(() => _photoBusy = false);
     }
@@ -159,14 +258,43 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       _message = null;
     });
     try {
-      final receipt = await _receipt();
-      final out = await _s.confirm.run(_req, receipt, collectionId: _retryId);
+      final open = _open;
+      final receipt = open == null ? await _receipt() : null;
+      final kind = open == null
+          ? receipt?.kind
+          : (jsonDecode(open.bodyJson) as Map)['receipt'];
+      final out = await _s.confirm.run(
+        _req,
+        receipt,
+        document: _attachments['document'],
+        familyPhoto: _attachments['family_photo'],
+        approve: () async => mounted
+            ? approveSupervisor(
+                context,
+                _s,
+                _req.countryId,
+                _req.distributionId,
+              )
+            : null,
+        approveBypass: () async => mounted
+            ? approveSupervisor(
+                context,
+                _s,
+                _req.countryId,
+                _req.distributionId,
+                why: t.field_hub_bypassWhy,
+                action: t.field_hub_bypassApprove,
+              )
+            : null,
+      );
+      // Without an answer the attempt is still there, and the next Save sends it again.
+      await _loadOpen();
       if (!mounted) return;
       setState(() {
         switch (out) {
           case HandoverSaved():
             _saved = out;
-            _savedHow = switch (receipt?.kind) {
+            _savedHow = switch (kind) {
               'signature' => t.field_receipt_how_signature,
               'thumbprint' => t.field_receipt_how_thumbprint,
               'paper' => t.field_receipt_how_paper,
@@ -175,12 +303,13 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
           case AlreadyCollected():
             _already = out;
           case HeldTrustNeedsConnection():
-            _retryId = out.collectionId;
             _message = t.field_scan_heldTrustOnline;
           case ReceiptRequired():
             _message = t.errors_receipt_required;
           case ReceiptFileInvalid():
-            _message = t.field_receipt_photoTooLarge;
+            _message = kind == 'thumbprint' || _attachments.isEmpty
+                ? t.field_receipt_photoTooLarge
+                : t.field_receipt_attachmentTooLarge;
           case HandoverRefused():
             _message = errorText(context, out.error);
           case HandoverNotSaved():
@@ -194,7 +323,6 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
 
   void _pick(_Tab tab) {
     if (_tab == tab) return;
-    _retryId = null;
     setState(() {
       _tab = tab;
       _message = null;
@@ -585,10 +713,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     ),
     child: InkWell(
       key: const Key('paper-toggle'),
-      onTap: () {
-        _retryId = null;
-        setState(() => _paper = !_paper);
-      },
+      onTap: () => setState(() => _paper = !_paper),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -619,6 +744,94 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       ),
     ),
   );
+
+  /// An optional photo of the family or a document: the button that takes it, or the photo with a way to redo or remove it.
+  Widget _attachment(AppLocalizations t, String kind) {
+    final family = kind == 'family_photo';
+    final photo = _attachments[kind];
+    final idle = !_busy && !_photoBusy;
+    if (photo == null) {
+      return OutlinedButton.icon(
+        key: Key('capture-$kind'),
+        onPressed: idle ? () => _takePhoto(kind) : null,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          foregroundColor: AppColors.navy,
+          side: const BorderSide(color: AppColors.navy),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: Text(
+          family ? t.field_receipt_addFamilyPhoto : t.field_receipt_addDocument,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Image.memory(
+            photo,
+            key: Key('attachment-preview-$kind'),
+            height: 120,
+            fit: BoxFit.contain,
+            excludeFromSemantics: true, // the text below says what it is
+          ),
+          Row(
+            children: [
+              const Icon(Icons.check_circle, size: 20, color: AppColors.navy),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    family
+                        ? t.field_receipt_familyPhotoAttached
+                        : t.field_receipt_documentAttached,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                key: Key('retake-$kind'),
+                tooltip: family
+                    ? t.field_receipt_retakeFamilyPhoto
+                    : t.field_receipt_retakeDocument,
+                color: AppColors.navy,
+                onPressed: idle ? () => _takePhoto(kind) : null,
+                icon: const Icon(Icons.photo_camera_outlined),
+              ),
+              IconButton(
+                key: Key('remove-$kind'),
+                tooltip: family
+                    ? t.field_receipt_removeFamilyPhoto
+                    : t.field_receipt_removeDocument,
+                color: AppColors.dangerFg,
+                onPressed: idle
+                    ? () => setState(() {
+                        _attachments.remove(kind);
+                        _message = null;
+                      })
+                    : null,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _notice(String text, {Key? key}) => Container(
     key: key,
@@ -651,19 +864,41 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       const SizedBox(height: 12),
       _declaration(),
       const SizedBox(height: 12),
-      _tabs(t),
-      const SizedBox(height: 12),
-      switch (_tab) {
-        _Tab.signature => _signaturePanel(t),
-        _Tab.thumbprint => _thumbprintPanel(t),
-        _Tab.paper => _paperPanel(t),
-      },
-      const SizedBox(height: 12),
-      Text(
-        _cash ? t.field_receipt_cashNeedsReceipt : t.field_receipt_optionalNote,
-        key: const Key('receipt-rule'),
-        style: const TextStyle(fontSize: 12, color: AppColors.slate2),
-      ),
+      if (_open != null)
+        OpenAttemptNote(t.field_receipt_openAttempt)
+      else ...[
+        _tabs(t),
+        const SizedBox(height: 12),
+        switch (_tab) {
+          _Tab.signature => _signaturePanel(t),
+          _Tab.thumbprint => _thumbprintPanel(t),
+          _Tab.paper => _paperPanel(t),
+        },
+        const SizedBox(height: 12),
+        Text(
+          _cash
+              ? t.field_receipt_cashNeedsReceipt
+              : t.field_receipt_optionalNote,
+          key: const Key('receipt-rule'),
+          style: const TextStyle(fontSize: 12, color: AppColors.slate2),
+        ),
+      ],
+      if (_open == null && _dist?.attachments == true) ...[
+        for (final kind in ['family_photo', 'document']) ...[
+          const SizedBox(height: 10),
+          _attachment(t, kind),
+        ],
+        if (_attachmentError != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: _notice(
+              _attachmentError!,
+              key: const Key('attachment-error'),
+            ),
+          ),
+        ],
+      ],
       if (_message != null) ...[
         const SizedBox(height: 10),
         _notice(_message!, key: const Key('receipt-message')),

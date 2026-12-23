@@ -44,6 +44,23 @@ describe('reversal requests schema', () => {
     await sql`insert into ledger_entries (country_id, journal_id, account_id, currency, amount_minor) values (${gz}::uuid, ${j}::uuid, ${held}::uuid, 'USD', 100), (${gz}::uuid, ${j}::uuid, ${zr}::uuid, 'USD', -100)`.execute(trx);
     return j;
   });
+  /** A spend journal that pays for `eventId`. */
+  const spend = async (eventId: string, user = LOGGER) => {
+    await receipt();
+    return as(user).transaction().execute(async (trx) => {
+      const held = (await sql<Row>`select app.ensure_account(${gz}::uuid, 'held', ${p}::uuid, 'USD') as id`.execute(trx)).rows[0]!.id;
+      const paid = (await sql<Row>`select app.ensure_account(${gz}::uuid, 'zakat_paid_out', null, 'USD') as id`.execute(trx)).rows[0]!.id;
+      const id = (await sql<Row>`insert into ledger_journals (country_id, kind, person_id, event_id) values (${gz}::uuid, 'spend', ${p}::uuid, ${eventId}::uuid) returning id`.execute(trx)).rows[0]!.id as string;
+      await sql`insert into ledger_entries (country_id, journal_id, account_id, currency, amount_minor) values (${gz}::uuid, ${id}::uuid, ${held}::uuid, 'USD', -1), (${gz}::uuid, ${id}::uuid, ${paid}::uuid, 'USD', 1)`.execute(trx);
+      return id;
+    });
+  };
+  /** A held-trust event whose zakat was taken from the held balance. */
+  const paidEvent = async () => {
+    const e = await event({ fund: 'zakat', funding_source: 'held_trust', flag_needs_review: true });
+    await spend(e.id);
+    return e;
+  };
   const request = (user: string, target: 'event' | 'journal', id: string, extra: Record<string, unknown> = {}) => {
     const cols = { country_id: gz, target, [target === 'event' ? 'event_id' : 'journal_id']: id, reason: 'logged by mistake', ...extra };
     return sql<Row>`insert into reversal_requests (${sql.raw(Object.keys(cols).join(', '))}) values (${sql.join(Object.values(cols))}) returning *`.execute(as(user)).then((r) => r.rows[0]!);
@@ -77,8 +94,10 @@ describe('reversal requests schema', () => {
     const pool = await event();
     const r = await request(CM, 'event', pool.id, { requested_by: FIN, needs_manager: false, needs_finance: true, status: 'done', manager_approved_by: CM, manager_approved_at: new Date() });
     expect(r).toMatchObject({ requested_by: CM, needs_manager: true, needs_finance: false, status: 'open', manager_approved_by: null, manager_approved_at: null });
-    const held = await event({ fund: 'zakat', funding_source: 'held_trust', flag_needs_review: true });
-    expect(await request(CM, 'event', held.id)).toMatchObject({ needs_manager: true, needs_finance: true });
+    expect(await request(CM, 'event', (await paidEvent()).id)).toMatchObject({ needs_manager: true, needs_finance: true });
+    // held trust with no journal: nothing to take back, so the Country Manager alone (0105)
+    const waiting = await event({ fund: 'zakat', funding_source: 'held_trust', flag_needs_review: true });
+    expect(await request(CM, 'event', waiting.id)).toMatchObject({ needs_manager: true, needs_finance: false });
     const j = await receipt();
     expect(await request(CM, 'journal', j)).toMatchObject({ needs_manager: false, needs_finance: true });
     await expect(request(CM, 'event', pool.id, { reason: 'short' })).rejects.toThrow(/check constraint/);
@@ -91,16 +110,7 @@ describe('reversal requests schema', () => {
     const rev = await event({ amount_minor: -15000, usd_amount_minor: -15000, reverses_event_id: e.id });
     await expect(request(CM, 'event', rev.id)).rejects.toMatchObject({ code: 'BR422', message: expect.stringMatching(/^reversal_not_reversible/) });
     // a spend journal of an event: reverse the event instead
-    await receipt();
-    const ev = await event();
-    const spend = await as(FIN).transaction().execute(async (trx) => {
-      const held = (await sql<Row>`select app.ensure_account(${gz}::uuid, 'held', ${p}::uuid, 'USD') as id`.execute(trx)).rows[0]!.id;
-      const paid = (await sql<Row>`select app.ensure_account(${gz}::uuid, 'zakat_paid_out', null, 'USD') as id`.execute(trx)).rows[0]!.id;
-      const id = (await sql<Row>`insert into ledger_journals (country_id, kind, person_id, event_id) values (${gz}::uuid, 'spend', ${p}::uuid, ${ev.id}::uuid) returning id`.execute(trx)).rows[0]!.id as string;
-      await sql`insert into ledger_entries (country_id, journal_id, account_id, currency, amount_minor) values (${gz}::uuid, ${id}::uuid, ${held}::uuid, 'USD', -1), (${gz}::uuid, ${id}::uuid, ${paid}::uuid, 'USD', 1)`.execute(trx);
-      return id;
-    });
-    await expect(request(CM, 'journal', spend)).rejects.toMatchObject({ code: 'BR422', message: expect.stringMatching(/^use_event/) });
+    await expect(request(CM, 'journal', await spend((await event()).id))).rejects.toMatchObject({ code: 'BR422', message: expect.stringMatching(/^use_event/) });
   });
 
   it('app_api has no UPDATE or DELETE; even the owner changes a request only through the definer functions', async () => {
@@ -114,7 +124,7 @@ describe('reversal requests schema', () => {
   });
 
   it('decide_reversal: nobody decides on their own entry, one person per side, a rejection needs a comment, closed is closed', async () => {
-    const held = await event({ fund: 'zakat', funding_source: 'held_trust', flag_needs_review: true });
+    const held = await paidEvent();
     const r = await request(LOGGER, 'event', held.id);
     await expect(decide(LOGGER, r.id, 'manager')).rejects.toMatchObject({ code: 'BR403', message: expect.stringMatching(/^own_entry/) });
     expect(await decide(CM, r.id, 'manager')).toBe('open');
@@ -182,8 +192,8 @@ describe('reversal requests schema', () => {
       const e = await event();
       await reversalRow(CM, e);
       await expect(mark(CM, e.id)).rejects.toMatchObject({ code: 'BR409', message: expect.stringMatching(/^not_approved/) });
-      // held trust needs both sides: the manager side alone is not enough
-      const held = await event({ fund: 'zakat', funding_source: 'held_trust', flag_needs_review: true });
+      // held trust with its journal needs both sides: the manager side alone is not enough
+      const held = await paidEvent();
       const r = await request(CM, 'event', held.id);
       expect(await decide(CM, r.id, 'manager')).toBe('open');
       await expect(mark(CM, held.id)).rejects.toMatchObject({ code: 'BR409', message: expect.stringMatching(/^not_approved/) });
@@ -232,7 +242,11 @@ describe('reversal requests schema', () => {
     });
 
     it('resolving pending_rate on a reversed event resolves its reversal too, at the same rate, netting to zero (R20)', async () => {
+      const waitingForRate = async () => (await admin<{ n: number }>(db.url,
+        `select (app.report_figures_internal($1, '2031-03-01', '2031-03-31') -> 'current' -> 'attention' ->> 'pendingRateEvents')::int as n`, [gz]))[0]!.n;
+      const before = await waitingForRate();
       const e = await event({ currency: 'ILS', amount_minor: 55500, usd_per_unit: null, usd_amount_minor: null, flag_pending_rate: true });
+      expect(await waitingForRate()).toBe(before + 1);
       const r = await request(LOGGER, 'event', e.id);
       await decide(CM, r.id, 'manager');
       const rev = await as(CM).transaction().execute(async (trx) => {
@@ -243,6 +257,8 @@ describe('reversal requests schema', () => {
         await sql`select app.complete_reversal(${r.id}::uuid, ${v.id}::uuid, null)`.execute(trx);
         return v.id as string;
       });
+      // the dashboard counts what the Needs review list shows: neither the reversed event nor its reversal row (0105)
+      expect(await waitingForRate()).toBe(before);
       // resolve on the reversal row: both rows get the rate
       await sql`select app.resolve_event_flag(${rev}::uuid, 'pending_rate', 'rate confirmed')`.execute(as(FIN));
       const rows = await admin<Row>(db.url, `select id, flag_pending_rate, rate_id, usd_per_unit::text as u, usd_amount_minor::text as usd from assistance_events where id = any($1) order by amount_minor desc`, [[e.id, rev]]);

@@ -7,6 +7,7 @@ import { formatDate, formatMoney, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { nameOf } from '../beneficiaries/types';
+import { HandoverFiles } from '../distributions/HandoverFiles';
 import {
   DECISION_NOTE_MIN, DUPLICATE_OUTCOMES, DUPLICATE_REASONS, decisionBody, decisionErrorText, keyFor,
   type CollectionDetailData, type DuplicatePairData,
@@ -15,7 +16,7 @@ import {
 const itemLabel = (t: (k: string) => string, i: { type: string; item: string | null }) => (i.type === 'other' && i.item ? i.item : t(`assistance.types.${i.type}`));
 
 /** One handover: when, where, by whom, and each aid item with its fund and whether it was reversed. */
-function Handover({ title, c, tz, lang, current }: { title: string; c: CollectionDetailData; tz: string; lang: Lang; current?: boolean }) {
+function Handover({ title, c, distributionId, countryId, seeFiles, tz, lang, current }: { title: string; c: CollectionDetailData; distributionId: string; countryId: string; seeFiles: boolean; tz: string; lang: Lang; current?: boolean }) {
   const { t } = useTranslation();
   return (
     <section className={`rv-handover${current ? ' is-current' : ''}`} aria-label={title} data-testid={current ? 'handover-second' : 'handover-first'}>
@@ -40,6 +41,7 @@ function Handover({ title, c, tz, lang, current }: { title: string; c: Collectio
           {c.files.thumbprint && <img className="rv-receipt-img" src={c.files.thumbprint} alt={t('review.distributions.pair.thumbprintAlt')} />}
         </div>
       )}
+      {seeFiles && <HandoverFiles className="rv-receipt-files" distributionId={distributionId} collectionId={c.id} countryId={countryId} attachments={c.files?.attachments ?? []} />}
       <ul className="rv-handover-items">
         {c.items.map((i) => (
           <li key={i.eventId} className={i.status === 'reversed' ? 'is-reversed' : undefined}>
@@ -54,13 +56,14 @@ function Handover({ title, c, tz, lang, current }: { title: string; c: Collectio
   );
 }
 
-/** The two handovers side by side (the first is null when its record is gone). */
-export function DuplicatePair({ pair, tz, lang }: { pair: DuplicatePairData; tz: string; lang: Lang }) {
+/** The two handovers side by side (the first is null when its record is gone). `seeFiles`: the viewer holds `records`. */
+export function DuplicatePair({ pair, countryId, seeFiles, tz, lang }: { pair: DuplicatePairData; countryId: string; seeFiles: boolean; tz: string; lang: Lang }) {
   const { t } = useTranslation();
+  const common = { distributionId: pair.distribution.id, countryId, seeFiles, tz, lang };
   return (
     <div className="rv-pair" role="group" aria-label={t('review.distributions.pair.title')} data-testid="duplicate-pair">
-      {pair.first ? <Handover title={t('review.distributions.pair.first')} c={pair.first} tz={tz} lang={lang} /> : <p className="rv-help">{t('review.distributions.pair.firstGone')}</p>}
-      <Handover title={t('review.distributions.pair.second')} c={pair.second} tz={tz} lang={lang} current />
+      {pair.first ? <Handover title={t('review.distributions.pair.first')} c={pair.first} {...common} /> : <p className="rv-help">{t('review.distributions.pair.firstGone')}</p>}
+      <Handover title={t('review.distributions.pair.second')} c={pair.second} {...common} current />
     </div>
   );
 }
@@ -69,7 +72,7 @@ export function DuplicatePair({ pair, tz, lang }: { pair: DuplicatePairData; tz:
  * The decision on a second collection: the two handovers, then the outcome (Keep as recorded, Move to sadaqah, Reverse) and,
  * separately, the reason (Staff error, Fraud, Other + a note). One Idempotency-Key per distinct body; each refusal is shown in words.
  */
-export function DecidePanel({ collectionId, countryId, tz, lang, onClose }: { collectionId: string; countryId: string; tz: string; lang: Lang; onClose: () => void }) {
+export function DecidePanel({ collectionId, countryId, seeFiles, tz, lang, onClose }: { collectionId: string; countryId: string; seeFiles: boolean; tz: string; lang: Lang; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const headers = { 'x-country-id': countryId };
@@ -110,7 +113,7 @@ export function DecidePanel({ collectionId, countryId, tz, lang, onClose }: { co
       <h3>{t('review.distributions.pair.title')}</h3>
       {pair.isPending && <p>{t('review.distributions.pair.loading')}</p>}
       {pair.isError && <Notice kind="error">{decisionErrorText(pair.error, t, tz, lang) || t('review.distributions.pair.loadFailed')}</Notice>}
-      {pair.data && <DuplicatePair pair={pair.data} tz={tz} lang={lang} />}
+      {pair.data && <DuplicatePair pair={pair.data} countryId={countryId} seeFiles={seeFiles} tz={tz} lang={lang} />}
       {d ? (
         <Notice kind="ok">
           <strong>{t('review.distributions.decidedTitle')}</strong>{' '}

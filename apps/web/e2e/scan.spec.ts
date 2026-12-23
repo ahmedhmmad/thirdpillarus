@@ -1,12 +1,15 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import ar from '../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import { mockApi } from './helpers';
 import { DIST, HEAD, HEAD_ROW, REC, SCANS, TWO_STATIONS, leadMe, workerMe } from './scan-fixtures';
 
+const digest = (raw: string) => createHash('sha256').update(raw).digest('hex');
+const byHash = new Map(Object.entries(SCANS).map(([key, response]) => [digest(key), response] as const));
 const API = {
   [`GET /api/distributions/${DIST}`]: HEAD_ROW,
-  [`POST /api/distributions/${DIST}/scan`]: (r: { postDataJSON(): { token: string } }) => SCANS[r.postDataJSON().token] ?? SCANS.unknown,
+  [`POST /api/distributions/${DIST}/scan`]: (r: { postDataJSON(): { tokenHash: string } }) => byHash.get(r.postDataJSON().tokenHash) ?? SCANS.unknown,
 };
 
 async function lookup(page: Page, token: string, T: typeof en = en) {
@@ -104,14 +107,14 @@ test('no step uses gendered wording about the family', async ({ page }) => {
   }
 });
 
-test('denying someone who is not on the list stores the denial with the reason and the scanned token', async ({ page }) => {
+test('denying someone who is not on the list stores the denial with the reason and the scanned token hash', async ({ page }) => {
   const seen = await mockApi(page, workerMe, API);
   await lookup(page, 'notlisted');
   await page.getByRole('button', { name: en.scan.deny }).click();
   await page.getByLabel(en.scan.denyReason).selectOption('outside_area');
   await page.getByRole('button', { name: en.scan.denySubmit }).click();
   await expect(page.getByRole('heading', { name: en.scan.deniedTitle })).toBeVisible();
-  expect(seen.find((r) => r.path === `/api/distributions/${DIST}/scan-denials`)?.body).toEqual({ token: 'notlisted', reason: 'outside_area' });
+  expect(seen.find((r) => r.path === `/api/distributions/${DIST}/scan-denials`)?.body).toEqual({ tokenHash: digest('notlisted'), reason: 'outside_area' });
 });
 
 test('denying a listed but zakat-ineligible person marks them denied with the not-zakat-eligible reason', async ({ page }) => {
@@ -129,7 +132,7 @@ test('with several stations the staff member picks theirs; it is sent and anothe
   await page.getByLabel(en.scan.yourStation).selectOption({ label: 'Side door' });
   await page.getByLabel(en.scan.tokenLabel).fill('other');
   await page.getByRole('button', { name: en.scan.lookUp }).click();
-  expect(seen.find((r) => r.path.endsWith('/scan'))?.body).toEqual({ token: 'other', stationId: TWO_STATIONS.stations[1]!.id });
+  expect(seen.find((r) => r.path.endsWith('/scan'))?.body).toEqual({ tokenHash: digest('other'), stationId: TWO_STATIONS.stations[1]!.id });
   await page.getByLabel(en.scan.identity).check();
   const confirm = page.getByRole('button', { name: en.scan.confirm });
   await expect(confirm).toBeDisabled();

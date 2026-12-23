@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import '../support/queue_support.dart' show openAttempt, uuid;
 import '../support/scan_harness.dart';
 
 const tFatima = 'tok-fatima';
@@ -193,6 +194,24 @@ void main() {
       'unknown_token',
     ),
   ];
+
+  for (final (lang, text) in [
+    ('en', 'This distribution starts on \u20662026-12-21\u2069'),
+    ('ar', 'يبدأ هذا التوزيع في \u20662026-12-21\u2069'),
+  ]) {
+    testWidgets('a distribution that has not started says so, $lang', (
+      tester,
+    ) async {
+      await show(tester, lang: lang);
+      expect(find.byKey(const Key('not-started')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await h.db.customStatement(
+        "update distributions set header_json = replace(header_json, '2026-12-20', '2026-12-21')",
+      );
+      await show(tester, lang: lang);
+      expect(find.textContaining(text), findsOneWidget);
+    });
+  }
 
   for (final c in cases) {
     for (final lang in ['en', 'ar']) {
@@ -425,7 +444,7 @@ void main() {
   );
 
   testWidgets(
-    'online: the token goes in the body of the scan call, the answer is shown and the banner says Online',
+    'online: only the extracted token hash goes in the scan body, the answer is shown and the banner says Online',
     (tester) async {
       await h.db.customStatement("UPDATE distributions SET country_id = 'c2'");
       h.offline = false;
@@ -449,13 +468,16 @@ void main() {
         },
       });
       await show(tester);
-      await typeToken(tester, 'plain-secret-token');
+      await typeToken(
+        tester,
+        'https://card.example/id/tp1.abc/?q=test#fragment',
+      );
       final scan = h.requests.where(
         (r) => r.url.path == '/api/distributions/$dId/scan',
       );
       expect(scan, hasLength(1));
       expect(jsonDecode(scan.single.body), {
-        'token': 'plain-secret-token',
+        'tokenHash': hashToken('tp1.abc'),
         'stationId': sA,
       });
       expect(scan.single.headers['x-country-id'], 'c2');
@@ -565,6 +587,34 @@ void main() {
       svc.scan(dist: dist, countryId: 'c1', raw: tFatima, stationId: sA),
       throwsA(isA<ApiError>()),
     );
+  });
+
+  test('a family with a save that got no answer opens to finish it, even when it shows as collected', () async {
+    await openAttempt(h.db, n: 1, recipient: 'r2');
+    final service = ScanService(
+      db: h.db,
+      api: h.api,
+      ownerUserId: 'u1',
+      clock: () => h.now!,
+    );
+    final dist = (await DistributionInfo.load(h.db, dId))!;
+    Future<ScanOutcome> scan() =>
+        service.scan(dist: dist, countryId: 'c1', raw: tReem);
+    h.offline = true;
+    final offline = await scan();
+    expect(offline.result, 'on_list');
+    expect(offline.recipient!.id, 'r2');
+    expect(await h.db.queueFor('u1'), isEmpty, reason: 'not a blocked scan');
+
+    h.offline = false;
+    h.scanAnswers({
+      'result': 'already_collected',
+      'recipient': {'id': 'r2', 'displayName': 'Reem Awad'},
+    });
+    expect((await scan()).result, 'on_list');
+
+    await h.db.deleteAttempt(uuid(1));
+    expect((await scan()).result, 'already_collected');
   });
 
   test('the service keeps no plain token: the denial of an unknown code holds only its hash', () async {

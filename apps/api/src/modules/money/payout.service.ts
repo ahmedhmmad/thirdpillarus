@@ -4,8 +4,8 @@ import { Money, type CurrencyCode, type PayoutDueInput, type RevokePayoutInput }
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { WakalahService, type WakalahRow } from '../zakat/wakalah.service';
-import { LedgerService, type BalanceView, type JournalView } from './ledger.service';
-import { mapLedgerError } from './money.errors';
+import { LedgerService, waitingHandovers, type BalanceView, type JournalView } from './ledger.service';
+import { HeldHandoversWaiting, mapLedgerError } from './money.errors';
 
 export interface RevokePayoutView {
   /** The revoked wakalah (Phase 2 columns revoked_at, revoked_by, revoke_reason). */
@@ -40,6 +40,8 @@ export class PayoutService {
   /**
    * One transaction: revoke the wakalah; when no other wakalah of the person is in force today, post one payout journal
    * per currency with a held balance (held -X / zakat_paid_out +X) and close the held accounts. Otherwise only revoke.
+   * Refused while offline handovers paid from this balance wait for their decision: the family already has that money, and
+   * a closed account could never pay for them.
    */
   async revokeAndPayOut(ctx: RequestCtx, countryId: string, input: RevokePayoutInput): Promise<RevokePayoutView> {
     return this.inTx(ctx, async (tx) => {
@@ -49,6 +51,8 @@ export class PayoutService {
 
       const held = await sql<{ id: string }>`select id from ledger_accounts where person_id = ${personId}::uuid and kind = 'held' order by id`.execute(tx);
       if (held.rows.length) await sql`select app.lock_ledger_accounts(${held.rows.map((a) => a.id)}::uuid[])`.execute(tx);
+      const waiting = await waitingHandovers(tx, personId);
+      if (waiting.count > 0) throw new HeldHandoversWaiting(waiting.count);
       const open = await sql<{ currency: CurrencyCode; balance: string }>`
         select trim(currency) as currency, balance_minor::text as balance from ledger_accounts
         where person_id = ${personId}::uuid and kind = 'held' and balance_minor > 0 order by currency`.execute(tx);

@@ -183,6 +183,24 @@ export const UpdateDistributionSchema = z
   .refine((o) => Object.keys(o).length > 0, 'nothing to change');
 export type UpdateDistributionInput = z.output<typeof UpdateDistributionSchema>;
 
+/**
+ * A change to a distribution on its day (or in its late-collection days), when PATCH takes only the staff list. Needs `approve_overrides`
+ * and a reason. `null` takes the late-collection date or a time away. `cancel` stands alone.
+ */
+export const EmergencyEditSchema = z
+  .object({
+    reason: z.string().trim().min(10).max(1000),
+    title: text(200).optional(), date: IsoDateSchema.optional(), startTime: time.nullable().optional(), endTime: time.nullable().optional(),
+    lateUntil: IsoDateSchema.nullable().optional(), locationId: uuidSchema.optional(), cancel: z.literal(true).optional(),
+  })
+  .strict()
+  .superRefine((o, ctx) => {
+    const changes = Object.entries(o).filter(([k, v]) => k !== 'reason' && v !== undefined).length;
+    if (changes === 0) ctx.addIssue({ code: 'custom', message: 'nothing to change' });
+    if (o.cancel && changes > 1) ctx.addIssue({ code: 'custom', path: ['cancel'], message: 'cancelling cannot be combined with another change' });
+  });
+export type EmergencyEditInput = z.output<typeof EmergencyEditSchema>;
+
 export const AddRecipientsSchema = z.object({ ids: z.array(uuidSchema).min(1).max(200) });
 export type AddRecipientsInput = z.output<typeof AddRecipientsSchema>;
 
@@ -198,7 +216,7 @@ export const IssueTokensSchema = z.object({ recipientIds: z.array(uuidSchema).mi
 export type IssueTokensInput = z.output<typeof IssueTokensSchema>;
 
 export const RECEIPT_KINDS = ['signature', 'thumbprint', 'paper'] as const;
-export const COLLECTION_FILE_KINDS = ['signature', 'signature_strokes', 'thumbprint'] as const;
+export const COLLECTION_FILE_KINDS = ['signature', 'signature_strokes', 'thumbprint', 'family_photo', 'document'] as const;
 export const MAX_COLLECTION_FILE_BYTES = 2_097_152;
 export const hex64Schema = z.string().regex(/^[0-9a-f]{64}$/, 'a SHA-256 as 64 lowercase hex characters');
 
@@ -214,7 +232,8 @@ export const CollectionInputObject = z.object({
   identityChecked: z.literal(true, { errorMap: () => ({ message: 'identity_not_checked: confirm the person matches the record first' }) }),
   otherStationReason: optText(500),
   receipt: z.enum(RECEIPT_KINDS).optional(),
-  files: z.array(z.object({ kind: z.enum(COLLECTION_FILE_KINDS), sha256: hex64Schema, size: z.number().int().min(1).max(MAX_COLLECTION_FILE_BYTES) })).max(3).optional(),
+  files: z.array(z.object({ kind: z.enum(COLLECTION_FILE_KINDS), sha256: hex64Schema, size: z.number().int().min(1).max(MAX_COLLECTION_FILE_BYTES) })).max(5)
+    .refine(files => new Set(files.map(f => f.kind)).size === files.length, 'a file kind may only be declared once').optional(),
   tokenHash: hex64Schema.optional(),
   eligibilityId: uuidSchema.optional(),
   deviceId: uuidSchema.optional(),
@@ -258,17 +277,22 @@ export const refineOverrideAdd = (v: { markReceived: boolean; collection?: unkno
 export const OverrideAddSchema = OverrideAddObject.superRefine(refineOverrideAdd);
 export type OverrideAddInput = z.output<typeof OverrideAddSchema>;
 
-export const ScanRequestSchema = z.object({ token: z.string().min(1).max(2000), stationId: uuidSchema.optional() });
+// The second shape supports previously installed clients only.
+const scanCard = <T extends z.ZodRawShape>(extra: T) => z.union([
+  z.object({ tokenHash: z.string().regex(/^[0-9a-f]{64}$/), stationId: uuidSchema.optional(), ...extra }).strict(),
+  z.object({ token: z.string().min(1).max(2000), stationId: uuidSchema.optional(), ...extra }).strict(),
+]);
+export const ScanRequestSchema = scanCard({});
 export type ScanRequestInput = z.output<typeof ScanRequestSchema>;
 
 /** Denying aid to a scanned person who is not on the list: stored in the scan log with the reason (the token is hashed, never kept). */
-export const ScanDenialSchema = z.object({ token: z.string().min(1).max(2000), reason: z.enum(DISTRIBUTION_DENY_REASONS), note: optText(500), stationId: uuidSchema.optional() });
+export const ScanDenialSchema = scanCard({ reason: z.enum(DISTRIBUTION_DENY_REASONS), note: optText(500) });
 export type ScanDenialInput = z.output<typeof ScanDenialSchema>;
 
 export const SignedSheetSchema = z.object({ documentId: uuidSchema });
 export type SignedSheetInput = z.output<typeof SignedSheetSchema>;
 
-/** `closeWithMissingFiles` (a Country Manager, with a `reason`) closes although signature or thumbprint files have not reached the server. */
+/** `closeWithMissingFiles` (a Country Manager, with a `reason`) closes although files taken at a handover (signature, thumbprint, photo, document) have not reached the server. */
 export const CloseSchema = z.object({ reason: optText(1000), closeWithMissingFiles: z.boolean().optional() });
 export type CloseInput = z.output<typeof CloseSchema>;
 

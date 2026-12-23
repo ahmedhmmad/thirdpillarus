@@ -29,10 +29,16 @@ class QueueEntry {
   String? get type => payload['type'] as String?;
   bool get isCollection => type == 'collection';
   bool get isDenial => type == 'scan_denial';
+  bool get isAssistance => type == 'assistance';
   String? get distributionId => payload['distributionId'] as String?;
 
   Map<String, dynamic>? get _body {
-    final b = payload[isCollection ? 'collection' : 'denial'];
+    final b =
+        payload[isCollection
+            ? 'collection'
+            : isAssistance
+            ? 'assistance'
+            : 'denial'];
     return b is Map<String, dynamic> ? b : null;
   }
 
@@ -42,33 +48,60 @@ class QueueEntry {
   String? get deviceTime => _body?['deviceTime'] as String?;
   String? get denialResult => isDenial ? (_body?['result'] as String?) : null;
 
-  /// Display only: who made it, and the country a Country Manager must be of to send it for them.
+  /// Display only: who made it, and the country of the handover.
   String? get ownerName =>
       (payload['ownerName'] ?? payload['staffName']) as String?;
   String? get countryId => payload['countryId'] as String?;
   String? get countryCode => payload['countryCode'] as String?;
   String? get stationName => payload['stationName'] as String?;
 
-  /// The item as `POST /api/field/sync` takes it: only `type`, `distributionId` and the collection or denial. Null when
-  /// the row holds nothing the server could read.
+  /// A forwarded collection must never silently become a handover by the hub operator.
   Map<String, Object?>? toSyncItem() {
     final body = _body;
     final dist = distributionId;
     if (body == null || dist == null || itemId == null) return null;
+    if (payload.containsKey('relay')) {
+      final relay = payload['relay'];
+      if (!isCollection ||
+          relay is! Map<String, dynamic> ||
+          relay['staffId'] != ownerUserId ||
+          relay['packageId'] is! String ||
+          relay['token'] is! String ||
+          (relay['token'] as String).isEmpty) {
+        return null;
+      }
+      return {
+        'type': 'hub_collection',
+        'distributionId': dist,
+        'collection': body,
+        'relay': {
+          'staffId': ownerUserId,
+          'packageId': relay['packageId'],
+          'token': relay['token'],
+        },
+      };
+    }
     return {
       'type': type,
       'distributionId': dist,
-      if (isCollection) 'collection': body else 'denial': body,
+      if (isCollection)
+        'collection': body
+      else if (isAssistance)
+        'assistance': body
+      else
+        'denial': body,
     };
   }
 
-  /// Call 10: the staff member's own queue, or one that a Country Manager of the handover's country sends for them. A
-  /// row that does not say its country (made before the phone wrote it) can only be sent by its owner.
-  bool mayBeSentBy(Session s) =>
-      ownerUserId == s.userId ||
-      (countryId != null &&
-          countryId!.isNotEmpty &&
-          s.leadCountryIds.contains(countryId));
+  /// The only cross-user path is a signed scanner relay on the registered hub.
+  /// The API verifies the relay, device, origin and distribution assignment.
+  bool mayBeSentBy(Session s) {
+    if (!payload.containsKey('relay')) return ownerUserId == s.userId;
+    return countryId != null &&
+        countryId!.isNotEmpty &&
+        s.leadCountryIds.contains(countryId) &&
+        toSyncItem()?['type'] == 'hub_collection';
+  }
 
   Map<String, dynamic> get _result {
     final j = row.resultJson;
@@ -81,13 +114,17 @@ class QueueEntry {
     }
   }
 
-  /// `accepted`, `replay`, `duplicate` or `rejected`, once the server has answered.
+  /// `accepted`, `replay`, `duplicate`, `rejected` or `retry` (it still waits), once the server has answered.
   String? get result => _result['result'] as String?;
   String? get error => _result['error'] as String?;
   Map<String, Object?> get params {
     final p = _result['params'];
     return p is Map ? Map<String, Object?>.from(p) : const {};
   }
+
+  /// The server took it and a manager reversed it since: it no longer counts as collected on this phone.
+  bool get reversed => _result['reversed'] == true;
+  String get reversedResultJson => jsonEncode({..._result, 'reversed': true});
 
   List<String> get flags => [
     for (final f in (_result['flags'] as List? ?? const [])) '$f',

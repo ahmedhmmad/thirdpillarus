@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { DOC_MISSING_REASONS, DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES, UploadDocumentSchema } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
+import { openFile } from '../../api/download';
 import type { Page } from '../../api/hooks';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
@@ -64,7 +65,7 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   const [ok, setOk] = useState(false);
 
   const reset = () => { setTypeId(''); setReason(''); setFile(null); setAdding(null); };
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (fn: () => Promise<unknown>) => {
     setProblem(null); setOk(false); setBusy(true);
     try { await fn(); setOk(true); reset(); onChanged(); } catch (e) { setProblem(e instanceof ApiError && (e.body as { error?: string } | undefined)?.error === 'upload_failed' ? 'beneficiaries.docs.errUpload' : errorKey(e)); } finally { setBusy(false); }
   };
@@ -81,10 +82,7 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
   };
   const view = async (id: string) => {
     setProblem(null);
-    try {
-      const r = await api<{ url: string }>(`/api/documents/${encodeURIComponent(id)}/url`, { headers: { 'x-country-id': countryId }, cache: 'no-store' });
-      window.open(r.url, '_blank', 'noopener,noreferrer');
-    } catch (e) { setProblem(errorKey(e)); }
+    try { await openFile(`/api/documents/${encodeURIComponent(id)}/url`, countryId); } catch (e) { setProblem(errorKey(e)); }
   };
 
   return (

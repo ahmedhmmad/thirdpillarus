@@ -10,6 +10,7 @@ import { formatDate, formatNumber, type Lang } from '../../i18n/format';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { HandoverFiles } from './HandoverFiles';
 import { ReversalRequest } from './ReversalRequest';
 import { isolate, newCollectionId, recipientActions, type DistView, type RecipientData, type RecipientPerms } from './detail-model';
 
@@ -102,6 +103,7 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
       {row.status === 'collected' && row.collection && (
         <p className="dd-note">{t('distributions.detail.row.loggedAt', { when })}</p>
       )}
+      {perms.seeFiles && row.collection?.id && <HandoverFiles distributionId={dist.id} collectionId={row.collection.id} countryId={countryId} attachments={row.collection.attachments ?? []} />}
       {row.status === 'denied' && <p className="dd-note">{t('distributions.detail.row.denied', { reason: row.deniedReason ? t(`distributions.denyReasons.${row.deniedReason}`, { defaultValue: row.deniedReason }) : '—' })}</p>}
       {row.status === 'absent' && <p className="dd-note">{t(perms.afterMainDay ? 'distributions.detail.row.absentLate' : 'distributions.detail.row.absentToday', { until: dist.lateUntil ?? dist.date })}</p>}
       {row.status === 'collected' && perms.collecting && !perms.canReverse && <p className="dl-hint">{t('distributions.detail.row.reversalNeedsRole')}</p>}

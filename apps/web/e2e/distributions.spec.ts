@@ -165,7 +165,7 @@ test('editing a closed distribution says it is closed and who can reopen it; the
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 });
 
-test('Edit loads the distribution and its families (two calls), and a 409 on save shows the API text', async ({ page }) => {
+test('Edit loads the distribution, its families and the staff list (one call each), and a 409 on save shows the API text', async ({ page }) => {
   const seen = await mockApi(page, manager, {
     ...distributionRoutes,
     [`GET /api/distributions/${NEW_ID}`]: VIEW_PENDING,
@@ -178,7 +178,7 @@ test('Edit loads the distribution and its families (two calls), and a 409 on sav
   await expect(page.getByText('Mona Khalil')).toBeVisible();
   await page.waitForLoadState('networkidle');
   const calls = seen.filter((r) => r.path.startsWith('/api/') && !['/api/me', '/api/notifications'].includes(r.path) && !r.path.startsWith('/api/countries'));
-  expect(calls.map((c) => c.path)).toEqual([`/api/distributions/${NEW_ID}`, `/api/distributions/${NEW_ID}/recipients?limit=200`]);
+  expect(calls.map((c) => c.path).sort()).toEqual([`/api/distributions/${NEW_ID}`, `/api/distributions/${NEW_ID}/recipients?limit=200`, '/api/distributions/staff']);
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'closed' }).last()).toContainText('Ask someone with the Approve overrides (Country Manager or System Admin) permission');
 });
@@ -232,8 +232,11 @@ for (const [lang, T] of [['en', en], ['ar', ar]] as const) {
     await page.getByRole('button', { name: new RegExp(LOC_A.name) }).click();
     await page.locator('#dl-amount-cash').fill('50');
     await page.getByLabel(T.distributions.form.fund).selectOption('zakat_only');
-    await expect(page.getByText(T.distributions.form.staff, { exact: true })).toHaveCount(0);
+    // the list is offered for every distribution, and nobody has to be chosen until held zakat is paid
+    await expect(page.getByRole('group', { name: T.distributions.form.staff })).toContainText(T.distributions.form.staffHelpOnline);
+    await expect(page.getByRole('button', { name: T.distributions.form.create })).toBeEnabled();
     await page.getByLabel(T.distributions.form.heldTrust).check();
+    await expect(page.getByRole('group', { name: T.distributions.form.staff })).toContainText(T.distributions.form.staffHelpHeld);
     await expect(page.getByText(STAFF[0]!.name)).toBeVisible();
     await expect(page.getByRole('alert').filter({ hasText: T.distributions.form.block.noStaff })).toBeVisible();
     await expect(page.getByRole('button', { name: T.distributions.form.create })).toBeDisabled();
@@ -244,6 +247,41 @@ for (const [lang, T] of [['en', en], ['ar', ar]] as const) {
     expect(seen.find((r) => r.method === 'POST' && r.path === '/api/distributions')?.body).toMatchObject({ fundingSource: 'held_trust', fundRule: 'zakat_only', staffIds: [STAFF[1]!.id] });
   });
 }
+
+for (const [lang, T] of [['en', en], ['ar', ar]] as const) {
+  test(`staff can be assigned to an ordinary distribution, in ${lang}`, async ({ page }) => {
+    await page.addInitScript((l) => localStorage.setItem('bms.lang', l), lang);
+    const seen = await mockApi(page, { ...manager, locale: lang }, { ...distributionRoutes, 'POST /api/distributions': () => VIEW_PENDING });
+    await page.goto('/distributions/new');
+    await page.getByLabel(T.distributions.form.programRequired).selectOption(PROG_ORPHAN.id);
+    await page.getByLabel(T.distributions.form.date).fill('2026-12-20');
+    await page.getByRole('button', { name: new RegExp(LOC_A.name) }).click();
+    await page.locator('#dl-amount-cash').fill('50');
+    await page.getByRole('group', { name: T.distributions.form.staff }).getByLabel(STAFF[0]!.name).check();
+    await page.getByRole('button', { name: T.distributions.form.create }).click();
+    await expect(page).toHaveURL(new RegExp(`/distributions/${NEW_ID}$`));
+    expect(seen.find((r) => r.method === 'POST' && r.path === '/api/distributions')?.body).toMatchObject({ fundingSource: 'pool', staffIds: [STAFF[0]!.id] });
+  });
+}
+
+test('Edit shows who is assigned, also a person who lost access, and saves the list when everyone is taken off', async ({ page }) => {
+  const gone = { userId: 'f2000000-0000-4000-8000-000000000009', nameEn: 'Sami Left' };
+  const seen = await mockApi(page, manager, {
+    ...distributionRoutes,
+    [`GET /api/distributions/${NEW_ID}`]: { ...VIEW_PENDING, staff: [{ userId: STAFF[0]!.id, nameEn: STAFF[0]!.name }, gone] },
+    [`GET /api/distributions/${NEW_ID}/recipients`]: { items: [], nextCursor: null },
+    [`PATCH /api/distributions/${NEW_ID}`]: () => VIEW_PENDING,
+  });
+  await page.goto(`/distributions/${NEW_ID}/edit`);
+  const staff = page.getByRole('group', { name: en.distributions.form.staff });
+  await expect(staff.getByLabel(STAFF[0]!.name)).toBeChecked();
+  await expect(staff.getByLabel(gone.nameEn)).toBeChecked();
+  await expect(staff.getByRole('status')).toContainText(`no longer have access to distributions in this country: ${gone.nameEn}`);
+  await staff.getByLabel(gone.nameEn).uncheck();
+  await staff.getByLabel(STAFF[0]!.name).uncheck();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect.poll(() => seen.find((r) => r.method === 'PATCH')?.body).toMatchObject({ staffIds: [] });
+});
 
 test('a view-only user with no distributions is told who creates them, not to use a button they do not have', async ({ page }) => {
   const viewer = { ...manager, countries: manager.countries.map((c) => ({ ...c, roles: ['system_admin'], permissions: ['distributions_view'] })) };

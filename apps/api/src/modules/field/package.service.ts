@@ -1,7 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  decideFund, Money, PackageChunkSchema,
+  decideFund, fieldPolicy, Money, PackageChunkSchema,
   type CurrencyCode, type DistributionStatus, type FieldDistributionHeader, type FieldRecipient, type FundRule, type PackageManifest,
   type RecipientStatus, type RecipientUnit,
 } from '@bms/shared';
@@ -13,6 +13,8 @@ import { FILE_STORE, type FileStore } from '../families/file-store';
 import { FIELD_SETTINGS } from './field.settings';
 import { FieldError } from './field.errors';
 import { signManifest } from './signing';
+import { usableHub } from './hub';
+import { issueHubToken } from './hub-token';
 import { Thumbnails, type PhotoDocument } from './thumbnails';
 import type { FieldSettings } from '../../config';
 
@@ -32,7 +34,7 @@ const OPEN_ENDED = '9999-12-31';
 
 interface DistRow {
   id: string; ref: string; status: DistributionStatus; unit: RecipientUnit; fund_rule: FundRule; funding_source: 'pool' | 'held_trust';
-  currency: CurrencyCode; date: string;
+  currency: CurrencyCode; date: string; program_id: string;
 }
 interface RecRow { id: string; household_id: string; person_id: string | null; station_id: string; status: RecipientStatus; ref: string | null }
 interface PersonRow { id: string; household_id: string; role: string; name: string; photo: string | null; deceased: boolean }
@@ -61,7 +63,7 @@ export class PackageService {
   }
 
   /**
-   * The distributions a phone can download: pending or scheduled, dated from 2 days ago to 14 days ahead in the country's time zone.
+   * The distributions a phone can download: pending or scheduled, from 14 days before the date to 2 days after the last collection day, in the country's time zone.
    * A held-trust distribution shows only to its assigned staff and to Country Managers (`lead`).
    */
   list(ctx: RequestCtx, countryId: string, lead: boolean): Promise<FieldDistributionHeader[]> {
@@ -74,7 +76,7 @@ export class PackageService {
           (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name) order by s.position), '[]'::json) from distribution_stations s where s.distribution_id = d.id) as stations
         from distributions d join countries c on c.id = d.country_id join locations l on l.id = d.location_id
         where d.country_id = ${countryId}::uuid and d.status in ('pending', 'scheduled')
-          and d.date between (now() at time zone c.time_zone)::date - ${WINDOW_DAYS_BACK}::int and (now() at time zone c.time_zone)::date + ${WINDOW_DAYS_AHEAD}::int
+          and coalesce(d.late_until, d.date) >= (now() at time zone c.time_zone)::date - ${WINDOW_DAYS_BACK}::int and d.date <= (now() at time zone c.time_zone)::date + ${WINDOW_DAYS_AHEAD}::int
           and (d.funding_source <> 'held_trust' or ${lead}::boolean
                or exists (select 1 from distribution_staff s where s.distribution_id = d.id and s.user_id = ${ctx.userId}::uuid))
         order by d.date, d.ref_code`.execute(tx)).rows;
@@ -89,7 +91,7 @@ export class PackageService {
    * Builds the package of a distribution for a phone and stores it: the recipients in chunks of 50, each with its sha256, and the
    * signed manifest. Chunks are stored once, so a download that resumes gets the same bytes.
    */
-  async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean): Promise<PackageManifest> {
+  async create(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, lead: boolean, hubFingerprint?: string, mayLog = false): Promise<PackageManifest> {
     const snap = await withTx(ctx, async (tx) => {
       const made = (await sql<{ n: number }>`select count(*)::int as n from field_packages
         where distribution_id = ${distributionId}::uuid and device_id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
@@ -97,14 +99,57 @@ export class PackageService {
       if (made >= PACKAGE_CREATES_PER_HOUR) {
         throw new FieldError('package_rate_limited', `This phone already downloaded this distribution ${made} times in the last hour, which is the most allowed. Wait an hour, or use the list already on the phone.`, { max: PACKAGE_CREATES_PER_HOUR });
       }
-      return this.snapshot(tx, ctx, countryId, distributionId, lead);
+      const snapshot = await this.snapshot(tx, ctx, countryId, distributionId, lead);
+      const assigned = (await sql`select 1 from distribution_staff where distribution_id = ${distributionId}::uuid and user_id = ${ctx.userId}::uuid`.execute(tx)).rows.length > 0;
+      const hubStaff = lead && assigned ? (await sql<{ id: string; name: string }>`
+        select u.id, u.name_en as name from distribution_staff s join users u on u.id = s.user_id
+        where s.distribution_id = ${distributionId}::uuid and u.deactivated_at is null
+        order by u.id`.execute(tx)).rows : [];
+      if (hubFingerprint) {
+        const android = lead && assigned && (await sql`
+          select 1 from devices where id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
+            and platform = 'android' and revoked_at is null and wipe_requested_at is null`.execute(tx)).rows.length;
+        if (!android) throw new FieldError('hub_registration_denied', 'This phone cannot be the hub: the hub is an Android phone of a Country Manager who is on the staff list of this distribution. Ask a Country Manager to add you to the staff list, or ask an assigned Country Manager to start the hub on their phone.');
+        await sql`insert into field_hubs (distribution_id, country_id, device_id, fingerprint)
+          values (${distributionId}::uuid, ${countryId}::uuid, ${deviceId}::uuid, ${hubFingerprint})
+          on conflict do nothing`.execute(tx);
+      }
+      const hub = await usableHub(tx, countryId, distributionId);
+      // Nothing was registered and nobody hosts: the earlier hub released itself or can no longer host, which needs an approved takeover.
+      if (hubFingerprint && !hub) throw new FieldError('hub_takeover_needed', 'The earlier hub of this distribution has stopped. To make this phone the hub, choose Transfer hub: a supervisor enrolled on this phone must approve it with their PIN.');
+      const country = (await sql<{ code: string; settings: Record<string, unknown> }>`
+        select code, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      const supervisors = (await sql<{ id: string; name: string }>`
+        select u.id, u.name_en as name from field_pin_enrollments e
+        join users u on u.id = e.supervisor_id
+        where e.device_id = ${deviceId}::uuid and e.distribution_id = ${distributionId}::uuid
+          and e.enrolled_at is not null and app.field_supervisor(e.distribution_id, e.supervisor_id) order by u.id`.execute(tx)).rows;
+      const hubApprovals = lead && hub?.deviceId === deviceId
+        ? (await sql<{ deviceId: string; supervisorId: string }>`
+          select e.device_id as "deviceId", e.supervisor_id as "supervisorId"
+          from field_pin_enrollments e
+          where e.distribution_id = ${distributionId}::uuid and e.enrolled_at is not null and app.field_supervisor(e.distribution_id, e.supervisor_id)
+          order by e.device_id, e.supervisor_id`.execute(tx)).rows : [];
+      const hubState = !assigned ? 'not_assigned' as const : hub ? 'ready' as const : 'none' as const;
+      return { ...snapshot, hubStaff, supervisors, hubApprovals, hub, hubState, policy: fieldPolicy(country.code, country.settings) };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
     const recipients = snap.recs.map((r) => this.recipient(snap, r, thumbs));
     const chunks: string[] = [];
     for (let i = 0; i * CHUNK_SIZE < recipients.length; i++) {
-      chunks.push(JSON.stringify(PackageChunkSchema.parse({ index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) })));
+      chunks.push(JSON.stringify(PackageChunkSchema.parse({
+        index: i, recipients: recipients.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE),
+        ...(i === 0 && snap.supervisors.length ? { supervisors: snap.supervisors } : {}),
+        ...(i === 0 && snap.hubApprovals.length ? { hubApprovals: snap.hubApprovals } : {}),
+        ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
+        ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
+        ...(i === 0 ? { hubState: snap.hubState } : {}),
+        ...(i === 0 ? { attachments: true } : {}),
+        ...(i === 0 && snap.dist.funding_source === 'held_trust' ? { heldReview: true } : {}),
+        ...(i === 0 && mayLog && snap.dist.funding_source === 'pool' ? { assistanceProgramId: snap.dist.program_id } : {}),
+        ...(i === 0 ? { fieldPolicy: snap.policy } : {}),
+      })));
     }
     return withTx(ctx, async (tx) => {
       const p = (await sql<{ id: string; generated_at: Date }>`
@@ -118,7 +163,18 @@ export class PackageService {
         packageId: p.id, distributionId, generatedAt: p.generated_at.toISOString(), chunkCount: chunks.length, chunkSha256: hashes,
         publicKeyId: this.settings.signingPublicKeyId,
       };
-      return { ...unsigned, signature: signManifest(unsigned, this.settings.signingKey) };
+      const assignment = (await sql<{ ends: Date }>`
+        select ((coalesce(d.late_until, d.date) + 1)::timestamp at time zone c.time_zone) as ends
+        from distributions d join countries c on c.id = d.country_id
+        join distribution_staff s on s.distribution_id = d.id
+        where d.id = ${distributionId}::uuid and d.country_id = ${countryId}::uuid
+          and s.user_id = ${ctx.userId}::uuid and d.status in ('pending', 'scheduled')
+      `.execute(tx)).rows[0];
+      const hubToken = assignment && issueHubToken(
+        { countryId, distributionId, userId: ctx.userId, deviceId, packageId: p.id },
+        p.generated_at.getTime(), assignment.ends.getTime(), this.settings.signingKey,
+      );
+      return { ...unsigned, signature: signManifest(unsigned, this.settings.signingKey), ...(hubToken ? { hubToken } : {}) };
     });
   }
 
@@ -160,7 +216,7 @@ export class PackageService {
   // ---- reading the distribution
 
   private async snapshot(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, distributionId: string, lead: boolean): Promise<Snapshot> {
-    const dist = (await sql<DistRow>`select id, ref_code as ref, status, unit, fund_rule, funding_source, trim(currency) as currency, to_char(date, 'YYYY-MM-DD') as date
+    const dist = (await sql<DistRow>`select id, ref_code as ref, status, unit, fund_rule, funding_source, program_id, trim(currency) as currency, to_char(date, 'YYYY-MM-DD') as date
       from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
     if (!dist) throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
     if (dist.status === 'closed' || dist.status === 'cancelled') {
@@ -200,10 +256,10 @@ export class PackageService {
     if (dist.funding_source === 'held_trust') {
       const rows = (await sql<{ person_id: string; id: string; scopes: string[]; valid_from: string; valid_until: string | null }>`
         select w.person_id, w.id, w.scopes, to_char(w.valid_from, 'YYYY-MM-DD') as valid_from, to_char(w.valid_until, 'YYYY-MM-DD') as valid_until
-        from wakalah_authorizations w
+        from wakalah_authorizations w join countries c on c.id = w.country_id
         where w.person_id = any (${beneficiaries}::uuid[]) and w.country_id = ${countryId}::uuid
           and w.valid_from <= ${dist.date}::date and (w.valid_until is null or w.valid_until >= ${dist.date}::date)
-          and (w.revoked_at is null or w.revoked_at::date > ${dist.date}::date)
+          and (w.revoked_at is null or (w.revoked_at at time zone c.time_zone)::date > ${dist.date}::date)
         order by w.valid_from, w.created_at`.execute(tx)).rows;
       for (const w of rows) if (!wakalah.has(w.person_id)) wakalah.set(w.person_id, { id: w.id, scopes: w.scopes, validFrom: w.valid_from, validTo: w.valid_until ?? OPEN_ENDED });
     }

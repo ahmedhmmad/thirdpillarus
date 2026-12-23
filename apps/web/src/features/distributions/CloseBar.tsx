@@ -108,7 +108,7 @@ export function CloseBar({ dist, pendingRateCount, sheetCount, countryId, canReo
           {(dist.filesPendingCount ?? 0) > 0 && <p role="status" className="dd-alert">{t('distributions.detail.close.filesPendingNow', { count: dist.filesPendingCount })}</p>}
           <ul>
             {dist.filesMissing!.map((m) => (
-              <li key={`${m.collectionId}-${m.kind}`}>{t('distributions.detail.close.missingItem', { id: `\u2066${m.collectionId.slice(0, 8)}\u2069`, kind: t(`distributions.detail.close.missingKind.${m.kind}`) })}</li>
+              <li key={`${m.collectionId}-${m.kind}`}>{t('distributions.detail.close.missingItem', { id: `\u2066${m.collectionId.slice(0, 8)}\u2069`, kind: t(`distributions.detail.close.missingKind.${m.kind}`, { defaultValue: t('distributions.detail.close.missingKind.other') }) })}</li>
             ))}
           </ul>
         </div>

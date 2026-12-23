@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../data/db.dart';
+import '../scan/distribution_info.dart';
 import 'manifest_verifier.dart';
 
 /// Where a distribution's offline package stands on this phone.
@@ -11,6 +12,9 @@ enum DownloadState { notDownloaded, downloading, ready, outOfDate }
 /// One row of the distributions list: the server's header and what this phone holds of it.
 class DistributionEntry {
   const DistributionEntry({
+    this.hasFieldPolicy = false,
+    this.hasHub = false,
+    this.hubGap,
     required this.header,
     required this.state,
     this.done = 0,
@@ -19,6 +23,11 @@ class DistributionEntry {
   });
 
   final Map<String, dynamic> header;
+  final bool hasFieldPolicy;
+
+  /// Whether the downloaded list names a hub, and what keeps this phone from working with it.
+  final bool hasHub;
+  final HubGap? hubGap;
   final DownloadState state;
 
   /// Chunks on the phone and chunks in the package, while [state] is [DownloadState.downloading].
@@ -39,6 +48,9 @@ class DistributionEntry {
 
   DistributionEntry copyWith({DownloadState? state, int? done, int? total}) =>
       DistributionEntry(
+        hasFieldPolicy: hasFieldPolicy,
+        hasHub: hasHub,
+        hubGap: hubGap,
         header: header,
         state: state ?? this.state,
         done: done ?? this.done,
@@ -76,9 +88,13 @@ Future<Map<String, DistributionEntry>> localEntries(
       );
     } else {
       final old = generated != null && now.difference(generated) > maxAge;
+      final package = jsonDecode(row.manifestJson) as Map;
       entry = DistributionEntry(
         header: header,
         state: old ? DownloadState.outOfDate : DownloadState.ready,
+        hasFieldPolicy: package['fieldPolicy'] is Map,
+        hasHub: package['hub'] is Map,
+        hubGap: HubGap.of(package, now),
         generatedAt: generated,
       );
     }
@@ -98,7 +114,7 @@ List<DistributionEntry> listEntries({
   required Map<String, DistributionEntry> local,
   required DateTime now,
 }) {
-  final today = _day(now);
+  final today = dayOf(now);
   final all = <DistributionEntry>[];
   if (remote == null) {
     all.addAll(local.values);
@@ -109,6 +125,9 @@ List<DistributionEntry> listEntries({
         DistributionEntry(
           header: header,
           state: mine?.state ?? DownloadState.notDownloaded,
+          hasFieldPolicy: mine?.hasFieldPolicy ?? false,
+          hasHub: mine?.hasHub ?? false,
+          hubGap: mine?.hubGap,
           done: mine?.done ?? 0,
           total: mine?.total ?? 0,
           generatedAt: mine?.generatedAt,
@@ -128,7 +147,8 @@ List<DistributionEntry> listEntries({
 
 /// Whether the entry's date is today or earlier (its late window still open), as opposed to coming up.
 bool isTodayOrLate(DistributionEntry e, DateTime now) =>
-    e.date.compareTo(_day(now)) <= 0;
+    e.date.compareTo(dayOf(now)) <= 0;
 
-String _day(DateTime d) =>
+/// [d] as `YYYY-MM-DD`.
+String dayOf(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

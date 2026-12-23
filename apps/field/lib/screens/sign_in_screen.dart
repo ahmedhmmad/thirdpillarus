@@ -3,12 +3,23 @@ import 'package:flutter/material.dart';
 import '../api/errors.dart';
 import '../auth/sign_in.dart';
 import '../l10n/app_localizations.dart';
+import '../sync/queue_recovery.dart' show RecoveryOutcome;
 import '../theme.dart';
+import '../widgets/notice_dialog.dart';
 
 /// The web Login screen for a phone: its navy brand pane becomes a band across the top and its cream form pane sits
 /// below (the mockup shows no phone sign-in; this is the gap the rulings list).
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.onSignIn});
+  const SignInScreen({
+    super.key,
+    required this.onSignIn,
+    this.onLanguage,
+    this.hasPending,
+    this.onRecover,
+  });
+  final Future<void> Function(String)? onLanguage;
+  final Future<bool> Function()? hasPending;
+  final Future<RecoveryOutcome> Function()? onRecover;
 
   /// Runs the sign-in. Throws what [SignIn.run] throws; this screen turns each into words.
   final Future<void> Function() onSignIn;
@@ -20,6 +31,41 @@ class SignInScreen extends StatefulWidget {
 class _SignInScreenState extends State<SignInScreen> {
   bool _busy = false;
   Object? _error;
+  late Future<bool>? _pending = widget.hasPending?.call();
+
+  Future<void> _recover() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    var done = const RecoveryOutcome();
+    try {
+      done = await widget.onRecover!();
+    } on SignInCancelled {
+      return;
+    } on Object {
+      // Never display a server response or a beneficiary record in recovery.
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _pending = widget.hasPending?.call();
+        });
+      }
+    }
+    if (!mounted) return;
+    final t = AppLocalizations.of(context);
+    await showNotice(
+      context,
+      [
+        if (!done.ok)
+          t.field_signin_recoveryFailed
+        else if (done.sent || done.open == 0)
+          t.field_signin_recovered,
+        if (done.open > 0) t.field_signin_recoveryOpen(done.open),
+      ].join('\n\n'),
+    );
+  }
 
   Future<void> _run() async {
     setState(() {
@@ -35,16 +81,6 @@ class _SignInScreenState extends State<SignInScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  String _message(AppLocalizations t, Object e) {
-    if (e is NotConfigured) return t.field_signin_notConfigured;
-    if (e is ApiError) {
-      final known = knownErrorText(t, e);
-      if (known != null) return known;
-      if (e.status == 403) return t.field_signin_notAllowed;
-    }
-    return t.field_signin_failed;
   }
 
   @override
@@ -120,7 +156,9 @@ class _SignInScreenState extends State<SignInScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
-                            _message(t, error),
+                            error is _LanguageNotSaved
+                                ? t.field_home_languageError
+                                : signInErrorText(t, error),
                             style: theme.textTheme.labelLarge?.copyWith(
                               color: AppColors.dangerFg,
                               fontWeight: FontWeight.w700,
@@ -148,6 +186,49 @@ class _SignInScreenState extends State<SignInScreen> {
                             : t.field_signin_button,
                       ),
                     ),
+                    if (widget.onLanguage != null)
+                      TextButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                setState(() {
+                                  _busy = true;
+                                  _error = null;
+                                });
+                                try {
+                                  await widget.onLanguage!(
+                                    arabic ? 'en' : 'ar',
+                                  );
+                                } on Object {
+                                  if (mounted) {
+                                    setState(
+                                      () => _error = const _LanguageNotSaved(),
+                                    );
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                        icon: const Icon(Icons.language),
+                        label: Text(
+                          arabic ? t.field_home_english : t.field_home_arabic,
+                          style: const TextStyle(fontFamily: AppFonts.arabic),
+                        ),
+                      ),
+                    if (widget.onRecover != null)
+                      FutureBuilder<bool>(
+                        future: _pending,
+                        builder: (_, state) => state.data == true
+                            ? TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48),
+                                ),
+                                onPressed: _busy ? null : _recover,
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: Text(t.field_signin_recover),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                   ],
                 ),
               ),
@@ -157,4 +238,19 @@ class _SignInScreenState extends State<SignInScreen> {
       ),
     );
   }
+}
+
+class _LanguageNotSaved {
+  const _LanguageNotSaved();
+}
+
+/// Why a sign-in failed, in the user's language.
+String signInErrorText(AppLocalizations t, Object e) {
+  if (e is NotConfigured) return t.field_signin_notConfigured;
+  if (e is ApiError) {
+    final known = knownErrorText(t, e);
+    if (known != null) return known;
+    if (e.status == 403) return t.field_signin_notAllowed;
+  }
+  return t.field_signin_failed;
 }

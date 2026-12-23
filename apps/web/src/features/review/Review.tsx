@@ -99,7 +99,7 @@ function OpenReviews({ country, view }: { country: Country; view: View }) {
         </div>
       )}
       {view === 'money' && <MoneyItems countryId={countryId} userId={me?.id} perms={perms} lang={lang} />}
-      {view === 'distributions' && <DistributionItems countryId={countryId} lang={lang} />}
+      {view === 'distributions' && <DistributionItems countryId={countryId} perms={perms} lang={lang} />}
       {view === 'messaging' && <MessagingItems countryId={countryId} perms={perms} />}
       {view === 'queue' && <Queue key={`${kind}|${mine}`} country={country} kind={kind} mine={mine} lang={lang} />}
     </section>

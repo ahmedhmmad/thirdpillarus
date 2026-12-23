@@ -12,7 +12,7 @@ describe('bearer sessions', () => {
   });
   afterAll(() => h?.stop());
 
-  const exchange = async (u: { email: string; sub: string }, extra: { client?: string }, aud?: string) =>
+  const exchange = async (u: { email: string; sub: string }, extra: { client?: string; deviceId?: string }, aud?: string) =>
     h.withOrigin(h.http().post('/api/auth/exchange')).send({
       idToken: await h.sign({ sub: u.sub, email: u.email, email_verified: true }, aud ?? (extra.client === 'field' ? FIELD_CLIENT : undefined)), ...extra,
     });

@@ -27,6 +27,7 @@ class HandoverRequest {
     this.tokenHash,
     this.identityChecked = true,
     this.heldTrust = false,
+    this.heldReview = false,
   });
 
   final String distributionId;
@@ -55,11 +56,12 @@ class HandoverRequest {
   final String? tokenHash;
   final bool identityChecked;
 
-  /// The distribution pays from held zakat: online-only (plan call 2).
+  /// The distribution pays from held zakat.
   final bool heldTrust;
+  final bool heldReview;
 
-  /// Held trust with no connection: the handover must not start.
-  bool get refusedOffline => heldTrust && !online;
+  /// Older packages cannot queue a pending journal.
+  bool get refusedOffline => heldTrust && !heldReview && !online;
 }
 
 /// Where Confirm leads. Task 15 replaces the default with the receipt and signature step.

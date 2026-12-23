@@ -1,8 +1,9 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SyncResultSchema } from '@bms/shared';
-import { startHarness } from '../../../test/harness';
+import { FIELD_CLIENT, startHarness } from '../../../test/harness';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 const VERSION = '1.0.0';
@@ -12,7 +13,7 @@ describe('field sync', () => {
   let h: H;
   let gz: string, today: string, programId: string, locationId: string, issuer: string;
   let n = 0;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x6000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x6000).toString(16).padStart(12, '0')}`;
 
   const phone = async (roles: Array<[string, string]>) => {
     const u = await h.newUser(roles);
@@ -73,6 +74,60 @@ describe('field sync', () => {
     locationId = (await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [gz]))[0]!.id;
   }, 120_000);
   afterAll(() => h?.stop());
+
+  it.each([false, true])('audits the enrolled supervisor once and flags missing approvals (relay=%s)', async (relay) => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const lead = await phone([[gz, 'country_manager']]);
+    const d = await setup({schedule:false});
+    await h.admin('insert into distribution_staff (distribution_id,user_id) values ($1,$2),($1,$3)',[d.id,worker.u.id,lead.u.id]);
+    const station = (await h.admin<{id:string}>("insert into distribution_stations(distribution_id,name,position) values ($1,'Second',2) returning id",[d.id]))[0]!.id;
+    await h.admin("update distributions set status = 'scheduled' where id=$1",[d.id]);
+    const base = `/api/field/distributions/${d.id}/supervisor-pin`;
+    const issued = await lead.post(base,{});
+    expect(issued.status).toBe(201);
+    expect((await worker.post(base+'/enroll',{supervisorId:lead.u.id,pin:issued.body.pin})).status).toBe(200);
+    const other = {stationId:station,otherStationReason:'Assigned station closed'};
+    const approved = await handover(worker,d,0,{...other,supervisorId:lead.u.id});
+    if (relay) {
+      const path = `/api/field/distributions/${d.id}/package`;
+      expect((await lead.post(path,{hubFingerprint:randomUUID().replaceAll('-','').repeat(2)})).status).toBe(201);
+      const pack = await worker.post(path,{});
+      expect(pack.status).toBe(201);
+      const relayed = { ...approved, type:'hub_collection', relay:{
+        staffId:worker.u.id, packageId:pack.body.packageId, token:pack.body.hubToken,
+      }};
+      expect((await send(lead,[relayed])).body.items[0].status).toBe('accepted');
+    } else {
+      expect((await send(worker,[approved])).body.items[0].status).toBe('accepted');
+    }
+    expect((await send(worker,[approved])).body.items[0].status).toBe('replay');
+    const audits = await h.admin("select context->>'supervisorId' as supervisor from audit_log where action='field_pin_used' and context->>'collectionId'=$1",[approved.collection.id]);
+    expect(audits).toEqual([{supervisor:lead.u.id}]);
+    const missing = await handover(worker,d,1,other);
+    expect((await send(worker,[missing])).body.items[0].flags).toContain('needs_review');
+  });
+
+  it('verifies a relayed staff package and credits the original staff member exactly once', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const hub = await phone([[gz, 'country_manager']]);
+    const d = await setup();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2),($1,$3)', [d.id, worker.u.id, hub.u.id]);
+    const pack = await worker.post(`/api/field/distributions/${d.id}/package`, {});
+    expect(pack.status).toBe(201);
+    const item = await handover(worker, d, 0);
+    const relay = { staffId: worker.u.id, packageId: pack.body.packageId, token: pack.body.hubToken };
+    const bad = await send(hub, [{ ...item, type: 'hub_collection', relay: { ...relay, packageId: randomUUID() } }]);
+    expect(bad.body.items[0].status).toBe('rejected');
+    const unregistered = await send(hub, [{ ...item, type: 'hub_collection', relay }]);
+    expect(unregistered.body.items[0].status).toBe('rejected');
+    expect((await hub.post(`/api/field/distributions/${d.id}/package`, { hubFingerprint: 'c'.repeat(64) })).status).toBe(201);
+    expect(await rows(item.collection.id)).toHaveLength(0);
+    const ok = await send(hub, [{ ...item, type: 'hub_collection', relay }]);
+    expect(ok.body.items[0].status).toBe('accepted');
+    expect((await send(worker, [item])).body.items[0].status).toBe('replay');
+    expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: worker.u.id, device_id: worker.device }]);
+    expect(await events(item.collection.id)).toHaveLength(1);
+  });
 
   it('sending the same batch three times creates one collection and one set of events', async () => {
     const p = await phone([[gz, 'case_worker']]);
@@ -251,15 +306,66 @@ describe('field sync', () => {
       expect(row.clockGap).toBe(true);
     });
 
-    it('a deactivated staff member: a Country Manager sends the queue and the handover is accepted, flagged and keeps the staff member', async () => {
+    it('a country locked down since: the person who also works elsewhere still hands in what the phone holds, with its files', async () => {
+      const wb = h.country('WB');
+      const p = await phone([[gz, 'case_worker'], [wb, 'case_worker']]);
+      const d = await setup();
+      const file = { kind: 'signature', sha256: 'a'.repeat(64), size: 10 };
+      const item = await handover(p, d, 0, { files: [file] });
+      const stranger = await handover(p, await setup(), 0); // a list this phone never downloaded
+      await pulled(p, d, new Date().toISOString());
+      const presign = () => p.post('/api/field/files/presign', { collectionId: item.collection.id, ...file, contentType: 'image/png' });
+      await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+      try {
+        const signedIn = await h.loginField(p.u, p.device); // after the lock, as when the phone comes back online
+        const post = (path: string, b: object) => h.withOrigin(h.http().post(path)).set('Authorization', `Bearer ${signedIn}`).set('X-Device-Id', p.device).set('X-App-Version', VERSION).send(b);
+        const r = await post('/api/field/sync', { batchId: randomUUID(), deviceId: p.device, items: [item, stranger] });
+        expect(r.body.items).toEqual([
+          { id: item.collection.id, status: 'accepted', flags: ['needs_review'] },
+          { id: stranger.collection.id, status: 'rejected', error: 'distribution_not_found', params: {} },
+        ]);
+        expect((await post('/api/field/files/presign', { collectionId: item.collection.id, ...file, contentType: 'image/png' })).status).toBe(201);
+      } finally {
+        await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+      }
+      expect((await presign()).status).toBe(201);
+    });
+
+    it('a deactivated System Admin whose role is held in another country', async () => {
+      const p = await phone([[h.country('EG'), 'system_admin']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'distributions','grant')`, [p.u.id, gz]);
+      const d = await setup();
+      const item = await handover(p, d, 0);
+      await pulled(p, d, new Date().toISOString());
+      await h.admin('update users set deactivated_at = now() where id = $1', [p.u.id]);
+      const only = await h.withOrigin(h.http().post('/api/auth/queue-exchange')).send({ idToken: await h.sign({ sub: p.u.sub }, FIELD_CLIENT), deviceId: p.device, itemIds: [item.collection.id] });
+      const r = await h.withOrigin(h.http().post('/api/field/sync')).set('Authorization', `Bearer ${only.body.token}`).set('X-Device-Id', p.device).set('X-App-Version', VERSION)
+        .send({ batchId: randomUUID(), deviceId: p.device, items: [item] });
+      expect(r.body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+    });
+
+    it('someone whose role in the country was taken away is told that, not that the distribution does not exist', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup();
+      const item = await handover(p, d, 0);
+      await pulled(p, d, new Date().toISOString());
+      await h.admin('delete from user_country_roles where user_id = $1', [p.u.id]);
+      const signedIn = await h.loginField(p.u, p.device);
+      const r = await h.withOrigin(h.http().post('/api/field/sync')).set('Authorization', `Bearer ${signedIn}`).set('X-Device-Id', p.device).set('X-App-Version', VERSION)
+        .send({ batchId: randomUUID(), deviceId: p.device, items: [item] });
+      expect(r.body.items[0]).toMatchObject({ status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions' } });
+      expect(await rows(item.collection.id)).toHaveLength(0);
+    });
+
+    it('a manager cannot use ordinary sync for a deactivated staff member', async () => {
       const p = await phone([[gz, 'case_worker']]);
       const d = await setup();
       await h.admin(`update users set deactivated_at = now() where id = $1`, [p.u.id]);
       const manager = await phone([[gz, 'country_manager']]);
       const item = await handover(p, d, 0);
       const r = await send(manager, [item], randomUUID(), p.device);
-      expect(r.body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
-      expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: p.u.id }]);
+      expect(r.status).toBe(403);
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
     it('a handover after the collection window closed is saved and flagged', async () => {
@@ -272,13 +378,59 @@ describe('field sync', () => {
     });
   });
 
-  it('a held-trust distribution is online only: an offline handover is rejected', async () => {
+  it('holds offline trust events until separate manager and Finance decisions and never posts a rejected or repeated spend', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup({ funding: 'held_trust', fundRule: 'zakat_only' });
+    const person = d.recs[0]!.head;
+    await h.admin('insert into distribution_staff (distribution_id,user_id) values ($1,$2)', [d.id,p.u.id]);
+    const manager = await h.login(await h.newUser([[gz,'country_manager']]));
+    const finance = await h.login(await h.newUser([[gz,'finance']]));
+    const assessment = (await h.admin<{id:string}>("insert into zakat_assessments (country_id,person_id,answers,outcome,reasons,change_reason_kind) values ($1,$2,'{}','eligible','{x}','intake') returning id",[gz,person]))[0]!;
+    await h.admin("insert into zakat_eligibility_determinations (country_id,person_id,status,valid_from,assessment_id) values ($1,$2,'eligible','2020-01-01',$3)",[gz,person,assessment.id]);
+    await h.admin("insert into wakalah_authorizations (country_id,person_id,signed_by_person_id,on_behalf_of_minor,scopes,wording_version,consent_method,staff_user_id,valid_from) values ($1,$2,$2,false,'{orphan}','v1','signature',gen_random_uuid(),'2020-01-01')",[gz,person]);
+    await h.admin("insert into rates (rate_date,currency,usd_per_unit,source,status) values ($1,'ILS',0.27,'manual','confirmed')",[today]);
+    const receipt = await h.post('/api/ledger/receipts',finance,{personId:person,money:{amount:'200.00',currency:'ILS'},donorRef:'D-123',receivedOn:today,scope:'orphan'})
+      .set('x-country-id',gz).set('Idempotency-Key',randomUUID());
+    expect(receipt.body.error).toBeUndefined();
+    const balance = async () => (await h.admin<{b:string}>("select balance_minor::text as b from ledger_accounts where kind='held' and person_id=$1",[person]))[0]!.b;
+    const item = await handover(p,d,0);
+    const first = await send(p,[item]);
+    expect(first.body.items).toEqual([{id:item.collection.id,status:'accepted',flags:['needs_review']}]);
+    expect((await send(p,[item])).body.items[0].status).toBe('replay');
+    const id = (await events(item.collection.id))[0]!.id;
+    const decide = (event: string, who: typeof manager, decision: string) =>
+      h.post('/api/assistance-events/' + event + '/held-review',who,{decision,reason:'Original records checked'})
+        .set('x-country-id',gz).set('Idempotency-Key',randomUUID());
+    expect(await balance()).toBe('20000');
+    const pending = async () => (await h.get('/api/money/flagged?flag=needs_review&limit=200',finance)
+      .set('x-country-id',gz).expect(200)).body.items.find((row:{id:string})=>row.id===id);
+    expect(await pending()).toMatchObject({heldState:'held'});
+    await decide(id,finance,'post').expect(409);
+    await decide(id,manager,'approve').expect(201);
+    expect(await balance()).toBe('20000');
+    expect(await pending()).toMatchObject({heldState:'approved',approvedByMe:false});
+    await decide(id,manager,'post').expect(403);
+    await decide(id,finance,'post').expect(201);
+    await decide(id,finance,'post').expect(409);
+    expect(await balance()).toBe('10000');
+    expect((await events(item.collection.id))[0]!.flag_needs_review).toBe(false);
+    const duplicate = await handover(p,d,0);
+    expect((await send(p,[duplicate])).body.items[0].status).toBe('duplicate');
+    const second = (await events(duplicate.collection.id))[0]!.id;
+    expect((await decide(second,manager,'approve').expect(409)).body.error).toBe('held_duplicate_open');
+    expect((await decide(second,finance,'reject').expect(409)).body.error).toBe('held_duplicate_open');
+    await decide(second,finance,'post').expect(409);
+    expect(await balance()).toBe('10000');
+    expect(await h.admin("select id from ledger_journals where event_id=$1",[second])).toHaveLength(0);
+  });
+
+  it('unassigned staff cannot submit an offline trust handover', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup({ funding: 'held_trust', fundRule: 'zakat_only' });
     const item = await handover(p, d, 0);
     const r = await send(p, [item]);
     expect(r.status).toBe(201);
-    expect(r.body.items).toEqual([{ id: item.collection.id, status: 'rejected', error: 'held_trust_online_only', params: {} }]);
+    expect(r.body.items).toEqual([{ id: item.collection.id, status: 'rejected', error: 'staff_not_assigned', params: expect.any(Object) }]);
     expect(await rows(item.collection.id)).toHaveLength(0);
   });
 
@@ -295,14 +447,15 @@ describe('field sync', () => {
 
   it('a resent batch id runs every item again: accepted items answer as replays and a rejected one is retried', async () => {
     const p = await phone([[gz, 'case_worker']]);
-    const waiting = await setup({ schedule: false });
+    const waiting = await setup();
+    await h.admin(`update persons set household_id = $2 where id = $1`, [waiting.recs[0]!.head, waiting.recs[1]!.household_id]); // recorded in another family by mistake
     const ready = await setup();
     const a = await handover(p, waiting, 0);
     const b = await handover(p, ready, 0);
     const batch = randomUUID();
     const first = await send(p, [a, b], batch);
-    expect(first.body.items).toEqual([{ id: a.collection.id, status: 'rejected', error: 'not_scheduled', params: {} }, { id: b.collection.id, status: 'accepted' }]);
-    await h.admin(`update distributions set status = 'scheduled' where id = $1`, [waiting.id]);
+    expect(first.body.items).toEqual([{ id: a.collection.id, status: 'rejected', error: 'collector_not_in_household', params: {} }, { id: b.collection.id, status: 'accepted' }]);
+    await h.admin(`update persons set household_id = $2 where id = $1`, [waiting.recs[0]!.head, waiting.recs[0]!.household_id]);
     const second = await send(p, [a, b], batch);
     expect(second.body.items).toEqual([{ id: a.collection.id, status: 'accepted' }, { id: b.collection.id, status: 'replay' }]);
     expect(await rows(a.collection.id)).toHaveLength(1);
@@ -310,15 +463,67 @@ describe('field sync', () => {
     expect((await h.admin<{ c: string }>(`select count(*) c from sync_batches where id = $1`, [batch]))[0]!.c).toBe('1');
   });
 
-  it('a cash item without a receipt is rejected; a distribution with no cash needs none', async () => {
+  it('a cash handover without a receipt is saved for review; a distribution with no cash needs none', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup();
     const item = await handover(p, d, 0, { receipt: undefined });
-    expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'rejected', error: 'receipt_required', params: {} }]);
-    expect(await rows(item.collection.id)).toHaveLength(0);
+    expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+    expect(await rows(item.collection.id)).toMatchObject([{ receipt: null }]);
+    expect(await events(item.collection.id)).toMatchObject([{ flag_needs_review: true, review_reasons: ['receipt_missing'] }]);
     const food = await setup({ items: [['food_parcel', 3000]] });
     const ok = await handover(p, food, 0, { receipt: undefined });
-    expect((await send(p, [ok])).body.items[0].status).toBe('accepted');
+    expect((await send(p, [ok])).body.items).toEqual([{ id: ok.collection.id, status: 'accepted' }]);
+  });
+
+  it('limits a deactivated owner to declared queue items on their original phone and audits the session', async () => {
+    const owner = await phone([[gz, 'case_worker']]);
+    const other = await phone([[gz, 'case_worker']]);
+    const item = await handover(owner, await setup(), 0);
+    const id = item.collection.id;
+    const idToken = await h.sign({ sub: owner.u.sub }, FIELD_CLIENT);
+    const exchange = (device = owner.device) => h.withOrigin(h.http().post('/api/auth/queue-exchange'))
+      .send({ idToken, deviceId: device, itemIds: [id] });
+    await h.admin('update users set deactivated_at = now() where id = $1', [owner.u.id]);
+    expect((await exchange(other.device)).status).toBe(403);
+    const result = await exchange();
+    expect(result.status).toBe(201);
+    expect(Object.keys(result.body).sort()).toEqual(['token', 'userId']);
+    const auth = (req: ReturnType<typeof h.withOrigin>) => req.set('Authorization', 'Bearer ' + result.body.token)
+      .set('X-Device-Id', owner.device).set('X-App-Version', VERSION);
+    for (const path of ['/api/me', '/api/field/distributions', '/api/field/config']) {
+      expect((await auth(h.withOrigin(h.http().get(path)))).status).toBe(403);
+    }
+    const upload = (value: object) => auth(h.withOrigin(h.http().post('/api/field/sync')))
+      .send({ batchId: randomUUID(), deviceId: owner.device, items: [value] });
+    expect((await upload({ ...item, collection: { ...item.collection, id: randomUUID() } })).status).toBe(403);
+    const sent = await upload(item);
+    expect(sent.body.items).toEqual([{ id, status: 'accepted', flags: ['needs_review'] }]);
+    expect((await events(id))[0]).toMatchObject({ created_by: owner.u.id, flag_needs_review: true });
+    await auth(h.withOrigin(h.http().post('/api/auth/logout'))).send({});
+    expect((await upload(item)).status).toBe(401);
+    expect(await h.admin("select 1 from audit_log where action='field_queue_opened' and user_id=$1 and context->>'deviceId'=$2", [owner.u.id, owner.device])).toHaveLength(1);
+    await h.admin("update devices set revoked_at=now(), revoked_by=$2, revoke_reason='lost' where id=$1", [owner.device, issuer]);
+    expect((await exchange()).status).toBe(403);
+  });
+
+  it('offline assistance replays once, refuses changed amounts and keeps distribution entitlement separate', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const person = d.recs[0]!.head;
+    const event = {
+      personId: person, collectedByPersonId: person, programId, type: 'education', method: 'cash',
+      eventDate: today, money: { amount: '12.50', currency: 'ILS' }, fund: 'sadaqah', fundingSource: 'pool',
+    };
+    const id = randomUUID();
+    const item = { type: 'assistance', distributionId: d.id, assistance: { id, recipientId: d.recs[0]!.id, event } };
+    expect((await send(p, [item])).body.items).toEqual([{ id, status: 'accepted' }]);
+    expect((await send(p, [item])).body.items).toEqual([{ id, status: 'replay' }]);
+    const changed = { ...event, money: { ...event.money, amount: '12.51' } };
+    expect((await send(p, [{ ...item, assistance: { ...item.assistance, event: changed } }])).body.items[0].status).toBe('rejected');
+    expect((await send(p, [{ ...item, assistance: { ...item.assistance, id: randomUUID(), recipientId: d.recs[1]!.id } }])).body.items[0].status).toBe('rejected');
+    expect(await h.admin('select id, source, amount_minor::text as amount, collection_id from assistance_events where person_id=$1', [person]))
+      .toEqual([{ id, source: 'device', amount: '1250', collection_id: null }]);
+    expect(await h.admin('select status from distribution_recipients where id=$1', [d.recs[0]!.id])).toEqual([{ status: 'waiting' }]);
   });
 
   describe('who may send', () => {
@@ -332,25 +537,25 @@ describe('field sync', () => {
       expect(r.body.error).toBe('device_not_registered');
       expect(JSON.stringify(r.body)).not.toMatch(/User \d+/);
       expect(await rows(item.collection.id)).toHaveLength(0);
-      // a Country Manager of the country may, and the events keep the original staff member
       const manager = await phone([[gz, 'country_manager']]);
-      const ok = await send(manager, [item], randomUUID(), owner.device);
-      expect(ok.body.items).toEqual([{ id: item.collection.id, status: 'accepted' }]);
-      expect(await rows(item.collection.id)).toMatchObject([{ staff_user_id: owner.u.id }]);
-      // the events keep the original staff member; who sent the queue is on the batch
-      expect((await events(item.collection.id))[0]).toMatchObject({ created_by: owner.u.id });
-      expect((await h.admin(`select user_id from sync_batches where id = $1`, [(await h.admin<{ batch_id: string }>(`select batch_id from collection_events where id = $1`, [item.collection.id]))[0]!.batch_id]))[0]).toMatchObject({ user_id: manager.u.id });
+      const denied = await send(manager, [item], randomUUID(), owner.device);
+      expect(denied.status).toBe(403);
+      expect(denied.body.error).toBe('device_not_registered');
+      expect(await rows(item.collection.id)).toHaveLength(0);
+      const mismatched = await send(manager, [item]);
+      expect(mismatched.body.items[0].status).toBe('rejected');
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
-    it('a Country Manager may send the queue of an owner who holds no distributions permission in the country, but is told why not', async () => {
+    it('a manager cannot discover the device owner through sync', async () => {
       const owner = await phone([[gz, 'view_only']]);
       const manager = await phone([[gz, 'country_manager']]);
       const d = await setup();
       const item = await handover(owner, d, 0);
       const r = await send(manager, [item], randomUUID(), owner.device);
-      expect(r.status).toBe(201);
-      expect(r.body.items[0]).toMatchObject({ id: item.collection.id, status: 'rejected', error: 'queue_owner_only', params: { needsRole: 'Country Manager' } });
-      expect(r.body.items[0].params.ownerName).toMatch(/^User \d+$/);
+      expect(r.status).toBe(403);
+      expect(r.body.error).toBe('device_not_registered');
+      expect(r.body.params?.ownerName).toBeUndefined();
       expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
@@ -367,6 +572,17 @@ describe('field sync', () => {
       const r = await set(h.withOrigin(h.http().post('/api/field/sync'))).send({ batchId: randomUUID(), deviceId: owner.device, items: [item] });
       expect(r.status).toBe(403);
       expect(r.body.error).toBe('device_not_registered');
+    });
+
+    it('a session for a second phone cannot submit the first phone queue even for the same user', async () => {
+      const owner = await phone([[gz, 'case_worker']]);
+      const token = await h.loginField(owner.u, deviceId());
+      const item = await handover(owner, await setup(), 0);
+      const r = await h.withOrigin(h.http().post('/api/field/sync'))
+        .set('Authorization', 'Bearer ' + token).set('X-Device-Id', owner.device).set('X-App-Version', VERSION)
+        .send({ batchId: randomUUID(), deviceId: owner.device, items: [item] });
+      expect(r.status).toBe(403);
+      expect(await rows(item.collection.id)).toHaveLength(0);
     });
 
     it('an unknown phone is refused for the whole batch', async () => {
@@ -390,12 +606,79 @@ describe('field sync', () => {
     // the result is the one stored for the batch: sent again it is the same
   });
 
-  it('a handover for a closed distribution is rejected with why and who can reopen it', async () => {
+  // Rule 20: aid already given is never refused because of the state the distribution is in when the phone reaches the server.
+  it.each([
+    ['closed', 'distribution_closed', 'pool'], ['cancelled', 'distribution_cancelled', 'pool'], ['pending', 'not_scheduled', 'pool'],
+    ['closed', 'distribution_closed', 'held_trust'],
+  ] as const)('a handover that reaches a %s distribution is saved for review, saying %s (%s)', async (status, reason, funding) => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup({ schedule: false, funding, ...(funding === 'held_trust' ? { fundRule: 'zakat_only' } : {}) });
+    await h.admin(`insert into distribution_staff (distribution_id, user_id) values ($1,$2)`, [d.id, p.u.id]);
+    if (status !== 'pending') await h.admin(`update distributions set status = 'scheduled' where id = $1`, [d.id]);
+    const item = await handover(p, d, 0);
+    if (status !== 'pending') await h.admin(`update distributions set status = $2 where id = $1`, [d.id, status]);
+    expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+    expect(await rows(item.collection.id)).toHaveLength(1);
+    const saved = await events(item.collection.id);
+    expect(saved).toMatchObject([{ flag_needs_review: true }]);
+    expect(saved[0]!.review_reasons).toContain(reason);
+    expect(await h.admin(`select status, recipients_collected from distributions where id = $1`, [d.id])).toEqual([{ status, recipients_collected: 1 }]);
+    expect((await send(p, [item])).body.items[0].status).toBe('replay');
+    // a likely repeat keeps its own mark there too
+    const again = await handover(p, d, 0);
+    expect((await send(p, [again])).body.items[0]).toMatchObject({ status: 'duplicate', flags: ['needs_review'] });
+  });
+
+  it('a handover to a family whose head died since is saved for review for that person', async () => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup();
-    await h.admin(`update distributions set status = 'closed' where id = $1`, [d.id]);
     const item = await handover(p, d, 0);
-    expect((await send(p, [item])).body.items[0]).toMatchObject({ status: 'rejected', error: 'distribution_closed', params: { needsPermission: 'approve_overrides' } });
+    await h.admin(`update persons set deceased = true where id = $1`, [d.recs[0]!.head]);
+    expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+    const saved = await events(item.collection.id);
+    expect(saved).toMatchObject([{ person_id: d.recs[0]!.head, flag_needs_review: true }]);
+    expect(saved[0]!.review_reasons).toContain('no_head');
+  });
+
+  it('a held-zakat handover by someone taken off the staff after the download is saved for review', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup({ schedule: false, funding: 'held_trust', fundRule: 'zakat_only' });
+    await h.admin(`insert into distribution_staff (distribution_id, user_id) values ($1,$2)`, [d.id, p.u.id]);
+    await h.admin(`update distributions set status = 'scheduled' where id = $1`, [d.id]);
+    expect((await p.post(`/api/field/distributions/${d.id}/package`, {})).status).toBe(201);
+    const item = await handover(p, d, 0);
+    await h.admin(`delete from distribution_staff where distribution_id = $1 and user_id = $2`, [d.id, p.u.id]);
+    expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+    expect((await events(item.collection.id))[0]!.review_reasons).toContain('staff_not_assigned');
+  });
+
+  it('an item that always fails unexpectedly answers retry on its own; the others are saved and answered', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup({ count: 3 });
+    const items = await Promise.all([0, 1, 2].map((i) => handover(p, d, i)));
+    const bad = items[1]!.collection.id;
+    await h.admin(`create function public.test_poison() returns trigger language plpgsql as $$ begin raise exception 'Private Name' using errcode = 'XX000'; end $$`);
+    await h.admin(`create trigger test_poison before insert on collection_events for each row when (new.id = '${bad}') execute function public.test_poison()`);
+    const logged = (['error', 'warn', 'log'] as const).map((m) => vi.spyOn(Logger.prototype, m));
+    try {
+      const batch = randomUUID();
+      const r = await send(p, items, batch);
+      expect(r.status).toBe(201);
+      expect(SyncResultSchema.parse(r.body).items).toEqual([
+        { id: items[0]!.collection.id, status: 'accepted' }, { id: bad, status: 'retry', error: 'sync_item_failed', params: {} }, { id: items[2]!.collection.id, status: 'accepted' },
+      ]);
+      expect(await rows(bad)).toHaveLength(0);
+      const lines = JSON.stringify(logged.flatMap((s) => s.mock.calls));
+      expect(lines).toContain(bad);
+      expect(lines).toContain('XX000');
+      expect(lines).not.toContain('Private Name');
+      expect((await send(p, items, batch)).body.items.map((x: { status: string }) => x.status)).toEqual(['replay', 'retry', 'replay']);
+    } finally {
+      logged.forEach((s) => s.mockRestore());
+      await h.admin(`drop trigger test_poison on collection_events`);
+      await h.admin(`drop function public.test_poison()`);
+    }
+    expect((await send(p, items)).body.items.map((x: { status: string }) => x.status)).toEqual(['replay', 'accepted', 'replay']);
   });
 
   it('a distribution of another country is not found', async () => {
@@ -443,5 +726,164 @@ describe('field sync', () => {
     await h.admin(`update devices set wipe_requested_at = now(), wipe_requested_by = $2, wipe_reason = 'x' where id = $1`, [p.device, issuer]);
     const item = await handover(p, d, 0);
     expect((await send(p, [item])).status).toBe(201);
+  });
+
+  describe('aid recorded offline', () => {
+    /** One aid record as the phone's form writes it: sadaqah cash from the pool for the head of listed family `i`. */
+    const aid = (d: Dist, i = 0, over: Record<string, unknown> = {}, item: Record<string, unknown> = {}) => ({
+      type: 'assistance' as const, distributionId: d.id,
+      assistance: {
+        id: randomUUID(), recipientId: d.recs[i]!.id, deviceTime: new Date().toISOString(),
+        event: {
+          personId: d.recs[i]!.head, collectedByPersonId: d.recs[i]!.head, programId, type: 'monthly_cash', method: 'cash',
+          money: { amount: '50.00', currency: 'USD' }, fund: 'sadaqah', fundingSource: 'pool', eventDate: today, ...over,
+        },
+        ...item,
+      },
+    });
+    const saved = async (id: string) =>
+      (await h.admin<Record<string, any>>(`select *, to_char(event_date, 'YYYY-MM-DD') as day from assistance_events where id = $1`, [id]))[0]; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const result = async (p: Phone, item: { assistance: { id: string } }) => {
+      const r = await send(p, [item]);
+      expect(r.status).toBe(201);
+      expect(SyncResultSchema.safeParse(r.body).success).toBe(true);
+      return r.body.items[0];
+    };
+    const queued = async (id: string) => {
+      const lead = await h.login(await h.newUser([[gz, 'country_manager']]));
+      const list = await h.get('/api/money/flagged?limit=200', lead).set('x-country-id', gz).expect(200);
+      return list.body.items.find((x: { id: string }) => x.id === id);
+    };
+
+    it('aid that passes every check is accepted without a flag, with the time and phone it was given on', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = aid(await setup());
+      expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'accepted' });
+      const e = (await saved(item.assistance.id))!;
+      expect(e).toMatchObject({ source: 'device', field_device_id: p.device, created_by: p.u.id, flag_needs_review: false, flag_duplicate: false, review_reasons: [], day: today });
+      expect((e.field_device_time as Date).toISOString()).toBe(item.assistance.deviceTime);
+      expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'replay' });
+      expect(await queued(item.assistance.id)).toBeUndefined();
+    });
+
+    it('zakat for a person who is not eligible is saved and waits for review with the code; a replay keeps its flags', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = aid(await setup(), 0, { fund: 'zakat' });
+      expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'accepted', flags: ['needs_review'] });
+      expect(await saved(item.assistance.id)).toMatchObject({ fund: 'zakat', eligibility_id: null, flag_needs_review: true, review_reasons: ['not_eligible'] });
+      expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'replay', flags: ['needs_review'] });
+      expect(await queued(item.assistance.id)).toMatchObject({ reviewReasons: ['not_eligible'], recordedBy: { id: p.u.id }, clockGap: false });
+      // it cannot stay zakat: clearing the flag is refused, a reversal takes it out of the list
+      const lead = await h.login(await h.newUser([[gz, 'country_manager']]));
+      const as = (path: string, body: object) => h.post(path, lead, body).set('x-country-id', gz).set('Idempotency-Key', randomUUID());
+      const no = await as(`/api/assistance-events/${item.assistance.id}/resolve`, { flag: 'needs_review', reason: 'reviewed the file' }).expect(422);
+      expect(no.body.error).toBe('zakat_needs_eligibility');
+      const req = await as('/api/reversals', { target: 'event', targetId: item.assistance.id, reason: 'not eligible for zakat' }).expect(201);
+      expect(req.body.needs).toEqual(['country_manager']);
+      await as(`/api/reversals/${req.body.id}/decision`, { decision: 'approve' }).expect(201);
+      expect(await queued(item.assistance.id)).toBeUndefined();
+    });
+
+    it('every failed check is kept: a family not enrolled, a date ahead of today', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup();
+      const [prog] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'برنامج','Program',false) returning id`, [`P-${randomUUID().slice(0, 8)}`]);
+      await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [prog!.id, gz]);
+      await h.admin(`update distributions set program_id = $2 where id = $1`, [d.id, prog!.id]);
+      const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10);
+      const item = aid(d, 0, { programId: prog!.id, eventDate: tomorrow });
+      expect(await result(p, item)).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
+      const e = (await saved(item.assistance.id))!;
+      expect([...e.review_reasons as string[]].sort()).toEqual(['future_date', 'not_enrolled']);
+      expect(e.day).toBe(tomorrow);
+    });
+
+    it('a likely repeat is saved with the duplicate flag and a fixed reason, or the reason the staff member wrote', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup();
+      const first = aid(d);
+      const second = aid(d);
+      const third = aid(d, 0, { duplicateReason: 'a second month was due' });
+      expect(await result(p, first)).toMatchObject({ status: 'accepted' });
+      expect(await result(p, second)).toEqual({ id: second.assistance.id, status: 'accepted', flags: ['duplicate'] });
+      expect(await result(p, third)).toEqual({ id: third.assistance.id, status: 'accepted', flags: ['duplicate'] });
+      expect(await saved(second.assistance.id)).toMatchObject({ flag_duplicate: true, duplicate_reason: 'offline_conflict', flag_needs_review: false });
+      expect(await saved(third.assistance.id)).toMatchObject({ duplicate_reason: 'a second month was due' });
+      expect(await result(p, second)).toEqual({ id: second.assistance.id, status: 'replay', flags: ['duplicate'] });
+    });
+
+    it.each([['behind', -80 * 3_600_000, true], ['ahead', 20 * 60_000, true], ['a day old', -24 * 3_600_000, false]] as Array<[string, number, boolean]>)(
+      'a phone clock %s: the same limits as a handover', async (_name, offset, gap) => {
+        const p = await phone([[gz, 'case_worker']]);
+        const item = aid(await setup(), 0, {}, { deviceTime: new Date(Date.now() + offset).toISOString() });
+        const flags = gap ? { flags: ['needs_review', 'clock_gap'] } : {};
+        expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'accepted', ...flags });
+        expect((await saved(item.assistance.id))!.review_reasons).toEqual(gap ? ['clock_gap'] : []);
+        expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'replay', ...flags });
+        if (gap) expect(await queued(item.assistance.id)).toMatchObject({ clockGap: true });
+      });
+
+    it('a phone that sends no time still gets its aid saved', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = aid(await setup(), 0, {}, { deviceTime: undefined });
+      expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'accepted' });
+      expect(await saved(item.assistance.id)).toMatchObject({ field_device_time: null });
+    });
+
+    it('aid for a person who died since the list was made is saved for review', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup();
+      await h.admin(`update persons set deceased = true where id = $1`, [d.recs[0]!.head]);
+      const item = aid(d);
+      expect(await result(p, item)).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
+      expect((await saved(item.assistance.id))!.review_reasons).toContain('person_deceased');
+    });
+
+    it('aid from a phone that was revoked since is saved for review', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = aid(await setup());
+      await h.admin(`update devices set revoked_at = now(), revoked_by = $2, revoke_reason = 'lost' where id = $1`, [p.device, issuer]);
+      expect(await result(p, item)).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
+      expect((await saved(item.assistance.id))!.review_reasons).toEqual(['device_revoked']);
+    });
+
+    it('is refused only for a person or program that is not on that list, and for an id already used with other content', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup();
+      const other = await setup();
+      const stranger = aid(d, 0, { personId: other.recs[0]!.head });
+      const unknown = aid(d, 0, { personId: randomUUID() });
+      const program = (await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'ب','Other',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]))[0]!.id;
+      await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [program, gz]);
+      for (const item of [stranger, unknown, aid(d, 0, { programId: program })]) {
+        expect(await result(p, item)).toEqual({ id: item.assistance.id, status: 'rejected', error: 'assistance_not_on_list', params: {} });
+        expect(await saved(item.assistance.id)).toBeUndefined();
+      }
+      const item = aid(d);
+      expect(await result(p, item)).toMatchObject({ status: 'accepted' });
+      const changed = { ...item, assistance: { ...item.assistance, event: { ...item.assistance.event, money: { amount: '60.00', currency: 'USD' } } } };
+      expect(await result(p, changed)).toEqual({ id: item.assistance.id, status: 'rejected', error: 'field_assistance_conflict', params: {} });
+      expect(await saved(item.assistance.id)).toMatchObject({ amount_minor: '5000' });
+      const held = aid(d, 1, { fund: 'zakat', fundingSource: 'held_trust' });
+      expect(await result(p, held)).toMatchObject({ status: 'rejected', error: 'held_trust_online_only' });
+    });
+
+    it('an item of the kind "other aid" can be handed over offline', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup({ items: [['other_aid', 3000]] });
+      const item = await handover(p, d, 0);
+      expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'accepted' }]);
+      expect(await events(item.collection.id)).toMatchObject([{ type: 'other', type_other: 'other aid', method: 'in_kind' }]);
+    });
+
+    it('a handover saved for review tells the reviewer which check failed', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup({ fundRule: 'zakat_only' });
+      const item = await handover(p, d, 0);
+      expect((await send(p, [item])).body.items[0]).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
+      const [e] = await events(item.collection.id);
+      expect(e!.review_reasons).toEqual(['not_eligible']);
+      expect(await queued(e!.id)).toMatchObject({ reviewReasons: ['not_eligible'], recordedBy: { id: p.u.id } });
+    });
   });
 });

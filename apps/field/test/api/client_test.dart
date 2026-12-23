@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:bms_field/api/client.dart';
 import 'package:bms_field/api/errors.dart';
@@ -178,6 +179,24 @@ void main() {
     );
     await c.get('/api/me', bearer: 'fresh');
     expect(auth, 'Bearer fresh');
+  });
+
+  test('a connection that cannot be trusted (a login page on the Wi-Fi, a wrong clock) is no answer', () async {
+    final reached = <bool>[];
+    final c = clientFor(
+      MockClient((r) async => throw const HandshakeException('not our server')),
+    )..onReachable = reached.add;
+    await expectLater(c.post('/x'), throwsA(isA<ApiUnreachable>()));
+    await expectLater(c.getBytes('/x'), throwsA(isA<ApiUnreachable>()));
+    await expectLater(
+      c.putBytes(
+        'https://files.example.test/x',
+        Uint8List(1),
+        contentType: 'image/png',
+      ),
+      throwsA(isA<ApiUnreachable>()),
+    );
+    expect(reached, [false, false]);
   });
 
   test('no token, no Authorization header', () async {

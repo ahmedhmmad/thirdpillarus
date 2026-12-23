@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/handover/attachments.dart';
 import 'package:bms_field/sync/file_uploader.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
@@ -241,6 +243,119 @@ void main() {
     });
   });
 
+  group('files of a handover without an answer', () {
+    Future<void> attempt({bool answered = false, bool toHub = false}) => h.db
+        .into(h.db.attempts)
+        .insert(
+          AttemptsCompanion.insert(
+            collectionId: uuid(1),
+            distributionId: dId,
+            recipientId: 'r1',
+            ownerUserId: 'u1',
+            countryId: 'c1',
+            bodyJson: '{}',
+            answered: Value(answered),
+            toHub: Value(toHub),
+            createdAt: DateTime.utc(2026, 12, 20),
+          ),
+        );
+
+    test('stay on the phone when the server does not know the handover yet, and go up once it does', () async {
+      await attempt();
+      final f = await ready(status: FileStatus.unconfirmed);
+      var known = false;
+      presignAnswer = (r) => known ? null : refusal(409, 'file_not_expected');
+      await up.flush();
+      expect((await fileRow(h.db, f.id)).status, FileStatus.unconfirmed);
+      expect(fileOf(f).existsSync(), isTrue);
+
+      known = true;
+      await up.flush();
+      expect((await fileRow(h.db, f.id)).status, FileStatus.uploaded);
+      expect(
+        await h.db.openAttempts('u1'),
+        hasLength(1),
+        reason: 'staff have not heard that it was saved',
+      );
+    });
+
+    test(
+      'stay while the hub may hold it, even after staff got another answer',
+      () async {
+        await attempt(answered: true, toHub: true);
+        final f = await ready(status: FileStatus.unconfirmed);
+        var known = false;
+        presignAnswer = (r) => known ? null : refusal(409, 'file_not_expected');
+        await up.flush();
+        expect(fileOf(f).existsSync(), isTrue);
+
+        known = true; // the hub sent it
+        await up.flush();
+        expect((await fileRow(h.db, f.id)).status, FileStatus.uploaded);
+        expect(await h.db.select(h.db.attempts).get(), isEmpty);
+      },
+    );
+
+    test(
+      'go when nobody holds the handover and staff had their answer',
+      () async {
+        await attempt(answered: true);
+        final f = await ready(status: FileStatus.unconfirmed);
+        presignAnswer = (r) => refusal(409, 'file_not_expected');
+        await up.flush();
+        expect(fileOf(f).existsSync(), isFalse);
+        expect(await h.db.select(h.db.files).get(), isEmpty);
+        expect(await h.db.select(h.db.attempts).get(), isEmpty);
+      },
+    );
+
+    test(
+      'are not refused for good after a blocked file is asked about again',
+      () async {
+        await attempt();
+        final f = await ready(status: FileStatus.unconfirmed);
+        presignAnswer = (r) => refusal(403, 'permission_denied', {
+          'missingPermission': 'distributions',
+        });
+        await up.flush();
+        await up.unblock();
+        presignAnswer = (r) => refusal(409, 'file_not_expected');
+        await up.flush();
+        expect((await fileRow(h.db, f.id)).status, FileStatus.unconfirmed);
+        expect(fileOf(f).existsSync(), isTrue);
+      },
+    );
+  });
+
+  test('a sealed signature is opened before it is sent; one an older build wrote in the clear goes as it is', () async {
+    const png = [137, 80, 78, 71, 5, 5];
+    final sealed = 'receipts/${uuid(2)}/signature.png$sealedSuffix';
+    File('${h.filesRoot.path}/$sealed')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(
+        await sealAttachment(h.db, sealed, Uint8List.fromList(png)),
+      );
+    await h.db
+        .into(h.db.files)
+        .insert(
+          FilesCompanion.insert(
+            collectionId: uuid(2),
+            kind: 'signature',
+            path: sealed,
+            sha256: crypto.sha256.convert(png).toString(),
+            size: png.length,
+            status: FileStatus.ready,
+            ownerUserId: const Value('u1'),
+          ),
+        );
+    await ready();
+    expect((await up.flush()).uploaded, 2);
+    expect(puts.map((r) => r.bodyBytes), [
+      png,
+      [137, 80, 78, 71, 1, 2, 3],
+    ]);
+  });
+
   group('whose files', () {
     test("another user's rows, unconfirmed or ready, are neither uploaded nor resolved", () async {
       final a = await ready(owner: 'u2', status: FileStatus.unconfirmed);
@@ -251,19 +366,23 @@ void main() {
       expect((await fileRow(h.db, b.id)).status, FileStatus.ready);
     });
 
-    test('a Country Manager of the handover\'s country uploads them; of another country does not', () async {
-      final f = await ready(owner: 'u2');
-      await signInAs(h.db, id: 'u9', leads: ['c-other']);
-      await up.flush();
-      expect(h.requests, isEmpty);
-      await signInAs(h.db, id: 'u9', leads: ['c1']);
-      final r = await up.flush();
-      expect(r.uploaded, 1);
-      expect((await fileRow(h.db, f.id)).status, FileStatus.uploaded);
-    });
+    test(
+      'a manager cannot send another staff receipt in any country',
+      () async {
+        final f = await ready(owner: 'u2');
+        await signInAs(h.db, id: 'u9', leads: ['c-other']);
+        await up.flush();
+        expect(h.requests, isEmpty);
+        await signInAs(h.db, id: 'u9', leads: ['c1']);
+        final r = await up.flush();
+        expect(r.uploaded, 0);
+        expect(h.requests, isEmpty);
+        expect((await fileRow(h.db, f.id)).status, FileStatus.ready);
+      },
+    );
 
-    test('a refusal as another user blocks the file and says why', () async {
-      final f = await ready(owner: 'u2');
+    test('a server refusal blocks the file and says why', () async {
+      final f = await ready(owner: 'u9');
       await signInAs(h.db, id: 'u9', leads: ['c1']);
       presignAnswer = (r) => refusal(403, 'queue_owner_only', {
         'ownerName': 'Sami',
@@ -311,7 +430,7 @@ void main() {
     test(
       'does not stop the next ones, and is not asked again on the next flush',
       () async {
-        final stuck = await ready(owner: 'u2', collection: uuid(1));
+        final stuck = await ready(owner: 'u9', collection: uuid(1));
         await signInAs(h.db, id: 'u9', leads: ['c1']);
         final good = await ready(
           owner: 'u9',
@@ -344,7 +463,7 @@ void main() {
     test(
       'is asked again after unblock (sign-in, Send now) or a resend',
       () async {
-        final stuck = await ready(owner: 'u2');
+        final stuck = await ready(owner: 'u9');
         await signInAs(h.db, id: 'u9', leads: ['c1']);
         var refuse = true;
         presignAnswer = (r) => refuse

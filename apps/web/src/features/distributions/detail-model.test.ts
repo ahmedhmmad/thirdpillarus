@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canRequestReversal, closeState, exceptionCounts, kpiExceptions, recipientActions, valueGiven, perUnit, tally } from './detail-model';
+import { canRequestReversal, closeState, emergencyPayload, emergencyStart, exceptionCounts, kpiExceptions, recipientActions, valueGiven, perUnit, tally, type DistView } from './detail-model';
 
 const perms = { collecting: true, afterMainDay: false, canReverse: true };
 
@@ -73,5 +73,18 @@ describe('totals', () => {
   });
   it('counts statuses', () => {
     expect(tally([{ status: 'collected' }, { status: 'collected' }, { status: 'waiting' }, { status: 'absent' }, { status: 'denied' }, { status: 'removed' }])).toEqual({ collected: 2, waiting: 1, absent: 1, denied: 1 });
+  });
+});
+
+describe('emergencyPayload', () => {
+  const d = { title: 'Cash', date: '2026-12-23', lateUntil: '2026-12-24', startTime: '09:00:00', endTime: null, location: { id: 'l1' } } as DistView;
+  it('sends only what changed', () => {
+    expect(emergencyPayload(d, emergencyStart(d))).toBeNull();
+    expect(emergencyPayload(d, { ...emergencyStart(d), locationId: 'l2', endTime: '15:00' })).toEqual({ locationId: 'l2', endTime: '15:00' });
+  });
+  it('an emptied late date or time takes it away; an emptied title or date changes nothing', () => {
+    expect(emergencyPayload(d, { ...emergencyStart(d), lateUntil: '' })).toEqual({ lateUntil: null });
+    expect(emergencyPayload(d, { ...emergencyStart(d), startTime: '' })).toEqual({ startTime: null });
+    expect(emergencyPayload(d, { ...emergencyStart(d), title: ' ', date: '' })).toBeNull();
   });
 });

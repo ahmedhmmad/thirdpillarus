@@ -6,6 +6,7 @@ import { pgCode } from '../../platform/errors';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FILE_STORE, type FileStore } from '../families/file-store';
+import { AssistanceService } from '../money/assistance.service';
 import { mapReversalError, ReversalService } from '../money/reversal.service';
 import { collectionFileLinks, type CollectionFileLinks } from './collection-files';
 import { DistributionError } from './distributions.errors';
@@ -102,7 +103,8 @@ const wording = (input: DuplicateDecisionInput): string => {
  * The collected-twice review (plan call 1, user decision): a Country Manager other than the one who made the override picks
  * one outcome for a duplicate collection. keep_as_recorded clears its duplicate flag (the 3a resolve path); move_to_sadaqah
  * and reverse open and approve 3a reversal requests (the approver is not the person who created the events: own_entry) and
- * move_to_sadaqah adds a sadaqah event per reversed zakat event. A decision on a closed distribution that would reverse
+ * move_to_sadaqah adds a sadaqah event per reversed zakat event; the family has that aid, so the collection still stands. A held-zakat duplicate has no journal before this decision (its
+ * spend waits for it), so the Country Manager alone reverses it, and its spend is then never posted. A decision on a closed distribution that would reverse
  * aid is refused whole (decision_needs_reopen): the stored partner allocation of a closed distribution must stay true, so the
  * distribution is reopened first (Task 9). Lock order everywhere: distribution, recipient, collection.
  */
@@ -110,6 +112,7 @@ const wording = (input: DuplicateDecisionInput): string => {
 export class ReviewService {
   constructor(
     @Inject(ReversalService) private readonly reversals: ReversalService,
+    @Inject(AssistanceService) private readonly assistance: AssistanceService,
     @Inject(FILE_STORE) private readonly fileStore: FileStore,
   ) {}
 
@@ -122,7 +125,7 @@ export class ReviewService {
         with items as (
           select 'duplicate'::text as kind, c.id, c.distribution_id, d.ref_code as dref, d.title as dtitle, c.household_id as hid, c.received_at as at, c.override_reason as reason
           from collection_events c join distributions d on d.id = c.distribution_id
-          where c.country_id = ${countryId}::uuid and c.duplicate
+          where c.country_id = ${countryId}::uuid and c.duplicate and not c.reversed
             and not exists (select 1 from duplicate_decisions x where x.collection_id = c.id)
           union all
           select 'override', r.id, r.distribution_id, d.ref_code, d.title, r.household_id, r.added_at, r.override_reason
@@ -215,12 +218,10 @@ export class ReviewService {
     const prior = await this.decisionOf(tx, collectionId);
     if (prior) throw new DistributionError('already_decided', `This duplicate was already decided at ${prior.decidedAt}. Reload the page to see the decision.`, { previousAt: prior.decidedAt });
     if (col.staff_user_id === ctx.userId) throw this.ownEntry();
-    if (input.outcome !== 'keep_as_recorded' && d.status !== 'scheduled' && d.status !== 'pending') {
-      throw new DistributionError(d.status === 'closed' ? 'decision_needs_reopen' : 'distribution_cancelled',
-        d.status === 'closed'
-          ? `Distribution ${d.ref_code} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask a Country Manager to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening.`
-          : `Distribution ${d.ref_code} was cancelled, so its aid cannot be moved or reversed here. Keeping the aid as recorded can still be decided.`,
-        d.status === 'closed' ? { distributionRef: d.ref_code, needsPermission: 'approve_overrides' } : {});
+    if (input.outcome !== 'keep_as_recorded' && d.status === 'closed') {
+      throw new DistributionError('decision_needs_reopen',
+        `Distribution ${d.ref_code} is closed, so this decision cannot move or reverse its aid, and nothing was recorded. Ask a Country Manager to reopen the distribution, then decide again. Keeping the aid as recorded can be decided without reopening.`,
+        { distributionRef: d.ref_code, needsPermission: 'approve_overrides' });
     }
 
     const words = wording(input);
@@ -242,12 +243,17 @@ export class ReviewService {
       const reverse = e.status === 'recorded' && (input.outcome === 'reverse' || (input.outcome === 'move_to_sadaqah' && e.fund === 'zakat'));
       if (reverse) {
         const req = await this.reversals.requestIn(tx, countryId, { target: 'event', targetId: e.id, reason: words.length >= 10 ? words : `${words} (review)` });
-        await this.reversals.decideIn(tx, ctx, countryId, req.id, { decision: 'approve' }, { manager: true, finance: false });
+        const done = await this.reversals.decideIn(tx, ctx, countryId, req.id, { decision: 'approve' }, { manager: true, finance: false }, input.outcome === 'move_to_sadaqah');
+        // still open means both events would count: the aid is never recorded twice
+        if (done.status !== 'done') throw new Error(`the reversal of event ${e.id} waits for another approval`);
         requestIds.push(req.id);
-        if (input.outcome === 'move_to_sadaqah') sadaqahIds.push(await this.addSadaqah(tx, e.id, collectionId));
+        if (input.outcome === 'move_to_sadaqah') {
+          sadaqahIds.push(await this.assistance.copyAsSadaqah(tx, e.id, `Moved to sadaqah from collection ${collectionId} (collected twice)`));
+        }
+      } else if (e.flag_duplicate) {
+        // the flag has done its job once the item is decided; a reversal clears it by itself
+        await sql`select app.resolve_event_flag(${e.id}::uuid, 'duplicate', ${words})`.execute(tx);
       }
-      // The duplicate flag has done its job once the item is decided (also on an event that was reversed or already sadaqah).
-      if (e.flag_duplicate) await sql`select app.resolve_event_flag(${e.id}::uuid, 'duplicate', ${words})`.execute(tx);
     }
 
     if (input.reason === 'fraud') await sql`select app.flag_household_fraud(${col.household_id}::uuid)`.execute(tx);
@@ -277,25 +283,6 @@ export class ReviewService {
 
   private uuidArray(ids: string[]) {
     return sql`${`{${ids.join(',')}}`}::uuid[]`;
-  }
-
-  /**
-   * The same aid again as sadaqah: the original's person, items, amount and rate, fund sadaqah (no eligibility), logged by the
-   * decider. It is not tied to the distribution (an event of the distribution is unique per collection and item, and that
-   * slot is the reversed zakat event), so it is a plain event with a note naming the collection.
-   */
-  private async addSadaqah(tx: Kysely<DB>, eventId: string, collectionId: string): Promise<string> {
-    const r = await sql<{ id: string }>`
-      insert into assistance_events (
-        country_id, household_id, person_id, collected_by_person_id, program_id, type, type_other, method, item, quantity,
-        amount_minor, currency, fund, funding_source, event_date, eligibility_id, wakalah_id, rate_id, usd_per_unit, usd_amount_minor,
-        flag_pending_rate, notes, source)
-      select country_id, household_id, person_id, collected_by_person_id, program_id, type, type_other, method, item, quantity,
-             amount_minor, currency, 'sadaqah', 'pool', event_date, null, null, rate_id, usd_per_unit, usd_amount_minor,
-             flag_pending_rate, ${`Moved to sadaqah from collection ${collectionId} (collected twice)`}, 'web'
-      from assistance_events where id = ${eventId}::uuid
-      returning id`.execute(tx);
-    return r.rows[0]!.id;
   }
 
   private async decisionOf(tx: Kysely<DB>, collectionId: string): Promise<DecisionView | null> {

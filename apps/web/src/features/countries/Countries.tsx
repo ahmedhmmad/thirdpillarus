@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries, type CountryRow } from '../../api/hooks';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
@@ -11,6 +12,7 @@ import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
 import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
+import { FieldSettings } from './FieldSettings';
 
 function Editor({ country }: { country: CountryRow }) {
   const { t } = useTranslation();
@@ -38,6 +40,8 @@ function Editor({ country }: { country: CountryRow }) {
     <div className="tile ct-editor">
       <Field id={`cr-${country.id}`} label={t('common.reason')}>{(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}</Field>
       {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
+      <FieldSettings code={country.code} settings={country.settings} pending={m.isPending}
+        save={(settings) => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings, reason } }))} />
       <div className="grid">
         <Field id={`ck-${country.id}`} label={t('countries.settingKey')}>{(id) => <input id={id} dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />}</Field>
         <Field id={`cv-${country.id}`} label={t('countries.settingValue')}>{(id) => <TextInput id={id} value={value} onValueChange={setValue} />}</Field>
@@ -48,7 +52,7 @@ function Editor({ country }: { country: CountryRow }) {
           ? <button type="button" onClick={() => guarded(() => api<{ unlocked: boolean }>(`${base}/unlock`, { method: 'POST', json: {} }), false)}>{t('countries.unlock')}</button>
           : <button type="button" className="danger compact" onClick={() => guarded(() => api(`${base}/lock`, { json: { reason } }))}>{t('countries.lock')}</button>}
       </p>
-      {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
+      {m.isError && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
       <CountryMessagingSettings country={country} />
     </div>

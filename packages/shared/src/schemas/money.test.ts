@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   LogAssistanceSchema, ReceiptSchema, OpeningBalanceSchema, ConversionSchema, RevokePayoutSchema, PayoutDueSchema, PAYOUT_METHODS,
-  ReversalRequestSchema, ReversalDecisionSchema, ResolveFlagSchema,
+  HeldReviewSchema, ReversalRequestSchema, ReversalDecisionSchema, ResolveFlagSchema,
 } from './money';
 import { ROLE_PERMISSIONS, PERMISSIONS, LOCKED } from '../permissions';
 
@@ -100,6 +100,11 @@ describe('reversal schemas', () => {
   it('resolve flag', () => {
     expect(ResolveFlagSchema.safeParse({ flag: 'duplicate', reason: 'abcd' }).success).toBe(false);
     expect(ResolveFlagSchema.safeParse({ flag: 'duplicate', reason: 'checked' }).success).toBe(true);
+  });
+  it('a held handover: four decisions, each with a reason of 5 characters or more', () => {
+    for (const decision of ['approve', 'post', 'reject', 'move_to_sadaqah']) expect(HeldReviewSchema.safeParse({ decision, reason: 'checked' }).success).toBe(true);
+    expect(HeldReviewSchema.safeParse({ decision: 'reverse', reason: 'checked' }).success).toBe(false);
+    expect(HeldReviewSchema.safeParse({ decision: 'approve', reason: '  ab ' }).success).toBe(false);
   });
 });
 

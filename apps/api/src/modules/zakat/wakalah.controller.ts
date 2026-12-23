@@ -53,7 +53,8 @@ export class WakalahController {
   @ApiResponse({
     status: 409,
     description: 'wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). '
-      + 'Finance revokes it with POST /api/ledger/revoke-payout.',
+      + 'Finance revokes it with POST /api/ledger/revoke-payout. '
+      + 'held_handovers_waiting (params.count): offline handovers paid from held zakat wait in Needs review; a Country Manager and Finance decide them first.',
     ...refusal({
       revokedAt: { type: 'string', format: 'date-time' },
       balances: {

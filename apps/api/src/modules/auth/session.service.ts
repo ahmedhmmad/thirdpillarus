@@ -13,12 +13,20 @@ export type ExchangeResult =
   | { kind: 'wrong_client'; expected: 'web' | 'field' }
   | { kind: 'forbidden' };
 
+export type QueueExchangeResult =
+  | { kind: 'ok'; userId: string; token: string }
+  /** The phone is the caller's own, but an administrator revoked it or ordered it wiped. */
+  | { kind: 'revoked' | 'wipe' }
+  | { kind: 'denied' };
+
 export interface AuthedSession {
   sessionId: string;
   userId: string;
   countryIds: string[];
   /** The session was opened by a phone that is now revoked or ordered wiped: it may reach only the field routes. */
   deviceBlocked: boolean;
+  deviceId: string | null;
+  queueItems?: string[];
 }
 
 export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
@@ -97,6 +105,30 @@ export class SessionService {
     return { kind: 'ok', userId, token };
   }
 
+  /** Previously bound field accounts only, deactivated ones included. Never bind an invite or create a device here. */
+  async openQueue(idToken: string, deviceId: string, items: string[]): Promise<QueueExchangeResult> {
+    if (!this.fieldClientId) return { kind: 'denied' };
+    const claims = await this.verifier.verify(idToken).catch(() => null);
+    if (!claims || claims.aud !== this.fieldClientId) return { kind: 'denied' };
+    const user = (await sql<{ id: string }>`select id from users where cognito_sub = ${claims.sub}`.execute(this.db)).rows[0];
+    if (!user) return { kind: 'denied' };
+    const token = randomBytes(32).toString('base64url');
+    const now = this.clock.now();
+    return withTxOn(this.db, { userId: user.id, countryIds: [], requestId: randomUUID() }, async (tx): Promise<QueueExchangeResult> => {
+      // only the caller's own phone is found: someone else's looks the same as an unknown one
+      const device = (await sql<{ revoked: boolean; wipe: boolean }>`select revoked, wipe from app.touch_device(${deviceId}::uuid, ${user.id}::uuid, null)`.execute(tx)).rows[0];
+      if (!device) return { kind: 'denied' };
+      if (device.wipe) return { kind: 'wipe' };
+      if (device.revoked) return { kind: 'revoked' };
+      await sql`insert into sessions (token_hash, user_id, created_at, last_seen_at, device_id, queue_items)
+        values (${sha256Hex(token)}, ${user.id}::uuid, ${now}, ${now}, ${deviceId}::uuid, ${items}::uuid[])`.execute(tx);
+      // The phone names no country, so every country of the person sees it; with no role left, only System Admins do.
+      await sql`select app.audit_business('field_queue_opened', null, jsonb_build_object('countryId', c, 'deviceId', ${deviceId}::uuid, 'itemCount', ${items.length}::int))
+        from unnest(coalesce(nullif(app.user_country_ids(${user.id}::uuid), '{}'), array[null::uuid])) c`.execute(tx);
+      return { kind: 'ok', userId: user.id, token };
+    });
+  }
+
   private async resolveUser(claims: { sub: string; email?: unknown; email_verified?: unknown }): Promise<string | null> {
     const bySub = await sql<{ id: string; deactivated_at: Date | null }>`
       select id, deactivated_at from users where cognito_sub = ${claims.sub}`.execute(this.db);
@@ -124,8 +156,8 @@ export class SessionService {
   /** Validate a session token: idle timeout (sliding), absolute 12 h lifetime from creation, periodic deactivation/lock re-check. */
   async authenticate(token: string): Promise<AuthedSession | null> {
     const hash = sha256Hex(token);
-    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null; device_id: string | null }>`
-      select s.id, s.user_id, s.created_at, s.last_seen_at, s.device_id, u.deactivated_at
+    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null; device_id: string | null; queue_items: string[] | null }>`
+      select s.id, s.user_id, s.created_at, s.last_seen_at, s.device_id, s.queue_items, u.deactivated_at
       from sessions s join users u on u.id = s.user_id
       where s.token_hash = ${hash} and s.ended_at is null`.execute(this.db);
     const row = found.rows[0];
@@ -134,6 +166,16 @@ export class SessionService {
     if (now.getTime() - row.created_at.getTime() > ABSOLUTE_LIFETIME_MS || now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) {
       await this.endById(row.id, now);
       return null;
+    }
+    if (row.queue_items !== null) {
+      if (!row.device_id || now.getTime() - row.created_at.getTime() >= 10 * 60_000 ||
+          (await sql<{ blocked: boolean }>`select app.device_blocked(${row.device_id}::uuid) as blocked`.execute(this.db)).rows[0]?.blocked) {
+        await this.endById(row.id, now);
+        return null;
+      }
+      const countries = await sql<{ ids: string[] }>`select app.user_country_ids(${row.user_id}::uuid) as ids`.execute(this.db);
+      return { sessionId: row.id, userId: row.user_id, countryIds: countries.rows[0]!.ids,
+        deviceId: row.device_id, deviceBlocked: false, queueItems: row.queue_items };
     }
     let cached = this.checked.get(row.id);
     if (!cached || now.getTime() - cached.at >= RECHECK_MS) {
@@ -152,7 +194,7 @@ export class SessionService {
                               where id = ${row.id} and ended_at is null`.execute(this.db);
     if (!touched.numAffectedRows) return null;
     const deviceBlocked = row.device_id ? (await sql<{ b: boolean }>`select app.device_blocked(${row.device_id}::uuid) as b`.execute(this.db)).rows[0]!.b : false;
-    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked };
+    return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked, deviceId: row.device_id };
   }
 
   async end(token: string): Promise<void> {

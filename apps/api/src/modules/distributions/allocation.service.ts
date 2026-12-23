@@ -54,13 +54,14 @@ export class AllocationService {
     return d;
   }
 
-  /** Whole households with their pool events in receive order, and the funders in position order. Held-trust events and duplicate exceptions take no part. */
+  /** Whole households with their pool events in receive order, and the funders in position order. Held-trust events take no part, and of a family that collected twice only the collection that stands for it. */
   private async plan(tx: Kysely<DB>, id: string): Promise<Plan> {
     const ev = (await sql<{ id: string; household_id: string; amount_minor: string; fund: 'zakat' | 'sadaqah'; received_at: string }>`
       select e.id, e.household_id, e.amount_minor::text, e.fund, to_char(ce.received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as received_at
         from assistance_events e join collection_events ce on ce.id = e.collection_id
        where e.distribution_id = ${id}::uuid and e.reverses_event_id is null and e.status = 'recorded'
-         and e.funding_source = 'pool' and not ce.duplicate and not ce.reversed
+         and e.funding_source = 'pool'
+         and ce.id = (select x.id from collection_events x where x.recipient_id = ce.recipient_id and not x.reversed order by x.duplicate, x.received_at limit 1)
        order by ce.received_at, e.household_id, e.id`.execute(tx)).rows;
     const byHousehold = new Map<string, Group>();
     for (const e of ev) {
@@ -93,13 +94,13 @@ export class AllocationService {
       if (pending > 0) {
         throw new DistributionError('pending_rate_events', `${pending} collections are waiting for an exchange rate, so the distribution cannot close. Ask Finance to enter the rate, then close again.`, { count: pending });
       }
-      // Signatures and thumbprints that have not reached the server: a close waits for them unless a Country Manager closes anyway, with a reason.
+      // Files taken at handovers that have not reached the server: a close waits for them unless a Country Manager closes anyway, with a reason.
       const missing = (await sql<{ collection_id: string; kind: string }>`select f.collection_id, f.kind from collection_files f join collection_events c on c.id = f.collection_id
         where f.distribution_id = ${id}::uuid and f.uploaded_at is null and not c.reversed order by f.created_at, f.collection_id, f.kind`.execute(tx)).rows
         .map((m) => ({ collectionId: m.collection_id, kind: m.kind }));
       if (missing.length > 0) {
         if (input.closeWithMissingFiles !== true) {
-          throw new FieldError('files_pending', `${missing.length} signature or thumbprint files have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.`, { count: missing.length });
+          throw new FieldError('files_pending', `Files still missing: ${missing.length} (signatures, thumbprints, family photos or documents of recorded handovers). They have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.`, { count: missing.length });
         }
         if (input.reason === undefined) {
           throw new DistributionError('close_files_reason_required', 'Say why the distribution is being closed with files still missing (for example, a phone was lost), then close again.');

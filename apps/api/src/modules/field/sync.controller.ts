@@ -1,10 +1,12 @@
 import { Body, Controller, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import { QueueAccess } from '../auth/session.guard';
 import { SyncBatchSchema, SyncResultSchema, type SyncResult } from '@bms/shared';
 import { Authenticated } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { FieldClientGuard, FieldMode } from './field-client.guard';
 import { field } from './field.openapi';
+import { FieldError, queueSigninDenied } from './field.errors';
 import { SyncEnvelopeSchema, SyncService, type SyncEnvelope } from './sync.service';
 
 /**
@@ -17,12 +19,23 @@ import { SyncEnvelopeSchema, SyncService, type SyncEnvelope } from './sync.servi
 export class SyncController {
   constructor(@Inject(SyncService) private readonly sync: SyncService) {}
 
-  @Post('field/sync') @Authenticated() @FieldMode('passthrough')
+  @Post('field/sync') @Authenticated() @FieldMode('queue') @QueueAccess('sync')
   @field({
     implemented: true, body: SyncBatchSchema, ok: SyncResultSchema, status: 201,
-    refusals: { 403: 'device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result' },
+    refusals: { 403: 'device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again' },
   })
-  post(@Body(new ZodPipe(SyncEnvelopeSchema)) body: SyncEnvelope, @Req() req: { ctx: RequestCtx }): Promise<SyncResult> {
-    return this.sync.sync(req.ctx, body);
+  async post(@Body(new ZodPipe(SyncEnvelopeSchema)) body: SyncEnvelope, @Req() req: { ctx: RequestCtx; device?: { id: string }; queueItems?: string[] }): Promise<SyncResult> {
+    if (body.deviceId !== req.device?.id) {
+      throw new FieldError('device_not_registered', 'Send these saved items from the phone that recorded them. Sign in on that phone first.');
+    }
+    const scope = req.queueItems;
+    if (scope && body.items.some(i => i.type === 'hub_collection' ||
+      !scope.includes((i.type === 'collection' ? i.collection : i.type === 'assistance' ? i.assistance : i.denial)!.id))) throw queueSigninDenied();
+    const result = await this.sync.sync(req.ctx, body);
+    if (scope) {
+      // Refusals can normally include a name or location. A recovery session sees no such detail.
+      for (const item of result.items) if (item.status === 'rejected') item.params = {};
+    }
+    return result;
   }
 }

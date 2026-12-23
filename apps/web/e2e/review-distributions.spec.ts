@@ -135,3 +135,39 @@ test('Acknowledge clears an added family; the same manager who added it is told 
 });
 
 void D_WAIT;
+
+const FILE_URL = `/api/distributions/${D_WAIT}/collections/${COL2}/files/family_photo`;
+const PAIR_WITH_FILES = { ...PAIR, second: { ...PAIR.second, files: { attachments: ['family_photo', 'document'] } } };
+
+test('the photo and document of a handover open on a click only, in a new tab', async ({ page }) => {
+  const seen = await open(page, managerMe, undefined, {
+    [`GET /api/distribution-review/duplicates/${COL2}`]: PAIR_WITH_FILES, [`GET ${FILE_URL}`]: { url: 'http://localhost:4173/__file' },
+  });
+  await page.getByRole('button', { name: 'Decide' }).click();
+  const second = page.getByTestId('handover-second');
+  await expect(second.getByRole('button', { name: 'Document' })).toBeVisible();
+  await expect(page.getByTestId('handover-first').getByRole('button')).toHaveCount(0);
+  expect(seen.filter((r) => r.path.includes('/files/'))).toEqual([]);
+  const popup = page.waitForEvent('popup');
+  await second.getByRole('button', { name: 'Family photo' }).click();
+  await popup;
+  const calls = seen.filter((r) => r.path.includes('/files/'));
+  expect(calls.map((r) => r.path)).toEqual([FILE_URL]);
+  expect(calls[0]!.headers['x-country-id']).toBe(managerMe.countries[0]!.countryId);
+});
+
+test('a photo that cannot be opened says why in place, and staff without the records permission see no button', async ({ page }) => {
+  await open(page, managerMe, undefined, { [`GET /api/distribution-review/duplicates/${COL2}`]: PAIR_WITH_FILES });
+  await page.route(`**${FILE_URL}`, (r) => r.fulfill({ status: 404, json: { error: 'collection_file_not_found', message: 'English API text' } }));
+  await page.getByRole('button', { name: 'Decide' }).click();
+  await page.getByTestId('handover-second').getByRole('button', { name: 'Family photo' }).click();
+  await expect(page.getByTestId('handover-second').getByRole('alert')).toContainText('it is still on the phone that recorded the handover');
+  await expect(page.getByText('English API text')).toHaveCount(0);
+
+  const p2 = await page.context().newPage();
+  const noRecords = { ...managerMe, countries: managerMe.countries.map((c) => ({ ...c, permissions: c.permissions.filter((x) => x !== 'records') })) };
+  await open(p2, noRecords, undefined, { [`GET /api/distribution-review/duplicates/${COL2}`]: PAIR_WITH_FILES });
+  await p2.getByRole('button', { name: 'Decide' }).click();
+  await expect(p2.getByTestId('handover-second')).toContainText('Karim Adel');
+  await expect(p2.getByTestId('handover-second').getByRole('button')).toHaveCount(0);
+});

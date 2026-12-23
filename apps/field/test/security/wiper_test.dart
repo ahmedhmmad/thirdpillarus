@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/data/key_store.dart';
 import 'package:bms_field/security/wiper.dart';
+import 'package:bms_field/sync/queue_entry.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -101,6 +102,22 @@ void main() {
       expect(changed, 1);
     });
 
+    test('what the phone remembered of its hub goes with it', () async {
+      await h.seed(
+        distribution: otherDId,
+        recipients: [recipientJson(id: 'r2', name: 'Layla', ref: 'TP-2')],
+      );
+      for (final id in [dId, otherDId]) {
+        await h.db.setHubUsed(id, used: true);
+        await h.db.setHubBypass(id, 'manager');
+      }
+      await wiper.distribution(dId);
+      expect(await h.db.hubUsed(dId), isFalse);
+      expect(await h.db.hubBypass(dId), isNull);
+      expect(await h.db.hubUsed(otherDId), isTrue);
+      expect(await h.db.hubBypass(otherDId), 'manager');
+    });
+
     test('unsent items become lost stubs with nothing of the family', () async {
       final waiting = await queueHandover(h.db, n: 1);
       final refused = await queueHandover(h.db, n: 2);
@@ -129,6 +146,55 @@ void main() {
       // A second wipe keeps the stubs.
       expect(await wiper.distribution(dId), 0);
       expect(await count(h.db, 'queue'), 2);
+    });
+
+    test(
+      'an assistance record deleted unsent keeps its number and time',
+      () async {
+        final id = await h.db.enqueue(
+          ownerUserId: 'u1',
+          payloadJson: jsonEncode({
+            'type': 'assistance',
+            'distributionId': dId,
+            'assistance': {
+              'id': uuid(7),
+              'recipientId': 'r1',
+              'deviceTime': '2026-12-20T09:00:00.000Z',
+              'event': {'category': 'medical'},
+            },
+          }),
+        );
+        expect(await wiper.distribution(dId), 1);
+        final stub = QueueEntry.fromRow(await queueRow(h.db, id));
+        expect(stub.itemId, uuid(7));
+        expect(stub.deviceTime, '2026-12-20T09:00:00.000Z');
+        expect(stub.recipientId, isNull);
+        expect(stub.row.payloadJson, isNot(contains('medical')));
+      },
+    );
+
+    test('a handover without an answer keeps a closed distribution, and is reported when it is deleted', () async {
+      await openAttempt(h.db, n: 1);
+      await addFile(
+        h.db,
+        h.filesRoot,
+        collectionId: uuid(1),
+        status: FileStatus.uploaded,
+        distribution: dId,
+      );
+      expect(await wiper.isSettled(dId), isFalse);
+
+      expect(await wiper.distribution(dId), 1);
+      final stub = QueueEntry.fromRow(
+        await h.db.select(h.db.queueItems).getSingle(),
+      );
+      expect(stub.status, QueueStatus.lost);
+      expect(stub.itemId, uuid(1));
+      expect(stub.ownerUserId, 'u1');
+      expect(stub.stationName, 'Hall A');
+      expect(stub.row.payloadJson, isNot(contains('r1')));
+      expect(receipt(1).existsSync(), isFalse);
+      expect(await count(h.db, 'handover_attempts'), 0);
     });
 
     test(
@@ -181,6 +247,31 @@ void main() {
       expect(await count(h.db, 'distributions'), 0);
       expect((await queueRow(h.db, id)).status, QueueStatus.lost);
     });
+
+    test(
+      'more collection days (header lateUntil) move the 14 days with them',
+      () async {
+        final row = await h.db.select(h.db.distributions).getSingle();
+        final header = jsonDecode(row.headerJson) as Map<String, dynamic>;
+        await h.db
+            .update(h.db.distributions)
+            .write(
+              DistributionsCompanion(
+                headerJson: Value(
+                  jsonEncode({...header, 'lateUntil': '2027-01-05'}),
+                ),
+              ),
+            );
+        expect(
+          await wiper.expired(now: DateTime.utc(2027, 1, 18, 12)),
+          isEmpty,
+        );
+        expect(
+          await wiper.expired(now: DateTime.utc(2027, 1, 19, 1)),
+          hasLength(1),
+        );
+      },
+    );
 
     test('a phone clock set a year back: the server date from the last contact still wipes it', () async {
       await queueHandover(h.db, n: 1);
@@ -236,6 +327,7 @@ void main() {
         value: 'dev-1',
       );
       await fill();
+      await openAttempt(h.db, n: 9);
       String? rekeyedTo;
       wiper = Wiper(
         db: h.db,
@@ -247,7 +339,7 @@ void main() {
 
       final report = await wiper.all(reason: WipeReason.signOut);
 
-      expect(report.lost, 1);
+      expect(report.lost, 2, reason: 'one waiting, one without an answer');
       for (final t in [
         'distributions',
         'chunks',
@@ -256,6 +348,7 @@ void main() {
         'people',
         'queue',
         'files',
+        'handover_attempts',
         'session',
       ]) {
         expect(await count(h.db, t), 0, reason: t);
@@ -276,21 +369,60 @@ void main() {
       expect(report.confirmed, isFalse);
     });
 
-    test('a failed re-encryption leaves the old key', () async {
-      final store = KeyStore();
-      final oldKey = await store.databaseKey();
+    test('the keys of a hub go too, or a signed-out phone would come back as a hub without its records', () async {
+      const storage = FlutterSecureStorage();
+      await storage.write(key: 'field_hub_$dId', value: '{}');
+      await storage.write(key: 'field_hub_$otherDId', value: '{}');
+      await storage.write(key: 'bms_field_device_id', value: 'dev-1');
       wiper = Wiper(
         db: h.db,
         filesDir: () async => h.filesRoot,
-        keys: store,
-        rekey: (k) async => throw StateError('disk full'),
+        keys: KeyStore(),
       );
-      await expectLater(
-        wiper.all(reason: WipeReason.signOut),
-        throwsA(isA<StateError>()),
-      );
-      expect(await KeyStore().databaseKey(), oldKey);
+      await wiper.all(reason: WipeReason.signOut);
+      final left = (await storage.readAll()).keys;
+      expect(left.where((k) => k.startsWith('field_hub_')), isEmpty);
+      expect(left, contains('bms_field_device_id'));
     });
+
+    test('a picture the camera left in the cache goes too', () async {
+      final cache = Directory('${h.filesRoot.path}/cache')..createSync();
+      File('${cache.path}/capture.jpg').writeAsBytesSync([1, 2, 3]);
+      File('${cache.path}/picker/scaled.jpg')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync([1, 2, 3]);
+      wiper = Wiper(
+        db: h.db,
+        filesDir: () async => h.filesRoot,
+        cacheDir: () async => cache,
+        keys: KeyStore(),
+      );
+      await wiper.all(reason: WipeReason.signOut);
+      expect(cache.listSync(), isEmpty);
+    });
+
+    test(
+      'a failed re-encryption leaves the old key and still empties the cache',
+      () async {
+        final store = KeyStore();
+        final oldKey = await store.databaseKey();
+        final cache = Directory('${h.filesRoot.path}/cache')..createSync();
+        File('${cache.path}/capture.jpg').writeAsBytesSync([1, 2, 3]);
+        wiper = Wiper(
+          db: h.db,
+          filesDir: () async => h.filesRoot,
+          cacheDir: () async => cache,
+          keys: store,
+          rekey: (k) async => throw StateError('disk full'),
+        );
+        await expectLater(
+          wiper.all(reason: WipeReason.signOut),
+          throwsA(isA<StateError>()),
+        );
+        expect(await KeyStore().databaseKey(), oldKey);
+        expect(cache.listSync(), isEmpty);
+      },
+    );
 
     test('a revoked or ordered phone tells the server afterwards, with the session token it had', () async {
       await fill();
@@ -313,6 +445,26 @@ void main() {
       },
     );
 
+    test('every wipe keeps the chosen language and nothing else', () async {
+      for (final reason in WipeReason.values) {
+        await fill();
+        for (final (key, value) in [('ui.language', 'ar'), ('other', 'x')]) {
+          await h.db
+              .into(h.db.meta)
+              .insertOnConflictUpdate(
+                MetaCompanion.insert(key: key, value: value),
+              );
+        }
+        await wiper.all(reason: reason);
+        final left = await h.db.select(h.db.meta).get();
+        expect(
+          [for (final m in left) (m.key, m.value)],
+          [('ui.language', 'ar')],
+          reason: reason.name,
+        );
+      }
+    });
+
     test('unsent counts waiting, refused and files not uploaded', () async {
       await fill();
       final refused = await queueHandover(h.db, n: 3);
@@ -321,6 +473,11 @@ void main() {
       expect((u.waiting, u.rejected, u.files), (1, 1, 1));
       expect(u.total, 3);
       expect(u.canSend, isTrue);
+
+      await openAttempt(h.db, n: 9);
+      final withOpen = await wiper.unsent();
+      expect((withOpen.open, withOpen.total), (1, 4));
+      expect(withOpen, isNot(u), reason: 'sign-out asks again');
     });
   });
 }

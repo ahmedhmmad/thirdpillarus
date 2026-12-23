@@ -20,6 +20,7 @@ part 'db.g.dart';
     TokenHashes,
     People,
     QueueItems,
+    Attempts,
     Files,
     Sessions,
     Meta,
@@ -29,7 +30,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -73,6 +74,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 8) {
         await m.addColumn(distributions, distributions.countryId);
       }
+      if (from < 9) {
+        // Version 9: a handover without an answer keeps its UUID, body and files until there is one, and a package
+        // remembers which reversals it has applied.
+        await m.createTable(attempts);
+        await m.addColumn(distributions, distributions.reversedSeen);
+      }
     },
   );
 
@@ -106,6 +113,34 @@ class AppDatabase extends _$AppDatabase {
     variables: [Variable.withInt(id)],
     updates: {queueItems},
   );
+
+  // Handovers without an answer
+
+  /// The handovers of [ownerUserId] still without an answer, oldest first; only those of one family with [recipientId].
+  Future<List<AttemptRow>> openAttempts(
+    String ownerUserId, {
+    String? distributionId,
+    String? recipientId,
+  }) {
+    final q = select(attempts)
+      ..where(
+        (t) => t.ownerUserId.equals(ownerUserId) & t.answered.equals(false),
+      );
+    if (distributionId != null) {
+      q.where((t) => t.distributionId.equals(distributionId));
+    }
+    if (recipientId != null) q.where((t) => t.recipientId.equals(recipientId));
+    q.orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+    return q.get();
+  }
+
+  Future<AttemptRow?> attempt(String collectionId) => (select(
+    attempts,
+  )..where((t) => t.collectionId.equals(collectionId))).getSingleOrNull();
+
+  Future<void> deleteAttempt(String collectionId) => (delete(
+    attempts,
+  )..where((t) => t.collectionId.equals(collectionId))).go();
 
   // Session
 
@@ -149,6 +184,67 @@ class AppDatabase extends _$AppDatabase {
       );
 
   // Meta
+
+  /// A released certificate must not be usable again after process death or
+  /// a package refresh that races the release acknowledgement.
+  Future<bool> hubRetired(String distribution, String fingerprint) async =>
+      await (select(meta)..where(
+            (t) => t.key.equals('retired_hub_${distribution}_$fingerprint'),
+          ))
+          .getSingleOrNull() !=
+      null;
+
+  Future<void> retireHub(String distribution, String fingerprint) async {
+    await into(meta).insertOnConflictUpdate(
+      MetaCompanion.insert(
+        key: 'retired_hub_${distribution}_$fingerprint',
+        value: '1',
+      ),
+    );
+  }
+
+  Future<String?> _metaValue(String key) async => (await (select(
+    meta,
+  )..where((t) => t.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> _setMeta(String key, String value) =>
+      into(meta)
+          .insertOnConflictUpdate(MetaCompanion.insert(key: key, value: value));
+
+  Future<void> _deleteMeta(String key) =>
+      (delete(meta)..where((t) => t.key.equals(key))).go();
+
+  /// The supervisor who approved working without the hub for [distribution] on this phone, until the hub or the server
+  /// answers again.
+  Future<String?> hubBypass(String distribution) =>
+      _metaValue('hub_bypass_$distribution');
+
+  Future<void> setHubBypass(String distribution, String supervisor) =>
+      _setMeta('hub_bypass_$distribution', supervisor);
+
+  /// Without [distribution]: of every distribution (the server answered).
+  Future<void> clearHubBypass([String? distribution]) =>
+      (delete(meta)..where(
+            (t) => distribution == null
+                ? t.key.like('hub_bypass_%')
+                : t.key.equals('hub_bypass_$distribution'),
+          ))
+          .go();
+
+  /// This phone gave the hub handovers of [distribution] that the server may not have yet, so the hub is asked first.
+  Future<bool> hubUsed(String distribution) async =>
+      await _metaValue('hub_used_$distribution') != null;
+
+  Future<void> setHubUsed(String distribution, {required bool used}) => used
+      ? _setMeta('hub_used_$distribution', '1')
+      : _deleteMeta('hub_used_$distribution');
+
+  /// The distribution this phone is meant to host. It outlives the app, so a hub that stopped with it is noticed.
+  Future<String?> hubHosting() => _metaValue('hub_hosting');
+
+  Future<void> setHubHosting(String? distribution) => distribution == null
+      ? _deleteMeta('hub_hosting')
+      : _setMeta('hub_hosting', distribution);
 
   static const _lastUserKey = 'last_user_id';
 

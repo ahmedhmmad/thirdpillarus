@@ -87,15 +87,14 @@ export class ScanService {
     if (!this.window.take(ctx.userId, SCAN_LIMIT_PER_MINUTE)) {
       throw new DistributionError('scan_rate_limited', `More than ${SCAN_LIMIT_PER_MINUTE} scans in a minute from this account. Wait a moment, then scan again; use manual search if the queue is waiting.`, { limit: SCAN_LIMIT_PER_MINUTE });
     }
-    const token = extractToken(req.token);
-    const tokenHash = this.tokens.hash(token);
+    const tokenHash = 'tokenHash' in req ? req.tokenHash : this.tokens.hash(extractToken(req.token));
     return withTx(ctx, async (tx) => {
       const d = (await sql<DistRow>`select id, status, unit, fund_rule, trim(currency) as currency from distributions
         where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (!d) {
         throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
       }
-      const found = await this.tokens.lookup(tx, token);
+      const found = await this.tokens.lookupHash(tx, tokenHash);
       // A token of another country is as good as unknown: nothing about it is revealed.
       const t = found && found.countryId === countryId ? found : null;
 
@@ -127,7 +126,7 @@ export class ScanService {
             select ce.received_at as at, s.name as station, coalesce(u.name_en, '') as staff, coalesce(cp.name_ar, cp.name_en) as by_name
             from collection_events ce join distribution_stations s on s.id = ce.station_id join users u on u.id = ce.staff_user_id
               left join persons cp on cp.id = ce.collected_by_person_id
-            where ce.recipient_id = ${rec.id}::uuid and not ce.duplicate and not ce.reversed order by ce.received_at limit 1`.execute(tx)).rows[0];
+            where ce.recipient_id = ${rec.id}::uuid and not ce.reversed order by ce.duplicate, ce.received_at limit 1`.execute(tx)).rows[0];
           if (first) out.previous = { at: first.at.toISOString(), stationName: first.station, staffName: first.staff, ...(first.by_name ? { collectedByName: first.by_name } : {}) };
         }
       }
@@ -144,8 +143,7 @@ export class ScanService {
    * attached only when the token is valid in this country. The scan log is audited.
    */
   async deny(ctx: RequestCtx, distributionId: string, body: ScanDenialInput, countryId: string): Promise<{ id: string }> {
-    const token = extractToken(body.token);
-    const tokenHash = this.tokens.hash(token);
+    const tokenHash = 'tokenHash' in body ? body.tokenHash : this.tokens.hash(extractToken(body.token));
     return withTx(ctx, async (tx) => {
       const d = (await sql<{ id: string; status: DistributionStatus }>`select id, status from distributions where id = ${distributionId}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
       if (!d) {
@@ -158,7 +156,7 @@ export class ScanService {
         const st = (await sql`select 1 from distribution_stations where id = ${body.stationId}::uuid and distribution_id = ${distributionId}::uuid`.execute(tx)).rows[0];
         if (!st) throw new UnprocessableEntityException({ error: 'station_not_found', message: 'This station is not on this distribution. Reload the distribution; it may have been changed.', params: {} });
       }
-      const found = await this.tokens.lookup(tx, token);
+      const found = await this.tokens.lookupHash(tx, tokenHash);
       const household = found && found.countryId === countryId ? found.householdId : null;
       const reason = body.note ? `${body.reason}: ${body.note}` : body.reason;
       const row = (await sql<{ id: string }>`insert into scan_log (country_id, distribution_id, household_id, result, token_hash, station_id, reason)

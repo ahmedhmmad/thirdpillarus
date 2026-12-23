@@ -138,10 +138,10 @@ export async function loadCheckData(tx: Kysely<DB>, input: CheckInput): Promise<
           and (z.valid_to is null or z.valid_to > (${eventDate}::date)::timestamp at time zone c.time_zone)
         order by z.valid_from desc limit 1) as eligibility_id,
       coalesce((select json_agg(json_build_object('id', w.id, 'scopes', w.scopes) order by w.valid_from, w.created_at)
-        from wakalah_authorizations w
+        from wakalah_authorizations w, c
         where w.person_id = ${personId}::uuid and w.country_id = ${countryId}::uuid
           and w.valid_from <= ${eventDate}::date and (w.valid_until is null or w.valid_until >= ${eventDate}::date)
-          and (w.revoked_at is null or w.revoked_at::date > ${eventDate}::date)), '[]'::json) as wakalahs,
+          and (w.revoked_at is null or (w.revoked_at at time zone c.time_zone)::date > ${eventDate}::date)), '[]'::json) as wakalahs,
       coalesce((select json_agg(json_build_object('scope', u.scope, 'method', u.method)) from wakalah_scope_uses u where u.event_type = ${type}),
         '[]'::json) as scope_uses,
       (select json_build_object('id', e.id, 'event_date', to_char(e.event_date, 'YYYY-MM-DD'), 'amount_minor', e.amount_minor::text,

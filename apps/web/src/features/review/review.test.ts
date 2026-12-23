@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { REVIEW_REASONS } from '@bms/shared';
+import arCatalog from '../../../../../packages/shared/src/i18n/ar.json';
+import enCatalog from '../../../../../packages/shared/src/i18n/en.json';
 import { ApiError } from '../../api/client';
 import { createI18n } from '../../i18n';
 import {
-  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, daysAgoText, daysWaiting, decisionBody, decisionErrorText, denyBody, groupReviewItems, isOverdue, itemText, keyFor, moneyErrorText, moneyListErrorText, periodBounds, readDonePeriod, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
+  approvalSides, approveBody, approvedByYou, canDecide, canReviewQueue, canSeeDistributions, canSeeMoney, canUndo, daysAgoText, daysWaiting, decisionBody, decisionErrorText, denyBody, groupReviewItems, heldActions, heldErrorText, isOverdue, itemText, keyFor, moneyErrorText, moneyListErrorText, periodBounds, readDonePeriod, resolvableFlag, resolveBody, reviewErrorKey, safeguardingBody, zakatBody,
+  type FlaggedEvent,
 } from './review-model';
 
 const meeting = { date: '2026-12-10', method: 'in_person' as const };
@@ -89,11 +93,48 @@ describe('Money tab access', () => {
 });
 
 describe('flag resolution', () => {
-  it('duplicate and pool needs_review can be resolved; pending_rate and held needs_review cannot', () => {
-    expect(resolvableFlag('duplicate', 'pool')).toBe(true);
-    expect(resolvableFlag('needs_review', 'pool')).toBe(true);
-    expect(resolvableFlag('needs_review', 'held_trust')).toBe(false);
-    expect(resolvableFlag('pending_rate', 'pool')).toBe(false);
+  it('offers each side its own held-zakat decisions, and nothing while a second collection is undecided', () => {
+    const e = (heldState: FlaggedEvent['heldState'], over: Partial<FlaggedEvent> = {}) => ({ heldState, flags: ['needs_review'] as FlaggedEvent['flags'], createdBy: 'other', recordedBy: null, ...over });
+    const CM = ['approve_overrides'];
+    const FIN = ['ledger_record_spend'];
+    expect(heldActions(e('held'), CM, 'me')).toEqual(['approve', 'move_to_sadaqah', 'reject']);
+    // either side may reject a waiting handover, but only a Country Manager approves or moves it
+    expect(heldActions(e('held'), FIN, 'me')).toEqual(['reject']);
+    expect(heldActions(e('held', { createdBy: 'me' }), FIN, 'me')).toEqual([]);
+    expect(heldActions(e('approved'), FIN, 'me')).toEqual(['post', 'reject']);
+    // a Country Manager can still take it out of Finance's hands, with their own approval undone or not
+    expect(heldActions(e('approved'), CM, 'me')).toEqual(['move_to_sadaqah', 'reject']);
+    expect(heldActions(e('approved'), [...CM, ...FIN], 'me')).toEqual(['post', 'move_to_sadaqah', 'reject']);
+    expect(heldActions(e('approved', { approvedByMe: true }), [...CM, ...FIN], 'me')).toEqual(['move_to_sadaqah', 'reject']);
+    expect(heldActions(e('approved', { approvedByMe: true }), FIN, 'me')).toEqual(['reject']);
+    expect(heldActions(e('rejected'), CM, 'me')).toEqual(['move_to_sadaqah', 'reject']);
+    expect(heldActions(e('rejected'), FIN, 'me')).toEqual([]);
+    expect(heldActions(e(undefined), [...CM, ...FIN], 'me')).toEqual([]);
+    expect(heldActions(e('held', { createdBy: 'me' }), CM, 'me')).toEqual([]);
+    // sent by a hub: the person who handed it over is not the sender
+    expect(heldActions(e('held', { recordedBy: { id: 'me', nameAr: null, nameEn: 'Me' } }), CM, 'me')).toEqual([]);
+    expect(heldActions(e('held'), CM, undefined)).toEqual([]);
+    for (const state of ['held', 'approved', 'rejected'] as const) expect(heldActions(e(state, { flags: ['needs_review', 'duplicate'] }), [...CM, ...FIN], 'me')).toEqual([]);
+  });
+
+  it('every reason for review the server knows has words in both languages', () => {
+    for (const words of [enCatalog.review.money.reason, arCatalog.review.money.reason] as Record<string, string>[]) for (const r of [...REVIEW_REASONS, 'other']) expect(words[r], r).toBeTruthy();
+  });
+
+  it('duplicate and pool needs_review can be resolved; pending_rate, held needs_review and the repeat of a waiting handover cannot', () => {
+    const pool = { fund: 'zakat' as const, fundingSource: 'pool' as const, reviewReasons: [] as FlaggedEvent['reviewReasons'] };
+    const held = { fund: 'zakat' as const, fundingSource: 'held_trust' as const, reviewReasons: [] as FlaggedEvent['reviewReasons'] };
+    expect(resolvableFlag('duplicate', pool)).toBe(true);
+    expect(resolvableFlag('needs_review', pool)).toBe(true);
+    expect(resolvableFlag('pending_rate', pool)).toBe(false);
+    expect(resolvableFlag('needs_review', held)).toBe(false);
+    expect(resolvableFlag('duplicate', held)).toBe(true);
+    expect(resolvableFlag('duplicate', { ...held, heldState: 'held' })).toBe(false);
+    // the server refuses zakat for a person who was not eligible (zakat_needs_eligibility); the same aid paid as sadaqah is fine
+    expect(resolvableFlag('needs_review', { ...pool, reviewReasons: ['not_eligible'] })).toBe(false);
+    expect(resolvableFlag('duplicate', { ...pool, reviewReasons: ['not_eligible'] })).toBe(true);
+    expect(resolvableFlag('needs_review', { ...pool, fund: 'sadaqah', reviewReasons: ['not_eligible'] })).toBe(true);
+    expect(resolvableFlag('needs_review', { ...pool, reviewReasons: ['recipient_marked'] })).toBe(true);
   });
   it('the reason needs 5 characters', () => {
     expect(resolveBody('duplicate', ' abc ')).toBeNull();
@@ -119,7 +160,7 @@ describe('reversal approvals', () => {
     expect(canDecide(view(['country_manager', 'finance'], null, null), 'me', ['approve_overrides', 'ledger_record_spend'])).toBe(true);
     expect(canDecide(view(['country_manager'], null, null), 'me', ['approve_overrides'])).toBe(true);
     expect(canDecide(view(['country_manager'], null, null), 'me', ['ledger_record_spend'])).toBe(false);
-    expect(approvalSides(view(['finance'], null, 'x'), 'me', [])).toEqual([{ role: 'finance', state: 'given' }]);
+    expect(approvalSides(view(['finance'], null, 'x'), 'me')).toEqual([{ role: 'finance', state: 'given' }]);
   });
 });
 
@@ -131,6 +172,8 @@ describe('moneyErrorText', () => {
     [403, { error: 'country_manager_required', flag: 'duplicate', approverRole: 'country_manager' }],
     [422, { error: 'held_review_not_available', flag: 'needs_review', fundingSource: 'held_trust' }],
     [422, { error: 'flag_not_set', flag: 'duplicate' }],
+    [422, { error: 'zakat_needs_eligibility', flag: 'needs_review' }],
+    [409, { error: 'held_duplicate_open' }],
     [404, { error: 'event_not_found' }],
     [403, { error: 'own_entry', createdKind: 'event', approverRole: 'country_manager' }],
     [403, { error: 'same_approver', approvedSide: 'manager', missingRole: 'finance' }],
@@ -142,7 +185,7 @@ describe('moneyErrorText', () => {
       const x = moneyErrorText(new ApiError(status, { ...body, message: 'English API text' }), 'resolve');
       expect(en.t(x.key, x.vars), String(body.error)).not.toBe(x.key);
       expect(ar.t(x.key, x.vars), String(body.error)).not.toBe(x.key);
-      expect(en.t(x.key, x.vars)).not.toContain('English API text');
+      expect(en.t(x.key, x.vars)).not.toMatch(/English API text|on our side/);
     }
   });
   it('same_approver names the side already approved and the role still missing', () => {
@@ -160,6 +203,47 @@ describe('moneyErrorText', () => {
   it('a stale cursor says to reload', () => {
     const x = moneyListErrorText(new ApiError(422, { error: 'validation_failed', issues: [{ code: 'invalid_cursor' }] }));
     expect(en.t(x.key)).toBe('The list changed. Reload to start from the first page.');
+  });
+});
+
+describe('heldErrorText: every refusal of a held-zakat decision says why and who can act', () => {
+  const en = createI18n('en');
+  const ar = createI18n('ar');
+  const refusals: Array<[number, Record<string, unknown>, RegExp]> = [
+    [409, { error: 'held_review_state', state: 'held' }, /Country Manager must approve.*before Finance/],
+    [409, { error: 'held_review_state', state: 'approved' }, /already approved.*Finance/],
+    [409, { error: 'held_review_state', state: 'posted' }, /already posted/],
+    [409, { error: 'held_review_state', state: 'rejected' }, /already rejected.*Country Manager/],
+    [409, { error: 'held_review_state', state: 'reversed' }, /already reversed/],
+    [409, { error: 'held_review_state', state: 'reversal_open' }, /reversal.*Country Manager/],
+    [409, { error: 'held_review_state' }, /Someone else.*Reload/],
+    [409, { error: 'held_duplicate_open' }, /collected twice.*Country Manager.*Distributions/],
+    [409, { error: 'held_not_eligible' }, /not eligible for zakat.*Country Manager.*sadaqah/],
+    [409, { error: 'held_no_wakalah' }, /wakalah.*Country Manager.*sadaqah/],
+    [403, { error: 'held_same_approver' }, /You approved.*different person with Finance access/],
+    [409, { error: 'insufficient_balance', currency: 'USD' }, /held for this person is less.*Finance can record.*Country Manager/],
+    [409, { error: 'account_closed' }, /paid out.*closed.*Country Manager/],
+    [403, { error: 'own_entry', createdKind: 'event', approverRole: 'country_manager' }, /You recorded this handover.*Another Country Manager/],
+    [403, { error: 'own_entry', createdKind: 'event', approverRole: 'finance' }, /You recorded this handover.*Finance access/],
+    [404, { error: 'event_not_found' }, /not in the country/],
+    [403, { error: 'forbidden' }, /Country Manager approves.*Finance/],
+    [403, { error: 'permission_denied', missingPermission: 'approve_overrides', params: { needsRole: 'country_manager, system_admin' } }, /Approve overrides.*Country manager/],
+    [409, { error: 'distribution_closed', params: { needsPermission: 'distributions' } }, /closed/],
+  ];
+  it('in English and Arabic, never as a problem on our side and never with the API message', () => {
+    for (const [status, body, says] of refusals) {
+      const e = new ApiError(status, { ...body, message: 'English API text' });
+      const name = `${String(body.error)} ${String(body.state ?? '')}`;
+      const words = heldErrorText(e, en.t);
+      expect(words, name).toMatch(says);
+      expect(words, name).not.toMatch(/on our side|English API text|review\.money|errors\.|[{}]/);
+      const arabic = heldErrorText(e, ar.t);
+      expect(arabic, name).toMatch(/[\u0600-\u06FF]/);
+      expect(arabic, name).not.toMatch(/review\.money|errors\.|[{}\u0660-\u0669]|من جهتنا/);
+    }
+  });
+  it('a lost connection says that nothing was changed', () => {
+    expect(heldErrorText(new TypeError('Failed to fetch'), en.t)).toBe('Could not reach the server. Check the connection and try again; nothing was changed.');
   });
 });
 

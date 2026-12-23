@@ -21,7 +21,7 @@ const TONE = { duplicate: 'warn', override: 'info', missing_sheet: 'warn' } as c
  * acknowledge, and distributions closed without a signed sheet. One list call (oldest first, 50 a page, every kind), shown in
  * three titled sections; a pair loads only when its Decide panel opens.
  */
-export function DistributionItems({ countryId, lang }: { countryId: string; lang: Lang }) {
+export function DistributionItems({ countryId, perms, lang }: { countryId: string; perms: readonly string[]; lang: Lang }) {
   const { t } = useTranslation();
   const tz = useCountries().data?.items.find((c) => c.id === countryId)?.timeZone ?? 'UTC';
   const q = useInfiniteQuery({
@@ -42,7 +42,7 @@ export function DistributionItems({ countryId, lang }: { countryId: string; lang
         <section key={k} className="rv-money" aria-labelledby={`rv-dist-${k}`} data-testid={`distribution-${k}`}>
           <h2 id={`rv-dist-${k}`} className="rv-section">{t(`review.distributions.sections.${k}`)}</h2>
           {groups[k].length === 0 && !more && <EmptyState>{t(`review.distributions.empty.${k}`)}</EmptyState>}
-          {groups[k].map((i) => <ItemCard key={`${i.kind}-${i.id}`} item={i} countryId={countryId} tz={tz} lang={lang} />)}
+          {groups[k].map((i) => <ItemCard key={`${i.kind}-${i.id}`} item={i} countryId={countryId} seeFiles={perms.includes('records')} tz={tz} lang={lang} />)}
         </section>
       ))}
       {more && <button type="button" className="neutral rv-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('common.loadMore')}</button>}
@@ -50,7 +50,7 @@ export function DistributionItems({ countryId, lang }: { countryId: string; lang
   );
 }
 
-function ItemCard({ item: i, countryId, tz, lang }: { item: DistributionReviewItem; countryId: string; tz: string; lang: Lang }) {
+function ItemCard({ item: i, countryId, seeFiles, tz, lang }: { item: DistributionReviewItem; countryId: string; seeFiles: boolean; tz: string; lang: Lang }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -84,7 +84,7 @@ function ItemCard({ item: i, countryId, tz, lang }: { item: DistributionReviewIt
         </div>
       </div>
       {ack.isError && <Notice kind="error">{decisionErrorText(ack.error, t, tz, lang)}</Notice>}
-      {open && i.kind === 'duplicate' && <DecidePanel collectionId={i.id} countryId={countryId} tz={tz} lang={lang} onClose={() => setOpen(false)} />}
+      {open && i.kind === 'duplicate' && <DecidePanel collectionId={i.id} countryId={countryId} seeFiles={seeFiles} tz={tz} lang={lang} onClose={() => setOpen(false)} />}
     </article>
   );
 }

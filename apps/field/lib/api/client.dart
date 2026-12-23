@@ -162,6 +162,8 @@ class ApiClient {
       throw ApiUnreachable(e.message);
     } on http.ClientException catch (e) {
       throw ApiUnreachable(e.message);
+    } on TlsException catch (e) {
+      throw ApiUnreachable(e.message);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiError(
@@ -209,6 +211,10 @@ class ApiClient {
       onReachable?.call(false);
       throw ApiUnreachable(e.message);
     } on http.ClientException catch (e) {
+      onReachable?.call(false);
+      throw ApiUnreachable(e.message);
+    } on TlsException catch (e) {
+      // Whoever answered is not the server (a login page on the Wi-Fi), or this phone's clock is far off: no answer.
       onReachable?.call(false);
       throw ApiUnreachable(e.message);
     }

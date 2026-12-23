@@ -4,15 +4,15 @@ import { uuidSchema } from '@bms/shared';
 import { minAppVersionFromEnv } from '../../config';
 import type { AuthedRequest } from '../auth/session.guard';
 import { DevicesService } from './devices.service';
-import { FieldError } from './field.errors';
+import { deviceRevoked, deviceWipe, FieldError } from './field.errors';
 
 export const FIELD_MODE_KEY = 'bms:field-mode';
 /**
  * `register`: the phone is not registered yet (only the app version is checked).
- * `passthrough`: sync, file and wipe-confirmation routes; a revoked, wiping or outdated phone must still reach them, so the state is
+ * `queue` binds sync and files to the session device. Like `passthrough` for wipe confirmation, a revoked, wiping or outdated phone must still reach them, so the state is
  * left on `req.device` for the handler. Everything else refuses those phones.
  */
-export const FieldMode = (mode: 'register' | 'passthrough') => SetMetadata(FIELD_MODE_KEY, mode);
+export const FieldMode = (mode: 'register' | 'queue' | 'passthrough') => SetMetadata(FIELD_MODE_KEY, mode);
 
 export interface FieldDeviceInfo {
   id: string;
@@ -57,7 +57,7 @@ export class FieldClientGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const mode = this.reflector.getAllAndOverride<'register' | 'passthrough' | undefined>(FIELD_MODE_KEY, [context.getHandler(), context.getClass()]);
+    const mode = this.reflector.getAllAndOverride<'register' | 'queue' | 'passthrough' | undefined>(FIELD_MODE_KEY, [context.getHandler(), context.getClass()]);
     const req = context.switchToHttp().getRequest<FieldRequest & { body?: { appVersion?: unknown } }>();
     const sent = header(req, 'x-app-version');
     // The register route may carry the version in its body instead of the header.
@@ -74,15 +74,21 @@ export class FieldClientGuard implements CanActivate {
     const id = header(req, 'x-device-id');
     const notRegistered = () => new FieldError('device_not_registered', 'This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.');
     if (!uuidSchema.safeParse(id).success || !req.ctx) throw notRegistered();
+    // Queue requests must come from the recording session's phone. The header alone
+    // cannot distinguish two devices registered to the same staff member.
+    if (mode === 'queue' && (!req.bearer || req.sessionDeviceId !== id)) throw notRegistered();
+    // A phone's sign-in speaks for that phone only: otherwise a revoked phone could name another phone of the same person.
+    if (req.sessionDeviceId && req.sessionDeviceId !== id) throw notRegistered();
+    const passthrough = mode === 'passthrough' || mode === 'queue';
     // Passthrough routes (sync, files, wipe confirmation) accept a phone without a readable version; the version is then not recorded.
-    if (mode !== 'passthrough' && version === null) throw needsUpdate();
+    if (!passthrough && version === null) throw needsUpdate();
     // The state is read for the caller's own phone only: someone else's phone looks the same as an unknown one.
     const state = await this.devices.touch(id, req.ctx.userId, version);
     if (!state) throw notRegistered();
     req.device = { id, userId: state.userId, revoked: state.revoked, wipe: state.wipe, outdated };
-    if (mode === 'passthrough') return true;
-    if (state.wipe) throw new FieldError('device_wipe', 'This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.');
-    if (state.revoked) throw new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.');
+    if (passthrough) return true;
+    if (state.wipe) throw deviceWipe();
+    if (state.revoked) throw deviceRevoked();
     if (outdated) throw needsUpdate();
     return true;
   }

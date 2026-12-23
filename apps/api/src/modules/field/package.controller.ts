@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Req, StreamableFile, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Inject, Param, Post, Req, StreamableFile, UseGuards } from '@nestjs/common';
 import { FieldDistributionHeaderSchema, PackageChunkSchema, PackageManifestSchema, uuidSchema, type FieldDistributionHeader, type PackageManifest } from '@bms/shared';
 import { z } from 'zod';
 import { Permission } from '../../platform/permission';
@@ -6,10 +6,12 @@ import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { PermissionsService } from '../identity/permissions.service';
 import { FieldClientGuard, type FieldRequest } from './field-client.guard';
+import { FieldError } from './field.errors';
 import { field } from './field.openapi';
 import { PackageService } from './package.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
+const packageOptions = z.object({ hubFingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional() }).optional();
 const indexParam = new ZodPipe(z.coerce.number().int().min(0).max(100_000));
 const guardRefusals = {
   403: 'device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned',
@@ -43,10 +45,15 @@ export class PackageController {
   }
 
   @Post('field/distributions/:id/package') @Permission('distributions', 'country') @HttpCode(201) @Header('Cache-Control', 'no-store')
-  @field({ implemented: true, ok: PackageManifestSchema, status: 201, refusals: { ...guardRefusals, 404: 'distribution_not_found', 409: 'distribution_not_downloadable' } })
-  async createPackage(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: FieldRequest & { ctx: RequestCtx }): Promise<PackageManifest> {
+  @field({ implemented: true, ok: PackageManifestSchema, status: 201, refusals: { ...guardRefusals, 403: guardRefusals[403] + ', hub_registration_denied', 404: 'distribution_not_found', 409: 'distribution_not_downloadable, hub_takeover_needed' } })
+  async createPackage(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: FieldRequest & { ctx: RequestCtx },
+    @Body(new ZodPipe(packageOptions)) options: z.output<typeof packageOptions>): Promise<PackageManifest> {
     const country = c.toLowerCase();
-    return this.packages.create(req.ctx, country, id, req.device!.id, await this.lead(req, country));
+    // The certificate of a hub lives on its phone, so only a sign-in made on that phone may register it.
+    if (options?.hubFingerprint && (!req.bearer || req.sessionDeviceId !== req.device!.id)) {
+      throw new FieldError('device_not_registered', 'Only the phone itself can become the hub. Sign in on that phone while it is online, then start the hub there.');
+    }
+    return this.packages.create(req.ctx, country, id, req.device!.id, await this.lead(req, country), options?.hubFingerprint, await this.perms.can(req.ctx.userId, country, 'assistance_log'));
   }
 
   /** Chunks and manifests are personal data: never cached. The chunk is sent as the stored text, byte for byte: the manifest's sha256 is over exactly these bytes. */

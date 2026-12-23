@@ -116,6 +116,15 @@ describe('collections', () => {
     expect((await inC(h.get(`/api/households/${f.hh}`, manager)).expect(200)).body.collectedTwice ?? false).toBe(false);
   });
 
+  it('records an item of the kind "other aid" with the text that names it', async () => {
+    const d = await dist({ items: [{ kind: 'other_aid', money: { amount: '30.00', currency: 'ILS' }, item: 'Winter coats', quantity: 2 }] });
+    const f = await household('Amal', false);
+    await add(d.id, [f.hh]);
+    const b = body((await recipientOf(d.id, f.hh)).id, f.head);
+    await collect(d.id, b).expect(201);
+    expect(await events(b.id)).toMatchObject([{ type: 'other', type_other: 'Winter coats', item: 'Winter coats', quantity: 2, method: 'in_kind' }]);
+  });
+
   it('gives an eligible household a zakat event with its eligibility and an ineligible one a sadaqah event without', async () => {
     const d = await dist();
     const yes = await household('Yes', true), no = await household('No', false);

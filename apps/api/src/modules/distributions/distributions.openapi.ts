@@ -16,6 +16,7 @@ export function toSchema(s: ZodTypeAny): SchemaObject {
     case 'ZodArray': return { type: 'array', items: toSchema(def.type as ZodTypeAny) };
     case 'ZodRecord': return { type: 'object', additionalProperties: true };
     case 'ZodUnknown': case 'ZodAny': return {};
+    case 'ZodUnion': return { anyOf: (def.options as ZodTypeAny[]).map(toSchema) };
     case 'ZodDiscriminatedUnion': return { oneOf: [...(def.options as Map<string, ZodTypeAny> | ZodTypeAny[]).values()].map((o) => toSchema(o)) };
     case 'ZodObject': {
       const shape = (s as z.AnyZodObject).shape as Record<string, ZodTypeAny>;

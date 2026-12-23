@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -30,8 +32,36 @@ import 'sync/changes_puller.dart';
 import 'sync/connection.dart';
 import 'sync/downloader.dart';
 import 'sync/file_uploader.dart';
+import 'sync/hub_session.dart';
+import 'sync/hub_client.dart';
+import 'sync/hub_decisions.dart';
+import 'sync/hub_identity.dart';
+import 'sync/hub_network.dart';
+import 'sync/hub_receiver.dart';
+import 'scan/distribution_info.dart';
+import 'sync/distribution_list.dart' show dayOf;
 import 'sync/queue_sender.dart';
+import 'sync/queue_recovery.dart';
 import 'theme.dart';
+
+/// Why this phone stopped being the hub without being asked to.
+enum HubStop {
+  /// The app was closed, or the hotspot or Wi-Fi it listened on went away: it can start again.
+  interrupted,
+  closed,
+  replaced,
+  countryChanged,
+}
+
+/// The hub of [title] stopped: shown until it starts again or staff put it away.
+class HubNotice {
+  const HubNotice(this.distributionId, this.title, this.why);
+  final String distributionId;
+  final String title;
+  final HubStop why;
+}
+
+typedef _Hosted = ({Session session, String title, InternetAddress address});
 
 /// What the running app is made of, built once at start (main.dart) or by a test.
 class AppServices {
@@ -48,25 +78,33 @@ class AppServices {
     this.photoCamera = const ImagePickerCamera(),
     this.resizer = const JpegResizer(),
     Future<Directory> Function()? filesDir,
+    Future<Directory> Function()? cacheDir,
     KeyStore? keys,
     Future<void> Function(String newKey)? rekey,
     HandoverStarter? startHandover,
     Confirm? confirm,
+    this.hubAddresses = phoneWifiAddresses,
+    bool? canHost,
+    HubIdentities? hubIdentities,
   }) : // A named parameter cannot be private, so these two are not initializing formals.
        // ignore: prefer_initializing_formals
        _startHandover = startHandover,
        // ignore: prefer_initializing_formals
        _confirm = confirm,
+       canHost = canHost ?? Platform.isAndroid,
+       hubIdentities = hubIdentities ?? HubIdentities(),
        filesDir = filesDir ?? getApplicationSupportDirectory,
        clock = clock ?? DateTime.now,
        downloader = downloader ?? Downloader(api: api, db: db, clock: clock),
        wiper = Wiper(
          db: db,
          filesDir: filesDir ?? getApplicationSupportDirectory,
+         cacheDir: cacheDir,
          keys: keys,
          api: api,
          rekey: rekey,
          clock: clock,
+         hubIdentities: hubIdentities,
        ) {
     this.puller =
         puller ?? ChangesPuller(api: api, db: db, clock: clock, wiper: wiper);
@@ -75,19 +113,299 @@ class AppServices {
     this.puller.afterPull ??= enforceRetention;
     this.puller.beforeLockdownWipe ??= flushQueue;
     this.puller.onReachable = connection.report;
+    this.puller.onFeed = _feedSaid;
     // Every HTTP answer (or none) tells whether the server is reachable, so the offline flag is never stale for long.
-    api.onReachable = connection.report;
+    api.onReachable = _serverReached;
     // Call: the queue is also sent when the phone regains a connection.
     connection.addListener(_connectionChanged);
+    // Here and not on a screen: a hub also runs while the app is locked, when no screen of the app exists.
+    signals.addListener(_signalled);
+    sync.addListener(_hostingChanged);
   }
 
   final AppDatabase db;
+  final language = ValueNotifier<Locale?>(null);
+  Future<void> restoreLanguage() async {
+    final saved = await (db.select(
+      db.meta,
+    )..where((m) => m.key.equals('ui.language'))).getSingleOrNull();
+    if (saved != null && const {'ar', 'en'}.contains(saved.value)) {
+      language.value = Locale(saved.value);
+    }
+  }
+
+  Future<void> chooseLanguage(String code) async {
+    if (!const {'ar', 'en'}.contains(code)) return;
+    await db
+        .into(db.meta)
+        .insertOnConflictUpdate(
+          MetaCompanion.insert(key: 'ui.language', value: code),
+        );
+    language.value = Locale(code);
+  }
+
   final AppLock lock;
   final ApiClient api;
   final ApiSignals signals;
   final SignIn signIn;
   final DateTime Function() clock;
   final Downloader downloader;
+  final HubIdentities hubIdentities;
+
+  /// Only an Android phone can be the hub.
+  final bool canHost;
+
+  /// Where the hub of this phone may listen now, the best first.
+  final Future<List<InternetAddress>> Function() hubAddresses;
+
+  /// Asks the hub of a distribution (see [HubClient]).
+  late final hub = HubClient(
+    db,
+    downloader.publicKey,
+    clock,
+    deviceId: api.deviceId,
+    isOnline: () => connection.online == true,
+    onAnswer: connection.reportHub,
+  );
+
+  /// Says that the hub on this phone stopped by itself, and why; null when there is nothing to say.
+  final hubNotice = ValueNotifier<HubNotice?>(null);
+
+  /// The server session ended while this phone is the hub: it goes on hosting and asks the lead to sign in again.
+  final signInNeeded = ValueNotifier<bool>(false);
+
+  _Hosted? _hosted;
+  HubReceiver? _receiver;
+
+  /// While [held] the hub of this phone takes nothing new and tells the other phones so. When this returns, what it was
+  /// taking is saved. The hub goes on running, so letting go needs no new start.
+  Future<void> holdHub(bool held) async {
+    final receiver = _receiver;
+    if (receiver == null) return;
+    receiver.held = held;
+    if (held) await db.transaction(() async {}); // after the one under way
+  }
+
+  /// The title of the distribution this phone is the hub of, or null.
+  String? get hostedTitle => _hosted?.title;
+
+  /// Starts the hub on this phone. False: this phone is not the hub its list names (download again to register it).
+  /// Throws an [ApiError] when neither a hotspot nor Wi-Fi is on.
+  Future<bool> startHub(
+    String distributionId,
+    Session session,
+    HubIdentity identity,
+  ) async {
+    final country = session.countryId;
+    if (country == null ||
+        sync.country != country ||
+        !canHost ||
+        !session.leadCountryIds.contains(country)) {
+      return false;
+    }
+    final address = (await hubAddresses()).firstOrNull;
+    if (address == null) {
+      throw const ApiError(code: 'hub_no_network', status: 409);
+    }
+    final active = await DistributionInfo.activePackage(db, distributionId);
+    if (active == null) return false;
+    final receiver = HubReceiver(
+      db,
+      countryId: country,
+      distributionId: distributionId,
+      managerId: session.userId,
+      deviceId: await api.deviceId(),
+      packageId: active.packageId,
+      publicKey: downloader.publicKey,
+      clock: clock,
+      onAccepted: () {
+        queue.revision.value++;
+        unawaited(flushQueue());
+      },
+    );
+    final port = await receiver.listen(
+      sync,
+      address: address,
+      identity: identity,
+      port: hubPort,
+      onStopped: () => unawaited(stopHub(HubStop.interrupted)),
+    );
+    if (port == null) return false;
+    _receiver = receiver;
+    _hosted = (
+      session: session,
+      title: (jsonDecode(active.headerJson) as Map)['title'] as String? ?? '',
+      address: address,
+    );
+    hubNotice.value = null;
+    connection.reportHub(true);
+    await _keepServing(true);
+    await db.setHubHosting(distributionId);
+    return true;
+  }
+
+  /// Stops the hub on this phone. [why]: it was not staff who stopped it, so the phone says so.
+  Future<void> stopHub([HubStop? why]) async {
+    final id = sync.distribution;
+    final hosted = _hosted;
+    await sync.stopHosting();
+    if (id == null) return;
+    await db.setHubHosting(why == HubStop.interrupted ? id : null);
+    if (why != null) hubNotice.value = HubNotice(id, hosted?.title ?? '', why);
+  }
+
+  /// Hosting ended, whoever ended it.
+  void _hostingChanged() {
+    if (sync.distribution != null || _hosted == null) return;
+    _hosted = null;
+    _receiver = null;
+    _setSignInNeeded(false);
+    connection.reportHub(false);
+    unawaited(_keepServing(false));
+  }
+
+  static const _native = MethodChannel('us.thirdpillar.field/hub');
+
+  /// The screen stays on, and if someone turns it off or opens another app, Android keeps this one running: without that
+  /// it freezes the app and the other phones get no answer.
+  Future<void> _keepServing(bool on) async {
+    for (final method in ['keepScreenOn', 'keepServing']) {
+      try {
+        await _native.invokeMethod<void>(method, on);
+      } on PlatformException {
+        continue; // the hub works; the start instructions say to keep the app open
+      } on MissingPluginException {
+        continue;
+      }
+    }
+  }
+
+  /// The hub this phone was meant to be did not come back with the app: says so (see [hubNotice]).
+  Future<void> noticeStoppedHub() async {
+    if (sync.distribution != null || hubNotice.value != null) return;
+    final id = await db.hubHosting();
+    if (id == null) return;
+    final dist = await DistributionInfo.load(db, id);
+    if (dist == null || !const {'pending', 'scheduled'}.contains(dist.status)) {
+      await db.setHubHosting(null);
+      return;
+    }
+    if (sync.distribution != null) return; // started meanwhile
+    hubNotice.value = HubNotice(id, dist.title, HubStop.interrupted);
+  }
+
+  void dismissHubNotice() {
+    hubNotice.value = null;
+    unawaited(db.setHubHosting(null));
+  }
+
+  void _signalled() {
+    switch (signals.status) {
+      case ApiStatus.deviceRevoked || ApiStatus.deviceWipe:
+        unawaited(sync.stop());
+      case ApiStatus.unauthorized when _hostsUnsigned:
+        // The other phones depend on this one: it goes on, without the server, until the lead signs in again.
+        _setSignInNeeded(true);
+        signals.clear();
+      default:
+    }
+  }
+
+  /// Hosting goes on without a server session only as long as the app opens offline (72 hours).
+  bool get _hostsUnsigned {
+    final contact = _hosted?.session.lastOnlineContact;
+    if (contact == null) return false;
+    final since = clock().difference(contact);
+    return !since.isNegative && since <= offlineSessionLimit;
+  }
+
+  void _setSignInNeeded(bool needed) {
+    connection.hold(needed);
+    signInNeeded.value = needed;
+  }
+
+  /// Someone signed in. The hub goes on only for the same person in the same country; another person's sign-in took its
+  /// list away.
+  Future<void> signedIn(Session session) async {
+    final hosted = _hosted;
+    if (hosted != null) {
+      if (hosted.session.userId == session.userId &&
+          hosted.session.countryId == session.countryId &&
+          session.leadCountryIds.contains(session.countryId)) {
+        _hosted = (
+          session: session,
+          title: hosted.title,
+          address: hosted.address,
+        );
+      } else {
+        await stopHub();
+      }
+    }
+    _setSignInNeeded(false);
+    // The phone is online (the sign-in just reached the server).
+    connection.report(true);
+  }
+
+  /// The changes feed ends the hub of this phone: its distribution is over, or another phone is the hub now.
+  Future<void> _feedSaid(String distributionId, Changes changes) async {
+    if (sync.distribution != distributionId) return;
+    if (changes.wipe != null ||
+        const {'closed', 'cancelled'}.contains(changes.status)) {
+      await stopHub(HubStop.closed);
+      return;
+    }
+    final now = changes.hub;
+    if (now == null) return;
+    final active = await DistributionInfo.activePackage(db, distributionId);
+    final mine = active == null ? null : jsonDecode(active.manifestJson)['hub'];
+    if (mine is Map && mine['fingerprint'] != now.fingerprint) {
+      await stopHub(HubStop.replaced);
+    }
+  }
+
+  /// Looks after the hub between pulls: is the network it listens on still there, or, on another phone, does it answer.
+  Future<void> _watchHub() async {
+    try {
+      final hosted = _hosted;
+      if (hosted != null) {
+        final id = sync.distribution;
+        if (id != null &&
+            await DistributionInfo.activePackage(db, id) == null) {
+          return await stopHub(HubStop.closed);
+        }
+        if (!(await hubAddresses()).contains(hosted.address)) {
+          await stopHub(HubStop.interrupted);
+        }
+        return;
+      }
+      await _askHubs();
+    } on Object {
+      return; // it is looked at again with the next pull
+    }
+  }
+
+  /// Asks the hub of each distribution under way, so the mode on screen is right before a family is at the table, and so
+  /// a phone that used it learns when it has sent everything.
+  Future<void> _askHubs() async {
+    final now = clock();
+    for (final row in await db.select(db.distributions).get()) {
+      if (row.activatedAt == null) continue;
+      if (jsonDecode(row.manifestJson)['hub'] == null) continue;
+      final dist = DistributionInfo.fromHeader(
+        jsonDecode(row.headerJson) as Map<String, dynamic>,
+      );
+      if (dist.date.compareTo(dayOf(now)) > 0 ||
+          dist.lastDay.compareTo(dayOf(now)) < 0) {
+        continue;
+      }
+      if (connection.online == true && !await db.hubUsed(dist.id)) continue;
+      final answer = await hub.check(dist.id);
+      if (_hosted != null) return; // this phone became the hub meanwhile
+      if (answer.status == HubStatus.thisPhone) connection.reportHub(false);
+      if (answer.pending != null) return; // it answered
+    }
+  }
+
   late final ChangesPuller puller;
 
   /// Deletes distributions and the whole phone (plan call 17).
@@ -99,6 +417,10 @@ class AppServices {
   /// Works in [country] from now on without signing out: the session keeps the user and the token, the list reloads, and the
   /// puller follows. The queue is untouched: each saved item carries its own country.
   Future<void> switchCountry(CountryOption country) async {
+    if (sync.country != country.id) {
+      if (sync.distribution != null) await stopHub(HubStop.countryChanged);
+      await sync.stop();
+    }
     await db.setSessionCountry(country.id, country.code);
     sessionChanged.value++;
   }
@@ -107,6 +429,7 @@ class AppServices {
   final signedOut = ValueNotifier<int>(0);
 
   void _wiped() {
+    if (_hosted != null) unawaited(_watchHub());
     puller.revision.value++;
     queue.revision.value++;
   }
@@ -114,7 +437,7 @@ class AppServices {
   /// A revoked phone or a wipe order (plan call 11): sends what can be sent one last time, then deletes everything and
   /// tells the server. [WipeReport.lost] counts what could not be sent and went with it.
   Future<WipeReport> wipeDevice(WipeReason reason) async {
-    stopSync();
+    await sync.stop();
     // Forced: the offline flag may be stale, and what is not sent now is lost with the wipe.
     await flushQueue(force: true);
     queue.cancelRetry();
@@ -128,15 +451,12 @@ class AppServices {
   /// saved while the dialog was open), nothing is deleted and false is returned, so the caller asks again. Whether it
   /// worked or not, the screen at the root re-reads the session (so a failed wipe cannot leave it on a signed-out home).
   Future<bool> signOut({Unsent? expected}) async {
-    if (expected != null) {
-      final now = await wiper.unsent();
-      if (now.waiting != expected.waiting ||
-          now.rejected != expected.rejected ||
-          now.files != expected.files) {
-        return false;
-      }
+    await holdHub(true);
+    if (expected != null && await wiper.unsent() != expected) {
+      await holdHub(false);
+      return false;
     }
-    stopSync();
+    await sync.stop();
     queue.cancelRetry();
     try {
       await wiper.all(reason: WipeReason.signOut);
@@ -191,6 +511,24 @@ class AppServices {
     final regained = now == true && _wasOnline != true;
     _wasOnline = now;
     if (regained) unawaited(flushQueue());
+    if (now == false) unawaited(_watchHub());
+  }
+
+  bool _serverAnswers = false;
+
+  void _serverReached(bool reachable) {
+    if (reachable && !_serverAnswers) unawaited(_endHubBypass());
+    _serverAnswers = reachable;
+    connection.report(reachable);
+  }
+
+  /// An approval to work without the hub ends when the server answers again (a 5xx is no answer).
+  Future<void> _endHubBypass() async {
+    try {
+      await db.clearHubBypass();
+    } on Object {
+      return; // Confirm ends it too, with the next answer it gets
+    }
   }
 
   /// Sends what is waiting and uploads what is ready. Safe to call at any time: a flush already running takes it over,
@@ -238,6 +576,7 @@ class AppServices {
         clock: clock,
         onReachable: connection.report,
         onRecorded: () => unawaited(flushQueue()),
+        hub: hub.send,
         inFlight: inFlight,
       );
 
@@ -254,31 +593,35 @@ class AppServices {
   ) async {
     if (request.refusedOffline) return false;
     await startHandover(context, request);
+    // A save without an answer is listed on the queue screen and counted on the home screen.
+    queue.revision.value++;
     return true;
   }
 
-  String? _syncCountry;
+  late final sync = HubSession(
+    pull: (country) {
+      if (!signInNeeded.value) unawaited(puller.pullAll(country));
+      unawaited(_watchHub());
+    },
+  );
 
   /// Starts the changes puller for the whole signed-in session: now and then every `changesIntervalSeconds` of the
   /// config as it stands (call this after [refreshConfig] has answered). Owned here, not by a screen, so it goes on
   /// while the scan screens are open.
   void startSync(String countryId) {
-    _syncCountry = countryId;
-    puller.start(
-      interval: config.changesInterval,
-      countryId: () => _syncCountry,
-    );
+    sync.start(countryId, config.changesInterval);
   }
 
   void stopSync() {
-    _syncCountry = null;
-    puller.stop();
+    unawaited(sync.stop());
   }
 
   /// One explicit pull now (the scan screen does this each time the user comes back to it). Null country: signed out.
   Future<void> pullNow() async {
-    final country = _syncCountry;
+    final country = sync.country;
     if (country == null) return;
+    unawaited(_watchHub());
+    if (signInNeeded.value) return;
     await puller.pullAll(country);
   }
 
@@ -327,8 +670,17 @@ class BmsFieldApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final services = this.services;
+    if (services == null || locale != null) return _material(locale);
+    return ValueListenableBuilder<Locale?>(
+      valueListenable: services.language,
+      builder: (_, selected, _) => _material(selected),
+    );
+  }
+
+  Widget _material(Locale? locale) {
+    final services = this.services;
     return MaterialApp(
-      onGenerateTitle: (context) => AppLocalizations.of(context).app_name,
+      onGenerateTitle: (context) => AppLocalizations.of(context).field_appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
       locale: locale,
@@ -407,7 +759,10 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     _s.signals.removeListener(_signalled);
     _s.signedOut.removeListener(_signedOut);
     _s.sessionChanged.removeListener(_sessionChanged);
-    _s.stopSync();
+    // The app lock drops this tree too, and the other phones still need the hub.
+    if (_s.sync.distribution == null) _s.stopSync();
+    // A sign-out question that was open went with the tree, unanswered.
+    unawaited(_s.holdHub(false));
     super.dispose();
   }
 
@@ -435,6 +790,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       _distributionEnd = end;
       _loaded = true;
     });
+    if (row != null) await _s.noticeStoppedHub();
     // The server's settings are read again at every start and return, not only at sign-in.
     if (row != null) {
       await _s.refreshConfig();
@@ -525,8 +881,8 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     );
     _s.config = result.config;
     _s.signals.clear();
-    // The phone is online (the sign-in just reached the server): what was saved offline can go now.
-    _s.connection.report(true);
+    await _s.signedIn(result.session);
+    // What was saved offline can go now.
     unawaited(_s.flushQueue(retryBlocked: true));
     final end = await latestDistributionEnd(_s.db);
     if (!mounted) return;
@@ -567,8 +923,16 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     }
     final session = _session;
     if (session == null || !_mayOpen(session)) {
-      return SignInScreen(onSignIn: _signIn);
+      final recovery = QueueRecovery(_s.db, _s.api, _s.filesDir);
+      return SignInScreen(
+        onSignIn: _signIn,
+        onLanguage: _s.chooseLanguage,
+        hasPending: recovery.hasPending,
+        onRecover: () async => recovery.send(
+          await _s.signIn.oauth.idToken().timeout(const Duration(minutes: 5)),
+        ),
+      );
     }
-    return HomeScreen(session: session, services: _s);
+    return HomeScreen(session: session, services: _s, onSignIn: _signIn);
   }
 }

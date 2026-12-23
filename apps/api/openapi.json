@@ -91,6 +91,75 @@
         ]
       }
     },
+    "/api/auth/queue-exchange": {
+      "post": {
+        "operationId": "AuthController_queueExchange",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "idToken": {
+                    "type": "string"
+                  },
+                  "deviceId": {
+                    "type": "string"
+                  },
+                  "itemIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "idToken",
+                  "deviceId",
+                  "itemIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "A bearer token that can only send the listed items (and their files) from this phone. It ends at sign-out or after ten minutes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "userId",
+                    "token"
+                  ],
+                  "properties": {
+                    "userId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_revoked (the caller's own phone), queue_signin_denied (anything else)"
+          },
+          "410": {
+            "description": "device_wipe (the caller's own phone)"
+          }
+        },
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/auth/logout": {
       "post": {
         "operationId": "AuthController_logout",
@@ -1866,7 +1935,7 @@
             }
           },
           "409": {
-            "description": "wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout.",
+            "description": "wakalah_revoked (with revokedAt); held_balance: the last active wakalah of a person with zakat held for them (plan call 11). Finance revokes it with POST /api/ledger/revoke-payout. held_handovers_waiting (params.count): offline handovers paid from held zakat wait in Needs review; a Country Manager and Finance decide them first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4707,7 +4776,7 @@
             }
           },
           "409": {
-            "description": "wakalah_revoked (with revokedAt)",
+            "description": "wakalah_revoked (with revokedAt); held_handovers_waiting (params.count): offline handovers paid from this balance wait in Needs review; a Country Manager and Finance decide them first",
             "content": {
               "application/json": {
                 "schema": {
@@ -4722,6 +4791,17 @@
                     "revokedAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "params": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "count"
+                      ]
                     }
                   },
                   "required": [
@@ -5255,8 +5335,38 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "409": {
+            "description": "insufficient_balance; account_closed; held_handovers_waiting (params.count): the rest of the balance would not cover the offline handovers that wait in Needs review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "count"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
           }
         }
       }
@@ -7710,8 +7820,108 @@
                               "nameEn"
                             ]
                           },
+                          "reviewReasons": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "future_date",
+                                "person_household",
+                                "person_deceased",
+                                "program_country",
+                                "not_enrolled",
+                                "not_eligible",
+                                "no_wakalah",
+                                "wakalah_scope",
+                                "proof_document",
+                                "clock_gap",
+                                "not_started",
+                                "collection_window_closed",
+                                "recipient_marked",
+                                "eligibility_differs",
+                                "approval_missing",
+                                "not_scheduled",
+                                "distribution_closed",
+                                "distribution_cancelled",
+                                "receipt_missing",
+                                "no_head",
+                                "staff_not_assigned",
+                                "device_revoked",
+                                "staff_deactivated",
+                                "country_locked",
+                                "origin_unconfirmed"
+                              ]
+                            },
+                            "description": "Why it needs review: the codes of the checks that failed when a phone sent it (texts review.money.reason.<code>); empty for held zakat that passed them all"
+                          },
+                          "recordedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn"
+                            ],
+                            "description": "The staff member who gave the aid; on a handover sent by a hub this is not createdBy",
+                            "nullable": true
+                          },
                           "clockGap": {
-                            "type": "boolean"
+                            "type": "boolean",
+                            "description": "The phone clock was over 72 hours behind or 10 minutes ahead of the server"
+                          },
+                          "heldState": {
+                            "type": "string",
+                            "enum": [
+                              "held",
+                              "approved",
+                              "rejected"
+                            ],
+                            "description": "Only for held zakat handed over offline whose spend is not in the ledger. held: waits for a Country Manager; approved: waits for Finance; rejected: Finance rejected it, and a Country Manager must reverse the aid or move it to sadaqah. With the duplicate flag, the collected-twice decision comes first"
+                          },
+                          "approvedBy": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameAr",
+                              "nameEn",
+                              "reason"
+                            ],
+                            "description": "With heldState: the Country Manager who approved it for Finance, and why",
+                            "nullable": true
+                          },
+                          "approvedByMe": {
+                            "type": "boolean",
+                            "description": "With heldState: the caller approved it, so another person must post it"
                           }
                         },
                         "required": [
@@ -7739,6 +7949,8 @@
                           "person",
                           "householdRefCode",
                           "program",
+                          "reviewReasons",
+                          "recordedBy",
                           "clockGap"
                         ]
                       }
@@ -7751,6 +7963,317 @@
                   "required": [
                     "items",
                     "nextCursor"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/assistance-events/{id}/held-review": {
+      "post": {
+        "operationId": "FlagsController_heldReview",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "post",
+                      "reject",
+                      "move_to_sadaqah"
+                    ],
+                    "description": "approve: Country Manager, from held. post: Finance, from approved, not the person who approved; the spend is posted and the event leaves Needs review. reject: either; nothing is posted. By a Country Manager the event is reversed at once; by Finance a reversal request is opened for a Country Manager. move_to_sadaqah: Country Manager; the event is reversed, the same aid is recorded as sadaqah, and the family stays collected. A Country Manager may still reject or move what Finance rejected"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "decision",
+                  "reason"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The event after the decision. status reversed after a move to sadaqah or a rejection by a Country Manager; journalId set after post",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "personId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The person the aid is for"
+                    },
+                    "collectedByPersonId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The household member who received it"
+                    },
+                    "programId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "monthly_cash",
+                        "food_parcel",
+                        "rent",
+                        "sponsorship_stipend",
+                        "medical",
+                        "education",
+                        "winter_kit",
+                        "other"
+                      ]
+                    },
+                    "typeOther": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "mobile_wallet",
+                        "cash",
+                        "bank_transfer",
+                        "voucher",
+                        "in_kind"
+                      ]
+                    },
+                    "item": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "quantity": {
+                      "type": "integer",
+                      "nullable": true
+                    },
+                    "amount": {
+                      "type": "string",
+                      "example": "555.00",
+                      "description": "Decimal string in the currency's digits; negative on a reversal"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "USD",
+                        "EGP",
+                        "ILS",
+                        "JOD"
+                      ]
+                    },
+                    "usdAmount": {
+                      "type": "string",
+                      "example": "150.00",
+                      "description": "USD value; null while pending a rate",
+                      "nullable": true
+                    },
+                    "fund": {
+                      "type": "string",
+                      "enum": [
+                        "zakat",
+                        "sadaqah"
+                      ]
+                    },
+                    "fundingSource": {
+                      "type": "string",
+                      "enum": [
+                        "pool",
+                        "held_trust"
+                      ]
+                    },
+                    "eventDate": {
+                      "type": "string",
+                      "example": "2026-12-01"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "recorded",
+                        "reversed"
+                      ]
+                    },
+                    "flags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "pending_rate",
+                          "needs_review",
+                          "duplicate"
+                        ]
+                      }
+                    },
+                    "reversesEventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true
+                    },
+                    "journalId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "The held-trust spend journal; null for pool events",
+                      "nullable": true
+                    },
+                    "createdBy": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "personId",
+                    "collectedByPersonId",
+                    "programId",
+                    "type",
+                    "typeOther",
+                    "method",
+                    "item",
+                    "quantity",
+                    "amount",
+                    "currency",
+                    "usdAmount",
+                    "fund",
+                    "fundingSource",
+                    "eventDate",
+                    "status",
+                    "flags",
+                    "reversesEventId",
+                    "journalId",
+                    "createdBy",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "permission_denied (missingPermission, params.needsRole): this decision belongs to the other side; own_entry (createdKind event, approverRole): you recorded the handover; held_same_approver: you approved it, so another person with Finance access must post it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "missingPermission": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object"
+                    },
+                    "approverRole": {
+                      "type": "string",
+                      "enum": [
+                        "country_manager",
+                        "finance"
+                      ]
+                    },
+                    "createdKind": {
+                      "type": "string",
+                      "enum": [
+                        "event"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "event_not_found: no such handover of held zakat in this country",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "held_review_state (state): the decision does not fit where the handover stands (held: a Country Manager approves first; approved: Finance posts or rejects; posted, reversed: nothing left to decide; rejected: a Country Manager reverses it or moves it to sadaqah; reversal_open: decide the open reversal request first); held_duplicate_open: a second collection first needs its collected-twice decision by a Country Manager; held_not_eligible, held_no_wakalah (approve, post): held zakat cannot pay for it, a Country Manager moves it to sadaqah or rejects it; insufficient_balance (post): Finance records a receipt first, or a Country Manager moves it to sadaqah; account_closed (post): the balance was paid out, a Country Manager moves or rejects it; distribution_closed (params.needsPermission; reject, move_to_sadaqah): a Country Manager reopens the distribution first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "held",
+                        "approved",
+                        "posted",
+                        "rejected",
+                        "reversed",
+                        "reversal_open"
+                      ]
+                    },
+                    "params": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
                   ]
                 }
               }
@@ -8030,8 +8553,30 @@
               }
             }
           },
+          "409": {
+            "description": "held_duplicate_open: a second collection of held zakat is decided in the collected-twice review, not here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
           "422": {
-            "description": "use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): a held-trust needs_review is resolved in the field-app phase (plan call 12)",
+            "description": "use_rates (flag, currency, eventDate): pending_rate is resolved when Finance confirms a rate; flag_not_set (flag); held_review_not_available (flag, fundingSource): the needs_review of held zakat ends with its decision (POST assistance-events/:id/held-review); zakat_needs_eligibility (flag): zakat for a person who was not eligible cannot stay as it is, so it is reversed",
             "content": {
               "application/json": {
                 "schema": {
@@ -8758,6 +9303,7 @@
                       "unit",
                       "fundRule",
                       "recipient",
+                      "collectionId",
                       "items",
                       "files"
                     ],
@@ -8834,15 +9380,31 @@
                           }
                         }
                       },
+                      "collectionId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The handover recorded for this recipient (records holders only; null before it)."
+                      },
                       "files": {
                         "type": "object",
-                        "description": "Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded).",
+                        "description": "Records holders only, once uploaded: five-minute links to the handover signature and thumbprint photo, and which photos or documents were added to it (each is opened by GET /api/distributions/{id}/collections/{collectionId}/files/{kind}).",
                         "properties": {
                           "signature": {
                             "type": "string"
                           },
                           "thumbprint": {
                             "type": "string"
+                          },
+                          "attachments": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "family_photo",
+                                "document"
+                              ]
+                            }
                           }
                         }
                       },
@@ -8907,7 +9469,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution.",
+            "description": "Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a distribution. Any distribution may have assigned staff; one paid from held zakat needs at least one.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9045,6 +9607,103 @@
                   }
                 },
                 "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/collections/{collectionId}/files/{kind}": {
+      "get": {
+        "operationId": "DistributionsController_collectionFile",
+        "parameters": [
+          {
+            "name": "kind",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "family_photo",
+                "document"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A five-minute link to the family photo or document taken at the handover. Each call writes a document_view audit entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "url"
+                  ],
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "collection_file_not_found: none was taken, or it has not reached the server yet"
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/emergency-edit": {
+      "post": {
+        "operationId": "DistributionsController_emergencyEdit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  },
+                  "startTime": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "endTime": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "lateUntil": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "locationId": {
+                    "type": "string"
+                  },
+                  "cancel": {
+                    "enum": [
+                      true
+                    ]
+                  }
+                },
+                "required": [
+                  "reason"
+                ]
               }
             }
           }
@@ -9471,7 +10130,9 @@
                           "enum": [
                             "signature",
                             "signature_strokes",
-                            "thumbprint"
+                            "thumbprint",
+                            "family_photo",
+                            "document"
                           ]
                         },
                         "sha256": {
@@ -9727,7 +10388,9 @@
                           "enum": [
                             "signature",
                             "signature_strokes",
-                            "thumbprint"
+                            "thumbprint",
+                            "family_photo",
+                            "document"
                           ]
                         },
                         "sha256": {
@@ -9787,17 +10450,35 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tokenHash": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tokenHash"
+                    ]
                   },
-                  "stationId": {
-                    "type": "string"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "token"
+                    ]
                   }
-                },
-                "required": [
-                  "token"
                 ]
               }
             }
@@ -10003,32 +10684,65 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "token": {
-                    "type": "string"
-                  },
-                  "reason": {
-                    "type": "string",
-                    "enum": [
-                      "outside_area",
-                      "not_enrolled",
-                      "not_zakat_eligible",
-                      "photo_mismatch",
-                      "similar_aid_this_month",
-                      "other"
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "tokenHash": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "outside_area",
+                          "not_enrolled",
+                          "not_zakat_eligible",
+                          "photo_mismatch",
+                          "similar_aid_this_month",
+                          "other"
+                        ]
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "tokenHash",
+                      "reason"
                     ]
                   },
-                  "note": {
-                    "type": "string"
-                  },
-                  "stationId": {
-                    "type": "string"
+                  {
+                    "type": "object",
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "stationId": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "outside_area",
+                          "not_enrolled",
+                          "not_zakat_eligible",
+                          "photo_mismatch",
+                          "similar_aid_this_month",
+                          "other"
+                        ]
+                      },
+                      "note": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "token",
+                      "reason"
+                    ]
                   }
-                },
-                "required": [
-                  "token",
-                  "reason"
                 ]
               }
             }
@@ -10481,6 +11195,16 @@
                             },
                             "thumbprint": {
                               "type": "string"
+                            },
+                            "attachments": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "family_photo",
+                                  "document"
+                                ]
+                              }
                             }
                           },
                           "required": []
@@ -10673,6 +11397,16 @@
                             },
                             "thumbprint": {
                               "type": "string"
+                            },
+                            "attachments": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "family_photo",
+                                  "document"
+                                ]
+                              }
                             }
                           },
                           "required": []
@@ -12425,6 +13159,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "hubToken": {
+                      "type": "string"
+                    },
                     "packageId": {
                       "type": "string"
                     },
@@ -12464,13 +13201,13 @@
             }
           },
           "403": {
-            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned"
+            "description": "device_not_registered, device_revoked (the state of the X-Device-Id phone); staff_not_assigned, hub_registration_denied"
           },
           "404": {
             "description": "distribution_not_found"
           },
           "409": {
-            "description": "distribution_not_downloadable"
+            "description": "distribution_not_downloadable, hub_takeover_needed"
           },
           "410": {
             "description": "device_wipe"
@@ -12493,6 +13230,19 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "attachments": {
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "heldReview": {
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "assistanceProgramId": {
+                      "type": "string"
+                    },
                     "index": {
                       "type": "number"
                     },
@@ -12745,6 +13495,98 @@
                           "mayReceive"
                         ]
                       }
+                    },
+                    "hubApprovals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "deviceId": {
+                            "type": "string"
+                          },
+                          "supervisorId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "deviceId",
+                          "supervisorId"
+                        ]
+                      }
+                    },
+                    "supervisors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    },
+                    "hubStaff": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    },
+                    "hub": {
+                      "type": "object",
+                      "properties": {
+                        "deviceId": {
+                          "type": "string"
+                        },
+                        "fingerprint": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "deviceId",
+                        "fingerprint"
+                      ]
+                    },
+                    "hubState": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "none",
+                        "not_assigned"
+                      ]
+                    },
+                    "fieldPolicy": {
+                      "type": "object",
+                      "properties": {
+                        "hubRequired": {
+                          "type": "boolean"
+                        },
+                        "supervisorPinRequired": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "hubRequired",
+                        "supervisorPinRequired"
+                      ]
                     }
                   },
                   "required": [
@@ -12841,12 +13683,37 @@
                         "type": "string"
                       }
                     },
+                    "reversals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "reversalId": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "reversalId",
+                          "at"
+                        ]
+                      }
+                    },
                     "collectedRecipientIds": {
                       "type": "array",
                       "items": {
                         "type": "object",
                         "properties": {
                           "id": {
+                            "type": "string"
+                          },
+                          "collectionId": {
                             "type": "string"
                           },
                           "at": {
@@ -12861,11 +13728,28 @@
                         },
                         "required": [
                           "id",
+                          "collectionId",
                           "at",
                           "stationName",
                           "staffName"
                         ]
                       }
+                    },
+                    "hub": {
+                      "type": "object",
+                      "properties": {
+                        "deviceId": {
+                          "type": "string"
+                        },
+                        "fingerprint": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "deviceId",
+                        "fingerprint"
+                      ],
+                      "nullable": true
                     },
                     "distribution": {
                       "type": "object",
@@ -12881,6 +13765,27 @@
                         },
                         "lateUntil": {
                           "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "date": {
+                          "type": "string"
+                        },
+                        "location": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "address": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "address"
+                          ]
                         }
                       },
                       "required": [
@@ -12907,7 +13812,8 @@
                     "revokedHashes",
                     "removedRecipientIds",
                     "reversedRecipientIds",
-                    "collectedRecipientIds"
+                    "collectedRecipientIds",
+                    "hub"
                   ]
                 }
               }
@@ -13014,101 +13920,7 @@
                             "distributionId": {
                               "type": "string"
                             },
-                            "collection": {
-                              "type": "object",
-                              "properties": {
-                                "id": {
-                                  "type": "string"
-                                },
-                                "recipientId": {
-                                  "type": "string"
-                                },
-                                "stationId": {
-                                  "type": "string"
-                                },
-                                "method": {
-                                  "type": "string",
-                                  "enum": [
-                                    "scan",
-                                    "manual"
-                                  ]
-                                },
-                                "mode": {
-                                  "type": "string",
-                                  "enum": [
-                                    "online",
-                                    "offline"
-                                  ]
-                                },
-                                "deviceTime": {
-                                  "type": "string"
-                                },
-                                "collectedByPersonId": {
-                                  "type": "string"
-                                },
-                                "identityChecked": {
-                                  "enum": [
-                                    true
-                                  ]
-                                },
-                                "otherStationReason": {
-                                  "type": "string"
-                                },
-                                "receipt": {
-                                  "type": "string",
-                                  "enum": [
-                                    "signature",
-                                    "thumbprint",
-                                    "paper"
-                                  ]
-                                },
-                                "files": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "kind": {
-                                        "type": "string",
-                                        "enum": [
-                                          "signature",
-                                          "signature_strokes",
-                                          "thumbprint"
-                                        ]
-                                      },
-                                      "sha256": {
-                                        "type": "string"
-                                      },
-                                      "size": {
-                                        "type": "number"
-                                      }
-                                    },
-                                    "required": [
-                                      "kind",
-                                      "sha256",
-                                      "size"
-                                    ]
-                                  }
-                                },
-                                "tokenHash": {
-                                  "type": "string"
-                                },
-                                "eligibilityId": {
-                                  "type": "string"
-                                },
-                                "deviceId": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "id",
-                                "recipientId",
-                                "method",
-                                "mode",
-                                "deviceTime",
-                                "collectedByPersonId",
-                                "identityChecked"
-                              ]
-                            }
+                            "collection": {}
                           },
                           "required": [
                             "type",
@@ -13175,6 +13987,189 @@
                             "distributionId",
                             "denial"
                           ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "hub_collection"
+                              ]
+                            },
+                            "distributionId": {
+                              "type": "string"
+                            },
+                            "collection": {},
+                            "relay": {
+                              "type": "object",
+                              "properties": {
+                                "staffId": {
+                                  "type": "string"
+                                },
+                                "packageId": {
+                                  "type": "string"
+                                },
+                                "token": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "staffId",
+                                "packageId",
+                                "token"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "distributionId",
+                            "collection",
+                            "relay"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "assistance"
+                              ]
+                            },
+                            "distributionId": {
+                              "type": "string"
+                            },
+                            "assistance": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "recipientId": {
+                                  "type": "string"
+                                },
+                                "deviceTime": {
+                                  "type": "string"
+                                },
+                                "event": {
+                                  "type": "object",
+                                  "properties": {
+                                    "personId": {
+                                      "type": "string"
+                                    },
+                                    "collectedByPersonId": {
+                                      "type": "string"
+                                    },
+                                    "programId": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "monthly_cash",
+                                        "food_parcel",
+                                        "rent",
+                                        "sponsorship_stipend",
+                                        "medical",
+                                        "education",
+                                        "winter_kit",
+                                        "other"
+                                      ]
+                                    },
+                                    "typeOther": {
+                                      "type": "string"
+                                    },
+                                    "method": {
+                                      "type": "string",
+                                      "enum": [
+                                        "mobile_wallet",
+                                        "cash",
+                                        "bank_transfer",
+                                        "voucher",
+                                        "in_kind"
+                                      ]
+                                    },
+                                    "item": {
+                                      "type": "string"
+                                    },
+                                    "quantity": {
+                                      "type": "number"
+                                    },
+                                    "money": {
+                                      "type": "object",
+                                      "properties": {
+                                        "amount": {
+                                          "type": "string"
+                                        },
+                                        "currency": {
+                                          "type": "string",
+                                          "enum": [
+                                            "USD",
+                                            "EGP",
+                                            "ILS",
+                                            "JOD"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "amount",
+                                        "currency"
+                                      ]
+                                    },
+                                    "fund": {
+                                      "type": "string",
+                                      "enum": [
+                                        "zakat",
+                                        "sadaqah"
+                                      ]
+                                    },
+                                    "fundingSource": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pool",
+                                        "held_trust"
+                                      ]
+                                    },
+                                    "eventDate": {
+                                      "type": "string"
+                                    },
+                                    "reference": {
+                                      "type": "string"
+                                    },
+                                    "notes": {
+                                      "type": "string"
+                                    },
+                                    "proofDocumentId": {
+                                      "type": "string"
+                                    },
+                                    "duplicateReason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "personId",
+                                    "collectedByPersonId",
+                                    "programId",
+                                    "type",
+                                    "method",
+                                    "money",
+                                    "fund",
+                                    "fundingSource",
+                                    "eventDate"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "recipientId",
+                                "event"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "distributionId",
+                            "assistance"
+                          ]
                         }
                       ]
                     }
@@ -13211,7 +14206,8 @@
                               "accepted",
                               "replay",
                               "duplicate",
-                              "rejected"
+                              "rejected",
+                              "retry"
                             ]
                           },
                           "error": {
@@ -13227,6 +14223,7 @@
                               "type": "string",
                               "enum": [
                                 "needs_review",
+                                "duplicate",
                                 "clock_gap"
                               ]
                             }
@@ -13247,7 +14244,7 @@
             }
           },
           "403": {
-            "description": "device_not_registered (the phone of the batch is unknown); queue_owner_only, held_trust_online_only, receipt_required and the 3b refusals per item, in the result"
+            "description": "device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again"
           }
         }
       }
@@ -13271,7 +14268,9 @@
                     "enum": [
                       "signature",
                       "signature_strokes",
-                      "thumbprint"
+                      "thumbprint",
+                      "family_photo",
+                      "document"
                     ]
                   },
                   "sha256": {
@@ -13324,7 +14323,7 @@
             }
           },
           "403": {
-            "description": "queue_owner_only (the handover was made by someone else), device_not_registered"
+            "description": "queue_owner_only (someone else recorded the handover, and this phone is not the hub that sent it), queue_signin_denied, device_not_registered"
           },
           "409": {
             "description": "file_not_expected (the handover did not declare this file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send)"
@@ -13351,7 +14350,9 @@
                     "enum": [
                       "signature",
                       "signature_strokes",
-                      "thumbprint"
+                      "thumbprint",
+                      "family_photo",
+                      "document"
                     ]
                   }
                 },
@@ -13365,10 +14366,328 @@
         },
         "responses": {
           "403": {
-            "description": "queue_owner_only, device_not_registered"
+            "description": "queue_owner_only, queue_signin_denied, device_not_registered"
           },
           "409": {
             "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin": {
+      "get": {
+        "operationId": "SupervisorPinController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      },
+      "post": {
+        "operationId": "SupervisorPinController_issue",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "replace": {
+                    "type": "boolean"
+                  }
+                },
+                "required": []
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "pin": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pin"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed"
+          },
+          "404": {
+            "description": "distribution_not_found"
+          },
+          "409": {
+            "description": "pin_issued, field_distribution_over"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin/release": {
+      "post": {
+        "operationId": "SupervisorPinController_releaseHub",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fingerprint": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fingerprint"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed"
+          },
+          "404": {
+            "description": "distribution_not_found"
+          },
+          "409": {
+            "description": "hub_changed, field_distribution_over"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin/takeover": {
+      "post": {
+        "operationId": "SupervisorPinController_replaceHub",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "supervisorId": {
+                    "type": "string"
+                  },
+                  "pin": {
+                    "type": "string"
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  },
+                  "previous": {
+                    "type": "string"
+                  },
+                  "lost": {
+                    "type": "object",
+                    "properties": {
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "reason"
+                    ]
+                  }
+                },
+                "required": [
+                  "supervisorId",
+                  "pin",
+                  "fingerprint"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed, hub_registration_denied, pin_denied"
+          },
+          "404": {
+            "description": "distribution_not_found"
+          },
+          "409": {
+            "description": "hub_in_use, hub_changed, hub_certificate_used, pin_missing, field_distribution_over"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "423": {
+            "description": "pin_locked, pin_locked_everywhere"
+          },
+          "426": {
+            "description": "app_update_required"
+          }
+        }
+      }
+    },
+    "/api/field/distributions/{distributionId}/supervisor-pin/enroll": {
+      "post": {
+        "operationId": "SupervisorPinController_enroll",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "supervisorId": {
+                    "type": "string"
+                  },
+                  "pin": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "supervisorId",
+                  "pin"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "supervisorId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "supervisorId"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "device_not_registered, device_revoked, permission_denied; field_not_assigned, supervisor_not_allowed, pin_denied"
+          },
+          "404": {
+            "description": "distribution_not_found"
+          },
+          "409": {
+            "description": "pin_missing, field_distribution_over"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "423": {
+            "description": "pin_locked, pin_locked_everywhere"
+          },
+          "426": {
+            "description": "app_update_required"
           }
         }
       }
@@ -13395,8 +14714,30 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "accountSid": {},
-                  "apiKeySid": {},
+                  "accountSid": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "apiKeySid": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          ""
+                        ]
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
                   "apiKeySecret": {
                     "type": "string"
                   },
@@ -13663,7 +15004,32 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "contact": {},
+                  "contact": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "phoneNumberId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "phoneNumberId"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "email": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "email"
+                        ]
+                      }
+                    ]
+                  },
                   "status": {
                     "type": "string",
                     "enum": [

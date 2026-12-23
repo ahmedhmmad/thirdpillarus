@@ -7,6 +7,7 @@ import 'package:bms_field/app.dart';
 import 'package:bms_field/auth/device.dart';
 import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/scan/token.dart';
 import 'package:bms_field/security/app_lock.dart';
 import 'package:bms_field/sync/downloader.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -103,9 +104,10 @@ class JourneyApi {
       case 'GET /api/field/distributions/:id/changes':
         return _json(rec['changes']);
       case 'POST /api/distributions/:id/scan':
-        final token = (body as Map)['token'] as String;
-        scans.add(token);
-        final i = tokens.indexOf(token);
+        expect((body as Map).containsKey('token'), isFalse);
+        final hash = body['tokenHash'] as String;
+        scans.add(hash);
+        final i = tokens.indexWhere((token) => hashToken(token) == hash);
         return i < 0
             ? _json({'error': 'not_found', 'message': ''}, 404)
             : _json((rec['scans'] as List)[i]);
@@ -321,7 +323,14 @@ Future<void> _handOver(
   await _tap(tester, find.byKey(const Key('identity-check')));
   await _tap(tester, find.byKey(const Key('confirm')));
   await _sign(tester);
-  await tester.ensureVisible(find.byKey(const Key('save-receipt')));
+  final save = find.byKey(const Key('save-receipt'));
+  await tester.ensureVisible(save);
+  // The camera may still be recovering an interrupted capture from disk.
+  await _until(
+    tester,
+    () => tester.widget<FilledButton>(save).onPressed != null,
+    what: 'receipt ready to save',
+  );
   await tester.runAsync(() async {
     await tester.tap(find.byKey(const Key('save-receipt')));
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -371,7 +380,7 @@ Future<void> runHandoverJourney(WidgetTester tester, JourneyEnv env) async {
     api.tokens[0],
     savedNote: 'Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.',
   );
-  expect(api.scans, [api.tokens[0]]);
+  expect(api.scans, [hashToken(api.tokens[0])]);
   expect(api.collections, hasLength(1));
   expect(api.collections.first['mode'], 'online');
   expect(api.collections.first['receipt'], 'signature');

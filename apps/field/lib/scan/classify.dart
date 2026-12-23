@@ -30,6 +30,7 @@ class RecipientFacts {
     this.collectedAt,
     this.collectedStation,
     this.collectedBy,
+    this.collectionId,
   });
   final String id;
   final String stationId;
@@ -42,10 +43,14 @@ class RecipientFacts {
   final String? collectedAt;
   final String? collectedStation;
   final String? collectedBy;
+
+  /// The UUID of the recorded handover, when this phone knows it.
+  final String? collectionId;
 }
 
 class _Queued {
-  const _Queued({this.at, this.station, this.staff});
+  const _Queued({this.id, this.at, this.station, this.staff});
+  final String? id;
   final String? at;
   final String? station;
   final String? staff;
@@ -92,12 +97,15 @@ class ScanFacts {
   /// `{type: 'collection', distributionId, collection: {recipientId}}`, status waiting or sent) and counts as
   /// collected, so a re-download that restores the server's state cannot hand the same family out twice.
   /// Tasks 15 and 16 must keep that payload shape.
+  ///
+  /// [recipientId] asks about one person of the card's family (per-person distributions list several under one card).
   static Future<ScanFacts> fromLocal(
     AppDatabase db,
     String distributionId,
     String tokenHash,
-    String? stationId,
-  ) async {
+    String? stationId, {
+    String? recipientId,
+  }) async {
     final hash = tokenHash.toLowerCase();
     final fallback = DistributionFacts(
       id: distributionId,
@@ -146,7 +154,11 @@ class ScanFacts {
     RecipientFacts? recipient;
     if (inPackage.isNotEmpty) {
       // On a person distribution several recipients of a household share one family hash.
-      final ids = {for (final t in inPackage) t.recipientId};
+      final ids = {
+        for (final t in inPackage)
+          if (recipientId == null || t.recipientId == recipientId)
+            t.recipientId,
+      };
       final rows =
           await (db.select(db.recipients)..where(
                 (t) => t.id.isIn(ids) & t.packageId.equals(row.packageId),
@@ -188,9 +200,12 @@ class ScanFacts {
     var at = data['collectedAt'] as String?;
     var station = data['collectedStation'] as String?;
     var by = data['collectedBy'] as String?;
+    var collection = data['collectionId'] as String?;
     final q = queued[r.id];
-    if (status == 'waiting' && q != null) {
+    // Also for a family the list calls absent or denied: it did collect, and the server hears of it later.
+    if (q != null && status != 'collected' && status != 'removed') {
       status = 'collected';
+      collection ??= q.id;
       at ??= q.at;
       station ??= q.station;
       by ??= q.staff;
@@ -207,6 +222,7 @@ class ScanFacts {
       collectedAt: at,
       collectedStation: station,
       collectedBy: by,
+      collectionId: status == 'collected' ? collection : null,
     );
   }
 
@@ -279,12 +295,18 @@ class ScanFacts {
             p['distributionId'] != distributionId) {
           continue;
         }
+        // Undone on the server since it was sent (the changes feed said so): the family may collect again.
+        if (i.resultJson != null &&
+            (jsonDecode(i.resultJson!) as Map)['reversed'] == true) {
+          continue;
+        }
         final c = p['collection'] as Map<String, dynamic>;
         final id = c['recipientId'];
         if (id is! String) continue;
         // Optional names a handover may carry for "collected at X by Y"; the device time is the time.
         String? str(String k) => (c[k] ?? p[k]) as String?;
         ids[id] = _Queued(
+          id: c['id'] as String?,
           at: str('deviceTime'),
           station: str('stationName'),
           staff: str('staffName'),
@@ -327,4 +349,33 @@ ScanResult classifyScan(ScanFacts f) {
     return ScanResult('on_list_other_station', r.id);
   }
   return ScanResult('on_list', r.id);
+}
+
+/// Notes on this phone that a family collected. The same fields the changes puller writes, so every screen reads one
+/// shape; what is not known keeps its earlier value. `heardHere` says that the changes feed has not listed this collection
+/// yet, so the server may not have it (see [ChangesPuller]).
+Future<void> markCollected(
+  AppDatabase db,
+  String recipientId, {
+  String? at,
+  String? station,
+  String? staff,
+  String? collectionId,
+}) async {
+  final row = await (db.select(
+    db.recipients,
+  )..where((t) => t.id.equals(recipientId))).getSingleOrNull();
+  if (row == null) return;
+  final data = jsonDecode(row.dataJson) as Map<String, dynamic>;
+  if (data['status'] == 'removed') return;
+  if (data['status'] != 'collected' || data['collectionId'] != collectionId) {
+    data['heardHere'] = true;
+  }
+  data['status'] = 'collected';
+  if (at != null && at.isNotEmpty) data['collectedAt'] = at;
+  if (station != null && station.isNotEmpty) data['collectedStation'] = station;
+  if (staff != null && staff.isNotEmpty) data['collectedBy'] = staff;
+  if (collectionId != null) data['collectionId'] = collectionId;
+  await (db.update(db.recipients)..where((t) => t.id.equals(recipientId)))
+      .write(RecipientsCompanion(dataJson: Value(jsonEncode(data))));
 }

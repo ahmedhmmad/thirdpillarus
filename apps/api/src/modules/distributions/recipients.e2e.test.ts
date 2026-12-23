@@ -10,6 +10,7 @@ describe('distribution recipients', () => {
   let worker: Session;
   let manager: Session;
   let finance: Session;
+  let managerId: string;
   let programId: string;
   let locationId: string;
   const inC = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
@@ -46,7 +47,9 @@ describe('distribution recipients', () => {
     h = await startHarness();
     gz = h.country('GZ');
     worker = await h.login(await h.newUser([[gz, 'case_worker']]));
-    manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const cm = await h.newUser([[gz, 'country_manager']]);
+    managerId = cm.id;
+    manager = await h.login(cm);
     finance = await h.login(await h.newUser([[gz, 'finance']]));
     const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'برنامج','Program',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]);
     programId = p!.id;
@@ -112,8 +115,32 @@ describe('distribution recipients', () => {
     await add(both.id, [g.hh]).expect(404);
   });
 
+  it('a collected row names the handover and the photos and documents that arrived, to records holders only', async () => {
+    const [{ d: date }] = (await h.admin<{ d: string }>(`select to_char((now() at time zone 'Asia/Gaza')::date, 'YYYY-MM-DD') as d`)) as [{ d: string }];
+    const d = await dist({ date });
+    const f = await household('Photo', false);
+    await add(d.id, [f.hh]).expect(201);
+    const [waiting] = (await list(d.id).expect(200)).body.items;
+    expect(waiting.collection).toBeNull();
+    const id = randomUUID();
+    await inC(h.post(`/api/distributions/${d.id}/collections`, worker, {
+      id, recipientId: waiting.id, method: 'manual', mode: 'online', deviceTime: new Date().toISOString(), collectedByPersonId: f.head, identityChecked: true,
+      files: ['signature', 'family_photo', 'document'].map((kind) => ({ kind, sha256: 'a'.repeat(64), size: 10 })),
+    })).expect(201);
+    expect((await list(d.id).expect(200)).body.items[0].collection).toMatchObject({ id, attachments: [] });
+    await h.admin(`update collection_files set uploaded_at = now() where collection_id = $1 and kind <> 'document'`, [id]);
+    const row = (await list(d.id).expect(200)).body.items[0];
+    expect(row.collection).toMatchObject({ id, attachments: ['family_photo'] });
+    expect(JSON.stringify(row)).not.toMatch(/memory:|collections%2F/);
+
+    const blind = await h.newUser([[gz, 'case_worker']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'records','revoke')`, [blind.id, gz]);
+    const hidden = (await inC(h.get(`/api/distributions/${d.id}/recipients`, await h.login(blind))).expect(200)).body.items[0];
+    expect(Object.keys(hidden.collection).sort()).toEqual(['collectedByName', 'eventIds', 'late', 'receivedAt']);
+  });
+
   it('a held-trust distribution refuses a household with no wakalah and one with too little held balance', async () => {
-    const d = await dist({ fundRule: 'zakat_only', fundingSource: 'held_trust' });
+    const d = await dist({ fundRule: 'zakat_only', fundingSource: 'held_trust', staffIds: [managerId] });
     const none = await household('NoWakalah', true);
     const poor = await household('Poor', true);
     const rich = await household('Rich', true);

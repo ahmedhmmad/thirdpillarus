@@ -16,7 +16,8 @@ enum FileStatus {
   /// Written before the handover was posted, and the outcome is not recorded (the phone got no answer on a held-trust
   /// distribution, or the app stopped, or the bookkeeping failed). The server may or may not hold the handover. The
   /// uploader resolves it: presign; success means the server has it (upload, now `ready`); 409 `file_not_expected` means
-  /// it does not (delete the row and the file). A retry with the same UUID resolves it too.
+  /// it does not (delete the row and the file, unless the handover is still in [Attempts]: then it is asked again later).
+  /// A retry with the same UUID resolves it too.
   unconfirmed,
 
   /// Its handover is still in the queue: the server has not heard of the file, so it cannot be presigned yet.
@@ -50,6 +51,11 @@ class Distributions extends Table {
   DateTimeColumn get completedAt => dateTime().nullable()();
   DateTimeColumn get lastPulledAt => dateTime().nullable()();
   TextColumn get cursor => text().nullable()();
+
+  /// The reversals the last changes answer listed and this phone dealt with, comma separated: `recipient:reversal`, or only
+  /// the recipient from a server without reversal ids and from earlier versions of the app. The server repeats its newest
+  /// reversals in every answer, so only one that was not in the last answer is news.
+  TextColumn get reversedSeen => text().withDefault(const Constant(''))();
 
   @override
   Set<Column> get primaryKey => {packageId};
@@ -128,6 +134,39 @@ class QueueItems extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
+/// A handover whose outcome this phone does not know yet, one row per collection UUID, written before the first request.
+///
+/// Saving the same family again (same person, same distribution) resumes it: same UUID, same [bodyJson], same files, so
+/// one handover never becomes two records. A definite answer removes the row.
+@DataClassName('AttemptRow')
+class Attempts extends Table {
+  @override
+  String get tableName => 'handover_attempts';
+
+  TextColumn get collectionId => text()();
+  TextColumn get distributionId => text()();
+  TextColumn get recipientId => text()();
+  TextColumn get ownerUserId => text()();
+  TextColumn get countryId => text()();
+
+  /// The exact `CollectionInput` with `mode: 'offline'`; the online request sends the same with `mode: 'online'`.
+  TextColumn get bodyJson => text()();
+  TextColumn get stationName => text().nullable()();
+  TextColumn get staffName => text().nullable()();
+
+  /// It was sent to the server (or to the distribution's hub phone), which has not said no since: that side may hold it.
+  BoolColumn get toServer => boolean().withDefault(const Constant(false))();
+  BoolColumn get toHub => boolean().withDefault(const Constant(false))();
+
+  /// Staff got a definite no, but the other side may still hold the handover. It is not resumed any more; the row only
+  /// keeps the receipt files until the server says whether it needs them.
+  BoolColumn get answered => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {collectionId};
+}
+
 /// Signature, stroke and thumbprint files of a handover, kept in the app's private storage until they are uploaded.
 ///
 /// One row per file a handover declared (`collection.files` of the queue item or of the online POST). The uploader
@@ -145,7 +184,7 @@ class Files extends Table {
   /// `signature` (PNG), `signature_strokes` (JSON) or `thumbprint` (JPEG); the content type follows from it.
   TextColumn get kind => text()();
 
-  /// Relative to the app's private files directory (`receipts/<collectionId>/<kind>.<ext>`), never an absolute path.
+  /// Relative to the app's private files directory (`receipts/<collectionId>/<kind>.<ext>.sealed`), never an absolute path.
   TextColumn get path => text()();
   TextColumn get sha256 => text()();
   IntColumn get size => integer()();

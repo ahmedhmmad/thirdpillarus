@@ -1,7 +1,8 @@
-# Third Pillar field app (Android)
+# Third Pillar Field app
 
 Flutter app for distribution staff: sign in, download a distribution, scan family cards and tokens,
-confirm handovers online or fully offline. Android only for now (`minSdk 26`); the generated `ios/` folder
+confirm handovers online or fully offline. Android remains supported (`minSdk 26`); iOS integration targets iOS 15+
+and needs a macOS build and simulator/device validation before field use. The generated `ios/` folder
 is not built or tested yet.
 
 Flutter 3.47 (stable). Application id `us.thirdpillar.field`. Always set `PUB_CACHE` and `GRADLE_USER_HOME`
@@ -46,12 +47,13 @@ flutter run -d emulator-5554 \
 ## Build an APK
 
 ```
-flutter build apk --release \
+flutter build apk --debug \
   --dart-define=API_BASE_URL=... --dart-define=COGNITO_DOMAIN=... \
   --dart-define=COGNITO_CLIENT_ID=... --dart-define=FIELD_SIGNING_PUBLIC_KEY=...
 ```
 
-The APK is at `build/app/outputs/flutter-apk/app-release.apk`. Release signing is not set up yet (debug keys).
+The APK is at `build/app/outputs/flutter-apk/app-debug.apk`; use it for local testing. A release build stops unless
+`android/key.properties` names the signing key (not in the repository): see `docs/runbooks/field-app-release.md`.
 
 ## Tests
 

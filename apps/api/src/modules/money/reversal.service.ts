@@ -225,7 +225,7 @@ export class ReversalService {
         if (!e) throw notFound('event');
         if (e.reverses_event_id) throw notReversible('event');
         if (e.status !== 'recorded') throw alreadyReversed('event');
-        await this.lockCollectionChain(tx, input.targetId, false);
+        this.refuseSettled(await this.lockCollectionChain(tx, input.targetId, false));
       } else {
         const r = await sql<{ kind: JournalKind; event_id: string | null; reversed: boolean }>`
           select kind, event_id, exists (select 1 from ledger_journals x where x.reverses_journal_id = j.id) as reversed
@@ -256,8 +256,8 @@ export class ReversalService {
     return this.run(ctx, (tx) => this.decideIn(tx, ctx, countryId, id, input, can));
   }
 
-  /** decide, in the caller's transaction. */
-  async decideIn(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, input: ReversalDecisionInput, can: ApproverPowers): Promise<ReversalView> {
+  /** decide, in the caller's transaction. `aidMoved`: the caller records the same aid as sadaqah next, so the collection stands. */
+  async decideIn(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, input: ReversalDecisionInput, can: ApproverPowers, aidMoved = false): Promise<ReversalView> {
     {
       const r = await this.row(tx, sql`r.id = ${id}::uuid and r.country_id = ${countryId}::uuid`);
       if (!r) throw notFound('reversal');
@@ -267,6 +267,7 @@ export class ReversalService {
 
       const creators = await sql<{ created_by: string }>`
         select created_by from assistance_events where id = ${r.event_id}::uuid
+        union select ce.staff_user_id from assistance_events e join collection_events ce on ce.id = e.collection_id where e.id = ${r.event_id}::uuid
         union select created_by from ledger_journals where id = ${r.journal_id}::uuid or event_id = ${r.event_id}::uuid`.execute(tx);
       if (creators.rows.some((c) => c.created_by === ctx.userId)) {
         throw ownEntry(r.target, SIDE_ROLE[side ?? missing[0] ?? (r.needs_manager ? 'manager' : 'finance')]);
@@ -281,9 +282,11 @@ export class ReversalService {
         throw waitingForOther(missing[0] ? SIDE_ROLE[missing[0]] : null, yourSide, needed ? 'already_approved' : 'not_needed', r.target);
       }
 
+      // before the request itself is locked: a held-zakat decision takes the distribution first and the request last
+      if (r.event_id) await this.lockCollectionChain(tx, r.event_id, true);
       const d = await sql<{ s: 'open' | 'ready' | 'rejected' }>`
         select app.decide_reversal(${id}::uuid, ${side}, ${input.decision}, ${input.comment ?? null}) as s`.execute(tx);
-      if (d.rows[0]!.s === 'ready') await this.post(tx, ctx, r);
+      if (d.rows[0]!.s === 'ready') await this.post(tx, ctx, r, aidMoved);
       return this.view(tx, id);
     }
   }
@@ -343,12 +346,12 @@ export class ReversalService {
     }
   }
 
-  private async post(tx: Kysely<DB>, ctx: RequestCtx, r: Row): Promise<void> {
+  private async post(tx: Kysely<DB>, ctx: RequestCtx, r: Row, aidMoved: boolean): Promise<void> {
     const memo = JSON.stringify({ reversalRequestId: r.id });
     let eventId: string | null = null;
     let journalId: string | null = null;
     if (r.target === 'event') {
-      await this.lockCollectionChain(tx, r.event_id!, true);
+      this.refuseSettled(await this.lockCollectionChain(tx, r.event_id!, true));
       // The reversal event: the original's details, rate and pending flag, amounts negated, the other flags clear.
       const ins = await sql<{ id: string }>`
         insert into assistance_events (
@@ -362,7 +365,7 @@ export class ReversalService {
         returning id`.execute(tx);
       eventId = ins.rows[0]!.id;
       await sql`select app.mark_event_reversed(${r.event_id}::uuid)`.execute(tx);
-      await this.collectionReversed(tx, r);
+      if (!aidMoved) await this.collectionReversed(tx, r);
       const spend = await sql<{ id: string }>`select id from ledger_journals where event_id = ${r.event_id}::uuid`.execute(tx);
       if (spend.rows[0]) journalId = await this.reverseJournal(tx, ctx, spend.rows[0].id, memo);
     } else {
@@ -375,35 +378,50 @@ export class ReversalService {
    * Takes the locks a collection takes, in the same order (distribution, then recipient; the definer locks the collection after), before anything
    * of the reversal is written, so a collection and a reversal of the same recipient never wait on each other in a cycle.
    */
-  private async lockCollectionChain(tx: Kysely<DB>, eventId: string, withRecipient: boolean): Promise<void> {
-    const c = (await sql<{ distribution_id: string; recipient_id: string; collection_id: string }>`
-      select ce.distribution_id, ce.recipient_id, ce.id as collection_id
-      from assistance_events e join collection_events ce on ce.id = e.collection_id where e.id = ${eventId}::uuid`.execute(tx)).rows[0];
-    if (!c) return;
+  private async lockCollectionChain(tx: Kysely<DB>, eventId: string, withRecipient: boolean): Promise<{ status: string; ref_code: string } | undefined> {
+    const c = (await sql<{ distribution_id: string; recipient_id: string }>`
+      select distribution_id, recipient_id from collection_events where id = ${this.collectionOf(eventId)}`.execute(tx)).rows[0];
+    if (!c) return undefined;
     const d = (await sql<{ status: string; ref_code: string }>`select status, ref_code from distributions where id = ${c.distribution_id}::uuid for no key update`.execute(tx)).rows[0];
-    // A closed distribution has its partner allocation stored; a reversal now would make that untrue. Asked and approved under the lock.
-    if (d && (d.status === 'closed' || d.status === 'cancelled')) {
-      throw new DistributionError(d.status === 'closed' ? 'distribution_closed' : 'distribution_cancelled',
-        d.status === 'closed'
-          ? `Distribution ${d.ref_code} is closed, so this collection cannot be reversed. Ask a Country Manager to reopen the distribution, then request the reversal again.`
-          : `Distribution ${d.ref_code} was cancelled, so this collection cannot be reversed here.`,
-        d.status === 'closed' ? { needsPermission: 'approve_overrides' } : {});
+    if (withRecipient) await sql`select 1 from distribution_recipients where id = ${c.recipient_id}::uuid for update`.execute(tx);
+    return d;
+  }
+
+  /** The collection an event came from; for aid moved to sadaqah (held zakat, or a second collection), that of the zakat event the sadaqah event replaced. */
+  private collectionOf(eventId: string | null): RawBuilder<unknown> {
+    return sql`(select coalesce(e.collection_id, (select o.collection_id from field_held_journals j join assistance_events o on o.id = j.event_id where j.sadaqah_event_id = e.id),
+        (select x.collection_id from duplicate_decisions x where e.id = any (x.sadaqah_event_ids)))
+      from assistance_events e where e.id = ${eventId}::uuid)`;
+  }
+
+  /**
+   * A closed distribution has its partner allocation stored; a reversal now would make that untrue. Asked and approved under the lock.
+   * A cancelled one stores none, and aid sent late by a phone must still be correctable there.
+   */
+  private refuseSettled(d: { status: string; ref_code: string } | undefined): void {
+    if (d?.status === 'closed') {
+      throw new DistributionError('distribution_closed',
+        `Distribution ${d.ref_code} is closed, so this collection cannot be reversed. Ask a Country Manager to reopen the distribution, then request the reversal again.`,
+        { needsPermission: 'approve_overrides' });
     }
-    if (!withRecipient) return;
-    await sql`select 1 from distribution_recipients where id = ${c.recipient_id}::uuid for update`.execute(tx);
   }
 
   /**
    * A distribution event reversed: once every event of its collection is reversed, the collection is recorded as reversed
-   * (collection_reversals, then app.mark_collection_reversed, which puts a first collection's recipient back to waiting so
-   * a corrected collection can follow). A collection with items still standing stays as it is.
+   * (collection_reversals, then app.mark_collection_reversed, which puts the recipient back to waiting when no other collection of
+   * theirs stands, so a corrected one can follow). A collection with items still standing stays as it is, and so does one whose aid
+   * was moved to sadaqah, until that sadaqah event is reversed too: the family received it.
    */
   private async collectionReversed(tx: Kysely<DB>, r: Row): Promise<void> {
     const c = (await sql<{ collection_id: string | null; country_id: string }>`
-      select collection_id, country_id from assistance_events where id = ${r.event_id}::uuid`.execute(tx)).rows[0];
+      select ${this.collectionOf(r.event_id)} as collection_id, country_id from assistance_events where id = ${r.event_id}::uuid`.execute(tx)).rows[0];
     if (!c?.collection_id) return;
-    const left = (await sql<{ n: string }>`select count(*)::text as n from assistance_events
-      where collection_id = ${c.collection_id}::uuid and reverses_event_id is null and status <> 'reversed'`.execute(tx)).rows[0]!;
+    const left = (await sql<{ n: string }>`select count(*)::text as n from assistance_events e
+      where e.collection_id = ${c.collection_id}::uuid and e.reverses_event_id is null
+        and (e.status <> 'reversed' or exists (
+          select 1 from field_held_journals j join assistance_events m on m.id = j.sadaqah_event_id where j.event_id = e.id and m.status <> 'reversed')
+          or exists (select 1 from duplicate_decisions x join assistance_events m on m.id = any (x.sadaqah_event_ids)
+            where x.collection_id = e.collection_id and m.status <> 'reversed'))`.execute(tx)).rows[0]!;
     if (Number(left.n) > 0) return;
     const ids = (await sql<{ id: string }>`select x.id from assistance_events x join assistance_events o on o.id = x.reverses_event_id
       where o.collection_id = ${c.collection_id}::uuid order by x.created_at, x.id`.execute(tx)).rows.map((x) => x.id);

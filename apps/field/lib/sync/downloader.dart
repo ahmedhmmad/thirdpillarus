@@ -64,8 +64,15 @@ class Downloader {
     required String countryId,
     required Map<String, Object?> header,
     DownloadProgress? onProgress,
+    String? hubFingerprint,
   }) => _running[distributionId] ??=
-      _run(distributionId, countryId, header, onProgress).whenComplete(() {
+      _run(
+        distributionId,
+        countryId,
+        header,
+        onProgress,
+        hubFingerprint,
+      ).whenComplete(() {
         // A block, not an arrow: returning the removed future itself would make whenComplete wait on itself.
         _running.remove(distributionId);
       });
@@ -75,11 +82,12 @@ class Downloader {
     String countryId,
     Map<String, Object?> header,
     DownloadProgress? onProgress,
+    String? hubFingerprint,
   ) async {
     final headers = {'x-country-id': countryId};
     final (row, manifest) =
-        await _resume(distributionId) ??
-        await _fresh(distributionId, headers, header);
+        (hubFingerprint == null ? await _resume(distributionId) : null) ??
+        await _fresh(distributionId, headers, header, hubFingerprint);
     headers['x-country-id'] = row.countryId ?? countryId;
 
     try {
@@ -188,9 +196,11 @@ class Downloader {
     String distributionId,
     Map<String, String> headers,
     Map<String, Object?> header,
+    String? hubFingerprint,
   ) async {
     final body = await api.post(
       '/api/field/distributions/$distributionId/package',
+      body: {'hubFingerprint': ?hubFingerprint},
       headers: headers,
       timeout: chunkTimeout,
     );
@@ -292,9 +302,69 @@ class Downloader {
     }
 
     final recipients = <Map<String, dynamic>>[];
+    final hubStaff = <String, String>{};
+    final supervisors = <String, String>{};
+    final hubApprovals = <Map<String, String>>[];
+    Map<String, String>? hub;
+    String? hubState;
+    String? assistanceProgramId;
+    var heldReview = false;
+    var attachments = false;
+    Map<String, bool>? policy;
     for (final c in chunkRows) {
       try {
         final chunk = jsonDecode(utf8.decode(c.body)) as Map<String, dynamic>;
+        if (chunk['attachments'] == true) {
+          if (c.index != 0) throw const FormatException();
+          attachments = true;
+        }
+        if (chunk['heldReview'] == true) {
+          if (c.index != 0) throw const FormatException();
+          heldReview = true;
+        }
+        if (chunk.containsKey('assistanceProgramId')) {
+          if (c.index != 0) throw const FormatException();
+          assistanceProgramId = chunk['assistanceProgramId'] as String;
+        }
+        if (chunk.containsKey('fieldPolicy')) {
+          if (c.index != 0) throw const FormatException();
+          final value = chunk['fieldPolicy'] as Map;
+          policy = {
+            'hubRequired': value['hubRequired'] as bool,
+            'supervisorPinRequired': value['supervisorPinRequired'] as bool,
+          };
+        }
+        if (chunk.containsKey('hub')) {
+          final value = chunk['hub'] as Map;
+          final pin = value['fingerprint'] as String;
+          if (c.index != 0 || !RegExp(r'^[a-f0-9]{64}$').hasMatch(pin)) {
+            throw const FormatException();
+          }
+          hub = {'deviceId': value['deviceId'] as String, 'fingerprint': pin};
+        }
+        if (chunk.containsKey('hubState')) {
+          if (c.index != 0) throw const FormatException();
+          hubState = chunk['hubState'] as String;
+        }
+        if (chunk.containsKey('hubApprovals')) {
+          if (c.index != 0) throw const FormatException();
+          for (final approval in chunk['hubApprovals'] as List) {
+            hubApprovals.add({
+              'deviceId': approval['deviceId'] as String,
+              'supervisorId': approval['supervisorId'] as String,
+            });
+          }
+        }
+        for (final key in ['hubStaff', 'supervisors']) {
+          if (!chunk.containsKey(key)) continue;
+          final roster = key == 'hubStaff' ? hubStaff : supervisors;
+          if (c.index != 0) throw const FormatException();
+          for (final member in chunk[key] as List) {
+            final id = member['id'] as String;
+            if (roster.containsKey(id)) throw const FormatException();
+            roster[id] = member['name'] as String;
+          }
+        }
         for (final r in chunk['recipients'] as List) {
           final recipient = r as Map<String, dynamic>;
           // Touch what is read below now, so a malformed chunk fails before anything is written.
@@ -365,9 +435,27 @@ class Downloader {
       await (db.delete(
         db.chunks,
       )..where((t) => t.packageId.equals(packageId))).go();
-      await (db.update(db.distributions)
-            ..where((t) => t.packageId.equals(packageId)))
-          .write(DistributionsCompanion(activatedAt: Value(_clock())));
+      await (db.update(
+        db.distributions,
+      )..where((t) => t.packageId.equals(packageId))).write(
+        DistributionsCompanion(
+          activatedAt: Value(_clock()),
+          manifestJson: Value(
+            jsonEncode({
+              ...m.toJson(),
+              if (supervisors.isNotEmpty) 'supervisors': supervisors,
+              if (hubApprovals.isNotEmpty) 'hubApprovals': hubApprovals,
+              if (hubStaff.isNotEmpty) 'hubStaff': hubStaff,
+              'hub': ?hub,
+              'hubState': ?hubState,
+              'fieldPolicy': ?policy,
+              if (attachments) 'attachments': true,
+              if (heldReview) 'heldReview': true,
+              'assistanceProgramId': ?assistanceProgramId,
+            }),
+          ),
+        ),
+      );
     });
   }
 
@@ -406,6 +494,11 @@ Future<void> deleteDistributionData(
   String distributionId, {
   String? except,
 }) async {
+  if (except == null) {
+    // The whole distribution goes, and what this phone remembered of its hub with it.
+    await db.setHubUsed(distributionId, used: false);
+    await db.clearHubBypass(distributionId);
+  }
   final packages = <String>[];
   for (final row in await db.select(db.distributions).get()) {
     final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));

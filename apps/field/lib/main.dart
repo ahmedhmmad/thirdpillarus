@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 import 'api/client.dart';
 import 'app.dart';
@@ -38,10 +39,11 @@ Future<AppServices> _start() async {
     token: () async => (await db.currentSession())?.token,
     signals: signals,
   );
-  return AppServices(
+  final services = AppServices(
     db: db,
     lock: AppLock(LocalAuthAuthenticator()),
     keys: keys,
+    cacheDir: getTemporaryDirectory,
     // A wipe replaces the database key; SQLCipher re-encrypts the open database under the new one first.
     rekey: (newKey) => db.customStatement('PRAGMA rekey = "x\'$newKey\'";'),
     api: api,
@@ -54,6 +56,8 @@ Future<AppServices> _start() async {
       appVersion: Env.appVersion,
     ),
   );
+  await services.restoreLanguage();
+  return services;
 }
 
 class _StartFailed extends StatelessWidget {

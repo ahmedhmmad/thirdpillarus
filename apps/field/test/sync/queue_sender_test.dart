@@ -6,6 +6,8 @@ import 'package:bms_field/api/client.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/sync/file_uploader.dart';
 import 'package:bms_field/sync/queue_sender.dart';
+import 'package:bms_field/sync/queue_entry.dart';
+import 'package:bms_field/sync/queue_recovery.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -57,6 +59,126 @@ void main() {
   tearDown(() async {
     sender.dispose();
     await h.close();
+  });
+
+  test('offline assistance retains its amount and UUID on retry without a collection', () async {
+    final item = {
+      'id': uuid(7),
+      'recipientId': uuid(4),
+      'event': {
+        'money': {'amount': '12.500', 'currency': 'JOD'},
+      },
+    };
+    await h.db.enqueue(
+      ownerUserId: 'u1',
+      payloadJson: jsonEncode({
+        'type': 'assistance',
+        'distributionId': uuid(3),
+        'assistance': item,
+        'countryId': 'c1',
+      }),
+    );
+    h.handler = (r) async {
+      syncs.add(r);
+      if (syncs.length == 1) return http.Response('busy', 503);
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {'id': uuid(7), 'status': 'replay'},
+          ],
+        }),
+        201,
+      );
+    };
+    await sender.flush();
+    await sender.flush();
+    expect(syncs, hasLength(2));
+    for (final request in syncs) {
+      expect(body(request)['items'], [
+        {'type': 'assistance', 'distributionId': uuid(3), 'assistance': item},
+      ]);
+    }
+    expect((await h.db.queueFor('u1')).single.status, QueueStatus.sent);
+  });
+
+  for (final owner in ['u1', 'u2']) {
+    test(
+      'recovery sends only the original owner and ends without a local session ($owner)',
+      () async {
+        await queueHandover(h.db, n: 1);
+        await h.db.clearSession();
+        final paths = <String>[];
+        h.handler = (r) async {
+          paths.add(r.url.path);
+          if (r.url.path == '/api/auth/queue-exchange') {
+            expect(body(r)['itemIds'], [uuid(1)]);
+            return http.Response(
+              jsonEncode({'userId': owner, 'token': 'test-only'}),
+              201,
+            );
+          }
+          expect(r.headers['Authorization'], 'Bearer test-only');
+          if (r.url.path == '/api/field/sync') return syncResponse(r, null);
+          return http.Response('{}', 201);
+        };
+        final recovery = QueueRecovery(h.db, h.api, () async => h.filesRoot);
+        expect(await recovery.hasPending(), isTrue);
+        final out = await recovery.send('fixture');
+        expect((out.ok, out.sent, out.open), (owner == 'u1', owner == 'u1', 0));
+        expect(paths, [
+          '/api/auth/queue-exchange',
+          if (owner == 'u1') '/api/field/sync',
+          '/api/auth/logout',
+        ]);
+        expect(await h.db.currentSession(), isNull);
+        expect(await recovery.hasPending(), owner != 'u1');
+      },
+    );
+  }
+
+  test('recovery neither sends nor drops the receipt of a handover without an answer', () async {
+    await openAttempt(h.db, n: 1);
+    final f = await addFile(
+      h.db,
+      h.filesRoot,
+      collectionId: uuid(1),
+      status: FileStatus.unconfirmed,
+    );
+    final onDisk = File('${h.filesRoot.path}/${f.path}')
+      ..setLastModifiedSync(DateTime.utc(2020));
+    await h.db.clearSession();
+    h.handler = (r) async => switch (r.url.path) {
+      '/api/auth/queue-exchange' => http.Response(
+        jsonEncode({'userId': 'u1', 'token': 'test-only'}),
+        201,
+      ),
+      '/api/field/files/presign' => refusal(409, 'file_not_expected'),
+      _ => http.Response('{}', 201),
+    };
+    final recovery = QueueRecovery(h.db, h.api, () async => h.filesRoot);
+    expect(await recovery.hasPending(), isTrue);
+    var out = await recovery.send('fixture');
+    expect((out.ok, out.sent, out.open), (true, false, 1), reason: 'said');
+    expect(onDisk.existsSync(), isTrue);
+    expect(await recovery.hasPending(), isTrue);
+    expect(await h.db.openAttempts('u1'), hasLength(1));
+
+    // A file that fails for another reason is still a failure.
+    await addFile(
+      h.db,
+      h.filesRoot,
+      collectionId: uuid(2),
+      status: FileStatus.ready,
+    );
+    h.handler = (r) async => switch (r.url.path) {
+      '/api/auth/queue-exchange' => http.Response(
+        jsonEncode({'userId': 'u1', 'token': 'test-only'}),
+        201,
+      ),
+      _ => http.Response('', 503),
+    };
+    out = await recovery.send('fixture');
+    expect((out.ok, out.sent, out.open), (false, false, 1));
   });
 
   test('a row that holds nothing the server could read is rejected with a reason, so it cannot keep the queue from being empty', () async {
@@ -263,7 +385,7 @@ void main() {
     );
   });
 
-  test('a Country Manager of that country sends them; one of another country does not', () async {
+  test('a manager cannot send another staff queue in any country', () async {
     await queueHandover(h.db, n: 1, owner: 'u2', ownerName: 'Sami K.');
     await signInAs(h.db, id: 'u9', name: 'Other', leads: ['c-other']);
     await sender.flush();
@@ -271,8 +393,8 @@ void main() {
 
     await signInAs(h.db, id: 'u9', name: 'Lead', leads: ['c-other', 'c1']);
     await sender.flush();
-    expect(syncs, hasLength(1));
-    expect((await h.db.queueFor('u2')).single.status, QueueStatus.sent);
+    expect(syncs, isEmpty);
+    expect((await h.db.queueFor('u2')).single.status, QueueStatus.waiting);
   });
 
   test('nothing is sent while the phone knows it is offline, or when nobody is signed in', () async {
@@ -328,6 +450,26 @@ void main() {
     await Future.wait([sender.flush(), sender.flush()]);
     expect(syncs, hasLength(1));
   });
+
+  test(
+    'a failing server (5xx) does not count as reached, a refusal does',
+    () async {
+      final reached = <bool>[];
+      final s = QueueSender(
+        db: h.db,
+        api: h.api,
+        onReachable: reached.add,
+        schedule: (d, f) => Timer(const Duration(days: 1), () {}),
+      );
+      addTearDown(s.dispose);
+      await queueHandover(h.db, n: 1);
+      for (final status in [503, 403]) {
+        h.handler = (r) async => http.Response('{}', status);
+        await s.flush(force: true);
+      }
+      expect(reached, [false, true]);
+    },
+  );
 
   test(
     'uploads run after the sends and their network trouble also backs off',
@@ -398,6 +540,102 @@ void main() {
         },
       );
     }
+
+    test(
+      'a flush asked for while the one before is just ending is never dropped',
+      () async {
+        for (var steps = 0; steps < 12; steps++) {
+          syncs.clear();
+          await queueHandover(h.db, n: 100 + steps);
+          var asked = false;
+          late final QueueSender ending;
+          ending = QueueSender(
+            db: h.db,
+            api: h.api,
+            clock: () => h.now!,
+            isOnline: () {
+              if (asked) return true;
+              asked = true;
+              // The first run finds the phone offline and ends; the second is asked for [steps] turns later.
+              void later(int left) => scheduleMicrotask(
+                () => left == 0 ? unawaited(ending.flush()) : later(left - 1),
+              );
+              later(steps);
+              return false;
+            },
+          );
+          await ending.flush();
+          await pumpEventQueue();
+          expect(syncs, hasLength(1), reason: '$steps turns after');
+          ending.dispose();
+        }
+      },
+    );
+
+    test('an item the server failed on stays waiting with its files, says why and is sent again; the others go on', () async {
+      for (var n = 1; n <= 3; n++) {
+        await queueHandover(h.db, n: n);
+        await addFile(
+          h.db,
+          h.filesRoot,
+          collectionId: uuid(n),
+          status: FileStatus.pendingHandover,
+        );
+      }
+      answer = (id) => id == uuid(2)
+          ? {
+              'id': id,
+              'status': 'retry',
+              'error': 'sync_item_failed',
+              'params': <String, Object?>{},
+            }
+          : {
+              'id': id,
+              'status': 'accepted',
+              'flags': ['needs_review'],
+            };
+      final before = sender.revision.value;
+      final out = await sender.flush();
+      expect((out.sent, out.rejected, out.networkError), (2, 0, false));
+      expect(sender.revision.value, greaterThan(before));
+      final rows = {
+        for (final r in await h.db.queueFor('u1'))
+          QueueEntry.fromRow(r).itemId: r,
+      };
+      final failed = rows[uuid(2)]!;
+      expect(failed.status, QueueStatus.waiting);
+      expect(failed.attempts, 1);
+      expect(QueueEntry.fromRow(failed).error, 'sync_item_failed');
+      for (final n in [1, 3]) {
+        expect(rows[uuid(n)]!.status, QueueStatus.sent);
+        expect(QueueEntry.fromRow(rows[uuid(n)]!).flags, ['needs_review']);
+      }
+      final files = {
+        for (final f in await h.db.select(h.db.files).get())
+          f.collectionId: f.status,
+      };
+      expect(files, {
+        uuid(1): FileStatus.ready,
+        uuid(2): FileStatus.pendingHandover,
+        uuid(3): FileStatus.ready,
+      });
+      expect(timers.map((t) => t.$1), [const Duration(seconds: 5)]);
+
+      timers.last.$2();
+      await pumpEventQueue();
+      expect(timers.last.$1, const Duration(seconds: 15));
+      expect(body(syncs.last)['batchId'], isNot(body(syncs.first)['batchId']));
+
+      answer = null;
+      timers.last.$2();
+      await pumpEventQueue();
+      expect((body(syncs.last)['items'] as List), hasLength(1));
+      final done = (await h.db.queueFor('u1'))
+          .firstWhere((r) => r.id == failed.id);
+      expect(done.status, QueueStatus.sent);
+      expect(QueueEntry.fromRow(done).error, isNull);
+      expect(sender.retryAt, isNull);
+    });
 
     test('a person pressing Send now is not forced: with the offline flag set, nothing is asked; forced, it is', () async {
       await queueHandover(h.db, n: 1);

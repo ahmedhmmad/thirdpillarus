@@ -1,3 +1,4 @@
+import { extractToken } from '@bms/shared';
 import type { operations } from '../../api/schema';
 
 /** What POST /api/distributions/:id/scan answers: the generated type of the API's response. */
@@ -36,3 +37,9 @@ export function toCollectionInput(a: CollectionArgs) {
 
 /** Whether a scanned value could be a token at all (typed input is trimmed; empty is never sent). */
 export const tokenReady = (s: string): boolean => s.trim().length > 0;
+
+export async function cardDigest(raw: string): Promise<string> {
+  const bytes = new TextEncoder().encode(extractToken(raw));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, '0')).join('');
+}

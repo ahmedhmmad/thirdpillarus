@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startHarness, type Session } from '../../../test/harness';
+import { FIELD_CLIENT, startHarness, type Session } from '../../../test/harness';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 const VERSION = '1.0.0';
@@ -13,7 +13,7 @@ describe('field files', () => {
   let h: H;
   let gz: string, today: string, programId: string, locationId: string, issuer: string;
   let n = 0;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x7000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x7000).toString(16).padStart(12, '0')}`;
 
   const phone = async (roles: Array<[string, string]>) => {
     const u = await h.newUser(roles);
@@ -21,7 +21,7 @@ describe('field files', () => {
     const token = await h.loginField(u, device);
     const set = (r: ReturnType<typeof h.withOrigin>) => r.set('Authorization', `Bearer ${token}`).set('X-Device-Id', device).set('X-App-Version', VERSION).set('x-country-id', gz);
     expect((await set(h.withOrigin(h.http().post('/api/field/devices'))).send({ deviceId: device, platform: 'android', model: 'Pixel', osVersion: '14', appVersion: VERSION })).status).toBe(201);
-    return { u, device, get: (p: string) => set(h.withOrigin(h.http().get(p))), post: (p: string, b: object = {}) => set(h.withOrigin(h.http().post(p))).send(b) };
+    return { u, device, token, get: (p: string) => set(h.withOrigin(h.http().get(p))), post: (p: string, b: object = {}) => set(h.withOrigin(h.http().post(p))).send(b) };
   };
   type Phone = Awaited<ReturnType<typeof phone>>;
 
@@ -43,25 +43,30 @@ describe('field files', () => {
   type Dist = Awaited<ReturnType<typeof setup>>;
 
   /** A handover that declares a signature (the PNG bytes given) and optionally a thumbprint, sent through the sync. */
-  async function handover(p: Phone, d: Dist, i: number, files: Array<{ kind: string; bytes: Buffer }> = [{ kind: 'signature', bytes: PNG }]) {
-    const hash = (await h.admin<{ h: string }>(`select encode(sha256(('family-' || $1::text)::bytea), 'hex') as h`, [d.recs[i]!.household_id]))[0]!.h;
-    const id = randomUUID();
-    const r = await p.post('/api/field/sync', {
-      batchId: randomUUID(), deviceId: p.device,
-      items: [{
-        type: 'collection', distributionId: d.id,
-        collection: {
-          id, recipientId: d.recs[i]!.id, method: 'scan', mode: 'offline', deviceTime: new Date().toISOString(), collectedByPersonId: d.recs[i]!.head,
-          identityChecked: true, receipt: 'signature', tokenHash: hash, deviceId: p.device,
-          files: files.map((f) => ({ kind: f.kind, sha256: sha(f.bytes), size: f.bytes.length })),
-        },
-      }],
-    });
+  async function handover(p: Phone, d: Dist, i: number, files?: Array<{ kind: string; bytes: Buffer }>) {
+    const item = await handoverItem(p, d, i, files);
+    const r = await p.post('/api/field/sync', { batchId: randomUUID(), deviceId: p.device, items: [item] });
     expect(r.status).toBe(201);
     expect(['accepted', 'duplicate']).toContain(r.body.items[0].status);
-    return id;
+    return item.collection.id;
   }
-  const TYPE: Record<string, string> = { signature: 'image/png', signature_strokes: 'application/json', thumbprint: 'image/jpeg' };
+  async function handoverItem(p: Phone, d: Dist, i: number, files: Array<{ kind: string; bytes: Buffer }> = [{ kind: 'signature', bytes: PNG }]) {
+    const hash = (await h.admin<{ h: string }>(`select encode(sha256(('family-' || $1::text)::bytea), 'hex') as h`, [d.recs[i]!.household_id]))[0]!.h;
+    return {
+      type: 'collection', distributionId: d.id,
+      collection: {
+        id: randomUUID(), recipientId: d.recs[i]!.id, method: 'scan', mode: 'offline', deviceTime: new Date().toISOString(), collectedByPersonId: d.recs[i]!.head,
+        identityChecked: true, receipt: 'signature', tokenHash: hash, deviceId: p.device,
+        files: files.map((f) => ({ kind: f.kind, sha256: sha(f.bytes), size: f.bytes.length })),
+      },
+    };
+  }
+  /** Uploads a declared file: the bytes land in the store, then the phone completes it. */
+  async function upload(p: Phone, d: Dist, c: string, kind: string, bytes: Buffer) {
+    h.files.put(`collections/${gz}/${d.id}/${c}/${kind}`, bytes, TYPE[kind]);
+    expect((await p.post('/api/field/files/complete', { collectionId: c, kind })).status).toBe(200);
+  }
+  const TYPE: Record<string, string> = { signature: 'image/png', signature_strokes: 'application/json', thumbprint: 'image/jpeg', family_photo:'image/jpeg', document:'image/jpeg' };
   const declare = (collectionId: string, kind: string, bytes: Buffer) => ({ collectionId, kind, sha256: sha(bytes), size: bytes.length, contentType: TYPE[kind] });
   const fileRow = async (collectionId: string, kind = 'signature') => (await h.admin<{ uploaded_at: Date | null; s3_key: string }>(`select uploaded_at, s3_key from collection_files where collection_id = $1 and kind = $2`, [collectionId, kind]))[0]!;
 
@@ -150,26 +155,26 @@ describe('field files', () => {
     expect((await p.post('/api/field/files/complete', { collectionId: c2, kind: 'signature' })).body.error).toBe('file_mismatch');
   });
 
-  it('an upload cut off and sent again from the start completes', async () => {
+  it.each(['thumbprint','family_photo','document'])('%s upload cut off and sent again from the start completes', async (kind) => {
     const p = await phone([[gz, 'case_worker']]);
     const d = await setup();
     const bytes = Buffer.alloc(4096, 7);
-    const c = await handover(p, d, 0, [{ kind: 'thumbprint', bytes }]);
-    const key = `collections/${gz}/${d.id}/${c}/thumbprint`;
-    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201);
-    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201); // a repeat before completion still works
+    const c = await handover(p, d, 0, [{ kind: kind, bytes }]);
+    const key = `collections/${gz}/${d.id}/${c}/${kind}`;
+    expect((await p.post('/api/field/files/presign', declare(c, kind, bytes))).status).toBe(201);
+    expect((await p.post('/api/field/files/presign', declare(c, kind, bytes))).status).toBe(201); // a repeat before completion still works
     h.files.put(key, bytes.subarray(0, 1000), 'image/jpeg'); // the connection dropped part way
-    const cut = await p.post('/api/field/files/complete', { collectionId: c, kind: 'thumbprint' });
+    const cut = await p.post('/api/field/files/complete', { collectionId: c, kind: kind });
     expect(cut.body.error).toBe('file_mismatch');
-    expect((await fileRow(c, 'thumbprint')).uploaded_at).toBeNull();
+    expect((await fileRow(c, kind)).uploaded_at).toBeNull();
     // again from the start
-    expect((await p.post('/api/field/files/presign', declare(c, 'thumbprint', bytes))).status).toBe(201);
+    expect((await p.post('/api/field/files/presign', declare(c, kind, bytes))).status).toBe(201);
     h.files.put(key, bytes, 'image/jpeg');
-    expect((await p.post('/api/field/files/complete', { collectionId: c, kind: 'thumbprint' })).status).toBe(200);
-    expect((await fileRow(c, 'thumbprint')).uploaded_at).not.toBeNull();
+    expect((await p.post('/api/field/files/complete', { collectionId: c, kind: kind })).status).toBe(200);
+    expect((await fileRow(c, kind)).uploaded_at).not.toBeNull();
   });
 
-  it('only the staff member who made the handover, or a Country Manager of the country, may send its files', async () => {
+  it('only the recording staff member may send receipt files', async () => {
     const owner = await phone([[gz, 'case_worker']]);
     const other = await phone([[gz, 'case_worker']]);
     const lead = await phone([[gz, 'country_manager']]);
@@ -178,9 +183,21 @@ describe('field files', () => {
     const refused = await other.post('/api/field/files/presign', declare(c, 'signature', PNG));
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({ error: 'queue_owner_only', params: { needsRole: 'Country Manager' } });
-    expect((await lead.post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(201);
+    expect((await lead.post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(403);
     const nobody = await phone([[gz, 'view_only']]);
     expect((await nobody.post('/api/field/files/presign', declare(c, 'signature', PNG))).body.error).toBe('permission_denied');
+  });
+
+  it('a person who lost the permission since may still send the files of their own recorded handover, and nothing else', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const colleague = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const c = await handover(p, d, 0);
+    const theirs = await handover(colleague, d, 1);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'distributions','revoke')`, [p.u.id, gz]);
+    expect((await p.post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(201);
+    await upload(p, d, c, 'signature', PNG);
+    expect((await p.post('/api/field/files/presign', declare(theirs, 'signature', PNG))).body.error).toBe('permission_denied');
   });
 
   it('stays open below the minimum app version, like the sync', async () => {
@@ -239,5 +256,161 @@ describe('field files', () => {
     const blind = await h.login(blindUser);
     const none = (await h.get(`/api/households/${hh}/distributions`, blind).set('x-country-id', gz)).body.find((x: { id: string }) => x.id === d.id);
     expect(none.files).toEqual({});
+  });
+
+  it('accepts only the kinds, sizes and types a receipt may have', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const photo = Buffer.from('family');
+    const c = await handover(p, d, 0, [{ kind: 'family_photo', bytes: photo }]);
+    const ask = (over: object) => p.post('/api/field/files/presign', { ...declare(c, 'family_photo', photo), ...over });
+    expect((await ask({ contentType: 'image/png' })).body.error).toBe('file_mismatch');
+    for (const over of [{ contentType: 'application/pdf' }, { kind: 'passport' }, { size: 2_097_153 }, { size: 0 }]) expect((await ask(over)).status).toBe(422);
+    // the stored object must have the declared type too
+    h.files.put(`collections/${gz}/${d.id}/${c}/family_photo`, photo, 'text/html');
+    expect((await p.post('/api/field/files/complete', { collectionId: c, kind: 'family_photo' })).body.error).toBe('file_mismatch');
+    // and a handover cannot declare a larger file than that
+    const big = await handoverItem(p, d, 1);
+    big.collection.files[0]!.size = 2_097_153;
+    const r = await p.post('/api/field/sync', { batchId: randomUUID(), deviceId: p.device, items: [big] });
+    expect(r.body.items[0]).toMatchObject({ status: 'rejected', error: 'sync_item_invalid' });
+  });
+
+  it('a relayed handover: the hub phone that sent it and the phone that recorded it may upload its files, nobody else', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const colleague = await phone([[gz, 'case_worker']]);
+    const hub = await phone([[gz, 'country_manager']]);
+    const otherLead = await phone([[gz, 'country_manager']]);
+    const d = await setup();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) select $1, u from unnest($2::uuid[]) u', [d.id, [worker, colleague, hub, otherLead].map((p) => p.u.id)]);
+    const path = `/api/field/distributions/${d.id}/package`;
+    const pack = await worker.post(path);
+    expect(pack.status).toBe(201);
+    expect((await hub.post(path, { hubFingerprint: 'd'.repeat(64) })).status).toBe(201);
+    const photo = Buffer.from('family');
+    const item = await handoverItem(worker, d, 0, [{ kind: 'signature', bytes: PNG }, { kind: 'family_photo', bytes: photo }]);
+    const c = item.collection.id;
+    const sent = await hub.post('/api/field/sync', {
+      batchId: randomUUID(), deviceId: hub.device,
+      items: [{ ...item, type: 'hub_collection', relay: { staffId: worker.u.id, packageId: pack.body.packageId, token: pack.body.hubToken } }],
+    });
+    expect(sent.body.items[0].status).toBe('accepted');
+
+    for (const p of [colleague, otherLead]) {
+      const no = await p.post('/api/field/files/presign', declare(c, 'signature', PNG));
+      expect(no.status).toBe(403);
+      expect(no.body.error).toBe('queue_owner_only');
+      expect((await p.post('/api/field/files/complete', { collectionId: c, kind: 'signature' })).status).toBe(403);
+    }
+    // the hub's owner on another phone of theirs is not the hub
+    const spare = deviceId();
+    const spareToken = await h.loginField(hub.u, spare);
+    await h.admin(`insert into devices (id, user_id, platform, model, os_version, app_version) values ($1,$2,'android','Pixel','14',$3)`, [spare, hub.u.id, VERSION]);
+    const fromSpare = await h.withOrigin(h.http().post('/api/field/files/presign')).set('Authorization', `Bearer ${spareToken}`).set('X-Device-Id', spare).set('X-App-Version', VERSION)
+      .send(declare(c, 'signature', PNG));
+    expect(fromSpare.body.error).toBe('queue_owner_only');
+    // a queue-only sign-in sends its own records only, also on the hub phone
+    const only = await h.withOrigin(h.http().post('/api/auth/queue-exchange')).send({ idToken: await h.sign({ sub: hub.u.sub }, FIELD_CLIENT), deviceId: hub.device, itemIds: [c] });
+    expect(only.status).toBe(201);
+    const relayedOnly = await h.withOrigin(h.http().post('/api/field/files/presign')).set('Authorization', `Bearer ${only.body.token}`).set('X-Device-Id', hub.device).set('X-App-Version', VERSION)
+      .send(declare(c, 'signature', PNG));
+    expect(relayedOnly.status).toBe(403);
+    expect(relayedOnly.body.error).toBe('queue_signin_denied');
+
+    expect((await hub.post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(201);
+    await upload(hub, d, c, 'signature', PNG);
+    expect((await worker.post('/api/field/files/presign', declare(c, 'family_photo', photo))).status).toBe(201);
+    await upload(worker, d, c, 'family_photo', photo);
+    expect((await fileRow(c)).uploaded_at).not.toBeNull();
+    // a handover the hub did not send stays with the phone that recorded it
+    const own = await handover(worker, d, 1);
+    expect((await hub.post('/api/field/files/presign', declare(own, 'signature', PNG))).body.error).toBe('queue_owner_only');
+  });
+
+  it('a queue-only sign-in of a deactivated person sends the files of a listed handover', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const c = await handover(p, d, 0);
+    const other = await handover(p, d, 1);
+    await h.admin('update users set deactivated_at = now() where id = $1', [p.u.id]);
+    const only = await h.withOrigin(h.http().post('/api/auth/queue-exchange')).send({ idToken: await h.sign({ sub: p.u.sub }, FIELD_CLIENT), deviceId: p.device, itemIds: [c] });
+    expect(only.status).toBe(201);
+    const post = (path: string, b: object) => h.withOrigin(h.http().post(path)).set('Authorization', `Bearer ${only.body.token}`).set('X-Device-Id', p.device).set('X-App-Version', VERSION).send(b);
+    expect((await post('/api/field/files/presign', declare(c, 'signature', PNG))).status).toBe(201);
+    h.files.put(`collections/${gz}/${d.id}/${c}/signature`, PNG, 'image/png');
+    expect((await post('/api/field/files/complete', { collectionId: c, kind: 'signature' })).status).toBe(200);
+    const no = await post('/api/field/files/presign', declare(other, 'signature', PNG));
+    expect(no.status).toBe(403);
+    expect(no.body.error).toBe('queue_signin_denied');
+  });
+
+  it('opens a family photo or document for a records holder only, for five minutes, and audits each opening', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const photo = Buffer.from('family');
+    const doc = Buffer.from('id paper');
+    const c = await handover(p, d, 0, [{ kind: 'signature', bytes: PNG }, { kind: 'family_photo', bytes: photo }, { kind: 'document', bytes: doc }]);
+    await upload(p, d, c, 'signature', PNG);
+    await upload(p, d, c, 'family_photo', photo);
+    const viewer = await h.newUser([[gz, 'case_worker']]);
+    const s = await h.login(viewer);
+    const url = (kind: string, collection = c, dist = d.id) => `/api/distributions/${dist}/collections/${collection}/files/${kind}`;
+    const open = (kind: string, collection = c, dist = d.id, country = gz, as: Session = s) => h.get(url(kind, collection, dist), as).set('x-country-id', country);
+    const views = () => h.admin<{ user_id: string; context: object }>(`select user_id, context from audit_log where action = 'document_view' and context->>'collectionId' = $1`, [c]);
+
+    const ok = await open('family_photo');
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ url: expect.stringContaining(`collections%2F${gz}%2F${d.id}%2F${c}%2Ffamily_photo`) });
+    expect(await views()).toEqual([{
+      user_id: viewer.id, context: { collectionId: c, distributionId: d.id, householdId: d.recs[0]!.household_id, countryId: gz, kind: 'family_photo', area: 'distribution' },
+    }]);
+
+    // the lists name it, without a link, and only once it reached the server
+    const history = (await h.get(`/api/households/${d.recs[0]!.household_id}/distributions`, s).set('x-country-id', gz)).body.find((x: { id: string }) => x.id === d.id);
+    expect(history).toMatchObject({ collectionId: c, files: { attachments: ['family_photo'] } });
+    expect(Object.keys(history.files).sort()).toEqual(['attachments', 'signature']);
+
+    // not verified yet, never declared, unknown handover, another distribution, another country
+    const elsewhere = await setup();
+    const wb = h.country('WB');
+    const both = await h.login(await h.newUser([[gz, 'case_worker'], [wb, 'case_worker']]));
+    const plain = await handover(p, d, 1);
+    for (const r of [await open('document'), await open('document', plain), await open('family_photo', randomUUID()), await open('family_photo', c, elsewhere.id), await open('family_photo', c, d.id, wb, both)]) {
+      expect(r.status).toBe(404);
+      expect(r.body.error).toBe('collection_file_not_found');
+      expect(r.body.message).toMatch(/phone/);
+    }
+    // the signature and strokes are not opened this way
+    for (const kind of ['signature', 'signature_strokes', 'thumbprint']) expect((await open(kind)).status).toBe(422);
+
+    const blindUser = await h.newUser([[gz, 'country_manager']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'records','revoke')`, [blindUser.id, gz]);
+    const blind = await h.login(blindUser);
+    const no = await open('family_photo', c, d.id, gz, blind);
+    expect(no.status).toBe(403);
+    expect(no.body).toMatchObject({ error: 'permission_denied', params: { missingPermission: 'records' } });
+    const hidden = (await h.get(`/api/households/${d.recs[0]!.household_id}/distributions`, blind).set('x-country-id', gz)).body.find((x: { id: string }) => x.id === d.id);
+    expect(hidden).toMatchObject({ collectionId: null, files: {} });
+    expect(await views()).toHaveLength(1);
+  });
+
+  it('gives no link to a family photo or document in the review queue, the duplicate pair or a scan', async () => {
+    const a = await phone([[gz, 'case_worker']]);
+    const b = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const photo = Buffer.from('family');
+    const c1 = await handover(a, d, 0, [{ kind: 'family_photo', bytes: photo }]);
+    const c2 = await handover(b, d, 0, [{ kind: 'document', bytes: photo }]);
+    await upload(a, d, c1, 'family_photo', photo);
+    await upload(b, d, c2, 'document', photo);
+    const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const pair = await h.get(`/api/distribution-review/duplicates/${c2}`, manager).set('x-country-id', gz);
+    expect(pair.body.first.files).toEqual({ attachments: ['family_photo'] });
+    expect(pair.body.second.files).toEqual({ attachments: ['document'] });
+    const token = (await h.admin<{ h: string }>(`select encode(sha256(('family-' || $1::text)::bytea), 'hex') as h`, [d.recs[0]!.household_id]))[0]!.h;
+    const scan = await a.post(`/api/distributions/${d.id}/scan`, { tokenHash: token });
+    expect(scan.body.result).toBe('already_collected');
+    const queue = await h.get('/api/distribution-review', manager).set('x-country-id', gz);
+    for (const r of [pair, scan, queue]) expect(JSON.stringify(r.body)).not.toMatch(/memory:|collections%2F/);
   });
 });

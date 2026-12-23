@@ -38,11 +38,15 @@ export class TokensService {
   }
 
   async lookup(tx: Kysely<DB>, token: string): Promise<TokenLookup | null> {
+    return this.lookupHash(tx, this.hash(token));
+  }
+
+  async lookupHash(tx: Kysely<DB>, tokenHash: string): Promise<TokenLookup | null> {
     const r = (await sql<{ id: string; country_id: string; household_id: string; kind: string; distribution_id: string | null; revoked_at: Date | null; holder_person_id: string | null; holder_role: HolderRole | null; holder_name: string | null }>`
       select i.id, i.country_id, i.household_id, i.kind, i.distribution_id, i.revoked_at, i.holder_person_id, i.holder_role,
              coalesce(p.name_ar, p.name_en, '') as holder_name
       from digital_ids i left join persons p on p.id = i.holder_person_id and p.country_id = i.country_id
-      where i.token_hash = decode(${this.hash(token)}, 'hex')`.execute(tx)).rows[0];
+      where i.token_hash = decode(${tokenHash}, 'hex')`.execute(tx)).rows[0];
     return r
       ? {
         id: r.id, countryId: r.country_id, householdId: r.household_id, kind: r.kind, distributionId: r.distribution_id,

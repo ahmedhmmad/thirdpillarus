@@ -43,6 +43,32 @@ void main() {
     expect(en, contains('common_loading'));
   });
 
+  test(
+    'the phone uses one Arabic name for the hub, the queue and each role',
+    () {
+      final ar = arb('ar');
+      for (final k in textKeys(ar).where(
+        (k) =>
+            RegExp('^(field|errors_(hub|pin|field|device|queue|sync))_')
+                .hasMatch(k),
+      )) {
+        expect(
+          ar[k],
+          isNot(
+            matches(
+              RegExp(
+                'إخلا|أخل|يُخل|أُخل|مركز (ال)?(توزيع|اتصال)|المركز|مدير البلد|مسؤول النظام|قائمة الانتظار|[٠-٩]',
+              ),
+            ),
+          ),
+          reason: k,
+        );
+      }
+      expect(ar['field_assistanceLog_monthly_cash'], 'نقد شهري');
+      expect(ar['field_assistanceLog_medical'], 'علاج');
+    },
+  );
+
   test('both languages use the same placeholders in every message', () {
     final placeholder = RegExp(r'\{([A-Za-z_][A-Za-z0-9_]*)\}');
     final en = arb('en');

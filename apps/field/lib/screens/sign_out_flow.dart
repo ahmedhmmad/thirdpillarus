@@ -4,6 +4,7 @@ import '../app.dart';
 import '../l10n/app_localizations.dart';
 import '../security/wiper.dart' show Unsent;
 import '../theme.dart';
+import '../widgets/notice_dialog.dart';
 
 /// Signing out deletes everything on the phone (plan call 17), so it never starts without asking, and never throws away
 /// what the server has not got without saying so in words:
@@ -15,8 +16,19 @@ import '../theme.dart';
 ///    second, plainly worded choice, "Delete them and sign out" or "Stay signed in". Deleting is only ever that explicit
 ///    choice; the default is to stay.
 ///
+/// A hub takes nothing new from other phones meanwhile, or it would be deleted unseen; it goes on if the person stays.
+///
 /// (Mockup gap: dialogs in the app's own parts.)
 Future<void> signOutFlow(BuildContext context, AppServices s) async {
+  await s.holdHub(true);
+  try {
+    if (context.mounted) await _signOut(context, s);
+  } finally {
+    await s.holdHub(false);
+  }
+}
+
+Future<void> _signOut(BuildContext context, AppServices s) async {
   await s.queue.rejectUnreadable();
   var unsent = await s.wiper.unsent();
   if (!context.mounted) return;
@@ -58,11 +70,14 @@ Future<void> signOutFlow(BuildContext context, AppServices s) async {
   final discard = await _ask(
     context,
     title: (t) => t.field_signOut_discardTitle,
-    body: (t) => t.field_signOut_discardBody(
-      unsent.waiting,
-      unsent.rejected,
-      unsent.files,
-    ),
+    body: (t) => [
+      t.field_signOut_discardBody(
+        unsent.waiting,
+        unsent.rejected,
+        unsent.files,
+      ),
+      if (unsent.open > 0) t.field_signOut_discardOpen(unsent.open),
+    ].join('\n\n'),
     yesKey: 'sign-out-discard',
     yes: (t) => t.field_signOut_discard,
     noKey: 'sign-out-keep',
@@ -75,17 +90,15 @@ Future<void> signOutFlow(BuildContext context, AppServices s) async {
 /// The wipe, for exactly what the person was shown ([shown]). Something new in the queue since then sends them back to
 /// the question instead of being deleted.
 Future<void> _finish(BuildContext context, AppServices s, Unsent shown) async {
+  bool? done; // null: it failed
   try {
-    final done = await s.signOut(expected: shown);
-    if (!done && context.mounted) await signOutFlow(context, s);
+    done = await s.signOut(expected: shown);
   } on Object {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context).field_signOut_failed),
-      ),
-    );
+    done = null;
   }
+  if (done == true || !context.mounted) return;
+  if (done == false) return signOutFlow(context, s);
+  await showNotice(context, AppLocalizations.of(context).field_signOut_failed);
 }
 
 Future<void> _sending(BuildContext context, Future<void> Function() work) {

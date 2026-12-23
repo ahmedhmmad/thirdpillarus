@@ -7,6 +7,7 @@ import { startHarness } from '../../../test/harness';
 import { publicKeyIdFromSeed, TEST_FIELD_SIGNING_KEY } from '../../config';
 import { thumbnailKey, THUMBNAIL_MAX_BYTES } from './thumbnails';
 import { publicKeyFromSeed, verifyManifest } from './signing';
+import { verifyHubToken } from './hub-token';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 const VERSION = '1.0.0';
@@ -18,7 +19,7 @@ describe('field offline package', () => {
   let gz: string, eg: string, today: string, programId: string, locationId: string;
   let n = 0;
   let issuer: string;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x2000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x2000).toString(16).padStart(12, '0')}`;
 
   /** A signed-in phone: a user, a registered device, and bearer helpers that send the device headers and the country. */
   const phone = async (roles: Array<[string, string]>, country = gz) => {
@@ -43,7 +44,7 @@ describe('field offline package', () => {
     for (let i = 0; i < 400; i++) {
       svg += `<ellipse cx="${r() * 480}" cy="${r() * 480}" rx="${5 + r() * 60}" ry="${5 + r() * 60}" fill="rgb(${(r() * 255) | 0},${(r() * 255) | 0},${(r() * 255) | 0})" opacity="${0.3 + r() * 0.6}"/>`;
     }
-    const grain = await sharp({ create: { width: 480, height: 480, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 12 } } }).png().toBuffer();
+    const grain = await sharp({ create: { width: 480, height: 480, channels: 3, background: 'gray', noise: { type: 'gaussian', mean: 128, sigma: 12 } } }).png().toBuffer();
     return sharp(Buffer.from(`${svg}</svg>`)).composite([{ input: grain, blend: 'overlay' }]).jpeg({ quality: 85 }).toBuffer();
   }
   /** Photos of random pixels at thumbnail size: they compress about as badly as an image can (a thumbnail of one is over 10 KB at quality 50). */
@@ -122,6 +123,152 @@ describe('field offline package', () => {
     locationId = (await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [gz]))[0]!.id;
   }, 120_000);
   afterAll(() => h?.stop());
+
+  it('issues a distribution PIN only to the assigned lead and locks enrollment per phone', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const second = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const base = `/api/field/distributions/${d.id}/supervisor-pin`;
+    expect((await lead.post(base)).status).toBe(403);
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2),($1,$3),($1,$4)', [d.id, lead.u.id, worker.u.id, second.u.id]);
+    expect((await worker.post(base)).status).toBe(403);
+    const result = await lead.post(base);
+    expect(result.status).toBe(201);
+    expect(/^\d{6}$/.test(result.body.pin)).toBe(true);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect((await lead.post(base)).status).toBe(409);
+    const credential = { supervisorId: lead.u.id, pin: result.body.pin };
+    const wrong = String((Number(result.body.pin) + 1) % 1000000).padStart(6, '0');
+    for (let i = 0; i < 5; i++) {
+      expect((await worker.post(base + '/enroll', { ...credential, pin: wrong })).status).toBe(i === 4 ? 423 : 403);
+    }
+    expect((await worker.post(base + '/enroll', credential)).status).toBe(423);
+    const enrolled = await second.post(base + '/enroll', credential);
+    expect(enrolled.status).toBe(200);
+    expect(enrolled.body.supervisorId).toBe(lead.u.id);
+    expect('pin' in enrolled.body).toBe(false);
+    const fresh = PackageManifestSchema.parse((await download(second,d.id)).body);
+    const { texts } = await fetchAll(second,fresh);
+    expect(JSON.parse(texts[0]!).supervisors).toEqual([{id:lead.u.id,name:expect.any(String)}]);
+    const blocked = PackageManifestSchema.parse((await download(worker,d.id)).body);
+    expect(JSON.parse((await fetchAll(worker,blocked)).texts[0]!).supervisors).toBeUndefined();
+    expect(JSON.parse(texts[0]!).hubApprovals).toBeUndefined();
+    const hub = await lead.post(`/api/field/distributions/${d.id}/package`, {hubFingerprint:'e'.repeat(64)});
+    expect(hub.status).toBe(201);
+    const chunk = (await fetchAll(lead, PackageManifestSchema.parse(hub.body))).texts[0]!;
+    expect(JSON.parse(chunk).hubApprovals).toEqual([{deviceId:second.device, supervisorId:lead.u.id}]);
+  });
+
+  it('ships country defaults and audited admin overrides inside the signed download', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const policy = async () => {
+      const m = PackageManifestSchema.parse((await download(worker,d.id)).body);
+      const {texts} = await fetchAll(worker,m);
+      expect(texts.map(sha)).toEqual(m.chunkSha256);
+      return JSON.parse(texts[0]!).fieldPolicy;
+    };
+    expect(await policy()).toEqual({hubRequired:true,supervisorPinRequired:true});
+    const admin = await h.login(await h.newUser([[gz,'system_admin']]));
+    const path = `/api/countries/${gz}/settings`;
+    const settings = {hubRequired:false,supervisorPinRequired:false};
+    await h.patch(path,admin,{settings:{hubRequired:'false'},reason:'invalid setting'}).expect(422);
+    await h.patch(path,admin,{settings,reason:'test site'}).expect(200);
+    expect(await policy()).toEqual(settings);
+    await h.patch(path,admin,{settings:{hubRequired:true,supervisorPinRequired:true},reason:'restore defaults'}).expect(200);
+  });
+
+  it('pins one assigned Android lead per distribution and never silently changes hosts', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const backup = await phone([[gz, 'country_manager']]);
+    const outsider = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const path = `/api/field/distributions/${d.id}/package`;
+    const pin = 'a'.repeat(64);
+    async function endpoint(p: Phone, hubFingerprint?: string) {
+      const response = await p.post(path, { hubFingerprint });
+      expect(response.status).toBe(201);
+      const manifest = PackageManifestSchema.parse(response.body);
+      const { texts } = await fetchAll(p, manifest);
+      expect(texts.map(sha)).toEqual(manifest.chunkSha256);
+      return JSON.parse(texts[0]!).hub;
+    }
+    expect((await lead.post(path, { hubFingerprint: pin })).status).toBe(403);
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2), ($1,$3), ($1,$4)', [d.id, lead.u.id, worker.u.id, backup.u.id]);
+    expect((await worker.post(path, { hubFingerprint: pin })).status).toBe(403);
+    const expected = { fingerprint: pin, deviceId: lead.device };
+    expect(await endpoint(lead, pin)).toEqual(expected);
+    expect(await endpoint(lead, pin)).toEqual(expected);
+    expect(await endpoint(backup, 'b'.repeat(64))).toEqual(expected);
+    expect(await endpoint(worker)).toEqual(expected);
+    expect(await endpoint(outsider)).toBeUndefined();
+  });
+
+  it('changes hub only after release and a fresh enrolled supervisor approval', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const backup = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const base = `/api/field/distributions/${d.id}`;
+    const route = base + '/supervisor-pin';
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2), ($1,$3), ($1,$4)', [d.id, lead.u.id, backup.u.id, worker.u.id]);
+    const old = '1'.repeat(64);
+    const next = '2'.repeat(64);
+    expect((await lead.post(base + '/package', { hubFingerprint: old })).status).toBe(201);
+    const issue = await lead.post(route);
+    const credential = { supervisorId: lead.u.id, pin: issue.body.pin };
+    const change = { ...credential, previous: old, fingerprint: next };
+    const transfer = route + '/takeover';
+    expect((await backup.post(route + '/enroll', credential)).status).toBe(200);
+    expect((await backup.post(transfer, change)).body.error).toBe('hub_in_use');
+    expect((await backup.post(route + '/release', { fingerprint: old })).body.error).toBe('hub_changed');
+    expect((await lead.post(route + '/release', { fingerprint: old })).status).toBe(200);
+    expect((await worker.post(transfer, change)).status).toBe(403);
+    const wrong = credential.pin === '000000' ? '000001' : '000000';
+    expect((await backup.post(transfer, { ...change, pin: wrong })).body.error).toBe('pin_denied');
+    expect((await backup.post(transfer, change)).status).toBe(200);
+    expect((await backup.post(transfer, change)).status).toBe(200); // the answer was lost: nothing changes
+    expect(await h.admin('select 1 from field_hubs where distribution_id = $1', [d.id])).toHaveLength(2);
+    const pack = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    const { texts } = await fetchAll(worker, pack);
+    expect(JSON.parse(texts[0]!).hub).toEqual({ deviceId: backup.device, fingerprint: next });
+  });
+
+  it('includes a signed staff roster only for an assigned lead', async () => {
+    const lead = await phone([[gz, 'country_manager']]);
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    async function roster(p: Phone) {
+      const m = PackageManifestSchema.parse((await download(p, d.id)).body);
+      const { texts } = await fetchAll(p, m);
+      expect(texts.map(sha)).toEqual(m.chunkSha256);
+      return JSON.parse(texts[0]!).hubStaff;
+    }
+    expect(await roster(lead)).toBeUndefined();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2), ($1,$3)', [d.id, lead.u.id, worker.u.id]);
+    expect(await roster(worker)).toBeUndefined();
+    expect(await roster(lead)).toEqual(expect.arrayContaining([
+      { id: worker.u.id, name: expect.any(String) },
+      { id: lead.u.id, name: expect.any(String) },
+    ]));
+  });
+
+  it('only assigned staff receive a hub credential bound to the downloading phone and package', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const date = (await h.admin<{ d: string }>("select to_char(current_date + 2, 'YYYY-MM-DD') as d"))[0]!.d;
+    const d = await setup(1, { date });
+    const first = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    expect(first.hubToken).toBeUndefined();
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2)', [d.id, worker.u.id]);
+    const second = PackageManifestSchema.parse((await download(worker, d.id)).body);
+    const key = publicKeyFromSeed(TEST_FIELD_SIGNING_KEY);
+    expect(verifyManifest(second, key)).toBe(true);
+    expect(verifyHubToken(second.hubToken!, {
+      countryId: gz, userId: worker.u.id, deviceId: worker.device, distributionId: d.id, packageId: second.packageId,
+    }, key)).toMatchObject({ issued: Date.parse(second.generatedAt) });
+  });
 
   it('splits 120 recipients into 3 chunks whose hashes match the manifest and whose signature verifies', async () => {
     const worker = await phone([[gz, 'case_worker']]);
@@ -282,6 +429,8 @@ describe('field offline package', () => {
     const inside = await setup(1, { date: await day(-2), status: 'pending' });
     const inside2 = await setup(1, { date: await day(14) });
     const tooOld = await setup(1, { date: await day(-3) });
+    const extended = await setup(1, { date: await day(-5) });
+    await h.admin(`update distributions set late_until = date + 6 where id = $1`, [extended.id]);
     const tooFar = await setup(1, { date: await day(15) });
     const closed = await setup(1, { status: 'pending' });
     await h.admin(`update distributions set status = 'closed' where id = $1`, [closed.id]);
@@ -292,7 +441,7 @@ describe('field offline package', () => {
 
     const ids = async (p: Phone) => ((await p.get('/api/field/distributions')).body.items as { id: string }[]).map((x) => x.id);
     const seen = await ids(worker);
-    expect(seen).toEqual(expect.arrayContaining([inside.id, inside2.id]));
+    expect(seen).toEqual(expect.arrayContaining([inside.id, inside2.id, extended.id]));
     for (const x of [tooOld, tooFar, closed, held]) expect(seen).not.toContain(x.id);
     expect(await ids(assigned)).toContain(held.id);
     expect(await ids(manager)).toContain(held.id);
@@ -321,6 +470,29 @@ describe('field offline package', () => {
       values ($1,$2,$2,'{rent,school}','v1','signature',$3, '2020-01-01') returning id`, [gz, d.heads[0]!.id, manager.u.id]);
     const { recipients } = await fetchAll(manager, (await download(manager, d.id)).body as PackageManifest);
     expect(recipients[0]!.wakalah).toEqual({ id: w!.id, scopes: ['rent', 'school'], validFrom: '2020-01-01', validTo: '9999-12-31' });
+  });
+
+  it('judges a revoked wakalah by the clock of the country: revoked just after the distribution day it still counts, though that is the same day in UTC', async () => {
+    const manager = await phone([[gz, 'country_manager']]);
+    const wakalah = async (revokedAt: string) => {
+      const d = await setup(1, { fundingSource: 'held_trust', fundRule: 'zakat_only' });
+      await h.admin(`insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, revoked_at, revoked_by, revoke_reason)
+        select $1,$2,$2,'{rent}','v1','signature',$3,'2020-01-01', ((d.date + $4::interval) at time zone 'Asia/Gaza'), $3, 'asked' from distributions d where d.id = $5`, [gz, d.heads[0]!.id, manager.u.id, revokedAt, d.id]);
+      return (await fetchAll(manager, (await download(manager, d.id)).body as PackageManifest)).recipients[0]!.wakalah;
+    };
+    expect(await wakalah('30 minutes')).toBeUndefined();
+    expect(await wakalah('1 day 30 minutes')).toMatchObject({ scopes: ['rent'] });
+  });
+
+  it('registers a hub only from a sign-in on that phone, never from the web', async () => {
+    const manager = await phone([[gz, 'country_manager']]);
+    const d = await setup(1);
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2)', [d.id, manager.u.id]);
+    const web = await h.post(`/api/field/distributions/${d.id}/package`, await h.login(manager.u), { hubFingerprint: randomUUID().replaceAll('-', '').repeat(2) })
+      .set('X-Device-Id', manager.device).set('X-App-Version', VERSION).set('x-country-id', gz);
+    expect(web.status).toBe(403);
+    expect(web.body.error).toBe('device_not_registered');
+    expect(await h.admin('select 1 from field_hubs where distribution_id = $1', [d.id])).toHaveLength(0);
   });
 
   it('serves chunks and completion only to the user and phone that made the package, within 24 hours', async () => {

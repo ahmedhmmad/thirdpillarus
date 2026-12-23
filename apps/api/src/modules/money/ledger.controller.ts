@@ -230,7 +230,12 @@ export class LedgerController {
   @ApiBody({ schema: revokePayoutBody })
   @ApiCreatedResponse({ schema: revokePayoutView })
   @ApiResponse({ status: 404, description: 'wakalah_not_found', ...refusal() })
-  @ApiResponse({ status: 409, description: 'wakalah_revoked (with revokedAt)', ...refusal({ revokedAt: ts }) })
+  @ApiResponse({
+    status: 409,
+    description: 'wakalah_revoked (with revokedAt); held_handovers_waiting (params.count): offline handovers paid from this balance wait in Needs review; '
+      + 'a Country Manager and Finance decide them first',
+    ...refusal({ revokedAt: ts, params: obj({ count: { type: 'integer' } }, ['count']) }),
+  })
   revokePayout(@Body(new ZodPipe(RevokePayoutSchema)) body: RevokePayoutInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.payouts.revokeAndPayOut(req.ctx, countryId.toLowerCase(), body);
   }
@@ -266,6 +271,11 @@ export class LedgerController {
   @Permission('ledger_record_spend', 'country')
   @Idempotent()
   @ApiBody({ schema: conversionBody })
+  @ApiResponse({
+    status: 409,
+    description: 'insufficient_balance; account_closed; held_handovers_waiting (params.count): the rest of the balance would not cover the offline handovers that wait in Needs review',
+    ...refusal({ params: obj({ count: { type: 'integer' } }, ['count']) }),
+  })
   conversion(@Body(new ZodPipe(ConversionSchema)) body: ConversionInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.ledger.convert(req.ctx, countryId.toLowerCase(), body);
   }

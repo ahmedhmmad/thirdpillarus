@@ -17,9 +17,9 @@ const pair = (first: Partial<CollectionDetailData>, second: Partial<CollectionDe
   first: coll(first), second: coll(second), decision: null,
 }) as DuplicatePairData;
 
-function show(p: DuplicatePairData, lang: 'en' | 'ar' = 'en') {
+function show(p: DuplicatePairData, lang: 'en' | 'ar' = 'en', seeFiles = true) {
   applyDocumentLang(lang);
-  return render(<I18nextProvider i18n={createI18n(lang)}><DuplicatePair pair={p} tz="UTC" lang={lang} /></I18nextProvider>);
+  return render(<I18nextProvider i18n={createI18n(lang)}><DuplicatePair pair={p} countryId="c1" seeFiles={seeFiles} tz="UTC" lang={lang} /></I18nextProvider>);
 }
 afterEach(() => { cleanup(); applyDocumentLang('en'); });
 
@@ -48,6 +48,16 @@ describe('the two handovers with their receipts', () => {
     show(pair({ mode: 'online', receipt: 'paper', files: {} }, { mode: 'online', receipt: 'signature', files: {} }));
     expect(screen.getByText(en.review.distributions.pair.receiptValue.paper)).toBeTruthy();
     expect(screen.queryAllByRole('img')).toHaveLength(0);
+  });
+  it('offers the photo and document of the handover that has them, only to staff with the records permission', () => {
+    const withFiles = pair({ files: { attachments: ['document'] } }, { files: { attachments: ['family_photo'] } });
+    show(withFiles);
+    expect(within(screen.getByTestId('handover-first')).getByRole('button', { name: en.distributions.files.document })).toBeTruthy();
+    expect(within(screen.getByTestId('handover-first')).queryByRole('button', { name: en.distributions.files.family_photo })).toBeNull();
+    expect(within(screen.getByTestId('handover-second')).getByRole('button', { name: en.distributions.files.family_photo })).toBeTruthy();
+    cleanup();
+    show(withFiles, 'en', false);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
   it('reads right to left in Arabic with Latin digits', () => {
     const { container } = show(p, 'ar');

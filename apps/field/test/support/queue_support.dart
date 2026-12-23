@@ -114,6 +114,41 @@ Future<int> queueLostStub(
   return id;
 }
 
+/// A handover this phone sent without getting an answer, as Confirm leaves it.
+Future<void> openAttempt(
+  AppDatabase db, {
+  required int n,
+  String owner = 'u1',
+  String ownerName = 'Amina R.',
+  String recipient = 'r1',
+  String? receipt,
+}) => db
+    .into(db.attempts)
+    .insert(
+      AttemptsCompanion.insert(
+        collectionId: uuid(n),
+        distributionId: dId,
+        recipientId: recipient,
+        ownerUserId: owner,
+        countryId: 'c1',
+        bodyJson: jsonEncode({
+          'id': uuid(n),
+          'recipientId': recipient,
+          'method': 'scan',
+          'mode': 'offline',
+          'deviceTime': '2026-12-20T09:00:00.000Z',
+          'collectedByPersonId': 'p-$recipient',
+          'identityChecked': true,
+          'receipt': ?receipt,
+          'deviceId': 'dev',
+        }),
+        stationName: const Value('Hall A'),
+        staffName: Value(ownerName),
+        toServer: const Value(true),
+        createdAt: DateTime(2026, 12, 20, 11),
+      ),
+    );
+
 /// Writes the bytes of a receipt file under [root] and adds its row.
 Future<StoredFile> addFile(
   AppDatabase db,

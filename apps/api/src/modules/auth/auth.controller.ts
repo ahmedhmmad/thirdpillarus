@@ -1,15 +1,22 @@
 import { Body, Controller, HttpCode, Inject, Post, Req, Res, UnauthorizedException, ForbiddenException } from '@nestjs/common';
-import { ApiBody, ApiCreatedResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { QueueAccess } from './session.guard';
 import { ExchangeSchema, type ExchangeInput } from '@bms/shared';
 import { toSchema } from '../distributions/distributions.openapi';
 import { Authenticated, Public } from '../../platform/permission';
-import { FieldError } from '../field/field.errors';
+import { deviceRevoked, deviceWipe, FieldError, queueSigninDenied } from '../field/field.errors';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { buildCookie, cookieDomainFromEnv, CSRF_COOKIE, SESSION_COOKIE } from './auth.config';
 import type { AuthedRequest } from './session.guard';
 import { csrfFor, SessionService } from './session.service';
 
 type Res = { append(name: string, value: string): void };
+const QueueExchange = z.object({
+  idToken: z.string().min(1).max(16384),
+  deviceId: z.string().uuid(),
+  itemIds: z.array(z.string().uuid()).min(1).max(1000),
+}).strict();
 
 const domain = cookieDomainFromEnv();
 const cookie = (name: string, value: string, httpOnly: boolean, maxAge?: number): string =>
@@ -42,7 +49,23 @@ export class AuthController {
     return { userId: r.userId };
   }
 
-  @Post('logout')
+  @Post('queue-exchange') @Public()
+  @ApiBody({ schema: toSchema(QueueExchange) })
+  @ApiCreatedResponse({
+    description: 'A bearer token that can only send the listed items (and their files) from this phone. It ends at sign-out or after ten minutes.',
+    schema: { type: 'object', required: ['userId', 'token'], properties: { userId: { type: 'string', format: 'uuid' }, token: { type: 'string' } } },
+  })
+  @ApiResponse({ status: 403, description: 'device_revoked (the caller\'s own phone), queue_signin_denied (anything else)' })
+  @ApiResponse({ status: 410, description: 'device_wipe (the caller\'s own phone)' })
+  async queueExchange(@Body(new ZodPipe(QueueExchange)) body: z.infer<typeof QueueExchange>): Promise<{ userId: string; token: string }> {
+    const r = await this.sessions.openQueue(body.idToken, body.deviceId, [...new Set(body.itemIds)]);
+    if (r.kind === 'wipe') throw deviceWipe();
+    if (r.kind === 'revoked') throw deviceRevoked();
+    if (r.kind !== 'ok') throw queueSigninDenied();
+    return { userId: r.userId, token: r.token };
+  }
+
+  @Post('logout') @QueueAccess('logout')
   @HttpCode(201)
   @Authenticated()
   @ApiCreatedResponse({ schema: { type: 'object', properties: { ok: { type: 'boolean' } } } })

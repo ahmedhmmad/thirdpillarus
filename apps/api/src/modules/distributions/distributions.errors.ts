@@ -16,9 +16,16 @@ export const DISTRIBUTION_ERRORS = {
   partner_not_linked: { status: 422, params: ['partnerName', 'programName'] },
   not_eligible_for_fund: { status: 422, params: ['names'] },
   no_wakalah_for_distribution: { status: 422, params: ['names'] },
+  held_handovers_waiting: { status: 409, params: ['names', 'count'] },
   insufficient_balance: { status: 409, params: ['names'] },
   distribution_closed: { status: 409, params: ['needsPermission'] },
   distribution_cancelled: { status: 409, params: [] },
+  // The day itself: only the staff list changes, unless a lead makes an emergency edit with a reason
+  distribution_live: { status: 409, params: ['needsPermission'] },
+  emergency_not_live: { status: 409, params: [] },
+  emergency_date_past: { status: 422, params: ['minDate'] },
+  date_fixed_collected: { status: 409, params: ['date'] },
+  cancel_collected: { status: 409, params: [] },
   person_deceased: { status: 422, params: ['names'] },
   staff_not_assigned: { status: 403, params: ['distributionRef'] },
   household_in_distribution: { status: 409, params: ['householdRef'] },
@@ -59,6 +66,10 @@ export const DISTRIBUTION_ERRORS = {
   sheet_removed: { status: 409, params: [] },
   partner_document_not_owned: { status: 422, params: [] },
   distribution_not_found: { status: 404, params: [] },
+  // Assigned staff, and the photos and documents taken at a handover
+  staff_required: { status: 422, params: [] },
+  staff_without_permission: { status: 422, params: ['names'] },
+  collection_file_not_found: { status: 404, params: [] },
   // Close and reopen (Task 9)
   pending_rate_events: { status: 409, params: ['count'] },
   already_closed: { status: 409, params: [] },

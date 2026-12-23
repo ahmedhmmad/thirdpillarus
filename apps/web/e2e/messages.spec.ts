@@ -159,6 +159,8 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await assign.getByLabel(L.messages.assign.household, { exact: true }).selectOption('hh1');
       await expect(assign.getByRole('checkbox')).not.toBeChecked();
       await check();
+      // The sidebar is sticky, so a full-page picture depends on where the clicks above left the scroll: start from the top.
+      await page.evaluate(() => window.scrollTo(0, 0));
       await snap(page, `messages-replies-${lang}-1280`, { fullPage: true });
     });
   });

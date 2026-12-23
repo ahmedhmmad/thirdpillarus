@@ -21,7 +21,7 @@ export interface DistributionForm {
   fundRule: FundRule;
   /** "Pay from each family's held zakat" (a mockup gap): only with Zakat only. */
   heldTrust: boolean;
-  /** Held-trust only: the staff who may record collections. */
+  /** Who works at the distribution: they can use the main phone and the supervisor PIN. For held zakat, only they record collections. */
   staffIds: string[];
   unit: RecipientUnit;
   currency: CurrencyCode;
@@ -57,8 +57,7 @@ export function toCreatePayload(f: DistributionForm): CreateDistributionInput {
     programId: f.programId, title: f.title.trim(), status: f.status === 'scheduled' ? 'scheduled' : 'pending', date: f.date,
     ...(f.startTime ? { startTime: f.startTime } : {}), ...(f.endTime ? { endTime: f.endTime } : {}), ...(f.lateUntil ? { lateUntil: f.lateUntil } : {}),
     locationId: f.locationId, fundRule: f.fundRule, fundingSource: f.fundRule === 'zakat_only' && f.heldTrust ? 'held_trust' : 'pool',
-    unit: f.unit, currency: f.currency, items: items(f), disclaimerEn: f.disclaimerEn.trim(), disclaimerAr: f.disclaimerAr.trim(),
-    ...(f.fundRule === 'zakat_only' && f.heldTrust ? { staffIds: f.staffIds } : {}),
+    unit: f.unit, currency: f.currency, items: items(f), disclaimerEn: f.disclaimerEn.trim(), disclaimerAr: f.disclaimerAr.trim(), staffIds: f.staffIds,
   };
 }
 
@@ -68,8 +67,7 @@ export function toUpdatePayload(f: DistributionForm, withItems: boolean): Update
     title: f.title.trim(), status: f.status, date: f.date,
     ...(f.startTime ? { startTime: f.startTime } : {}), ...(f.endTime ? { endTime: f.endTime } : {}), ...(f.lateUntil ? { lateUntil: f.lateUntil } : {}),
     locationId: f.locationId, disclaimerEn: f.disclaimerEn.trim(), disclaimerAr: f.disclaimerAr.trim(),
-    ...(withItems ? { items: items(f) } : {}),
-    ...(f.fundRule === 'zakat_only' && f.heldTrust ? { staffIds: f.staffIds } : {}),
+    ...(withItems ? { items: items(f) } : {}), staffIds: f.staffIds,
   };
 }
 

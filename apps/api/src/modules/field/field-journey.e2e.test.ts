@@ -31,7 +31,7 @@ describe('field journey', () => {
   let worker: Session, manager: Session, issuer: string;
   const inC = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
   const idem = <T extends { set(k: string, v: string): T }>(r: T) => r.set('Idempotency-Key', randomUUID());
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x9000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x9000).toString(16).padStart(12, '0')}`;
 
   /** A signed-in phone: a user, a registered device, bearer helpers with the device headers and the country. */
   const phone = async () => {

@@ -29,7 +29,7 @@ describe('reversalErrorText', () => {
   it('same_approver says both approvals are needed, from two people, which one is done and which one is missing', () => {
     const e = new ApiError(403, { error: 'same_approver', approvedSide: 'manager', missingRole: 'finance' });
     expect(say(en, e)).toBe('This reversal needs both a Country Manager and a Finance approval, from two different people. You already approved it as Country Manager; a different person with Finance access must approve the other side.');
-    expect(say(ar, e)).toMatch(/مدير البلد.*المالية/s);
+    expect(say(ar, e)).toMatch(/مدير الدولة.*المالية/s);
     const other = new ApiError(403, { error: 'same_approver', approvedSide: 'finance', missingRole: 'country_manager' });
     expect(say(en, other)).toMatch(/approved it as Finance; a different person with Country Manager access/);
   });

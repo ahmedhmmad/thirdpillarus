@@ -1,0 +1,6 @@
+<resources>
+    <string name="field_app_name">الركيزة الثالثة</string>
+    <string name="field_hub_channel">الهاتف الرئيسي</string>
+    <string name="field_hub_on">هذا الهاتف هو الهاتف الرئيسي</string>
+    <string name="field_hub_keep">الهواتف الأخرى تستخدمه الآن. أبقِ نقطة الاتصال مشغّلة ولا تغلق التطبيق.</string>
+</resources>

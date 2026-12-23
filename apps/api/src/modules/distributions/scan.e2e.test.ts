@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startHarness, type Session } from '../../../test/harness';
@@ -68,6 +68,13 @@ describe('scan resolution', () => {
     expect(res.body).toMatchObject({ result: 'on_list', recipient: { householdRef: f.ref, displayName: 'Amal', size: 1, fund: 'zakat', status: 'waiting', items: [{ kind: 'cash', amount: '100.00' }] } });
     expect(res.body.recipient.mayReceive).toEqual([{ name: 'Amal', note: 'head_of_household' }]);
     expect(res.body.recipient.collector).toEqual({ id: f.head, name: 'Amal' });
+    const tokenHash = createHash('sha256').update(tok, 'utf8').digest('hex');
+    const resolve = (body: object) => inC(h.post('/api/distributions/' + d.id + '/scan', worker, body));
+    const hashed = await resolve({ tokenHash, stationId: d.stations[0]!.id }).expect(200);
+    expect(hashed.body).toEqual(res.body);
+    await resolve({ tokenHash: 'A'.repeat(64) }).expect(422);
+    await resolve({ tokenHash: 'abc' }).expect(422);
+    await resolve({ tokenHash, token: tok }).expect(422);
     expect(await logRows(d.id)).toHaveLength(0);
     const text = JSON.stringify(res.body);
     for (const k of ['idNumber', 'idLast4', 'phone', 'medical', 'secret']) expect(text).not.toContain(k);
@@ -197,7 +204,7 @@ describe('scan resolution', () => {
     const d = await dist();
     const f = await household('Rania', true);
     const tok = await family(f.hh);
-    const made = await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { token: tok, reason: 'outside_area', note: 'Lives in Khan Younis' })).expect(201);
+    const made = await inC(h.post(`/api/distributions/${d.id}/scan-denials`, worker, { tokenHash: createHash('sha256').update(tok).digest('hex'), reason: 'outside_area', note: 'Lives in Khan Younis' })).expect(201);
     const [row] = await h.admin<{ result: string; household_id: string; reason: string; token_hash: Buffer; staff_user_id: string }>(`select result, household_id, reason, token_hash, staff_user_id from scan_log where distribution_id = $1 and result = 'denied'`, [d.id]);
     expect(row).toMatchObject({ result: 'denied', household_id: f.hh, reason: 'outside_area: Lives in Khan Younis' });
     expect(JSON.stringify(row)).not.toContain(tok.slice(4));
