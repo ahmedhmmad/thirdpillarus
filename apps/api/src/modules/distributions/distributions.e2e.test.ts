@@ -115,6 +115,92 @@ describe('distributions', () => {
     expect(up.body.stations).toHaveLength(2);
   });
 
+  describe('assigned staff', () => {
+    const patch = (id: string, b: object, s = worker) => inC(h.patch(`/api/distributions/${id}`, s, b), gz);
+    const ids = (r: { body: { staff: { userId: string }[] } }) => r.body.staff.map((x) => x.userId).sort();
+    const changes = async (id: string) => (await h.admin<{ context: { countryId: string; added: string[]; removed: string[] } }>(
+      `select context from audit_log where action = 'distribution_staff_changed' and context->>'distributionId' = $1 order by id`, [id])).map((r) => r.context);
+
+    it.each([
+      ['food parcels', { items: [{ kind: 'food_parcel', money: { amount: '30.00', currency: 'ILS' } }] }],
+      ['zakat from the pool', { fundRule: 'zakat_only' }],
+      ['held zakat', { fundRule: 'zakat_only', fundingSource: 'held_trust' }],
+    ])('are stored and returned for %s, and can change while it is running', async (_name, o) => {
+      const [a, b, c] = [await h.newUser([[gz, 'case_worker']]), await h.newUser([[gz, 'country_manager']]), await h.newUser([[gz, 'case_worker']])];
+      const d = await create(worker, { ...o, staffIds: [a.id, b.id, a.id] }).expect(201);
+      expect(d.body.status).toBe('scheduled');
+      expect(ids(d)).toEqual([a.id, b.id].sort());
+      const up = await patch(d.body.id, { staffIds: [b.id, c.id] }).expect(200);
+      expect(ids(up)).toEqual([b.id, c.id].sort());
+      expect(ids(await inC(h.get(`/api/distributions/${d.body.id}`, worker), gz).expect(200))).toEqual([b.id, c.id].sort());
+      // sending the same list again, as the form does, records no change
+      await patch(d.body.id, { title: 'Same staff', staffIds: [c.id, b.id] }).expect(200);
+      const log = await changes(d.body.id);
+      expect(log.map((x) => ({ ...x, added: [...x.added].sort() }))).toEqual([
+        { countryId: gz, distributionId: d.body.id, added: [a.id, b.id].sort(), removed: [] },
+        { countryId: gz, distributionId: d.body.id, added: [c.id], removed: [a.id] },
+      ]);
+    });
+
+    it('are optional, except for held zakat', async () => {
+      const a = (await h.newUser([[gz, 'case_worker']])).id;
+      const d = await create(worker).expect(201);
+      expect(d.body.staff).toEqual([]);
+      await patch(d.body.id, { staffIds: [a] }).expect(200);
+      expect((await patch(d.body.id, { staffIds: [] }).expect(200)).body.staff).toEqual([]);
+      const held = { fundRule: 'zakat_only', fundingSource: 'held_trust' };
+      for (const o of [{}, { staffIds: [] }]) expect((await create(worker, { ...held, ...o }).expect(422)).body).toMatchObject({ error: 'staff_required', params: {} });
+      const h1 = await create(worker, { ...held, staffIds: [a] }).expect(201);
+      expect((await patch(h1.body.id, { staffIds: [] }).expect(422)).body.error).toBe('staff_required');
+      expect(ids(await inC(h.get(`/api/distributions/${h1.body.id}`, worker), gz).expect(200))).toEqual([a]);
+    });
+
+    it('must hold the distributions permission in the country: the refusal names who does not and who can give it', async () => {
+      const ok = (await h.newUser([[gz, 'case_worker']])).id;
+      const finance = await h.newUser([[gz, 'finance']]);
+      const unticked = await h.newUser([[gz, 'case_worker']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'distributions','revoke')`, [unticked.id, gz]);
+      const elsewhere = await h.newUser([[wb, 'case_worker']]);
+      const left = await h.newUser([[gz, 'case_worker']]);
+      await h.admin(`update users set deactivated_at = now() where id = $1`, [left.id]);
+      const d = await create(worker).expect(201);
+      for (const u of [finance, unticked, elsewhere, left]) {
+        const [{ name_en: name }] = (await h.admin<{ name_en: string }>(`select name_en from users where id = $1`, [u.id])) as [{ name_en: string }];
+        for (const r of [await create(worker, { staffIds: [ok, u.id] }).expect(422), await patch(d.body.id, { staffIds: [ok, u.id] }).expect(422)]) {
+          expect(r.body).toMatchObject({ error: 'staff_without_permission', params: { names: name } });
+          expect(r.body.message).toMatch(/System Admin/);
+        }
+      }
+      expect((await inC(h.get(`/api/distributions/${d.body.id}`, worker), gz).expect(200)).body.staff).toEqual([]);
+    });
+
+    it('decide who can be the hub and issue a supervisor PIN on the phone, for a food distribution too', async () => {
+      const lead = await h.newUser([[gz, 'country_manager']]);
+      const device = randomUUID();
+      const token = await h.loginField(lead, device);
+      const phone = (path: string, b: object) => h.withOrigin(h.http().post(path)).set('Authorization', `Bearer ${token}`).set('X-Device-Id', device).set('X-App-Version', '1.0.0').set('x-country-id', gz).send(b);
+      await phone('/api/field/devices', { deviceId: device, platform: 'android', model: 'Pixel', osVersion: '14', appVersion: '1.0.0' }).expect(201);
+      const [{ d: date }] = (await h.admin<{ d: string }>(`select to_char((now() at time zone 'Asia/Gaza')::date, 'YYYY-MM-DD') as d`)) as [{ d: string }];
+      const d = (await create(worker, { date, items: [{ kind: 'food_parcel', money: { amount: '30.00', currency: 'ILS' } }] }).expect(201)).body;
+      const field = `/api/field/distributions/${d.id}`;
+      const host = () => phone(`${field}/package`, { hubFingerprint: 'c'.repeat(64) });
+      expect((await host().expect(403)).body.error).toBe('hub_registration_denied');
+      expect((await phone(`${field}/supervisor-pin`, {}).expect(403)).body.error).toBe('field_not_assigned');
+      await patch(d.id, { staffIds: [lead.id] }).expect(200);
+      await host().expect(201);
+      expect((await phone(`${field}/supervisor-pin`, {}).expect(201)).body.pin).toMatch(/^\d{6}$/);
+    });
+
+    it('someone assigned earlier who has since lost the permission does not block other changes, and can be taken off', async () => {
+      const [a, b] = [(await h.newUser([[gz, 'case_worker']])).id, (await h.newUser([[gz, 'case_worker']])).id];
+      const d = await create(worker, { staffIds: [a] }).expect(201);
+      await h.admin(`update users set deactivated_at = now() where id = $1`, [a]);
+      expect(ids(await patch(d.body.id, { title: 'New title', staffIds: [a, b] }).expect(200))).toEqual([a, b].sort());
+      expect(ids(await patch(d.body.id, { staffIds: [b] }).expect(200))).toEqual([b]);
+      await patch(d.body.id, { staffIds: [a, b] }).expect(422);
+    });
+  });
+
   it('refuses a change after close with 409 distribution_closed and says to ask a Country Manager to reopen', async () => {
     const d = (await create(worker).expect(201)).body;
     await h.admin(`update distributions set status = 'closed', closed_at = now() where id = $1`, [d.id]);

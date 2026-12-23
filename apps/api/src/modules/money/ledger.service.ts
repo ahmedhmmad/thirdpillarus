@@ -8,7 +8,7 @@ import {
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { RatesService } from '../rates/rates.service';
-import { MoneyCheckError, mapLedgerError } from './money.errors';
+import { HeldHandoversWaiting, MoneyCheckError, mapLedgerError } from './money.errors';
 
 /** Plan call 9: person kinds (cached balance, never negative) and organization kinds (per country and currency). */
 export type AccountKind = 'held' | 'payout_due' | 'zakat_received' | 'zakat_paid_out' | 'fx';
@@ -81,6 +81,19 @@ export function toBalances(rows: AccountBalanceRow[]): BalanceView[] {
   return [...out.values()];
 }
 
+/**
+ * Held zakat that was handed over offline and still waits for its decision (field_held_journals): the money is gone but the
+ * balance does not show it yet. In one currency, or in all of them (then only `count` means something).
+ */
+export async function waitingHandovers(tx: Kysely<DB>, personId: string, currency?: CurrencyCode): Promise<{ count: number; minor: bigint }> {
+  const r = await sql<{ n: number; minor: string }>`
+    select count(*)::int as n, coalesce(sum(e.amount_minor), 0)::text as minor
+    from field_held_journals j join assistance_events e on e.id = j.event_id
+    where j.state in ('held', 'approved') and e.person_id = ${personId}::uuid
+      and (${currency ?? null}::text is null or e.currency = ${currency ?? null}::text)`.execute(tx);
+  return { count: r.rows[0]!.n, minor: BigInt(r.rows[0]!.minor) };
+}
+
 const D = Decimal.clone({ precision: 50, rounding: Decimal.ROUND_HALF_EVEN });
 // The deferred balance triggers of 0031 and the reversal match of 0032; fired at the end of post() so an unbalanced or
 // unmatched journal fails there, not at commit.
@@ -94,6 +107,7 @@ export class LedgerService {
    * Posts one journal in the caller's transaction. Locks every person account it touches (ordered by id, through
    * app.lock_ledger_accounts) before inserting entries, so concurrent postings on one account queue. An overdraft is
    * 409 insufficient_balance and a closed account 409 account_closed; an unbalanced journal is a programming error.
+   * Taking held zakat that waiting offline handovers already gave out is 409 held_handovers_waiting.
    */
   async post(tx: Kysely<DB>, _ctx: RequestCtx, j: PostInput): Promise<{ journalId: string }> {
     try {
@@ -111,6 +125,8 @@ export class LedgerService {
       const personAccounts = [...new Set(accounts.filter((_, i) => PERSON_KINDS.has(j.lines[i]!.kind)))].sort();
       if (personAccounts.length) await sql`select app.lock_ledger_accounts(${personAccounts}::uuid[])`.execute(tx);
 
+      if (j.kind !== 'reversal') await this.refuseWaiting(tx, j);
+
       const ins = await sql<{ id: string }>`
         insert into ledger_journals (country_id, kind, person_id, event_id, reverses_journal_id, donor_ref, source_ref, scope, rate_id, memo)
         values (${country}::uuid, ${j.kind}, ${j.personId}::uuid, ${j.eventId ?? null}::uuid, ${j.reversesJournalId ?? null}::uuid,
@@ -125,6 +141,26 @@ export class LedgerService {
       return { journalId };
     } catch (e) {
       throw mapLedgerError(e);
+    }
+  }
+
+  /**
+   * With the accounts locked: a line that takes held zakat leaves enough for the handovers that still wait. Posting one of those
+   * handovers is not asked (the first one decided is paid first), nor is a correction (a reversal).
+   */
+  private async refuseWaiting(tx: Kysely<DB>, j: PostInput): Promise<void> {
+    if (j.eventId && (await sql`select 1 from field_held_journals where event_id = ${j.eventId}::uuid`.execute(tx)).rows.length) return;
+    for (const l of j.lines) {
+      if (l.kind !== 'held' || l.money.minor >= 0n) continue;
+      const personId = l.personId ?? j.personId;
+      const waiting = await waitingHandovers(tx, personId, l.money.currency);
+      if (waiting.count === 0) continue;
+      const b = await sql<{ b: string }>`
+        select balance_minor::text as b from ledger_accounts
+        where person_id = ${personId}::uuid and kind = 'held' and currency = ${l.money.currency}::char(3)`.execute(tx);
+      const left = BigInt(b.rows[0]?.b ?? '0') + l.money.minor;
+      // below zero the balance itself is too small, whatever waits
+      if (left >= 0n && left < waiting.minor) throw new HeldHandoversWaiting(waiting.count);
     }
   }
 
@@ -273,7 +309,7 @@ export class LedgerService {
              to_char((w.revoked_at at time zone c.time_zone)::date, 'YYYY-MM-DD') as revoked_on
       from wakalah_authorizations w join countries c on c.id = w.country_id
       where w.person_id = ${personId}::uuid and w.valid_from <= ${on}::date and (w.valid_until is null or w.valid_until >= ${on}::date)
-        and (w.revoked_at is null or w.revoked_at::date > ${on}::date)
+        and (w.revoked_at is null or (w.revoked_at at time zone c.time_zone)::date > ${on}::date)
       order by w.id
       for share of w`.execute(tx);
     const covering = r.rows.filter((w) => w.covers);

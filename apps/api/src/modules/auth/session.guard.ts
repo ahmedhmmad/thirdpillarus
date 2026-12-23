@@ -1,10 +1,10 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
 import { PUBLIC_KEY } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { parseCookies, SESSION_COOKIE } from './auth.config';
-import { FieldError } from '../field/field.errors';
+import { deviceRevoked, queueSigninDenied } from '../field/field.errors';
 import { SessionService } from './session.service';
 
 const queueAccess = Symbol('queueAccess');
@@ -46,13 +46,11 @@ export class SessionGuard implements CanActivate {
     if (!session) throw new UnauthorizedException();
     if (session.queueItems) {
       const action = this.reflector.get<Action | undefined>(queueAccess, context.getHandler());
-      if (!action || !bearer || req.headers['x-device-id'] !== session.deviceId) throw new ForbiddenException();
+      if (!action || !bearer || req.headers['x-device-id'] !== session.deviceId) throw queueSigninDenied();
       req.queueItems = session.queueItems;
     }
     // A revoked or wiping phone's session (it can sign in again) reaches only the field routes, where the field guard tells it what to do.
-    if (session.deviceBlocked && !(req.url ?? '').startsWith('/api/field/')) {
-      throw new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.');
-    }
+    if (session.deviceBlocked && !(req.url ?? '').startsWith('/api/field/')) throw deviceRevoked();
     req.sessionToken = token;
     req.sessionDeviceId = session.deviceId;
     req.bearer = !cookieToken;

@@ -9,7 +9,7 @@ describe('devices and the field guard', () => {
   let h: Awaited<ReturnType<typeof startHarness>>;
   let gz: string, eg: string;
   let n = 0;
-  const id = () => `00000000-0000-4000-8000-${String(++n + 0x100).toString(16).padStart(12, '0')}`;
+  const id = () => `00000000-0000-4000-8000-${(++n + 0x100).toString(16).padStart(12, '0')}`;
   beforeAll(async () => {
     h = await startHarness();
     gz = h.country('GZ');
@@ -210,6 +210,17 @@ describe('devices and the field guard', () => {
       // registering is also refused for an old app
       expect((await bearer(p.token).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
       expect((await bearer(p.token, undefined, null).post('/api/field/devices', reg(p.deviceId, '1.0.0'))).status).toBe(426);
+    });
+
+    it('answers for the phone of the sign-in only: a revoked phone cannot name another phone of the same person', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const spare = id();
+      await h.admin(`insert into devices (id, user_id, platform, model, os_version, app_version) values ($1,$2,'android','Pixel','14',$3)`, [spare, p.u.id, VERSION]);
+      await h.admin(`update devices set revoked_at = now(), revoked_by = $2, revoke_reason = 'lost' where id = $1`, [p.deviceId, p.u.id]);
+      expect((await bearer(p.token, p.deviceId).get('/api/field/config')).body.error).toBe('device_revoked');
+      const other = await bearer(p.token, spare).get('/api/field/config');
+      expect(other.status).toBe(403);
+      expect(other.body.error).toBe('device_not_registered');
     });
 
     it('does not touch another user phone: they get device_not_registered and the owner row is unchanged', async () => {

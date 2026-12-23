@@ -4,7 +4,7 @@ import { uuidSchema } from '@bms/shared';
 import { minAppVersionFromEnv } from '../../config';
 import type { AuthedRequest } from '../auth/session.guard';
 import { DevicesService } from './devices.service';
-import { FieldError } from './field.errors';
+import { deviceRevoked, deviceWipe, FieldError } from './field.errors';
 
 export const FIELD_MODE_KEY = 'bms:field-mode';
 /**
@@ -77,6 +77,8 @@ export class FieldClientGuard implements CanActivate {
     // Queue requests must come from the recording session's phone. The header alone
     // cannot distinguish two devices registered to the same staff member.
     if (mode === 'queue' && (!req.bearer || req.sessionDeviceId !== id)) throw notRegistered();
+    // A phone's sign-in speaks for that phone only: otherwise a revoked phone could name another phone of the same person.
+    if (req.sessionDeviceId && req.sessionDeviceId !== id) throw notRegistered();
     const passthrough = mode === 'passthrough' || mode === 'queue';
     // Passthrough routes (sync, files, wipe confirmation) accept a phone without a readable version; the version is then not recorded.
     if (!passthrough && version === null) throw needsUpdate();
@@ -85,8 +87,8 @@ export class FieldClientGuard implements CanActivate {
     if (!state) throw notRegistered();
     req.device = { id, userId: state.userId, revoked: state.revoked, wipe: state.wipe, outdated };
     if (passthrough) return true;
-    if (state.wipe) throw new FieldError('device_wipe', 'This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.');
-    if (state.revoked) throw new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent. Ask a Country Manager or System Admin to restore access or give you another phone.');
+    if (state.wipe) throw deviceWipe();
+    if (state.revoked) throw deviceRevoked();
     if (outdated) throw needsUpdate();
     return true;
   }

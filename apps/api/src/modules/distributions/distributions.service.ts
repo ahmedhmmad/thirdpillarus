@@ -7,7 +7,7 @@ import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FILE_STORE, type FileStore } from '../families/file-store';
-import { collectionFileLinks, type CollectionFileLinks } from './collection-files';
+import { collectionFileLinks, type AttachmentKind, type CollectionFileLinks } from './collection-files';
 import { OutboxService } from '../messaging/outbox.service';
 import { DistributionError } from './distributions.errors';
 import { queueReminders, rescheduleReminders } from './reminders';
@@ -32,7 +32,9 @@ export interface HouseholdDistributionView {
   fundRule: string;
   recipient: { id: string; personId: string | null; status: string };
   items: ItemView[];
-  /** Five-minute links to the handover's signature and thumbprint photo, for a viewer who holds `records` (empty otherwise, and until uploaded). */
+  /** The handover that stands for this recipient, for a viewer who holds `records` (null otherwise, and before the handover): what its photos and documents are opened by. */
+  collectionId: string | null;
+  /** Five-minute links to that handover's signature and thumbprint photo, and the photos and documents added to it, for a viewer who holds `records` (empty otherwise, and until uploaded). */
   files: CollectionFileLinks;
 }
 export interface StaffView { id: string; name: string }
@@ -85,7 +87,7 @@ export interface DistributionView extends DistributionRow {
   pendingRateCount: number;
   allocationRun: number;
   createdAt: string;
-  /** Signature or thumbprint files declared by a collection that have not reached the server (reversed collections left out). */
+  /** Files (signature, thumbprint, family photo, document) declared by a collection that have not reached the server (reversed collections left out). */
   filesPendingCount: number;
   /** The files still missing when a Country Manager closed the distribution anyway; empty otherwise. */
   filesMissing: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' | 'family_photo' | 'document' }[];
@@ -175,7 +177,6 @@ export class DistributionsService {
       }
       await this.assertLocation(tx, countryId, input.locationId);
       const items = input.items.map((it, i) => ({ it, minor: minorOf(it.money, input.currency, ['items', String(i), 'money']) }));
-      await this.assertStaff(tx, countryId, input.staffIds ?? []);
       const ref = (await sql<{ r: string }>`select app.next_distribution_ref(${countryId}::uuid) as r`.execute(tx)).rows[0]!.r;
       const id = (await sql<{ id: string }>`insert into distributions
           (country_id, ref_code, program_id, title, status, date, start_time, end_time, late_until, location_id, fund_rule, funding_source, unit, currency, disclaimer_en, disclaimer_ar, created_by)
@@ -186,7 +187,7 @@ export class DistributionsService {
         await sql`insert into distribution_items (distribution_id, kind, amount_minor, item, quantity)
           values (${id}::uuid, ${it.kind}, ${minor.toString()}::bigint, ${it.item ?? null}, ${it.quantity ?? null})`.execute(tx);
       }
-      for (const u of input.staffIds ?? []) await sql`insert into distribution_staff (distribution_id, user_id) values (${id}::uuid, ${u}::uuid)`.execute(tx);
+      await this.saveStaff(tx, countryId, id, input.fundingSource, input.staffIds ?? []);
       // items are only writable while pending (0037 guard), so the requested status is applied last
       if (input.status !== 'pending') await sql`update distributions set status = ${input.status} where id = ${id}::uuid`.execute(tx);
       await queueReminders(tx, this.outbox, id);
@@ -205,7 +206,6 @@ export class DistributionsService {
       const late = input.lateUntil ?? cur.late_until;
       if (late !== null && late < date) throw invalid('The late-collection date cannot be before the distribution date.', ['lateUntil']);
       if (input.locationId !== undefined) await this.assertLocation(tx, countryId, input.locationId);
-      if (input.staffIds !== undefined) await this.assertStaff(tx, countryId, input.staffIds);
       if (input.items !== undefined) {
         assertItems(input.items);
         if (d.status !== 'pending' || Number(cur.recipients) > 0) {
@@ -218,10 +218,7 @@ export class DistributionsService {
             values (${id}::uuid, ${it.kind}, ${minor.toString()}::bigint, ${it.item ?? null}, ${it.quantity ?? null})`.execute(tx);
         }
       }
-      if (input.staffIds !== undefined) {
-        await sql`delete from distribution_staff where distribution_id = ${id}::uuid`.execute(tx);
-        for (const u of input.staffIds) await sql`insert into distribution_staff (distribution_id, user_id) values (${id}::uuid, ${u}::uuid)`.execute(tx);
-      }
+      if (input.staffIds !== undefined) await this.saveStaff(tx, countryId, id, d.funding_source, input.staffIds);
       await sql`update distributions set
           title = coalesce(${input.title ?? null}, title),
           status = coalesce(${input.status ?? null}, status),
@@ -278,11 +275,11 @@ export class DistributionsService {
         from distribution_recipients r join distributions d on d.id = r.distribution_id join programs p on p.id = d.program_id
         where r.country_id = ${countryId}::uuid and r.household_id = ${householdId}::uuid and r.status <> 'removed' and d.status in ('pending', 'scheduled', 'closed')
         order by d.date desc, d.id limit 50`.execute(tx)).rows;
-      // the handover that stands for each recipient: the accepted one (not a duplicate, not reversed)
+      // the handover that stands for each recipient: the accepted one, or a second one when that was reversed
       const byRecipient = new Map<string, string>();
       if (withFiles && rows.length > 0) {
-        const cs = (await sql<{ id: string; recipient_id: string }>`select id, recipient_id from collection_events
-          where recipient_id = any (${rows.map((r) => r.recipient_id)}::uuid[]) and not duplicate and not reversed`.execute(tx)).rows;
+        const cs = (await sql<{ id: string; recipient_id: string }>`select distinct on (recipient_id) id, recipient_id from collection_events
+          where recipient_id = any (${rows.map((r) => r.recipient_id)}::uuid[]) and not reversed order by recipient_id, duplicate, received_at`.execute(tx)).rows;
         for (const c of cs) byRecipient.set(c.recipient_id, c.id);
       }
       const links = await collectionFileLinks(tx, this.fileStore, [...byRecipient.values()]);
@@ -290,6 +287,7 @@ export class DistributionsService {
         id: r.id, refCode: r.ref_code, title: r.title, status: r.status, date: r.date, lateUntil: r.late_until, programId: r.program_id,
         programNameAr: r.program_ar, programNameEn: r.program_en, currency: r.currency, unit: r.unit, fundRule: r.fund_rule,
         recipient: { id: r.recipient_id, personId: r.person_id, status: r.recipient_status },
+        collectionId: byRecipient.get(r.recipient_id) ?? null,
         files: links.get(byRecipient.get(r.recipient_id) ?? '') ?? {},
         items: r.items.map((i) => ({
           id: i.id, kind: i.kind, money: { amount: Money.fromMinor(BigInt(i.amount_minor), r.currency).toString(), currency: r.currency }, item: i.item, quantity: i.quantity,
@@ -300,14 +298,33 @@ export class DistributionsService {
 
   /** Active users who hold `distributions` in the country: by their role, with the changes made for them alone. */
   staff(ctx: RequestCtx, countryId: string): Promise<StaffView[]> {
-    return withTx(ctx, async (tx) => (await sql<{ id: string; name_en: string; roles: Role[]; changes: PermissionOverride[] }>`
+    return withTx(ctx, (tx) => this.eligibleStaff(tx, countryId));
+  }
+
+  /** The link behind one photo or document of a handover. Like a family document, every opening writes a `document_view` audit row. */
+  collectionFileUrl(ctx: RequestCtx, countryId: string, distributionId: string, collectionId: string, kind: AttachmentKind): Promise<{ url: string }> {
+    return withTx(ctx, async (tx) => {
+      const f = (await sql<{ s3_key: string; household_id: string }>`select f.s3_key, c.household_id
+        from collection_files f join collection_events c on c.id = f.collection_id
+        where f.country_id = ${countryId}::uuid and f.distribution_id = ${distributionId}::uuid and f.collection_id = ${collectionId}::uuid
+          and f.kind = ${kind} and f.uploaded_at is not null`.execute(tx)).rows[0];
+      if (!f) {
+        throw new DistributionError('collection_file_not_found', 'There is no such photo or document for this handover yet. If one was taken, it is still on the phone that recorded the handover: ask the staff member who recorded it to connect that phone to the internet, then try again.');
+      }
+      await sql`select app.audit_business('document_view', null, ${JSON.stringify({ collectionId, distributionId, householdId: f.household_id, countryId, kind, area: 'distribution' })}::jsonb)`.execute(tx);
+      return { url: await this.fileStore.presignGet(f.s3_key, `${kind}.jpg`) };
+    });
+  }
+
+  private async eligibleStaff(tx: Kysely<DB>, countryId: string): Promise<StaffView[]> {
+    return (await sql<{ id: string; name_en: string; roles: Role[]; changes: PermissionOverride[] }>`
       select u.id, u.name_en, array_agg(r.role) as roles,
         coalesce((select jsonb_agg(jsonb_build_object('permission', o.permission, 'effect', o.effect)) from user_permission_overrides o
           where o.user_id = u.id and o.country_id = ${countryId}::uuid), '[]') as changes
       from users u join user_country_roles r on r.user_id = u.id
       where r.country_id = ${countryId}::uuid and u.deactivated_at is null group by u.id, u.name_en order by u.name_en, u.id`.execute(tx)).rows
       .filter((u) => effectivePermissions(u.roles, u.changes).includes('distributions'))
-      .map((u) => ({ id: u.id, name: u.name_en })));
+      .map((u) => ({ id: u.id, name: u.name_en }));
   }
 
   get(ctx: RequestCtx, countryId: string, id: string): Promise<DistributionView> {
@@ -359,11 +376,27 @@ export class DistributionsService {
     }
   }
 
-  private async assertStaff(tx: Kysely<DB>, countryId: string, userIds: string[]): Promise<void> {
-    if (userIds.length === 0) return;
-    const ok = (await sql<{ n: string }>`select count(distinct user_id)::text as n from user_country_roles
-      where country_id = ${countryId}::uuid and user_id = any (${[...new Set(userIds)]}::uuid[])`.execute(tx)).rows[0]!.n;
-    if (Number(ok) !== new Set(userIds).size) throw invalid('Every assigned staff member must have a role in this country.', ['staffIds']);
+  /**
+   * Replaces the assigned staff. Only people being added are checked: someone assigned earlier who has since left the country or
+   * lost the permission does not block another change, and can be taken off.
+   */
+  private async saveStaff(tx: Kysely<DB>, countryId: string, id: string, fundingSource: string, userIds: string[]): Promise<void> {
+    if (fundingSource === 'held_trust' && userIds.length === 0) {
+      throw new DistributionError('staff_required', 'A distribution paid from held zakat needs at least one assigned staff member, because only they and Country Managers can record its collections. Choose at least one person, then save again.');
+    }
+    const before = (await sql<{ user_id: string }>`select user_id from distribution_staff where distribution_id = ${id}::uuid`.execute(tx)).rows.map((r) => r.user_id);
+    const added = [...new Set(userIds)].filter((u) => !before.includes(u));
+    const removed = before.filter((u) => !userIds.includes(u));
+    if (added.length === 0 && removed.length === 0) return;
+    const eligible = new Set((await this.eligibleStaff(tx, countryId)).map((s) => s.id));
+    const refused = added.filter((u) => !eligible.has(u));
+    if (refused.length > 0) {
+      const names = (await sql<{ name: string }>`select coalesce(name_en, email) as name from users where id = any (${refused}::uuid[]) order by 1`.execute(tx)).rows.map((r) => r.name).join(', ');
+      throw new DistributionError('staff_without_permission', `These people cannot be assigned, because they do not have the Edit distributions permission in this country or their account is closed: ${names}. Choose other staff, or ask a System Admin to give them the permission.`, { names });
+    }
+    await sql`delete from distribution_staff where distribution_id = ${id}::uuid and user_id = any (${removed}::uuid[])`.execute(tx);
+    for (const u of added) await sql`insert into distribution_staff (distribution_id, user_id) values (${id}::uuid, ${u}::uuid)`.execute(tx);
+    await sql`select app.audit_business('distribution_staff_changed', null, ${JSON.stringify({ countryId, distributionId: id, added, removed })}::jsonb)`.execute(tx);
   }
 
   private async funding(tx: Kysely<DB>, id: string, currency: CurrencyCode): Promise<FundingView[]> {

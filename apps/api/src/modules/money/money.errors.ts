@@ -1,10 +1,38 @@
-import { ConflictException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, HttpException, UnprocessableEntityException } from '@nestjs/common';
 import { pgCode } from '../../platform/errors';
 
 /** 422 with a stable error code, e.g. `no_wakalah`, `no_rate`, and the structured fields the web needs for its text. */
 export class MoneyCheckError extends UnprocessableEntityException {
   constructor(readonly code: string, message: string, fields: Record<string, unknown> = {}) {
     super({ error: code, ...fields, message });
+  }
+}
+
+/** Every refusal of a held-zakat decision (`review.money.err`), its status and the fields that come beside `error` and `message`. */
+export const HELD_ERRORS = {
+  held_review_state: { status: 409, fields: ['state'] },
+  held_duplicate_open: { status: 409, fields: [] },
+  held_not_eligible: { status: 409, fields: [] },
+  held_no_wakalah: { status: 409, fields: [] },
+  held_same_approver: { status: 403, fields: [] },
+  insufficient_balance: { status: 409, fields: [] },
+  account_closed: { status: 409, fields: [] },
+} as const satisfies Record<string, { status: number; fields: readonly string[] }>;
+
+export class HeldReviewError extends HttpException {
+  constructor(readonly code: keyof typeof HELD_ERRORS, message: string, fields: Record<string, unknown> = {}) {
+    super({ error: code, ...fields, message }, HELD_ERRORS[code].status);
+  }
+}
+
+/** 409: held zakat that waiting handovers already gave to the family cannot be spent again or paid out. */
+export class HeldHandoversWaiting extends ConflictException {
+  constructor(readonly count: number) {
+    super({
+      error: 'held_handovers_waiting', params: { count },
+      message: `${count} handover(s) paid from this person's held zakat still wait for a decision, and their money is still in the balance, so nothing was posted. `
+        + 'A Country Manager decides them in Needs review, and Finance posts the approved ones. Then try again.',
+    });
   }
 }
 

@@ -23,17 +23,20 @@ export function issueHubToken(scope: StaffScope, issued: number, end: number, se
   return body + '.' + sign(null, Buffer.from(body), privateKeyFromSeed(seed)).toString('base64');
 }
 
-export function verifyHubToken(token: string, scope: StaffScope, now: number, publicKey: string): boolean {
-  if (token.length > 512 || !Number.isSafeInteger(now)) return false;
+/**
+ * The time window of a token this server signed for exactly this scope, or null. The server never compares the window with the
+ * present: a handover made in time often arrives after the day is over. The sync compares it with the handover's own time.
+ */
+export function verifyHubToken(token: string, scope: StaffScope, publicKey: string): { issued: number; expires: number } | null {
+  if (token.length > 512) return null;
   const fields = token.split('.');
-  if (fields.length !== 9 || fields.slice(0, 6).join('.') !== prefix(scope)) return false;
+  if (fields.length !== 9 || fields.slice(0, 6).join('.') !== prefix(scope)) return null;
   const issued = Number(fields[6]);
   const expires = Number(fields[7]);
-  if (!Number.isSafeInteger(issued) || !Number.isSafeInteger(expires) ||
-      issued > now || now >= expires || expires - issued > maxAge) return false;
+  if (!Number.isSafeInteger(issued) || !Number.isSafeInteger(expires) || expires <= issued || expires - issued > maxAge) return null;
   const signature = Buffer.from(fields[8]!, 'base64');
   const raw = Buffer.from(publicKey, 'base64');
-  if (raw.length !== 32 || signature.length !== 64 || signature.toString('base64') !== fields[8]) return false;
+  if (raw.length !== 32 || signature.length !== 64 || signature.toString('base64') !== fields[8]) return null;
   const spki = Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), raw]);
-  return verify(null, Buffer.from(fields.slice(0, 8).join('.')), createPublicKey({ key: spki, format: 'der', type: 'spki' }), signature);
+  return verify(null, Buffer.from(fields.slice(0, 8).join('.')), createPublicKey({ key: spki, format: 'der', type: 'spki' }), signature) ? { issued, expires } : null;
 }

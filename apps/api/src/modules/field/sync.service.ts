@@ -1,7 +1,7 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
-  CollectionInputObject, SyncItemSchema, type CollectionInput, type SyncResult,
+  CollectionInputObject, fieldPolicy, HandoverApprovalsSchema, SYNC_FLAGS, SyncItemSchema, type CollectionInput, type SyncResult,
 } from '@bms/shared';
 import { z } from 'zod';
 import { pgCode } from '../../platform/errors';
@@ -23,8 +23,8 @@ import { verifyHubToken } from './hub-token';
  * `deviceId` (the batch names the phone), so that one item that cannot be accepted never makes the whole batch fail validation.
  */
 const SyncCollectionSchema = CollectionInputObject.extend({
-  identityChecked: z.boolean().optional(), deviceId: z.string().uuid().optional(), supervisorId: z.string().uuid().optional(),
-});
+  identityChecked: z.boolean().optional(), deviceId: z.string().uuid().optional(),
+}).merge(HandoverApprovalsSchema);
 const ItemSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('collection'), distributionId: z.string().uuid(), collection: SyncCollectionSchema }),
   SyncItemSchema.options[1],
@@ -46,8 +46,21 @@ export const SyncEnvelopeSchema = z.object({
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
 
 interface DeviceFacts { ownerId: string; revoked: boolean; ownerDeactivated: boolean }
-interface DistFacts { countryId: string; locked: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean; ownerMayRecord: boolean }
+/** `ctx`: the sender's request, which also covers the distribution's country when this phone downloaded its list before losing it. */
+interface DistFacts { ctx: RequestCtx; countryId: string; locked: boolean; hubRequired: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean }
 type ItemResult = SyncResult['items'][number];
+type RelayItem = Extract<z.output<typeof ItemSchema>, { type: 'hub_collection' }>;
+/** Who made a handover, on which phone, and what the server knows about them. */
+interface Author { staffUserId: string; deviceId: string; review: boolean; source: DistFacts }
+
+/** Two honest clocks may differ by this much (the same as the clock-gap rule of a collection ahead of the server). */
+const CLOCK_SLACK_MS = 10 * 60_000;
+
+/** The database cannot be reached or is shutting down (SQLSTATE 08, 53, 57P; or no answer from the driver). */
+function databaseGone(e: unknown): boolean {
+  const { code = '', message = '' } = (e ?? {}) as { code?: string; message?: string };
+  return /^(08|53|57P)/.test(code) || /^(ECONN|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN)/.test(code) || /^(Connection terminated|timeout exceeded when trying to connect)/.test(message);
+}
 
 @Injectable()
 export class SyncService {
@@ -83,7 +96,7 @@ export class SyncService {
     return { items };
   }
 
-  private async item(ctx: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown): Promise<ItemResult> {
+  private async item(sender: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown): Promise<ItemResult> {
     const envelope = raw as SyncEnvelope['items'][number];
     const id = (envelope.type === 'assistance' ? envelope.assistance : envelope.type === 'scan_denial' ? envelope.denial : envelope.collection)!.id;
     const parsed = ItemSchema.safeParse(raw);
@@ -94,11 +107,13 @@ export class SyncService {
     }
     const item = parsed.data;
     try {
-      const d = await this.facts(ctx, dists, batch.deviceId, item.distributionId);
+      const d = await this.facts(sender, dists, batch.deviceId, item.distributionId);
       if (!d) {
         return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
       }
-      if (!d.mayRecord) return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } };
+      const ctx = d.ctx;
+      // a relay stands on the registration of the hub and on its author's credential, so a host who lost the permission still hands it in, for review
+      if (!d.mayRecord && item.type !== 'hub_collection') return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } };
       if (item.type === 'collection' && item.collection.deviceId && item.collection.deviceId !== batch.deviceId) {
         return { id, status: 'rejected', error: 'device_not_registered', params: {} };
       }
@@ -109,47 +124,39 @@ export class SyncService {
         }
         const result = await this.assistance.log(ctx, d.countryId, item.assistance.event, {
           id, deviceId: batch.deviceId, distributionId: item.distributionId, recipientId: item.assistance.recipientId,
-          review: device.revoked || device.ownerDeactivated || d.locked,
+          ...(item.assistance.deviceTime ? { deviceTime: item.assistance.deviceTime } : {}),
+          review: [
+            ...(device.revoked ? ['device_revoked' as const] : []), ...(device.ownerDeactivated ? ['staff_deactivated' as const] : []),
+            ...(d.locked ? ['country_locked' as const] : []),
+          ],
         });
-        return { id, status: result.replayed ? 'replay' : 'accepted',
-          ...(result.flags.includes('needs_review') ? { flags: ['needs_review' as const] } : {}) };
+        const flags = SYNC_FLAGS.filter((f) => (f === 'clock_gap' ? result.clockGap : result.flags.includes(f)));
+        return { id, status: result.replayed ? 'replay' : 'accepted', ...(flags.length ? { flags } : {}) };
       }
 
       const input = item.collection as CollectionInput;
-      let staffUserId = device.ownerId;
-      let deviceId = batch.deviceId;
-      let review = device.revoked || device.ownerDeactivated || d.locked;
-      let source = d;
-      if (item.type === 'hub_collection') {
-        const { staffId, packageId, token } = item.relay;
-        const origin = input.deviceId;
-        const denied: ItemResult = { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'distributions', needsRole: rolesWith('distributions') } };
-        if (!origin || input.mode !== 'offline' || ctx.userId !== device.ownerId || !d.lead ||
-            !verifyHubToken(token, { countryId: d.countryId, distributionId: item.distributionId,
-              userId: staffId, deviceId: origin, packageId }, Date.now(), publicKeyFromSeed(this.settings.signingKey))) return denied;
-        // Keep the existing device-management boundary. A token alone never
-        // gives another staff member permission to submit a colleague's work.
-        const author = await withTx(ctx, async (tx) => (await sql<{ revoked: boolean; owner_deactivated: boolean; pulled: Date }>`
-          select a.revoked, a.owner_deactivated, coalesce(p.last_pulled_at, p.generated_at) as pulled
-          from app.field_sync_device(${origin}::uuid) a
-          join field_packages p on p.user_id = a.owner_id
-          join field_hubs h on h.distribution_id = p.distribution_id and h.country_id = p.country_id
-            and h.user_id = ${ctx.userId}::uuid and h.device_id = ${batch.deviceId}::uuid
-          where a.owner_id = ${staffId}::uuid and p.id = ${packageId}::uuid and p.device_id = ${origin}::uuid
-            and p.country_id = ${d.countryId}::uuid and p.distribution_id = ${item.distributionId}::uuid
-            and exists (select 1 from distribution_staff s where s.distribution_id = p.distribution_id and s.user_id = ${ctx.userId}::uuid)
-            and exists (select 1 from distribution_staff s where s.distribution_id = p.distribution_id and s.user_id = a.owner_id)
-        `.execute(tx)).rows[0]);
-        if (!author || !await this.perms.can(staffId, d.countryId, 'distributions')) return denied;
-        staffUserId = staffId;
-        deviceId = origin;
-        review ||= author.revoked || author.owner_deactivated;
-        source = { ...d, pulledAt: author.pulled, lead: await this.perms.can(staffId, d.countryId, 'approve_overrides') };
-      }
+      const author = item.type === 'hub_collection'
+        ? await this.relayed(ctx, batch.deviceId, d, item)
+        : { staffUserId: device.ownerId, deviceId: batch.deviceId, review: false, source: d };
+      const { staffUserId, deviceId, source } = author;
+      let review = author.review || device.revoked || device.ownerDeactivated || d.locked;
       review ||= await this.revokedAfterPull(ctx, source, item.distributionId, input);
-      const supervisorId = item.collection.supervisorId;
-      const offline: OfflineOptions = { staffUserId, deviceId, batchId: batch.batchId, review,
-        ...(supervisorId ? { supervisorId } : {}) };
+      // An approval counts while the supervisor still is one for this distribution and is enrolled on the phone; otherwise someone looks at it.
+      const approves = (supervisor: string) => withTx(ctx, async (tx) =>
+        (await sql<{ ok: boolean }>`select app.field_pin_approves(${item.distributionId}::uuid, ${deviceId}::uuid, ${supervisor}::uuid) as ok`.execute(tx)).rows[0]!.ok);
+      const { supervisorId, hubBypassBy } = item.collection;
+      if (supervisorId) review ||= !await approves(supervisorId);
+      let bypass: Pick<OfflineOptions, 'recorded'> = {};
+      if (hubBypassBy && d.hubRequired) {
+        const verified = await approves(hubBypassBy);
+        review ||= !verified;
+        bypass = { recorded: async (tx) => {
+          await sql`select app.audit_business('field_hub_bypass', 'Handover saved without the hub, approved by a supervisor',
+            jsonb_build_object('countryId', ${d.countryId}::uuid, 'distributionId', ${item.distributionId}::uuid, 'collectionId', ${id}::uuid,
+              'deviceId', ${deviceId}::uuid, 'supervisorId', ${hubBypassBy}::uuid, 'verified', ${verified}::boolean))`.execute(tx);
+        } };
+      }
+      const offline: OfflineOptions = { staffUserId, deviceId, batchId: batch.batchId, review, downloaded: source.pulledAt !== null, ...(supervisorId ? { supervisorId } : {}), ...bypass };
       const r = await this.collections.record(ctx, d.countryId, item.distributionId, input, { lead: source.lead }, offline);
       const flags: Array<'needs_review' | 'clock_gap'> = [];
       if (r.needsReview) flags.push('needs_review');
@@ -160,28 +167,62 @@ export class SyncService {
         const body = e.getResponse() as { error?: string; params?: Record<string, unknown> };
         return { id, status: 'rejected', error: body.error ?? 'rejected', params: body.params ?? {} };
       }
-      // Data the database refuses (a reference that does not exist) belongs to this item alone; anything else (a lost connection,
-      // a deadlock) fails the request, which is safe to send again because every item is idempotent.
+      // Data the database refuses (a reference that does not exist) will not pass the next time either.
       const code = pgCode(e) ?? '';
       if (code.startsWith('22') || code.startsWith('23')) {
         this.log.warn(`sync item ${id} refused by the database (${code})`);
         return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: 'a record it points to does not exist' } };
       }
-      throw e;
+      // Without a database no item can be answered: the request fails, and is safe to send again because every item is idempotent.
+      if (databaseGone(e)) throw e;
+      // Anything else (a deadlock, a fault of the server) stays with this item, so it never holds back the rest of the batch. Nothing of
+      // it was saved. Only its id, its type and the kind of error are logged: a message may carry the data of a person.
+      this.log.error(`sync item ${id} (${item.type}) failed: ${e instanceof Error ? e.name : 'unknown'} ${code}`.trim());
+      return { id, status: 'retry', error: 'sync_item_failed', params: {} };
     }
   }
 
-  /** What the sender may do in the distribution's country, and what the phone last knew. Null when the distribution is not in the sender's countries. */
-  private async facts(ctx: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, distributionId: string): Promise<DistFacts | null> {
+  /**
+   * The author of a handover that this phone accepted while it was the hub. The credential in the item was signed by this server when
+   * that person downloaded the list: it proves who they were, on which phone, and that they were on the staff. Whatever changed since
+   * (its time or the registration of the hub ended, the person left) sends the handover to review, because the aid was already given.
+   */
+  private async relayed(ctx: RequestCtx, hubDevice: string, d: DistFacts, item: RelayItem): Promise<Author> {
+    const { staffId, packageId, token } = item.relay;
+    const { deviceId, deviceTime, mode } = item.collection;
+    if (!deviceId || mode !== 'offline') throw new FieldError('sync_item_invalid', 'Only a handover made offline, with the phone that made it, can be sent by a hub.', { problem: 'collection.mode: not_offline' });
+    const scope = { countryId: d.countryId, distributionId: item.distributionId, userId: staffId, deviceId, packageId };
+    const valid = verifyHubToken(token, scope, publicKeyFromSeed(this.settings.signingKey));
+    if (!valid) throw new FieldError('relay_not_verified', 'The server could not verify who made this handover, so it was not taken from the hub. It is also saved on the phone that made it: ask that staff member to connect their phone to the internet and send it.');
+    const author = await withTx(ctx, async (tx) => (await sql<{ replaced: boolean; revoked: boolean; deactivated: boolean; assigned: boolean; pulled_at: Date | null }>`
+      select * from app.field_relay_author(${item.distributionId}::uuid, ${hubDevice}::uuid, ${staffId}::uuid, ${deviceId}::uuid, ${packageId}::uuid)`.execute(tx)).rows[0]);
+    if (!author) throw new FieldError('hub_not_registered', 'This phone was never registered as the hub of this distribution, so it cannot send the handovers of other staff. Ask them to connect their own phones to the internet and send them.');
+    const at = Date.parse(deviceTime);
+    const inTime = at >= valid.issued - CLOCK_SLACK_MS && at < valid.expires && at <= Date.now() + CLOCK_SLACK_MS;
+    return {
+      staffUserId: staffId, deviceId,
+      review: !inTime || !d.mayRecord || author.replaced || author.revoked || author.deactivated || !author.assigned || !await this.perms.can(staffId, d.countryId, 'distributions'),
+      // on the staff when the list was downloaded, which is what a held-zakat distribution asks of whoever records
+      source: { ...d, pulledAt: author.pulled_at, lead: true },
+    };
+  }
+
+  /**
+   * What the sender may do in the distribution's country, and what the phone last knew. Null when the distribution is not in the
+   * sender's countries and this phone never downloaded it for them.
+   */
+  private async facts(sender: RequestCtx, cache: Map<string, DistFacts | null>, deviceId: string, distributionId: string): Promise<DistFacts | null> {
     if (cache.has(distributionId)) return cache.get(distributionId)!;
-    const row = await withTx(ctx, async (tx) => (await sql<{ country_id: string; locked: boolean; pulled: Date | null }>`
-      select d.country_id, c.locked_at is not null as locked,
+    const downloaded = await withTx(sender, async (tx) => (await sql<{ country: string | null }>`select app.field_download_country(${distributionId}::uuid, ${deviceId}::uuid) as country`.execute(tx)).rows[0]!.country);
+    const ctx = downloaded && !sender.countryIds.includes(downloaded) ? { ...sender, countryIds: [...sender.countryIds, downloaded] } : sender;
+    const row = await withTx(ctx, async (tx) => (await sql<{ country_id: string; code: string; settings: Record<string, unknown>; locked: boolean; pulled: Date | null }>`
+      select d.country_id, c.code, c.settings, c.locked_at is not null as locked,
              (select coalesce(p.last_pulled_at, p.generated_at) from field_packages p
                where p.distribution_id = d.id and p.device_id = ${deviceId}::uuid order by p.generated_at desc limit 1) as pulled
       from distributions d join countries c on c.id = d.country_id where d.id = ${distributionId}::uuid`.execute(tx)).rows[0]);
     const facts: DistFacts | null = row
       ? {
-        countryId: row.country_id, locked: row.locked, pulledAt: row.pulled,
+        ctx, countryId: row.country_id, locked: row.locked, hubRequired: fieldPolicy(row.code, row.settings).hubRequired, pulledAt: row.pulled,
         mayRecord: await this.perms.can(ctx.userId, row.country_id, 'distributions'),
         lead: await this.perms.can(ctx.userId, row.country_id, 'approve_overrides'),
       }

@@ -3,6 +3,8 @@ import { sql, type Kysely, type RawBuilder } from 'kysely';
 import { Money, type CurrencyCode, type RecordWakalahInput, type WakalahScope, type WakalahTerms } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { waitingHandovers } from '../money/ledger.service';
+import { HeldHandoversWaiting } from '../money/money.errors';
 
 export interface WakalahRow {
   id: string;
@@ -157,7 +159,8 @@ export class WakalahService {
    * row it relies on (LedgerService.requireWakalah), so a receipt and a revocation of that row never interleave.
    * `othersActive` (ruling R24): another wakalah of the person is not revoked and not ended (valid_until null or on or
    * after today in the country), including one that starts later. With `refuseHeld`, revoking the last one while any
-   * held balance is above zero is 409 held_balance.
+   * held balance is above zero is 409 held_balance, and while offline handovers paid from it wait for their decision
+   * 409 held_handovers_waiting (as the payout does): a closed account could never pay for them.
    */
   async revokeIn(
     tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, reason: string, opts: { refuseHeld: boolean },
@@ -187,6 +190,8 @@ export class WakalahService {
           where person_id = ${personId}::uuid and kind = 'held' and balance_minor > 0 order by currency`.execute(tx);
         if (now.rows.length) throw heldBalance(now.rows.map((a) => ({ currency: a.currency, amount: Money.fromMinor(BigInt(a.balance), a.currency).toString() })));
       }
+      const waiting = await waitingHandovers(tx, personId);
+      if (waiting.count > 0) throw new HeldHandoversWaiting(waiting.count);
     }
     const r = await sql<DbRow>`
       update wakalah_authorizations set revoked_at = now(), revoked_by = ${ctx.userId}::uuid, revoke_reason = ${reason}

@@ -9,10 +9,10 @@ import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
 import { AssistanceService, type AssistanceEventView, type DistributionItemView } from '../money/assistance.service';
-import { mapLedgerError } from '../money/money.errors';
+import { HeldHandoversWaiting, mapLedgerError } from '../money/money.errors';
 import { COLLECTION_FILE_TYPES, collectionFileKey } from './collection-files';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
-import { assertOfflineAllowed, assertReceipt, OFFLINE_CONFLICT_REASON, ReviewTrail, type OfflineOptions } from './offline-policy';
+import { assertOfflineAllowed, clockGap, OFFLINE_CONFLICT_REASON, reviewReceipt, ReviewTrail, type OfflineOptions } from './offline-policy';
 import { CLOSED_MESSAGE, lockOpenDistribution } from './distributions.service';
 import { RecipientsService, type RecipientRow } from './recipients.service';
 
@@ -69,6 +69,7 @@ const toView = (c: CollRow): CollectionView => ({
 /** Refusals that are also written to scan_log (when the recipient is known), in a statement that commits even though the request fails. */
 const LOGGED: ReadonlySet<DistributionErrorCode> = new Set([
   'already_collected', 'not_started', 'collection_window_closed', 'not_eligible_for_fund', 'no_wakalah_for_distribution', 'insufficient_balance',
+  'held_handovers_waiting',
   'station_reason_required', 'recipient_not_waiting', 'identity_not_checked', 'held_duplicate_blocked', 'staff_not_assigned', 'collector_not_in_household',
   'not_a_duplicate', 'not_scheduled', 'no_head_of_household',
 ]);
@@ -194,13 +195,15 @@ export class CollectionsService {
       const events = await this.eventsOf(tx, prior.id);
       return { collection: toView(prior), events, replay: true, needsReview: events.some((e) => e.flags.includes('needs_review')) };
     }
-    if (d.status === 'cancelled') throw new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.');
-    if (d.status === 'closed') throw new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' });
+    if (d.status === 'cancelled') {
+      review.instead('distribution_cancelled', () => new DistributionError('distribution_cancelled', 'This distribution was cancelled, so nothing can be collected. Create a new distribution instead.'));
+    }
+    if (d.status === 'closed') review.instead('distribution_closed', () => new DistributionError('distribution_closed', CLOSED_MESSAGE, { needsPermission: 'approve_overrides' }));
 
     const holdJournal = !!off && input.mode === 'offline' && d.funding_source === 'held_trust';
     if (!holdJournal) assertOfflineAllowed(off, d.funding_source);
     if (holdJournal) review.holdJournal();
-    await assertReceipt(tx, off, distributionId, input.receipt);
+    await reviewReceipt(tx, off, review, distributionId, input.receipt);
     if (input.identityChecked !== true) {
       throw new DistributionError('identity_not_checked', 'Confirm that the person at the table matches the record (photo or ID) before recording the collection; nothing was saved.');
     }
@@ -212,9 +215,9 @@ export class CollectionsService {
         throw new DistributionError('held_duplicate_blocked', 'A second collection cannot be recorded on a distribution paid from held zakat, because that would spend the family\'s held zakat twice. Ask Finance to record the spend on the ledger page if it is really owed.');
       }
     }
-    await this.assertAssigned(tx, ctx, d, caller);
+    await this.assertAssigned(tx, ctx, d, caller, off?.downloaded ? review : undefined);
     if (d.status === 'pending') {
-      throw new DistributionError('not_scheduled', 'This distribution is still pending, so collections cannot be recorded yet. Ask whoever manages it to schedule it first.');
+      review.instead('not_scheduled', () => new DistributionError('not_scheduled', 'This distribution is still pending, so collections cannot be recorded yet. Ask whoever manages it to schedule it first.'));
     }
     // Offline, a conflict with an accepted collection is saved as a duplicate and reaches the collected-twice review.
     const conflict = off !== undefined && !opts.duplicate && r.status === 'collected';
@@ -230,7 +233,7 @@ export class CollectionsService {
       const first = (await sql<{ at: Date; station: string; staff: string }>`
         select ce.received_at as at, s.name as station, u.name_en as staff
         from collection_events ce join distribution_stations s on s.id = ce.station_id join users u on u.id = ce.staff_user_id
-        where ce.recipient_id = ${r.id}::uuid and not ce.duplicate and not ce.reversed order by ce.received_at limit 1`.execute(tx)).rows[0];
+        where ce.recipient_id = ${r.id}::uuid and not ce.reversed order by ce.duplicate, ce.received_at limit 1`.execute(tx)).rows[0];
       throw new DistributionError('already_collected',
         `This family already collected${first ? ` at ${first.at.toISOString()} at ${first.station}, recorded by ${first.staff}` : ''}. Only a Country Manager can override a second collection; ask them if it is needed.`,
         { at: first?.at.toISOString() ?? '', stationName: first?.station ?? r.station_name, staffName: first?.staff ?? '' });
@@ -249,7 +252,7 @@ export class CollectionsService {
     }
     // A handover made on a phone is late by the day it was made (its clock), unless that clock is far off; then by the day it arrived.
     const gap = (await sql<{ gap: boolean; day: string }>`
-      select (${input.deviceTime}::timestamptz < now() - interval '72 hours' or ${input.deviceTime}::timestamptz > now() + interval '10 minutes') as gap,
+      select ${clockGap(input.deviceTime)} as gap,
              to_char((${input.deviceTime}::timestamptz at time zone c.time_zone)::date, 'YYYY-MM-DD') as day
       from countries c where c.id = ${countryId}::uuid`.execute(tx)).rows[0]!;
     const late = off && !gap.gap ? gap.day > d.date : d.today > d.date;
@@ -269,17 +272,12 @@ export class CollectionsService {
       if (off) {
         const country = (await sql<{code: string; settings: Record<string, unknown>}>`
           select code,settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
-        const supervisor = off.supervisorId && (await sql<{name: string}>`
-          select u.name_en as name from field_pin_enrollments e
-          join users u on u.id = e.supervisor_id and u.deactivated_at is null
-          join distribution_staff s on s.distribution_id = e.distribution_id and s.user_id = u.id
-          where e.distribution_id = ${distributionId}::uuid and e.device_id = ${off.deviceId}::uuid
-            and e.supervisor_id = ${off.supervisorId}::uuid and e.enrolled_at is not null
-        `.execute(tx)).rows[0];
-        if (supervisor) {
+        const approved = off.supervisorId && (await sql<{ ok: boolean }>`
+          select app.field_pin_approves(${distributionId}::uuid, ${off.deviceId}::uuid, ${off.supervisorId}::uuid) as ok`.execute(tx)).rows[0]!.ok;
+        if (approved) {
           await sql`select app.audit_business('field_pin_used','Offline station override',
-            jsonb_build_object('distributionId',${distributionId}::uuid,'collectionId',${input.id}::uuid,
-              'deviceId',${off.deviceId}::uuid,'supervisorId',${off.supervisorId}::uuid,'supervisorName',${supervisor.name}::text))`.execute(tx);
+            jsonb_build_object('countryId',${countryId}::uuid,'distributionId',${distributionId}::uuid,'collectionId',${input.id}::uuid,
+              'deviceId',${off.deviceId}::uuid,'supervisorId',${off.supervisorId}::uuid))`.execute(tx);
         } else if (off.supervisorId || fieldPolicy(country.code, country.settings).supervisorPinRequired) {
           review.missingApproval();
         }
@@ -300,12 +298,15 @@ export class CollectionsService {
     const total = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
     const heldTrust = d.funding_source === 'held_trust';
     // The aid is for the person on the list: the child on a person distribution, else the living head of household. With no
-    // living head the fund and zakat eligibility would be decided on someone the aid is not for, so refuse instead.
-    const beneficiary = d.unit === 'person' && r.person_id
+    // living head the fund and zakat eligibility would be decided on someone the aid is not for: refused online.
+    let beneficiary = d.unit === 'person' && r.person_id
       ? r.person_id
       : (await sql<{ id: string }>`select id from persons where household_id = ${r.household_id}::uuid and role_in_household = 'head' and not deceased order by created_at, id limit 1`.execute(tx)).rows[0]?.id;
     if (!beneficiary) {
-      throw new DistributionError('no_head_of_household', `The household ${r.ref ?? ''} has no living head of household on record, so the fund and zakat eligibility cannot be decided and nothing was recorded. A case worker needs to record who the head of household is first.`.replace('  ', ' '), { householdRef: r.ref ?? '' });
+      review.instead('no_head_of_household', () => new DistributionError('no_head_of_household', `The household ${r.ref ?? ''} has no living head of household on record, so the fund and zakat eligibility cannot be decided and nothing was recorded. A case worker needs to record who the head of household is first.`.replace('  ', ' '), { householdRef: r.ref ?? '' }));
+      // Offline the aid is already given: it is the aid of the head who died since, or, with no head on record, of the member who took it.
+      beneficiary = (await sql<{ id: string }>`select id from persons where household_id = ${r.household_id}::uuid and role_in_household = 'head' order by created_at desc, id limit 1`.execute(tx)).rows[0]?.id
+        ?? input.collectedByPersonId;
     }
     const who = (await sql<{ name: string }>`select coalesce(name_ar, name_en, '') as name from persons where id = ${beneficiary}::uuid`.execute(tx)).rows[0]?.name || (r.ref ?? 'this family');
 
@@ -383,10 +384,15 @@ export class CollectionsService {
           item, eventDate: d.date, fund, fundingSource: heldTrust ? 'held_trust' : 'pool',
           ...(duplicate ? { duplicate: true, duplicateReason } : {}),
           ...(holdJournal ? { holdJournal: true } : {}),
-          ...(review.needed ? { needsReview: true } : {}), ...(unverifiedZakat ? { unverifiedZakat: true } : {}),
+          ...(review.needed ? { needsReview: true, reviewReasons: [...review.reasons] } : {}), ...(unverifiedZakat ? { unverifiedZakat: true } : {}),
         }));
       }
     } catch (e) {
+      if (e instanceof HeldHandoversWaiting) {
+        throw new DistributionError('held_handovers_waiting',
+          `${who} has ${e.count} earlier handover(s) paid from held zakat that still wait for a decision, and what is left would not cover this one, so nothing was recorded. A Country Manager decides them in Needs review, and Finance posts the approved ones; then record this again.`,
+          { names: who, count: e.count });
+      }
       const mapped = mapLedgerError(e) as { getResponse?: () => { error?: string } };
       if (mapped?.getResponse?.().error === 'insufficient_balance') {
         throw new DistributionError('insufficient_balance', `${who} no longer has enough held zakat for this distribution, so nothing was recorded. Finance can record a receipt for them, or pay them another way.`, { names: who });
@@ -397,6 +403,7 @@ export class CollectionsService {
       await sql`update distribution_recipients set status = 'collected' where id = ${r.id}::uuid`.execute(tx);
       await sql`update distributions set recipients_collected = recipients_collected + 1 where id = ${distributionId}::uuid`.execute(tx);
     }
+    await off?.recorded?.(tx);
     return { collection: toView(coll), events, replay: false, needsReview: review.needed };
   }
 
@@ -445,11 +452,13 @@ export class CollectionsService {
   }
 
   /** A held-trust distribution has an assigned-staff list: only those staff, or a Country Manager, record collections on it. */
-  private async assertAssigned(tx: Kysely<DB>, ctx: RequestCtx, d: Pick<Dist, 'id' | 'funding_source' | 'ref_code'>, caller: Caller): Promise<void> {
+  private async assertAssigned(tx: Kysely<DB>, ctx: RequestCtx, d: Pick<Dist, 'id' | 'funding_source' | 'ref_code'>, caller: Caller, review?: ReviewTrail): Promise<void> {
     if (d.funding_source !== 'held_trust' || caller.lead) return;
     const ok = (await sql`select 1 from distribution_staff where distribution_id = ${d.id}::uuid and user_id = ${ctx.userId}::uuid`.execute(tx)).rows.length > 0;
     if (!ok) {
-      throw new DistributionError('staff_not_assigned', `You are not assigned to the distribution ${d.ref_code}, which pays from held zakat, so only its assigned staff or a Country Manager can record collections on it. Ask a Country Manager to add you to its staff.`, { distributionRef: d.ref_code });
+      const refusal = () => new DistributionError('staff_not_assigned', `You are not assigned to the distribution ${d.ref_code}, which pays from held zakat, so only its assigned staff or a Country Manager can record collections on it. Ask a Country Manager to add you to its staff.`, { distributionRef: d.ref_code });
+      if (!review) throw refusal();
+      review.instead('staff_not_assigned', refusal);
     }
   }
 

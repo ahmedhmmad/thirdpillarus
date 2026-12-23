@@ -19,7 +19,7 @@ describe('field offline package', () => {
   let gz: string, eg: string, today: string, programId: string, locationId: string;
   let n = 0;
   let issuer: string;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x2000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x2000).toString(16).padStart(12, '0')}`;
 
   /** A signed-in phone: a user, a registered device, and bearer helpers that send the device headers and the country. */
   const phone = async (roles: Array<[string, string]>, country = gz) => {
@@ -44,7 +44,7 @@ describe('field offline package', () => {
     for (let i = 0; i < 400; i++) {
       svg += `<ellipse cx="${r() * 480}" cy="${r() * 480}" rx="${5 + r() * 60}" ry="${5 + r() * 60}" fill="rgb(${(r() * 255) | 0},${(r() * 255) | 0},${(r() * 255) | 0})" opacity="${0.3 + r() * 0.6}"/>`;
     }
-    const grain = await sharp({ create: { width: 480, height: 480, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 12 } } }).png().toBuffer();
+    const grain = await sharp({ create: { width: 480, height: 480, channels: 3, background: 'gray', noise: { type: 'gaussian', mean: 128, sigma: 12 } } }).png().toBuffer();
     return sharp(Buffer.from(`${svg}</svg>`)).composite([{ input: grain, blend: 'overlay' }]).jpeg({ quality: 85 }).toBuffer();
   }
   /** Photos of random pixels at thumbnail size: they compress about as badly as an image can (a thumbnail of one is over 10 KB at quality 50). */
@@ -222,14 +222,15 @@ describe('field offline package', () => {
     const change = { ...credential, previous: old, fingerprint: next };
     const transfer = route + '/takeover';
     expect((await backup.post(route + '/enroll', credential)).status).toBe(200);
-    expect((await backup.post(transfer, change)).status).toBe(403);
-    expect((await backup.post(route + '/release', { fingerprint: old })).status).toBe(403);
+    expect((await backup.post(transfer, change)).body.error).toBe('hub_in_use');
+    expect((await backup.post(route + '/release', { fingerprint: old })).body.error).toBe('hub_changed');
     expect((await lead.post(route + '/release', { fingerprint: old })).status).toBe(200);
     expect((await worker.post(transfer, change)).status).toBe(403);
     const wrong = credential.pin === '000000' ? '000001' : '000000';
-    expect((await backup.post(transfer, { ...change, pin: wrong })).status).toBe(403);
+    expect((await backup.post(transfer, { ...change, pin: wrong })).body.error).toBe('pin_denied');
     expect((await backup.post(transfer, change)).status).toBe(200);
-    expect((await backup.post(transfer, change)).status).toBe(403);
+    expect((await backup.post(transfer, change)).status).toBe(200); // the answer was lost: nothing changes
+    expect(await h.admin('select 1 from field_hubs where distribution_id = $1', [d.id])).toHaveLength(2);
     const pack = PackageManifestSchema.parse((await download(worker, d.id)).body);
     const { texts } = await fetchAll(worker, pack);
     expect(JSON.parse(texts[0]!).hub).toEqual({ deviceId: backup.device, fingerprint: next });
@@ -266,7 +267,7 @@ describe('field offline package', () => {
     expect(verifyManifest(second, key)).toBe(true);
     expect(verifyHubToken(second.hubToken!, {
       countryId: gz, userId: worker.u.id, deviceId: worker.device, distributionId: d.id, packageId: second.packageId,
-    }, Date.parse(second.generatedAt), key)).toBe(true);
+    }, key)).toMatchObject({ issued: Date.parse(second.generatedAt) });
   });
 
   it('splits 120 recipients into 3 chunks whose hashes match the manifest and whose signature verifies', async () => {
@@ -467,6 +468,29 @@ describe('field offline package', () => {
       values ($1,$2,$2,'{rent,school}','v1','signature',$3, '2020-01-01') returning id`, [gz, d.heads[0]!.id, manager.u.id]);
     const { recipients } = await fetchAll(manager, (await download(manager, d.id)).body as PackageManifest);
     expect(recipients[0]!.wakalah).toEqual({ id: w!.id, scopes: ['rent', 'school'], validFrom: '2020-01-01', validTo: '9999-12-31' });
+  });
+
+  it('judges a revoked wakalah by the clock of the country: revoked just after the distribution day it still counts, though that is the same day in UTC', async () => {
+    const manager = await phone([[gz, 'country_manager']]);
+    const wakalah = async (revokedAt: string) => {
+      const d = await setup(1, { fundingSource: 'held_trust', fundRule: 'zakat_only' });
+      await h.admin(`insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, revoked_at, revoked_by, revoke_reason)
+        select $1,$2,$2,'{rent}','v1','signature',$3,'2020-01-01', ((d.date + $4::interval) at time zone 'Asia/Gaza'), $3, 'asked' from distributions d where d.id = $5`, [gz, d.heads[0]!.id, manager.u.id, revokedAt, d.id]);
+      return (await fetchAll(manager, (await download(manager, d.id)).body as PackageManifest)).recipients[0]!.wakalah;
+    };
+    expect(await wakalah('30 minutes')).toBeUndefined();
+    expect(await wakalah('1 day 30 minutes')).toMatchObject({ scopes: ['rent'] });
+  });
+
+  it('registers a hub only from a sign-in on that phone, never from the web', async () => {
+    const manager = await phone([[gz, 'country_manager']]);
+    const d = await setup(1);
+    await h.admin('insert into distribution_staff (distribution_id, user_id) values ($1,$2)', [d.id, manager.u.id]);
+    const web = await h.post(`/api/field/distributions/${d.id}/package`, await h.login(manager.u), { hubFingerprint: randomUUID().replaceAll('-', '').repeat(2) })
+      .set('X-Device-Id', manager.device).set('X-App-Version', VERSION).set('x-country-id', gz);
+    expect(web.status).toBe(403);
+    expect(web.body.error).toBe('device_not_registered');
+    expect(await h.admin('select 1 from field_hubs where distribution_id = $1', [d.id])).toHaveLength(0);
   });
 
   it('serves chunks and completion only to the user and phone that made the package, within 24 hours', async () => {

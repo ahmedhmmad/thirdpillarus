@@ -126,7 +126,7 @@ export class ScanService {
             select ce.received_at as at, s.name as station, coalesce(u.name_en, '') as staff, coalesce(cp.name_ar, cp.name_en) as by_name
             from collection_events ce join distribution_stations s on s.id = ce.station_id join users u on u.id = ce.staff_user_id
               left join persons cp on cp.id = ce.collected_by_person_id
-            where ce.recipient_id = ${rec.id}::uuid and not ce.duplicate and not ce.reversed order by ce.received_at limit 1`.execute(tx)).rows[0];
+            where ce.recipient_id = ${rec.id}::uuid and not ce.reversed order by ce.duplicate, ce.received_at limit 1`.execute(tx)).rows[0];
           if (first) out.previous = { at: first.at.toISOString(), stationName: first.station, staffName: first.staff, ...(first.by_name ? { collectedByName: first.by_name } : {}) };
         }
       }

@@ -137,7 +137,8 @@ describe('collected-twice review', () => {
     const standing = await h.admin<Ev>(`select * from assistance_events where (collection_id = $1 or id = $2) and reverses_event_id is null and status = 'recorded'`, [t.second, s!.id]);
     expect(standing.map((e) => e.fund)).toEqual(['sadaqah']);
     expect((await h.admin(`select 1 from assistance_events where collection_id = $1 and fund = 'zakat' and status <> 'reversed'`, [t.second]))).toHaveLength(0);
-    expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [t.second]))[0]!.reversed).toBe(true);
+    // the family has the aid, so the collection stands until that sadaqah event is reversed too
+    expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [t.second]))[0]!.reversed).toBe(false);
     // the first collection and the recipient are untouched; the household stays marked
     expect((await h.admin(`select 1 from assistance_events where collection_id = $1 and status = 'recorded' and fund = 'zakat'`, [t.first]))).toHaveLength(1);
     expect((await h.admin<{ status: string }>(`select status from distribution_recipients where id = $1`, [t.rid]))[0]!.status).toBe('collected');
@@ -265,12 +266,83 @@ describe('collected-twice review', () => {
     const sad = await h.admin<Ev & { item: string | null }>(`select * from assistance_events where id = any($1::uuid[]) order by amount_minor desc`, [res.body.sadaqahEventIds]);
     expect(sad.map((e) => `${e.amount_minor} ${e.fund}`)).toEqual(['10000 sadaqah', '4500 sadaqah']);
     expect((await h.admin(`select 1 from assistance_events where collection_id = $1 and reverses_event_id is null and status <> 'reversed'`, [t.second]))).toHaveLength(0);
-    expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [t.second]))[0]!.reversed).toBe(true);
+    expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [t.second]))[0]!.reversed).toBe(false); // the sadaqah events stand for it
     const u = await twice({ distribution: { items } });
     const r2 = await decide(u.second, { outcome: 'reverse', reason: 'staff_error' }).expect(201);
     expect(r2.body).toMatchObject({ sadaqahEventIds: [] });
     expect(r2.body.reversalRequestIds).toHaveLength(2);
     expect((await h.admin<{ reversed: boolean }>(`select reversed from collection_events where id = $1`, [u.second]))[0]!.reversed).toBe(true);
+  });
+
+  describe('when the first collection is reversed', () => {
+    const askReversal = async (event: string) => (await idem(inC(h.post('/api/reversals', worker, { target: 'event', targetId: event, reason: 'recorded for the wrong family' }))).expect(201)).body.id as string;
+    const approve = (request: string) => idem(inC(h.post(`/api/reversals/${request}/decision`, decider, { decision: 'approve' })));
+    const standing = async (collection: string) => (await events(collection)).find((e) => e.reverses_event_id === null)!.id;
+    const reverseEvent = async (event: string) => { await approve(await askReversal(event)).expect(201); };
+    /** What the list shows for the family, and the counter of the distribution. */
+    const state = async (t: { d: Dist; rid: string }) => {
+      const r = (await inC(h.get(`/api/distributions/${t.d.id}/recipients`, worker)).expect(200)).body.items.find((x: { id: string }) => x.id === t.rid);
+      const [n] = await h.admin<{ n: number }>(`select recipients_collected as n from distributions where id = $1`, [t.d.id]);
+      return { status: r.status as string, events: (r.collection?.eventIds ?? null) as string[] | null, counted: n!.n };
+    };
+    const forHousehold = async (t: { d: Dist; f: Fam }) =>
+      (await inC(h.get(`/api/households/${t.f.hh}/distributions`, worker)).expect(200)).body.find((x: { id: string }) => x.id === t.d.id);
+
+    it('the family stays collected on the second one, before its decision and after it is kept, and cannot collect again', async () => {
+      const t = await twice();
+      const second = await standing(t.second);
+      await reverseEvent(await standing(t.first));
+      expect(await state(t)).toEqual({ status: 'collected', events: [second], counted: 1 });
+      const res = await idem(inC(h.post(`/api/distributions/${t.d.id}/collections`, worker, body(t.rid, t.f.head)))).expect(409);
+      const [at] = await h.admin<{ at: Date }>(`select received_at as at from collection_events where id = $1`, [t.second]);
+      expect(res.body).toMatchObject({ error: 'already_collected', params: { at: at!.at.toISOString() } });
+      await decide(t.second, { outcome: 'keep_as_recorded' }).expect(201);
+      expect(await state(t)).toEqual({ status: 'collected', events: [second], counted: 1 });
+      expect((await forHousehold(t)).collectionId).toBe(t.second);
+      // the kept one reversed later: nothing stands any more, and the right handover can be recorded
+      await reverseEvent(second);
+      expect(await state(t)).toEqual({ status: 'waiting', events: null, counted: 0 });
+      await inC(h.post(`/api/distributions/${t.d.id}/collections`, worker, body(t.rid, t.f.head))).expect(201);
+      expect(await state(t)).toMatchObject({ status: 'collected', counted: 1 });
+    });
+
+    it('and the second one is decided as reversed, the family waits again, counted down once', async () => {
+      const t = await twice();
+      await reverseEvent(await standing(t.first));
+      await decide(t.second, { outcome: 'reverse', reason: 'staff_error' }).expect(201);
+      expect(await state(t)).toEqual({ status: 'waiting', events: null, counted: 0 });
+    });
+
+    it.each(['before', 'after'])('and the second one is moved to sadaqah (first reversed %s it), the family stays collected until that aid is reversed too', async (when) => {
+      const t = await twice();
+      const first = await standing(t.first);
+      if (when === 'before') await reverseEvent(first);
+      const res = await decide(t.second, { outcome: 'move_to_sadaqah', reason: 'staff_error' }).expect(201);
+      if (when === 'after') await reverseEvent(first);
+      expect(await state(t)).toMatchObject({ status: 'collected', counted: 1 });
+      const other = await h.login(await h.newUser([[gz, 'country_manager']])); // the decider made the sadaqah event
+      await idem(inC(h.post(`/api/reversals/${await askReversal(res.body.sadaqahEventIds[0])}/decision`, other, { decision: 'approve' }))).expect(201);
+      expect(await state(t)).toEqual({ status: 'waiting', events: null, counted: 0 });
+    });
+
+    it('while someone records a new collection at the same moment, the new one is always refused', async () => {
+      for (let i = 0; i < 4; i++) {
+        const t = await twice();
+        const request = await askReversal(await standing(t.first));
+        const [rev, col] = await Promise.all([approve(request), inC(h.post(`/api/distributions/${t.d.id}/collections`, worker, body(t.rid, t.f.head)))]);
+        expect([rev.status, col.status, col.body.error]).toEqual([201, 409, 'already_collected']);
+        expect(await state(t)).toMatchObject({ status: 'collected', counted: 1 });
+      }
+    });
+
+    it('the partner allocation at the close takes the collection that stands, once', async () => {
+      const t = await twice({ distribution: { currency: 'USD', items: [{ kind: 'cash', money: { amount: '100.00', currency: 'USD' } }] } });
+      const second = await standing(t.second);
+      await reverseEvent(await standing(t.first));
+      await decide(t.second, { outcome: 'keep_as_recorded' }).expect(201);
+      await inC(h.post(`/api/distributions/${t.d.id}/close`, maker, {})).expect(200);
+      expect(await h.admin(`select event_id from distribution_allocations where distribution_id = $1`, [t.d.id])).toEqual([{ event_id: second }]);
+    });
   });
 
   it('pages the list with a cursor', async () => {

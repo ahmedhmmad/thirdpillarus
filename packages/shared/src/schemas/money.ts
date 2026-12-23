@@ -156,3 +156,28 @@ export const ResolveFlagSchema = z.object({
   reason: z.string().trim().min(5).max(1000),
 });
 export type ResolveFlagInput = z.output<typeof ResolveFlagSchema>;
+
+/** POST /api/assistance-events/:id/held-review: held zakat handed over offline, waiting for its decision. */
+export const HELD_DECISIONS = ['approve', 'post', 'reject', 'move_to_sadaqah'] as const;
+export type HeldDecision = (typeof HELD_DECISIONS)[number];
+export const HeldReviewSchema = z.object({
+  decision: z.enum(HELD_DECISIONS),
+  reason: z.string().trim().min(5).max(1000),
+}).strict();
+export type HeldReviewInput = z.output<typeof HeldReviewSchema>;
+
+/**
+ * Why aid given offline waits in Needs review: the check that failed when the server received it. The texts are
+ * `review.money.reason.<code>`.
+ */
+export const REVIEW_REASONS = [
+  // checks of the aid itself
+  'future_date', 'person_household', 'person_deceased', 'program_country', 'not_enrolled', 'not_eligible', 'no_wakalah', 'wakalah_scope',
+  'proof_document', 'clock_gap',
+  // checks of a handover at a distribution
+  'not_started', 'collection_window_closed', 'recipient_marked', 'eligibility_differs', 'approval_missing',
+  'not_scheduled', 'distribution_closed', 'distribution_cancelled', 'receipt_missing', 'no_head', 'staff_not_assigned',
+  // who sent it
+  'device_revoked', 'staff_deactivated', 'country_locked', 'origin_unconfirmed',
+] as const;
+export type ReviewReason = (typeof REVIEW_REASONS)[number];

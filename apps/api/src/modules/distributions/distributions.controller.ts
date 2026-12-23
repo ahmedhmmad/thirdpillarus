@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import {
   AddRecipientsSchema, CreateDistributionSchema, DISTRIBUTION_STATUSES, FundingSchema, PageQuerySchema, StationSchema, UpdateDistributionSchema, uuidSchema,
   RECIPIENT_STATUSES, type AddRecipientsInput, type CreateDistributionInput, type FundingInput, type Page, type StationInput, type UpdateDistributionInput,
@@ -9,6 +9,7 @@ import { Idempotent, AnyPermission, Permission } from '../../platform/permission
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { PermissionsService } from '../identity/permissions.service';
+import { ATTACHMENT_KINDS, type AttachmentKind } from './collection-files';
 import { toSchema } from './distributions.openapi';
 import { DistributionsService, type DistributionRow, type DistributionView, type FundingView, type HouseholdDistributionView, type StaffView, type StationView } from './distributions.service';
 import { RecipientsService, type AddResult, type RecipientRow } from './recipients.service';
@@ -24,6 +25,7 @@ const RecipientsQuery = PageQuerySchema.extend({
 });
 const AssignSchema = z.object({ recipientIds: z.array(uuidSchema).min(1).max(200), stationId: uuidSchema });
 const uuidParam = new ZodPipe(uuidSchema);
+const kindParam = new ZodPipe(z.enum(ATTACHMENT_KINDS));
 const country = (h: string) => h.toLowerCase();
 
 /** The country is the x-country-id header, checked by the permission guard; a distribution of another country answers 404. */
@@ -61,7 +63,7 @@ export class DistributionsController {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'refCode', 'title', 'status', 'date', 'lateUntil', 'programId', 'programNameAr', 'programNameEn', 'currency', 'unit', 'fundRule', 'recipient', 'items', 'files'],
+        required: ['id', 'refCode', 'title', 'status', 'date', 'lateUntil', 'programId', 'programNameAr', 'programNameEn', 'currency', 'unit', 'fundRule', 'recipient', 'collectionId', 'items', 'files'],
         properties: {
           id: { type: 'string', format: 'uuid' }, refCode: { type: 'string' }, title: { type: 'string' }, status: { type: 'string' }, date: { type: 'string', format: 'date' },
           lateUntil: { type: 'string', format: 'date', nullable: true }, programId: { type: 'string', format: 'uuid' }, programNameAr: { type: 'string' }, programNameEn: { type: 'string' },
@@ -70,7 +72,11 @@ export class DistributionsController {
             type: 'object', required: ['id', 'personId', 'status'],
             properties: { id: { type: 'string', format: 'uuid' }, personId: { type: 'string', format: 'uuid', nullable: true }, status: { type: 'string' } },
           },
-          files: { type: 'object', description: 'Five-minute links to the handover signature and thumbprint photo (records holders only, once uploaded).', properties: { signature: { type: 'string' }, thumbprint: { type: 'string' } } },
+          collectionId: { type: 'string', format: 'uuid', nullable: true, description: 'The handover recorded for this recipient (records holders only; null before it).' },
+          files: {
+            type: 'object', description: 'Records holders only, once uploaded: five-minute links to the handover signature and thumbprint photo, and which photos or documents were added to it (each is opened by GET /api/distributions/{id}/collections/{collectionId}/files/{kind}).',
+            properties: { signature: { type: 'string' }, thumbprint: { type: 'string' }, attachments: { type: 'array', items: { type: 'string', enum: [...ATTACHMENT_KINDS] } } },
+          },
           items: {
             type: 'array',
             items: {
@@ -92,7 +98,7 @@ export class DistributionsController {
 
   @Get('distributions/staff')
   @AnyPermission(['distributions', 'distributions_view'], 'country')
-  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a held-trust distribution.' })
+  @ApiOkResponse({ schema: { type: 'array', items: { type: 'object', required: ['id', 'name'], properties: { id: { type: 'string', format: 'uuid' }, name: { type: 'string' } } } }, description: 'Active staff who hold the distributions permission in the country, by role or given to them alone: id and display name only, for the assigned-staff list of a distribution. Any distribution may have assigned staff; one paid from held zakat needs at least one.' })
   staff(@Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<StaffView[]> {
     return this.distributions.staff(req.ctx, country(c));
   }
@@ -101,6 +107,18 @@ export class DistributionsController {
   @AnyPermission(['distributions', 'distributions_view'], 'country')
   get(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<DistributionView> {
     return this.distributions.get(req.ctx, country(c), id);
+  }
+
+  @Get('distributions/:id/collections/:collectionId/files/:kind')
+  @Permission('records', 'country')
+  @ApiParam({ name: 'kind', enum: [...ATTACHMENT_KINDS] })
+  @ApiOkResponse({ description: 'A five-minute link to the family photo or document taken at the handover. Each call writes a document_view audit entry.', schema: { type: 'object', required: ['url'], properties: { url: { type: 'string' } } } })
+  @ApiNotFoundResponse({ description: 'collection_file_not_found: none was taken, or it has not reached the server yet' })
+  collectionFile(
+    @Param('id', uuidParam) id: string, @Param('collectionId', uuidParam) collectionId: string, @Param('kind', kindParam) kind: AttachmentKind,
+    @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
+  ): Promise<{ url: string }> {
+    return this.distributions.collectionFileUrl(req.ctx, country(c), id, collectionId, kind);
   }
 
   @Patch('distributions/:id')
@@ -140,11 +158,11 @@ export class DistributionsController {
   @ApiQuery({ name: 'q', required: false, description: 'Words of the name or the household reference' })
   @ApiQuery({ name: 'cursor', required: false })
   @ApiQuery({ name: 'limit', required: false, description: 'Default 50, max 200' })
-  listRecipients(
+  async listRecipients(
     @Param('id', uuidParam) id: string, @Query(new ZodPipe(RecipientsQuery)) q: z.output<typeof RecipientsQuery>,
     @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
   ): Promise<Page<RecipientRow>> {
-    return this.recipients.list(req.ctx, country(c), id, q);
+    return this.recipients.list(req.ctx, country(c), id, q, await this.perms.can(req.ctx.userId, country(c), 'records'));
   }
 
   @Post('distributions/:id/recipients')

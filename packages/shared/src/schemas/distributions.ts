@@ -274,7 +274,7 @@ export type ScanDenialInput = z.output<typeof ScanDenialSchema>;
 export const SignedSheetSchema = z.object({ documentId: uuidSchema });
 export type SignedSheetInput = z.output<typeof SignedSheetSchema>;
 
-/** `closeWithMissingFiles` (a Country Manager, with a `reason`) closes although signature or thumbprint files have not reached the server. */
+/** `closeWithMissingFiles` (a Country Manager, with a `reason`) closes although files taken at a handover (signature, thumbprint, photo, document) have not reached the server. */
 export const CloseSchema = z.object({ reason: optText(1000), closeWithMissingFiles: z.boolean().optional() });
 export type CloseInput = z.output<typeof CloseSchema>;
 

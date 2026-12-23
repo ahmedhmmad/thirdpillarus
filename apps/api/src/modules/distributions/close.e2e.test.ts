@@ -15,6 +15,7 @@ describe('close with allocation, reopen, partner snapshot', () => {
   let worker: Session;
   let manager: Session;
   let finance: Session;
+  let managerId: string;
   let programId: string;
   let locationId: string;
   const inC = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
@@ -65,7 +66,9 @@ describe('close with allocation, reopen, partner snapshot', () => {
     gz = h.country('GZ');
     today = (await h.admin<{ d: string }>(`select to_char((now() at time zone 'Asia/Gaza')::date, 'YYYY-MM-DD') as d`))[0]!.d;
     worker = await h.login(await h.newUser([[gz, 'case_worker']]));
-    manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+    const cm = await h.newUser([[gz, 'country_manager']]);
+    managerId = cm.id;
+    manager = await h.login(cm);
     finance = await h.login(await h.newUser([[gz, 'finance']]));
     const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'برنامج','Program',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]);
     programId = p!.id;
@@ -212,7 +215,7 @@ describe('close with allocation, reopen, partner snapshot', () => {
     const ev = await h.admin<{ flag_duplicate: boolean }>(`select flag_duplicate from assistance_events where id = $1`, [rows[0]!.event_id]);
     expect(ev[0]!.flag_duplicate).toBe(false);
 
-    const t = await dist({ fundRule: 'zakat_only', fundingSource: 'held_trust', staffIds: [] });
+    const t = await dist({ fundRule: 'zakat_only', fundingSource: 'held_trust', staffIds: [managerId] });
     const g = await household('Held', true);
     await h.admin(`insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, on_behalf_of_minor, scopes, wording_version, consent_method, staff_user_id, valid_from)
       values ($1,$2,$2,false,'{orphan}','v1','signature',gen_random_uuid(),'2020-01-01')`, [gz, g.head]);

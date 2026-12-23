@@ -5,6 +5,8 @@ import type { DB } from '../../platform/db';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { checkEvent } from '../money/assistance.checks';
+import { waitingHandovers } from '../money/ledger.service';
+import type { AttachmentKind } from './collection-files';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
 import { OutboxService } from '../messaging/outbox.service';
 import { lockOpenDistribution } from './distributions.service';
@@ -29,8 +31,8 @@ export interface RecipientRow {
   heldBalance: string | null;
   /** The living adults of the household who may collect, the head of household first (the page's "Collected by"). */
   collectors: { id: string; name: string; role: string }[];
-  /** The accepted collection: when it was received, whether after the main day, and who collected. Null while nobody has collected. */
-  collection: { receivedAt: string; late: boolean; collectedByName: string | null; eventIds: string[] } | null;
+  /** The accepted collection: when it was received, whether after the main day, and who collected. Null while nobody has collected. The list also gives a `records` holder its id and the photos and documents that arrived with it. */
+  collection: { receivedAt: string; late: boolean; collectedByName: string | null; eventIds: string[]; id?: string; attachments?: AttachmentKind[] } | null;
   /** Why a Denied recipient was denied (a code from DISTRIBUTION_DENY_REASONS). */
   deniedReason: string | null;
 }
@@ -172,10 +174,10 @@ export class RecipientsService {
     });
   }
 
-  list(ctx: RequestCtx, countryId: string, distributionId: string, q: PageQuery & { status?: string; stationId?: string; q?: string }): Promise<Page<RecipientRow>> {
+  list(ctx: RequestCtx, countryId: string, distributionId: string, q: PageQuery & { status?: string; stationId?: string; q?: string }, withFiles = false): Promise<Page<RecipientRow>> {
     return withTx(ctx, async (tx) => {
       const { rows } = await this.select(tx, countryId, distributionId, {
-        after: decodeCursor(q.cursor) ?? null, status: q.status ?? null, stationId: q.stationId ?? null, term: q.q?.toLowerCase() ?? null, recipientId: null, limit: q.limit + 1,
+        after: decodeCursor(q.cursor) ?? null, status: q.status ?? null, stationId: q.stationId ?? null, term: q.q?.toLowerCase() ?? null, recipientId: null, limit: q.limit + 1, withFiles,
       });
       const page = toPage(rows, q);
       return { items: page.items, nextCursor: page.nextCursor };
@@ -184,13 +186,13 @@ export class RecipientsService {
 
   /** One recipient's row as the list shows it, whatever its status (null when it is not on this distribution). */
   async rowById(tx: Kysely<DB>, countryId: string, distributionId: string, recipientId: string): Promise<RecipientRow | null> {
-    const { rows } = await this.select(tx, countryId, distributionId, { after: null, status: null, stationId: null, term: null, recipientId, limit: 1 });
+    const { rows } = await this.select(tx, countryId, distributionId, { after: null, status: null, stationId: null, term: null, recipientId, limit: 1, withFiles: false });
     return rows[0] ?? null;
   }
 
   private async select(
     tx: Kysely<DB>, countryId: string, distributionId: string,
-    f: { after: string | null; status: string | null; stationId: string | null; term: string | null; recipientId: string | null; limit: number },
+    f: { after: string | null; status: string | null; stationId: string | null; term: string | null; recipientId: string | null; limit: number; withFiles: boolean },
   ): Promise<{ rows: RecipientRow[] }> {
     const { after, term } = f;
     {
@@ -200,6 +202,7 @@ export class RecipientsService {
         id: string; household_id: string; ref: string | null; person_id: string | null; name: string; size: string; status: string; station_id: string;
         station_name: string; via: string; fund: 'zakat' | 'sadaqah' | null; held: string | null;
         collectors: { id: string; name: string; role: string }[]; received_at: string | null; late: boolean | null; collected_by: string | null; event_ids: string[] | null; denied_reason: string | null;
+        collection_id: string | null; attachments: AttachmentKind[] | null;
       }>`select r.id, r.household_id, h.ref_code as ref, r.person_id, coalesce(bp.name, h.ref_code, '') as name, (select count(*) from persons m where m.household_id = r.household_id and not m.deceased)::text as size,
           r.status, r.station_id, s.name as station_name, r.via,
           case d.fund_rule when 'sadaqah_only' then 'sadaqah' when 'zakat_only' then (case when el.ok then 'zakat' end) else (case when el.ok then 'zakat' else 'sadaqah' end) end as fund,
@@ -207,7 +210,7 @@ export class RecipientsService {
             where a.person_id = bp.id and a.kind = 'held' and a.currency = d.currency and a.closed_at is null limit 1) end as held,
           (select coalesce(json_agg(json_build_object('id', m.id, 'name', coalesce(m.name_ar, m.name_en), 'role', m.role_in_household) order by (m.role_in_household = 'head') desc, m.created_at, m.id), '[]'::json)
             from persons m where m.household_id = r.household_id and not m.deceased and m.role_in_household not in ('child', 'other_child')) as collectors,
-          ce.received_at_text as received_at, ce.late, ce.collected_by, ce.event_ids, r.denied_reason
+          ce.received_at_text as received_at, ce.late, ce.collected_by, ce.event_ids, r.denied_reason, ce.id as collection_id, ce.attachments
         from distribution_recipients r
         join distributions d on d.id = r.distribution_id
         join countries c on c.id = d.country_id
@@ -216,10 +219,12 @@ export class RecipientsService {
         left join lateral (select p.id, coalesce(p.name_ar, p.name_en) as name, coalesce(p.name_ar, '') || ' ' || coalesce(p.name_en, '') as hay from persons p
           where p.household_id = r.household_id and (case when r.person_id is not null then p.id = r.person_id else p.role_in_household = 'head' end)
           order by p.created_at, p.id limit 1) bp on true
-        left join lateral (select to_char(c2.received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as received_at_text, c2.late, cp.name as collected_by,
+        left join lateral (select c2.id, (select json_agg(f.kind order by f.kind desc) from collection_files f
+              where f.collection_id = c2.id and f.kind in ('family_photo', 'document') and f.uploaded_at is not null) as attachments,
+            to_char(c2.received_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as received_at_text, c2.late, cp.name as collected_by,
             (select coalesce(json_agg(e.id order by e.id), '[]'::json) from assistance_events e where e.collection_id = c2.id and e.reverses_event_id is null and e.status = 'recorded') as event_ids
           from collection_events c2 left join lateral (select coalesce(q.name_ar, q.name_en) as name from persons q where q.id = c2.collected_by_person_id) cp on true
-          where c2.recipient_id = r.id and not c2.duplicate and not c2.reversed limit 1) ce on true
+          where c2.recipient_id = r.id and not c2.reversed order by c2.duplicate, c2.received_at limit 1) ce on true
         cross join lateral (select exists (select 1 from zakat_eligibility_determinations z
           where z.person_id = bp.id and z.status = 'eligible'
             and z.valid_from <= (d.date)::timestamp at time zone c.time_zone
@@ -237,7 +242,8 @@ export class RecipientsService {
           stationId: r.station_id, stationName: r.station_name, via: r.via, fund: r.fund,
           heldBalance: r.held === null ? null : Money.fromMinor(BigInt(r.held), dist.currency).toString(),
           collectors: r.collectors,
-          collection: r.received_at === null ? null : { receivedAt: r.received_at, late: r.late === true, collectedByName: r.collected_by, eventIds: r.event_ids ?? [] },
+          collection: r.received_at === null ? null : { receivedAt: r.received_at, late: r.late === true, collectedByName: r.collected_by, eventIds: r.event_ids ?? [],
+            ...(f.withFiles && r.collection_id !== null ? { id: r.collection_id, attachments: r.attachments ?? [] } : {}) },
           deniedReason: r.denied_reason,
         })),
       };
@@ -350,6 +356,14 @@ export class RecipientsService {
           error: 'insufficient_balance',
           message: `${b.name} has ${Money.fromMinor(BigInt(held?.b ?? '0'), d.currency).toString()} ${d.currency} of held zakat, which is less than the ${Money.fromMinor(itemsTotal, d.currency).toString()} ${d.currency} this distribution pays. Finance can record a receipt for them, or pick another family.`,
           params: { names: b.name },
+        };
+      }
+      const waiting = await waitingHandovers(tx, b.checkPersonId!, d.currency);
+      if (BigInt(held!.b) - waiting.minor < itemsTotal) {
+        return {
+          error: 'held_handovers_waiting',
+          message: `${b.name} has ${waiting.count} earlier handover(s) paid from held zakat that still wait for a decision, and what is left would not cover this distribution. A Country Manager decides them in Needs review, and Finance posts the approved ones; then add ${b.name} again.`,
+          params: { names: b.name, count: waiting.count },
         };
       }
     }

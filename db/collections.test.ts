@@ -68,7 +68,15 @@ describe('collections schema (0040)', () => {
     await a(`update distribution_recipients set status = 'collected' where id = $1`, [s.rec.id]);
     await sql`select app.mark_collection_reversed(${first.id}::uuid)`.execute(api([gz]));
     expect((await a(`select reversed from collection_events where id = $1`, [first.id]))[0]!.reversed).toBe(true);
-    expect((await a(`select status from distribution_recipients where id = $1`, [s.rec.id]))[0]!.status).toBe('waiting');
+    // the family waits again only when none of its collections stands
+    const status = async () => (await a(`select status from distribution_recipients where id = $1`, [s.rec.id]))[0]!.status;
+    expect(await status()).toBe('collected');
+    for (const d of await a(`select id from collection_events where recipient_id = $1 and duplicate`, [s.rec.id])) {
+      expect(await status()).toBe('collected');
+      await sql`insert into collection_reversals (country_id, collection_id, reversal_event_ids, reason) values (${gz}::uuid, ${d.id}::uuid, array[gen_random_uuid()], 'wrong family')`.execute(api([gz]));
+      await sql`select app.mark_collection_reversed(${d.id}::uuid)`.execute(api([gz]));
+    }
+    expect(await status()).toBe('waiting');
     await collect(s);
     await expect(sql`select app.mark_collection_reversed(${first.id}::uuid)`.execute(api([gz]))).rejects.toThrow(/already_reversed/);
   });

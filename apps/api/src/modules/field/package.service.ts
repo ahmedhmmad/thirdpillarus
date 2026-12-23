@@ -13,6 +13,7 @@ import { FILE_STORE, type FileStore } from '../families/file-store';
 import { FIELD_SETTINGS } from './field.settings';
 import { FieldError } from './field.errors';
 import { signManifest } from './signing';
+import { usableHub } from './hub';
 import { issueHubToken } from './hub-token';
 import { Thumbnails, type PhotoDocument } from './thumbnails';
 import type { FieldSettings } from '../../config';
@@ -99,43 +100,38 @@ export class PackageService {
         throw new FieldError('package_rate_limited', `This phone already downloaded this distribution ${made} times in the last hour, which is the most allowed. Wait an hour, or use the list already on the phone.`, { max: PACKAGE_CREATES_PER_HOUR });
       }
       const snapshot = await this.snapshot(tx, ctx, countryId, distributionId, lead);
-      const hubStaff = lead ? (await sql<{ id: string; name: string }>`
+      const assigned = (await sql`select 1 from distribution_staff where distribution_id = ${distributionId}::uuid and user_id = ${ctx.userId}::uuid`.execute(tx)).rows.length > 0;
+      const hubStaff = lead && assigned ? (await sql<{ id: string; name: string }>`
         select u.id, u.name_en as name from distribution_staff s join users u on u.id = s.user_id
         where s.distribution_id = ${distributionId}::uuid and u.deactivated_at is null
-          and exists (select 1 from distribution_staff a
-                      where a.distribution_id = s.distribution_id and a.user_id = ${ctx.userId}::uuid)
         order by u.id`.execute(tx)).rows : [];
       if (hubFingerprint) {
-        const android = hubStaff.some((u) => u.id === ctx.userId) && (await sql`
+        const android = lead && assigned && (await sql`
           select 1 from devices where id = ${deviceId}::uuid and user_id = ${ctx.userId}::uuid
             and platform = 'android' and revoked_at is null and wipe_requested_at is null`.execute(tx)).rows.length;
-        if (!android) throw new FieldError('hub_registration_denied', 'Ask an assigned Country Manager to register their Android phone as the hub.');
+        if (!android) throw new FieldError('hub_registration_denied', 'This phone cannot be the hub: the hub is an Android phone of a Country Manager who is on the staff list of this distribution. Ask a Country Manager to add you to the staff list, or ask an assigned Country Manager to start the hub on their phone.');
         await sql`insert into field_hubs (distribution_id, country_id, device_id, fingerprint)
           values (${distributionId}::uuid, ${countryId}::uuid, ${deviceId}::uuid, ${hubFingerprint})
           on conflict do nothing`.execute(tx);
       }
-      const hub = (await sql<{ fingerprint: string; deviceId: string }>`
-        select h.fingerprint, h.device_id as "deviceId" from field_hubs h
-        join distribution_staff s on s.distribution_id = h.distribution_id and s.user_id = h.user_id
-        where h.distribution_id = ${distributionId}::uuid and h.country_id = ${countryId}::uuid`.execute(tx)).rows[0];
-      if (hubFingerprint && !hub) throw new FieldError('hub_registration_denied', 'Use a new certificate for this distribution.');
+      const hub = await usableHub(tx, countryId, distributionId);
+      // Nothing was registered and nobody hosts: the earlier hub released itself or can no longer host, which needs an approved takeover.
+      if (hubFingerprint && !hub) throw new FieldError('hub_takeover_needed', 'The earlier hub of this distribution has stopped. To make this phone the hub, choose Transfer hub: a supervisor enrolled on this phone must approve it with their PIN.');
       const country = (await sql<{ code: string; settings: Record<string, unknown> }>`
         select code, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
       const supervisors = (await sql<{ id: string; name: string }>`
         select u.id, u.name_en as name from field_pin_enrollments e
-        join users u on u.id = e.supervisor_id and u.deactivated_at is null
-        join distribution_staff s on s.user_id = u.id and s.distribution_id = e.distribution_id
+        join users u on u.id = e.supervisor_id
         where e.device_id = ${deviceId}::uuid and e.distribution_id = ${distributionId}::uuid
-          and e.enrolled_at is not null order by u.id`.execute(tx)).rows;
+          and e.enrolled_at is not null and app.field_supervisor(e.distribution_id, e.supervisor_id) order by u.id`.execute(tx)).rows;
       const hubApprovals = lead && hub?.deviceId === deviceId
         ? (await sql<{ deviceId: string; supervisorId: string }>`
           select e.device_id as "deviceId", e.supervisor_id as "supervisorId"
           from field_pin_enrollments e
-          join users u on u.id = e.supervisor_id and u.deactivated_at is null
-          join distribution_staff s on s.user_id = u.id and s.distribution_id = e.distribution_id
-          where e.distribution_id = ${distributionId}::uuid and e.enrolled_at is not null
+          where e.distribution_id = ${distributionId}::uuid and e.enrolled_at is not null and app.field_supervisor(e.distribution_id, e.supervisor_id)
           order by e.device_id, e.supervisor_id`.execute(tx)).rows : [];
-      return { ...snapshot, hubStaff, supervisors, hubApprovals, hub, policy: fieldPolicy(country.code, country.settings) };
+      const hubState = !assigned ? 'not_assigned' as const : hub ? 'ready' as const : 'none' as const;
+      return { ...snapshot, hubStaff, supervisors, hubApprovals, hub, hubState, policy: fieldPolicy(country.code, country.settings) };
     });
     // photos are read and cut outside the transaction: S3 is slow and the connection is needed elsewhere
     const thumbs = await this.thumbnails.forDocuments(snap.photos);
@@ -148,6 +144,7 @@ export class PackageService {
         ...(i === 0 && snap.hubApprovals.length ? { hubApprovals: snap.hubApprovals } : {}),
         ...(i === 0 && snap.hubStaff.length ? { hubStaff: snap.hubStaff } : {}),
         ...(i === 0 && snap.hub ? { hub: snap.hub } : {}),
+        ...(i === 0 ? { hubState: snap.hubState } : {}),
         ...(i === 0 ? { attachments: true } : {}),
         ...(i === 0 && snap.dist.funding_source === 'held_trust' ? { heldReview: true } : {}),
         ...(i === 0 && mayLog && snap.dist.funding_source === 'pool' ? { assistanceProgramId: snap.dist.program_id } : {}),
@@ -259,10 +256,10 @@ export class PackageService {
     if (dist.funding_source === 'held_trust') {
       const rows = (await sql<{ person_id: string; id: string; scopes: string[]; valid_from: string; valid_until: string | null }>`
         select w.person_id, w.id, w.scopes, to_char(w.valid_from, 'YYYY-MM-DD') as valid_from, to_char(w.valid_until, 'YYYY-MM-DD') as valid_until
-        from wakalah_authorizations w
+        from wakalah_authorizations w join countries c on c.id = w.country_id
         where w.person_id = any (${beneficiaries}::uuid[]) and w.country_id = ${countryId}::uuid
           and w.valid_from <= ${dist.date}::date and (w.valid_until is null or w.valid_until >= ${dist.date}::date)
-          and (w.revoked_at is null or w.revoked_at::date > ${dist.date}::date)
+          and (w.revoked_at is null or (w.revoked_at at time zone c.time_zone)::date > ${dist.date}::date)
         order by w.valid_from, w.created_at`.execute(tx)).rows;
       for (const w of rows) if (!wakalah.has(w.person_id)) wakalah.set(w.person_id, { id: w.id, scopes: w.scopes, validFrom: w.valid_from, validTo: w.valid_until ?? OPEN_ENDED });
     }

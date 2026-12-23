@@ -13,6 +13,12 @@ export type ExchangeResult =
   | { kind: 'wrong_client'; expected: 'web' | 'field' }
   | { kind: 'forbidden' };
 
+export type QueueExchangeResult =
+  | { kind: 'ok'; userId: string; token: string }
+  /** The phone is the caller's own, but an administrator revoked it or ordered it wiped. */
+  | { kind: 'revoked' | 'wipe' }
+  | { kind: 'denied' };
+
 export interface AuthedSession {
   sessionId: string;
   userId: string;
@@ -99,25 +105,27 @@ export class SessionService {
     return { kind: 'ok', userId, token };
   }
 
-  /** Previously bound field accounts only. Never bind an invite or create a device here. */
-  async openQueue(idToken: string, deviceId: string, items: string[]): Promise<{ userId: string; token: string } | null> {
-    if (!this.fieldClientId) return null;
+  /** Previously bound field accounts only, deactivated ones included. Never bind an invite or create a device here. */
+  async openQueue(idToken: string, deviceId: string, items: string[]): Promise<QueueExchangeResult> {
+    if (!this.fieldClientId) return { kind: 'denied' };
     const claims = await this.verifier.verify(idToken).catch(() => null);
-    if (!claims || claims.aud !== this.fieldClientId) return null;
+    if (!claims || claims.aud !== this.fieldClientId) return { kind: 'denied' };
     const user = (await sql<{ id: string }>`select id from users where cognito_sub = ${claims.sub}`.execute(this.db)).rows[0];
-    if (!user) return null;
+    if (!user) return { kind: 'denied' };
     const token = randomBytes(32).toString('base64url');
     const now = this.clock.now();
-    return withTxOn(this.db, { userId: user.id, countryIds: [], requestId: randomUUID() }, async (tx) => {
-      const device = (await sql`select 1 from app.touch_device(${deviceId}::uuid, ${user.id}::uuid, null)
-        where not revoked and not wipe`.execute(tx)).rows[0];
-      if (!device) return null;
-      const sessionId = randomUUID();
-      await sql`insert into sessions (id, token_hash, user_id, created_at, last_seen_at, device_id, queue_items)
-        values (${sessionId}::uuid, ${sha256Hex(token)}, ${user.id}::uuid, ${now}, ${now}, ${deviceId}::uuid, ${items}::uuid[])`.execute(tx);
-      await sql`insert into field_queue_audit (session_id, user_id, device_id, opened_at, item_count)
-        values (${sessionId}::uuid, ${user.id}::uuid, ${deviceId}::uuid, ${now}, ${items.length})`.execute(tx);
-      return { userId: user.id, token };
+    return withTxOn(this.db, { userId: user.id, countryIds: [], requestId: randomUUID() }, async (tx): Promise<QueueExchangeResult> => {
+      // only the caller's own phone is found: someone else's looks the same as an unknown one
+      const device = (await sql<{ revoked: boolean; wipe: boolean }>`select revoked, wipe from app.touch_device(${deviceId}::uuid, ${user.id}::uuid, null)`.execute(tx)).rows[0];
+      if (!device) return { kind: 'denied' };
+      if (device.wipe) return { kind: 'wipe' };
+      if (device.revoked) return { kind: 'revoked' };
+      await sql`insert into sessions (token_hash, user_id, created_at, last_seen_at, device_id, queue_items)
+        values (${sha256Hex(token)}, ${user.id}::uuid, ${now}, ${now}, ${deviceId}::uuid, ${items}::uuid[])`.execute(tx);
+      // The phone names no country, so every country of the person sees it; with no role left, only System Admins do.
+      await sql`select app.audit_business('field_queue_opened', null, jsonb_build_object('countryId', c, 'deviceId', ${deviceId}::uuid, 'itemCount', ${items.length}::int))
+        from unnest(coalesce(nullif(app.user_country_ids(${user.id}::uuid), '{}'), array[null::uuid])) c`.execute(tx);
+      return { kind: 'ok', userId: user.id, token };
     });
   }
 

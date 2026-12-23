@@ -16,6 +16,7 @@ export const DISTRIBUTION_ERRORS = {
   partner_not_linked: { status: 422, params: ['partnerName', 'programName'] },
   not_eligible_for_fund: { status: 422, params: ['names'] },
   no_wakalah_for_distribution: { status: 422, params: ['names'] },
+  held_handovers_waiting: { status: 409, params: ['names', 'count'] },
   insufficient_balance: { status: 409, params: ['names'] },
   distribution_closed: { status: 409, params: ['needsPermission'] },
   distribution_cancelled: { status: 409, params: [] },
@@ -59,6 +60,10 @@ export const DISTRIBUTION_ERRORS = {
   sheet_removed: { status: 409, params: [] },
   partner_document_not_owned: { status: 422, params: [] },
   distribution_not_found: { status: 404, params: [] },
+  // Assigned staff, and the photos and documents taken at a handover
+  staff_required: { status: 422, params: [] },
+  staff_without_permission: { status: 422, params: ['names'] },
+  collection_file_not_found: { status: 404, params: [] },
   // Close and reopen (Task 9)
   pending_rate_events: { status: 409, params: ['count'] },
   already_closed: { status: 409, params: [] },

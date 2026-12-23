@@ -6,6 +6,7 @@ import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { PermissionsService } from '../identity/permissions.service';
 import { FieldClientGuard, type FieldRequest } from './field-client.guard';
+import { FieldError } from './field.errors';
 import { field } from './field.openapi';
 import { PackageService } from './package.service';
 
@@ -44,10 +45,14 @@ export class PackageController {
   }
 
   @Post('field/distributions/:id/package') @Permission('distributions', 'country') @HttpCode(201) @Header('Cache-Control', 'no-store')
-  @field({ implemented: true, ok: PackageManifestSchema, status: 201, refusals: { ...guardRefusals, 403: guardRefusals[403] + ', hub_registration_denied', 404: 'distribution_not_found', 409: 'distribution_not_downloadable' } })
+  @field({ implemented: true, ok: PackageManifestSchema, status: 201, refusals: { ...guardRefusals, 403: guardRefusals[403] + ', hub_registration_denied', 404: 'distribution_not_found', 409: 'distribution_not_downloadable, hub_takeover_needed' } })
   async createPackage(@Param('id', uuidParam) id: string, @Headers('x-country-id') c: string, @Req() req: FieldRequest & { ctx: RequestCtx },
     @Body(new ZodPipe(packageOptions)) options: z.output<typeof packageOptions>): Promise<PackageManifest> {
     const country = c.toLowerCase();
+    // The certificate of a hub lives on its phone, so only a sign-in made on that phone may register it.
+    if (options?.hubFingerprint && (!req.bearer || req.sessionDeviceId !== req.device!.id)) {
+      throw new FieldError('device_not_registered', 'Only the phone itself can become the hub. Sign in on that phone while it is online, then start the hub there.');
+    }
     return this.packages.create(req.ctx, country, id, req.device!.id, await this.lead(req, country), options?.hubFingerprint, await this.perms.can(req.ctx.userId, country, 'assistance_log'));
   }
 

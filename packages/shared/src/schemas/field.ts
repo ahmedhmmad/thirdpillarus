@@ -52,18 +52,20 @@ const ScanDenialSchema = z.object({
   reason: text(500).optional(),
   deviceTime: dateTime,
 });
+/** Who approved, with their PIN, an offline handover at another station (`supervisorId`) or while the hub could not be reached (`hubBypassBy`). */
+export const HandoverApprovalsSchema = z.object({ supervisorId: uuidSchema.optional(), hubBypassBy: uuidSchema.optional() });
 export const SyncItemSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('collection'), distributionId: uuidSchema,
-    collection: CollectionInputSchema.and(z.object({ supervisorId: uuidSchema.optional() })) }),
+  z.object({ type: z.literal('collection'), distributionId: uuidSchema, collection: CollectionInputSchema.and(HandoverApprovalsSchema) }),
   z.object({ type: z.literal('scan_denial'), distributionId: uuidSchema, denial: ScanDenialSchema }),
   z.object({
     type: z.literal('hub_collection'), distributionId: uuidSchema,
-    collection: CollectionInputSchema.and(z.object({ supervisorId: uuidSchema.optional() })),
+    collection: CollectionInputSchema.and(HandoverApprovalsSchema),
     relay: z.object({ staffId: uuidSchema, packageId: uuidSchema, token: z.string().min(1).max(512) }),
   }),
   z.object({
     type: z.literal('assistance'), distributionId: uuidSchema,
-    assistance: z.object({ id: uuidSchema, recipientId: uuidSchema, event: LogAssistanceSchema }),
+    /** `deviceTime`: the phone's clock when the aid was logged; the event date comes from the same clock. */
+    assistance: z.object({ id: uuidSchema, recipientId: uuidSchema, deviceTime: dateTime.optional(), event: LogAssistanceSchema }),
   }),
 ]);
 export type SyncItem = z.output<typeof SyncItemSchema>;
@@ -71,8 +73,9 @@ export type SyncItem = z.output<typeof SyncItemSchema>;
 export const SyncBatchSchema = z.object({ batchId: uuidSchema, deviceId: uuidSchema, items: z.array(SyncItemSchema).min(1).max(100) });
 export type SyncBatchInput = z.output<typeof SyncBatchSchema>;
 
-export const SYNC_STATUSES = ['accepted', 'replay', 'duplicate', 'rejected'] as const;
-export const SYNC_FLAGS = ['needs_review', 'clock_gap'] as const;
+/** `retry`: the server failed on this item alone and saved nothing of it. The phone keeps it waiting and sends it again. */
+export const SYNC_STATUSES = ['accepted', 'replay', 'duplicate', 'rejected', 'retry'] as const;
+export const SYNC_FLAGS = ['needs_review', 'duplicate', 'clock_gap'] as const;
 export const SyncResultSchema = z.object({
   items: z.array(z.object({
     id: uuidSchema,
@@ -133,6 +136,12 @@ export const PackageManifestSchema = z.object({
 });
 export type PackageManifest = z.output<typeof PackageManifestSchema>;
 
+/** The registered hub that scanners may use: its phone and the SHA-256 pin of its certificate. */
+export const FieldHubSchema = z.object({ deviceId: uuidSchema, fingerprint: hex64Schema });
+export type FieldHub = z.output<typeof FieldHubSchema>;
+/** `none`: no phone hosts now (never registered, released, or it can no longer host). `not_assigned`: this person is not on the staff list. */
+export const HUB_STATES = ['ready', 'none', 'not_assigned'] as const;
+
 export const PackageChunkSchema = z.object({
   attachments: z.literal(true).optional(),
   heldReview: z.literal(true).optional(),
@@ -141,7 +150,8 @@ export const PackageChunkSchema = z.object({
   hubApprovals: z.array(z.object({ deviceId: uuidSchema, supervisorId: uuidSchema })).optional(),
   supervisors: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
   hubStaff: z.array(z.object({ id: uuidSchema, name: z.string() })).optional(),
-  hub: z.object({ fingerprint: z.string().regex(/^[a-f0-9]{64}$/), deviceId: uuidSchema }).optional(),
+  hub: FieldHubSchema.optional(),
+  hubState: z.enum(HUB_STATES).optional(),
   fieldPolicy: FieldPolicySchema.optional(),
 });
 export type PackageChunk = z.output<typeof PackageChunkSchema>;
@@ -154,7 +164,15 @@ export const ChangesSchema = z.object({
   removedRecipientIds: z.array(uuidSchema),
   /** Recipients whose collection was reversed: they are waiting again. Applied before collectedRecipientIds (a corrected collection may follow). */
   reversedRecipientIds: z.array(uuidSchema),
-  collectedRecipientIds: z.array(z.object({ id: uuidSchema, at: dateTime, stationName: z.string(), staffName: z.string() })),
+  /**
+   * The newest reversal of each of those recipients (`id` is the recipient). The feed repeats a reversal it already listed, so a phone
+   * tells a second reversal of the same family from the first one read again by `reversalId`. Optional: older servers do not send it.
+   */
+  reversals: z.array(z.object({ id: uuidSchema, reversalId: uuidSchema, at: dateTime })).optional(),
+  /** `collectionId` lets a phone recognise its own handover when the server's answer was lost. */
+  collectedRecipientIds: z.array(z.object({ id: uuidSchema, collectionId: uuidSchema, at: dateTime, stationName: z.string(), staffName: z.string() })),
+  /** The hub to use now, or null: none is registered or usable, or this person is not on the staff list. */
+  hub: FieldHubSchema.nullable(),
   distribution: z.object({ status: z.enum(DISTRIBUTION_STATUSES), lateUntil: IsoDateSchema.optional() }).optional(),
   wipe: z.enum(['distribution', 'all']).optional(),
   /** Why a `distribution` wipe: it is closed or cancelled (the phone may first send what it still holds), or its country is locked down (wipe at the next contact). */

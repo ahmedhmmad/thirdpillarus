@@ -13,7 +13,7 @@ describe('field changes feed and config', () => {
   let h: H;
   let gz: string, today: string, programId: string, locationId: string, issuer: string;
   let n = 0;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x3000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x3000).toString(16).padStart(12, '0')}`;
 
   const phone = async (roles: Array<[string, string]>) => {
     const u = await h.newUser(roles);
@@ -112,6 +112,49 @@ describe('field changes feed and config', () => {
     expect(r.body.collectedRecipientIds).toEqual([]); // a reversed collection is not "collected"
     // listed again inside the overlap window (the phone applies it idempotently)
     expect((await changes(p, d.id, r.body.cursor)).body.reversedRecipientIds).toEqual([rec.id]);
+  });
+
+  it('lists a reversal only while the family has no standing collection, whichever of its collections was reversed last', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const staff = await h.newUser([[gz, 'case_worker']]);
+    const rec = d.recs[0]!;
+    const person = (await h.admin<{ id: string }>(`select id from persons where household_id = $1`, [rec.household_id]))[0]!.id;
+    const station = (await h.admin<{ id: string }>(`select id from distribution_stations where distribution_id = $1`, [d.id]))[0]!.id;
+    const collect = async (duplicate = false) => {
+      const id = randomUUID();
+      await h.admin(`insert into collection_events (id, country_id, distribution_id, recipient_id, household_id, station_id, method, mode, staff_user_id, device_time, late, collected_by_person_id, duplicate, override_reason)
+        values ($1,$2,$3,$4,$5,$6,'manual','online',$7, now(), false, $8, $9::boolean, case when $9::boolean then 'offline_conflict' end)`, [id, gz, d.id, rec.id, rec.household_id, station, staff.id, person, duplicate]);
+      return id;
+    };
+    const reverse = async (id: string) => {
+      await h.admin(`insert into collection_reversals (country_id, collection_id, reversal_event_ids, reason, created_by) values ($1,$2,array[gen_random_uuid()],'wrong family',$3)`, [gz, id, issuer]);
+      await h.admin(`update collection_events set reversed = true where id = $1`, [id]);
+    };
+    const c0 = (await changes(p, d.id)).body.cursor as string;
+    const reversals = async () => ChangesSchema.parse((await changes(p, d.id, c0)).body).reversals;
+    const reversed = async () => {
+      const b = (await changes(p, d.id, c0)).body;
+      expect(b.reversals.map((x: { id: string }) => x.id)).toEqual(b.reversedRecipientIds);
+      return b.reversedRecipientIds as string[];
+    };
+
+    const first = await collect();
+    const second = await collect(true);
+    await reverse(first);
+    expect(await reversed()).toEqual([]); // the second collection still stands
+    await reverse(second);
+    expect(await reversed()).toEqual([rec.id]); // nothing stands any more, though the last one reversed was a duplicate
+    const before = await reversals();
+    expect(await reversals()).toEqual(before); // the same reversal read again is recognisable as the same
+    const corrected = await collect();
+    expect(await reversed()).toEqual([]); // the phone must not undo the corrected collection when an old reversal is read again
+    await reverse(corrected);
+    expect(await reversed()).toEqual([rec.id]);
+    // the family is listed once, by its newest reversal: a phone that applied the earlier one sees that this is another
+    const newest = (await h.admin<{ id: string; at: Date }>(`select id, created_at as at from collection_reversals where collection_id = $1`, [corrected]))[0]!;
+    expect(await reversals()).toEqual([{ id: rec.id, reversalId: newest.id, at: newest.at.toISOString() }]);
+    expect(before![0]!.reversalId).not.toBe(newest.id);
   });
 
   it('refuses a cursor it did not make with invalid_cursor and a clear message', async () => {

@@ -11,7 +11,7 @@ describe('field sync under concurrency', () => {
   let h: H;
   let gz: string, today: string, programId: string, locationId: string;
   let n = 0;
-  const deviceId = () => `00000000-0000-4000-8000-${String(++n + 0x7000).toString(16).padStart(12, '0')}`;
+  const deviceId = () => `00000000-0000-4000-8000-${(++n + 0x7000).toString(16).padStart(12, '0')}`;
 
   const phone = async () => {
     const u = await h.newUser([[gz, 'case_worker']]);
