@@ -16,7 +16,7 @@ import { userErrorKey } from './errors';
 const ORDER: PermissionName[] = [
   'dashboard', 'intake', 'invitations', 'beneficiaries', 'records', 'records_edit', 'medical', 'approve_applications', 'assistance_log',
   'distributions_view', 'distributions', 'approve_overrides', 'locations', 'partners', 'programs_view', 'programs', 'messages', 'zakat_assessment', 'zakat_review',
-  'export', 'audit', 'tags', 'form_editor', 'country_settings', 'document_types', 'zakat_settings', 'users', 'messaging_settings', 'consent_migration',
+  'export', 'audit', 'tags', 'form_editor', 'country_settings', 'country_lock', 'document_types', 'zakat_settings', 'users', 'messaging_settings', 'consent_migration',
   'rates', 'ledger_record_spend', 'ledger_payout_revoke',
 ];
 

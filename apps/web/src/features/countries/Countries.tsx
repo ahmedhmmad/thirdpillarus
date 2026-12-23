@@ -14,7 +14,8 @@ import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
 import { FieldSettings } from './FieldSettings';
 
-function Editor({ country }: { country: CountryRow }) {
+/** `settings` and `lock`: what the person may do here; a Country Manager can hold the lock without the settings. */
+function Editor({ country, settings, lock }: { country: CountryRow; settings: boolean; lock: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [key, setKey] = useState('');
@@ -25,8 +26,9 @@ function Editor({ country }: { country: CountryRow }) {
   const m = useMutation({
     mutationFn: async (fn: () => Promise<{ unlocked?: boolean } | undefined>) => fn(),
     onSuccess: async (r) => {
-      setMsg(r && 'unlocked' in r ? t(r.unlocked ? 'countries.unlocked' : 'countries.unlockPending') : null);
-      await qc.invalidateQueries({ queryKey: ['countries'] });
+      setMsg(r && 'unlocked' in r ? t('countries.unlocked') : null);
+      // `me` too: locking a country takes it out of what a Country Manager can open, and unlocking brings it back.
+      await Promise.all([qc.invalidateQueries({ queryKey: ['countries'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
     },
   });
   const guarded = (fn: () => Promise<{ unlocked?: boolean } | undefined>, needsReason = true) => {
@@ -38,23 +40,23 @@ function Editor({ country }: { country: CountryRow }) {
   const base = `/api/countries/${country.id}`;
   return (
     <div className="tile ct-editor">
-      <Field id={`cr-${country.id}`} label={t('common.reason')}>{(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}</Field>
+      {(settings || !country.lockedAt) && <Field id={`cr-${country.id}`} label={t('common.reason')}>{(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}</Field>}
       {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
-      <FieldSettings code={country.code} settings={country.settings} pending={m.isPending}
+      {settings && <><FieldSettings code={country.code} settings={country.settings} pending={m.isPending}
         save={(settings) => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings, reason } }))} />
       <div className="grid">
         <Field id={`ck-${country.id}`} label={t('countries.settingKey')}>{(id) => <input id={id} dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />}</Field>
         <Field id={`cv-${country.id}`} label={t('countries.settingValue')}>{(id) => <TextInput id={id} value={value} onValueChange={setValue} />}</Field>
       </div>
-      <button type="button" className="neutral compact" disabled={!key.trim()} onClick={() => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings: { [key.trim()]: value }, reason } }))}>{t('countries.saveSetting')}</button>
-      <p>
+      <button type="button" className="neutral compact" disabled={!key.trim()} onClick={() => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings: { [key.trim()]: value }, reason } }))}>{t('countries.saveSetting')}</button></>}
+      {lock && <p>
         {country.lockedAt
           ? <button type="button" onClick={() => guarded(() => api<{ unlocked: boolean }>(`${base}/unlock`, { method: 'POST', json: {} }), false)}>{t('countries.unlock')}</button>
           : <button type="button" className="danger compact" onClick={() => guarded(() => api(`${base}/lock`, { json: { reason } }))}>{t('countries.lock')}</button>}
-      </p>
+      </p>}
       {m.isError && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
-      <CountryMessagingSettings country={country} />
+      {settings && <CountryMessagingSettings country={country} />}
     </div>
   );
 }
@@ -65,6 +67,7 @@ export function Countries() {
   const me = useMe().data;
   const [open, setOpen] = useState<string | null>(null);
   const editable = new Set(countriesWith(me, 'country_settings').map((c) => c.countryId));
+  const lockable = new Set([...countriesWith(me, 'country_lock').map((c) => c.countryId), ...(me?.lockedCountries ?? [])]);
   return (
     <section>
       <PageHeader eyebrow={t('nav.admin')} title={t('countries.title')} />
@@ -92,12 +95,12 @@ export function Countries() {
                     </dd>
                   </div>
                 </dl>
-                {editable.has(c.id) && (
+                {(editable.has(c.id) || lockable.has(c.id)) && (
                   <div className="ct-actions">
-                    <button type="button" className="neutral compact" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>{t('countries.edit')}</button>
+                    <button type="button" className="neutral compact" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>{t(editable.has(c.id) ? 'countries.edit' : 'countries.lockActions')}</button>
                   </div>
                 )}
-                {open === c.id && <Editor country={c} />}
+                {open === c.id && <Editor country={c} settings={editable.has(c.id)} lock={lockable.has(c.id)} />}
               </article>
             );
           })}

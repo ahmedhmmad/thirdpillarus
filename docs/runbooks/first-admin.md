@@ -116,8 +116,9 @@ export AWS_PROFILE=bms-prod AWS_REGION=us-east-1                 # terminal 2
 
 Run `aws sso login` and check `aws sts get-caller-identity` shows the production account before going on. Use a
 checkout of the commit that is deployed to production. Run it once, right after the first production deploy, for the officer who will own user
-administration. Create the second System Admin from the Users screen straight away: the system keeps at least two
-active System Admins before it allows locking a country or removing an admin.
+administration. Create the second System Admin from the Users screen straight away: nobody can change
+their own permissions, and the system refuses to remove a System Admin when fewer than two would remain.
+Locking or unlocking a country needs only one.
 
 ## Make another System Admin
 

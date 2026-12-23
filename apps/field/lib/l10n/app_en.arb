@@ -104,7 +104,7 @@
   "errors_consent_contact_not_on_person": "That phone number or email is not one of this person's contact points. Add it to the person first; a new contact point starts with no consent.",
   "errors_consent_person_not_found": "This person was not found in the country you are working in. Check the country, then try again.",
   "errors_countries_duplicate": "The same country was chosen more than once. Choose each country only once.",
-  "errors_country_locked": "{countryName} is locked, so nothing in it can be opened or changed right now. Only a System Admin can unlock it. Until then, work in another country, or ask a System Admin to unlock it.",
+  "errors_country_locked": "{countryName} is locked, so nothing in it can be opened or changed right now. A System Admin can unlock it, or a Country Manager they gave that permission. Until then, work in another country, or ask a System Admin to unlock it.",
   "@errors_country_locked": {
     "placeholders": {
       "countryName": {}

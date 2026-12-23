@@ -7,7 +7,7 @@ import { apiErrorText } from './error-text';
 /**
  * The last request refused because a country is locked (423 country_locked). Any screen that calls the API with a header country
  * can meet it, and each screen words its own failures, so the shell shows this one answer above every screen: why (the country is
- * locked), who can unlock it (a System Admin) and what to do meanwhile.
+ * locked), who can unlock it and what to do meanwhile.
  */
 let current: ApiError | null = null;
 /** The query that was refused (null for a mutation): the notice is stale once that same query (same hash) loads again. */

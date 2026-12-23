@@ -14,6 +14,8 @@ export const PERMISSIONS = [
   // Added 2026-12-21 (roles decision): read-only distributions for System Admin, the read-only Programs page for Case Worker
   // (and, since 2026-12-22, Country Manager).
   'distributions_view', 'programs_view',
+  // Added 2026-12-23: locking and unlocking a country. System Admin; given to one Country Manager at a time.
+  'country_lock',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
 
@@ -28,7 +30,7 @@ export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   system_admin: [
     'dashboard', 'beneficiaries', 'records', 'distributions_view', 'locations', 'messages', 'export', 'audit', 'form_editor',
     'country_settings', 'programs', 'tags', 'document_types', 'zakat_settings', 'users',
-    'approve_applications', 'approve_overrides', 'partners', 'invitations', 'messaging_settings', 'consent_migration',
+    'approve_applications', 'approve_overrides', 'partners', 'invitations', 'messaging_settings', 'consent_migration', 'country_lock',
   ],
   country_manager: [
     'dashboard', 'intake', 'beneficiaries', 'records', 'records_edit', 'distributions', 'locations', 'messages', 'export',
@@ -58,6 +60,7 @@ export const LOCKED: Partial<Record<PermissionName, Role[]>> = {
   approve_overrides: ['country_manager', 'system_admin'],
   messaging_settings: ['system_admin'],
   consent_migration: ['system_admin'],
+  country_lock: ['country_manager', 'system_admin'],
 };
 
 /**

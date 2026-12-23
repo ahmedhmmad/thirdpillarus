@@ -3604,7 +3604,7 @@ export interface components {
             countryId: string;
             roles: ("system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer")[];
             /** @description Everything the person holds there; an edit permission brings its view one */
-            permissions: ("dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view")[];
+            permissions: ("dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view" | "country_lock")[];
         };
         UserAccessDoc: {
             /** @description Replaces what the person had; a country left out loses its roles */
@@ -3640,7 +3640,7 @@ export interface components {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
-            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view";
+            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view" | "country_lock";
             /** @enum {string} */
             effect: "grant" | "revoke";
             /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
@@ -4003,6 +4003,8 @@ export interface operations {
                             roles: string[];
                             permissions: string[];
                         }[];
+                        /** @description Locked countries the person may unlock; nothing else in them opens */
+                        lockedCountries: string[];
                     };
                 };
             };
@@ -4042,6 +4044,8 @@ export interface operations {
                             roles: string[];
                             permissions: string[];
                         }[];
+                        /** @description Locked countries the person may unlock; nothing else in them opens */
+                        lockedCountries: string[];
                     };
                 };
             };

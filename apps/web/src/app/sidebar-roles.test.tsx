@@ -4,6 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_PERMISSIONS, type Role } from '@bms/shared';
+import ar from '../../../../packages/shared/src/i18n/ar.json';
 import en from '../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../i18n';
 import { Shell } from './Shell';
@@ -23,7 +24,7 @@ const meFor = (role: Role, countries: string[]) => ({
   countries: countries.map((countryId) => ({ countryId, code: COUNTRIES.find((c) => c.id === countryId)!.code, roles: [role], permissions: [...ROLE_PERMISSIONS[role]] })),
 });
 
-function mount(me: ReturnType<typeof meFor>, lang: 'en' | 'ar' = 'en') {
+function mount(me: ReturnType<typeof meFor> & { lockedCountries?: string[] }, lang: 'en' | 'ar' = 'en') {
   vi.stubGlobal('fetch', vi.fn(async (p: string) => {
     const u = new URL(p, 'http://localhost');
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -75,6 +76,20 @@ describe('the sidebar shows what each role may open (Sidebar.dc.html)', () => {
     cleanup();
     mount(meFor('country_manager', [EG, GZ]), 'ar');
     expect(await screen.findByText('مدير المكتب · مصر, غزة')).toBeTruthy();
+  });
+
+  it.each(['en', 'ar'] as const)('a Country Manager who may unlock their locked country is told so, with the way there (%s)', async (lang) => {
+    mount({ ...meFor('country_manager', []), lockedCountries: [EG] }, lang);
+    const words = lang === 'ar' ? ar : en;
+    const note = await screen.findByText(new RegExp(words.shell.lockedCanUnlock.replace('{countries}', lang === 'ar' ? 'مصر' : 'Egypt')));
+    expect(within(note).getByRole('link', { name: words.nav.countries }).getAttribute('href')).toBe('/countries');
+    expect(within(screen.getByRole('navigation', { name: words.nav.mainLabel })).getByRole('link', { name: words.nav.admin }).getAttribute('href')).toBe('/countries');
+  });
+
+  it('no such note for anyone else', async () => {
+    mount(meFor('country_manager', [GZ]));
+    await items();
+    expect(document.querySelector('.app-locked')).toBeNull();
   });
 
   it('with two or more countries the workspace starts at All countries', async () => {

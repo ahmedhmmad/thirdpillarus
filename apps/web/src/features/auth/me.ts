@@ -9,6 +9,8 @@ export interface Me {
   locale: 'ar' | 'en';
   isSystemAdmin: boolean;
   countries: Array<{ countryId: string; code: string; roles: string[]; permissions: string[] }>;
+  /** Locked countries the person may unlock and otherwise cannot open. */
+  lockedCountries?: string[];
 }
 
 /** Fetched once by the shell and cached for the session, so it does not count against a screen's load budget. */

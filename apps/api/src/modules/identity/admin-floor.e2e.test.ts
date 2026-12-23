@@ -12,10 +12,11 @@ describe('system admin floor', () => {
   });
   afterAll(() => h?.stop());
 
-  it('lock is refused with fewer than 2 admins; deactivate/revoke refused when they would drop below 2', async () => {
+  it('a single admin can lock and unlock; deactivate/revoke refused when they would drop below 2', async () => {
     const a1u = await h.newUser([[gz, 'system_admin']]);
     const a1 = await h.login(a1u);
-    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'x' }).expect(409); // only one admin
+    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'x' }).expect(201); // the only admin
+    await h.post(`/api/countries/${eg}/unlock`, a1, {}).expect(201);
 
     // bootstrap: adding a second admin is allowed
     const a2u = await h.newUser([[gz, 'view_only']]);
@@ -33,8 +34,8 @@ describe('system admin floor', () => {
     await h.del(`/api/users/${a3u.id}/roles/${eg}/system_admin`, a1, { reason: 'dup row, count unchanged' }).expect(200);
     await h.post(`/api/users/${a3u.id}/deactivate`, a1, { reason: 'leaving' }).expect(201);
 
-    // back to two: lock works with exactly two, and removing again is refused
-    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'ok with two' }).expect(201);
+    // back to two: removing again is refused, also while a country is locked
+    await h.post(`/api/countries/${eg}/lock`, a1, { reason: 'incident' }).expect(201);
     await h.del(`/api/users/${a2u.id}/roles/${gz}/system_admin`, a1, { reason: 'x' }).expect(409);
   });
 

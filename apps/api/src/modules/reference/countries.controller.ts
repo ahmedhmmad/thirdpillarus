@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiProperty, ApiQuery } from '@nestjs/swagger';
 import {
   CountryLockSchema, CountrySettingsPatchSchema, uuidSchema,
@@ -45,22 +45,15 @@ export class CountriesController {
   }
 
   @Post(':countryId/lock')
-  @Permission('country_settings', 'country')
+  @Permission('country_lock', 'country')
   @ApiBody({ type: LockDoc })
   lock(@Param('countryId', uuidParam) id: string, @Body(new ZodPipe(CountryLockSchema)) body: CountryLockInput, @Req() req: { ctx: RequestCtx }) {
     return this.countries.lock(req.ctx, id, body);
   }
 
-  /** 202 while waiting for the second system admin; 201 once the country is unlocked. */
   @Post(':countryId/unlock')
-  @Permission('country_settings', 'country')
-  async unlock(
-    @Param('countryId', uuidParam) id: string,
-    @Req() req: { ctx: RequestCtx },
-    @Res({ passthrough: true }) res: { status(n: number): unknown },
-  ) {
-    const r = await this.countries.unlock(req.ctx, id);
-    res.status(r.unlocked ? 201 : 202);
-    return r;
+  @Permission('country_lock', 'country', { whileLocked: true })
+  unlock(@Param('countryId', uuidParam) id: string, @Req() req: { ctx: RequestCtx }) {
+    return this.countries.unlock(req.ctx, id);
   }
 }

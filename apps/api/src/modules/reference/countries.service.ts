@@ -1,8 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { CountryReachSettingsSchema, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
 import { decodeCursor, toPage } from '../../platform/pagination';
-import { countActiveAdmins, MIN_SYSTEM_ADMINS } from '../identity/admin-floor';
+import { SessionService } from '../auth/session.service';
+import { lockAdminSet } from '../identity/admin-floor';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { MessagingError } from '../messaging/messaging.errors';
 
@@ -17,16 +18,16 @@ const toCountry = (r: Raw): CountryRow => ({
   timeZone: r.time_zone, settings: r.settings, lockedAt: r.locked_at,
 });
 
-export const UNLOCK_APPROVALS_NEEDED = 2;
-
 @Injectable()
 export class CountriesService {
-  /** The countries in the caller's session scope (locked ones are already absent for non-admins). */
+  constructor(@Inject(SessionService) private readonly sessions: SessionService) {}
+
+  /** The countries in the caller's session scope (locked ones are already absent for non-admins), and locked ones they may unlock. */
   list(ctx: RequestCtx, q: PageQuery & { cursor?: string }): Promise<Page<CountryRow>> {
     const after = decodeCursor(q.cursor);
     return withTx(ctx, async (tx) => {
       const rows = (await sql<Raw>`select ${COLS} from countries
-        where id = any(${ctx.countryIds}::uuid[]) and (${after}::uuid is null or id > ${after}::uuid)
+        where id = any(${ctx.countryIds}::uuid[] || app.unlockable_country_ids(${ctx.userId}::uuid)) and (${after}::uuid is null or id > ${after}::uuid)
         order by id limit ${q.limit + 1}`.execute(tx)).rows;
       return toPage(rows.map(toCountry), q);
     });
@@ -71,53 +72,38 @@ export class CountriesService {
     });
   }
 
-  lock(ctx: RequestCtx, id: string, input: CountryLockInput): Promise<{ locked: true }> {
-    return withTx(ctx, async (tx) => {
+  async lock(ctx: RequestCtx, id: string, input: CountryLockInput): Promise<{ locked: true }> {
+    const done = await withTx(ctx, async (tx) => {
       // Before the country's row, in the order a change of someone's access takes them: the other way round the two could deadlock.
-      const admins = await countActiveAdmins(tx);
+      await lockAdminSet(tx);
       const r = await sql<{ locked_at: Date | null }>`select locked_at from countries where id = ${id} for update`.execute(tx);
       if (!r.rows[0]) throw new NotFoundException('country not found');
       if (r.rows[0].locked_at) throw new ConflictException('country is already locked');
-      if (admins < MIN_SYSTEM_ADMINS) {
-        throw new ConflictException(`locking needs at least ${MIN_SYSTEM_ADMINS} active system admins so the country can be unlocked`);
-      }
       await sql`update countries set locked_at = now() where id = ${id}`.execute(tx);
-      await sql`update country_unlock_approvals set consumed_at = now() where country_id = ${id} and consumed_at is null`.execute(tx);
-      // End sessions of non-admins left with no unlocked country, immediately (SessionGuard would
-      // notice within 60 s anyway). Same rule as SessionService.verdict.
+      // End sessions of non-admins left with no unlocked country, except the web session of someone who may unlock one.
+      // Same rule as SessionService.verdict.
       await sql`
         update sessions set ended_at = now()
-        where ended_at is null and user_id in (
-          select u.id from users u
-          where exists (select 1 from user_country_roles r where r.user_id = u.id)
-            and not exists (select 1 from user_country_roles r where r.user_id = u.id and r.role = 'system_admin')
-            and not exists (select 1 from user_country_roles r join countries c on c.id = r.country_id
-                            where r.user_id = u.id and c.locked_at is null))`.execute(tx);
+        where ended_at is null and user_id in (select app.locked_out_user_ids())
+          and (device_id is not null or cardinality(app.unlockable_country_ids(user_id)) = 0)`.execute(tx);
       await sql`select app.audit_business('country_lock', ${input.reason}, ${JSON.stringify({ countryId: id })}::jsonb)`.execute(tx);
       return { locked: true } as const;
     });
+    this.sessions.recheckAll();
+    return done;
   }
 
-  /** Needs two different system admins within 24 h; the second distinct approval clears the lock. */
-  unlock(ctx: RequestCtx, id: string): Promise<{ unlocked: boolean; approvals: number }> {
-    return withTx(ctx, async (tx) => {
+  /** One person with country_lock is enough, the one who locked it included (owner's decision, 2026-12-23). The audit entry says who and when. */
+  async unlock(ctx: RequestCtx, id: string): Promise<{ unlocked: true }> {
+    const done = await withTx(ctx, async (tx) => {
       const c = await sql<{ locked_at: Date | null }>`select locked_at from countries where id = ${id} for update`.execute(tx);
       if (!c.rows[0]) throw new NotFoundException('country not found');
       if (!c.rows[0].locked_at) throw new ConflictException('country is not locked');
-      const open = await sql<{ admin_user_id: string }>`
-        select distinct admin_user_id from country_unlock_approvals
-        where country_id = ${id} and consumed_at is null
-          and approved_at > now() - interval '24 hours' and approved_at >= ${c.rows[0].locked_at}`.execute(tx);
-      if (open.rows.some((r) => r.admin_user_id === ctx.userId)) {
-        throw new ConflictException('you have already approved this unlock; a different system admin must approve');
-      }
-      await sql`insert into country_unlock_approvals (country_id, admin_user_id) values (${id}, ${ctx.userId})`.execute(tx);
-      const approvals = open.rows.length + 1;
-      if (approvals < UNLOCK_APPROVALS_NEEDED) return { unlocked: false, approvals };
       await sql`update countries set locked_at = null where id = ${id}`.execute(tx);
-      await sql`update country_unlock_approvals set consumed_at = now() where country_id = ${id} and consumed_at is null`.execute(tx);
-      await sql`select app.audit_business('country_unlock', 'two system admins approved', ${JSON.stringify({ countryId: id })}::jsonb)`.execute(tx);
-      return { unlocked: true, approvals };
+      await sql`select app.audit_business('country_unlock', null, ${JSON.stringify({ countryId: id })}::jsonb)`.execute(tx);
+      return { unlocked: true } as const;
     });
+    this.sessions.recheckAll();
+    return done;
   }
 }

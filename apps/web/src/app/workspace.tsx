@@ -35,7 +35,9 @@ const held = (me: Me, id: string | null): string | null => (id && me.countries.s
 export function WorkspaceProvider({ me, children }: { me: Me; children: ReactNode }) {
   const [sp, setSp] = useSearchParams();
   const linked = held(me, sp.get('country'));
-  const [value, setValue] = useState<WorkspaceValue>(() => resolveWorkspace(me, readStored(me.id), linked));
+  const [chosen, setValue] = useState<WorkspaceValue>(() => resolveWorkspace(me, readStored(me.id), linked));
+  // The user's countries can change while signed in (one was locked or unlocked): never stay in one they no longer hold.
+  const value = chosen === 'all' ? resolveWorkspace(me, 'all', null) : (held(me, chosen) ?? resolveWorkspace(me, null, null));
   // A new held `?country=` (a link was followed) switches the workspace. Adjusted during render, so the screens
   // below never render, and never call, under the old country first.
   const [lastLinked, setLastLinked] = useState(linked);
