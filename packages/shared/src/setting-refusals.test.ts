@@ -17,7 +17,7 @@ describe('messages that point to the country settings', () => {
     expect(enText).toContain('A System Admin can');
     expect(enText).not.toContain('Country Manager');
     expect(arText).toContain('لمدير النظام');
-    expect(arText).not.toContain('مدير الدولة');
-    expect(arText).not.toContain('لمدير الدولة');
+    expect(arText).not.toContain('مدير المكتب');
+    expect(arText).not.toContain('لمدير المكتب');
   });
 });

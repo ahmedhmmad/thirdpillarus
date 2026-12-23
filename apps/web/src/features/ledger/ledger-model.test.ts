@@ -176,7 +176,7 @@ describe('ledgerErrorText: every refusal says why and what is needed, in en and 
       expect(text).toMatch(/wakalah was not revoked/);
       const arabic = t(ar, 'ar', 'revoke', body);
       expect(arabic).toMatch(/3 عمليات تسليم/);
-      expect(arabic).toMatch(/مدير الدولة/);
+      expect(arabic).toMatch(/مدير المكتب/);
       expect(arabic).toMatch(/المالية/);
     }
     expect(t(en, 'en', 'payout', { params: { count: 1 } })).toMatch(/^1 handover paid from this person's held zakat still waits for a decision, so nothing was paid out/);

@@ -37,7 +37,7 @@ describe('apiErrorText', () => {
     expect(refusalText('distribution_closed', { needsPermission: 'approve_overrides' }, ar.t)).not.toContain('approve_overrides');
     const own = new ApiError(403, { error: 'own_entry', message: 'x', params: { needsRole: 'Country Manager' } });
     expect(apiErrorText(own, en.t)).toContain('Country manager');
-    expect(apiErrorText(own, ar.t)).toContain('مدير الدولة');
+    expect(apiErrorText(own, ar.t)).toContain('مدير المكتب');
   });
   it('falls back by status with a next step', () => {
     expect(apiErrorText(new TypeError('x'), en.t)).toMatch(/Could not reach the server/);

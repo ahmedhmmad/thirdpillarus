@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { roleName } from '../../i18n/role-name';
 import { notGivableTo, ROLES, type PermissionName, type Role } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type CountryRow } from '../../api/hooks';
@@ -74,6 +75,8 @@ export function EditUser({ user, countries, reason, onReason, onCancel }: {
   const next = accessOf(f);
   const duties = dutyCountries(next, had);
   const name = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
+  /** The one country these roles are for, or undefined when they count in several. */
+  const only = f.countries.length === 1 ? name(f.countries[0]!) : !f.same && f.at ? name(f.at) : undefined;
   const id = (s: string) => `eu-${s}-${user.id}`;
   const roleNames = (roles: readonly Role[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(roles.map((r) => t(`roles.${r}`)));
 
@@ -133,11 +136,11 @@ export function EditUser({ user, countries, reason, onReason, onCancel }: {
                 {(x, a11y) => (
                   <select id={x} {...a11y} value={r ?? ''} onChange={(e) => roles(a.roles.length ? a.roles.map((v, j) => (j === i ? (e.target.value as Role) : v)) : [e.target.value as Role])}>
                     {r === null && <option value="">{t('users.chooseRole')}</option>}
-                    {ROLES.filter((v) => v === r || !a.roles.includes(v)).map((v) => <option key={v} value={v}>{t(`roles.${v}`)}</option>)}
+                    {ROLES.filter((v) => v === r || !a.roles.includes(v)).map((v) => <option key={v} value={v}>{roleName(t, v, only)}</option>)}
                   </select>
                 )}
               </Field>
-              {a.roles.length > 1 && <button type="button" className="us-quiet" aria-label={`${t('users.removeRole')}: ${t(`roles.${r!}`)}`} onClick={() => roles(a.roles.filter((v) => v !== r))}>{t('users.removeRole')}</button>}
+              {a.roles.length > 1 && <button type="button" className="us-quiet" aria-label={`${t('users.removeRole')}: ${roleName(t, r!, only)}`} onClick={() => roles(a.roles.filter((v) => v !== r))}>{t('users.removeRole')}</button>}
             </div>
           ))}
         </div>

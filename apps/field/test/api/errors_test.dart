@@ -94,7 +94,7 @@ void main() {
     expect(en, contains('Ask a System Admin'));
     final ar = await textFor(tester, refused, 'ar');
     expect(ar, contains('تعديل التوزيعات'));
-    expect(ar, contains('مدير الدولة'));
+    expect(ar, contains('مدير المكتب'));
     expect(ar, contains('أخصائي الحالات'));
     expect(ar, isNot(contains('_')));
     expect(ar, isNot(contains('{')));
