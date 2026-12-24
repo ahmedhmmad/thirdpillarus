@@ -13,12 +13,19 @@ const row = (n: string, status: string, over: Record<string, unknown> = {}) => (
 const ROWS = [row('1', 'active'), row('2', 'waiting_list'), row('3', 'completed'), row('4', 'ended')];
 
 let calls: string[];
+let posts: Array<{ path: string; headers: Headers }>;
+let answer: () => Response;
 let empty = false;
+let members: typeof ROWS;
 beforeEach(() => {
   calls = [];
+  posts = [];
+  answer = () => new Response('{}', { status: 201 });
   empty = false;
-  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+  members = ROWS;
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const url = new URL(input, 'http://localhost');
+    if (init.method === 'POST') { posts.push({ path: url.pathname, headers: new Headers(init.headers) }); return answer(); }
     calls.push(url.pathname + url.search);
     if (url.pathname === '/api/programs') return new Response(JSON.stringify({ items: [{ id: P1, code: 'food', nameAr: 'غذاء', nameEn: 'Food', active: true, oneOff: false, countryIds: [GZ], settings: [{ countryId: GZ, frequency: 'quarterly', amount: { amount: '150.00', currency: 'USD' }, slots: null, startMonth: null, endMonth: null }] }], nextCursor: null }));
     if (url.pathname.endsWith('/members.csv')) return new Response('name\r\n', { status: 200 });
@@ -26,15 +33,15 @@ beforeEach(() => {
     if (url.pathname === '/api/countries') return new Response(JSON.stringify({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null }));
     const st = url.searchParams.get('status');
     const q = url.searchParams.get('q');
-    const rows = empty ? [] : ROWS.filter((r) => (!st || r.status === st) && (!q || r.name.includes(q)));
+    const rows = empty ? [] : members.filter((r) => (!st || r.status === st) && (!q || r.name.includes(q)));
     return new Response(JSON.stringify({ program: { id: P1, nameEn: 'Food', nameAr: 'غذاء', activeCount: 1 }, counts: { all: 4, active: 1, waiting_list: 1, completed: 1, ended: 1 }, rows }));
   }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const mount = (canExport = false, canDistribute = false) => render(
+const mount = (canExport = false, canDistribute = false, canApprove = false) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <I18nextProvider i18n={createI18n('en')}><MemoryRouter><ByProgramList countryId={GZ} canExport={canExport} canDistribute={canDistribute} /></MemoryRouter></I18nextProvider>
+    <I18nextProvider i18n={createI18n('en')}><MemoryRouter><ByProgramList countryId={GZ} canExport={canExport} canDistribute={canDistribute} canApprove={canApprove} /></MemoryRouter></I18nextProvider>
   </QueryClientProvider>,
 );
 
@@ -103,6 +110,49 @@ describe('By program', () => {
     await screen.findByText('Family 2');
     fireEvent.click(screen.getByRole('button', { name: en.byProgram.csv }));
     await waitFor(() => expect(calls.some((c) => c.includes('/members.csv?status=waiting_list'))).toBe(true));
+  });
+
+  describe('Enrol now', () => {
+    const B = en.byProgram;
+    const ask = B.enrolConfirm.replace('{name}', 'Family 2').replace('{program}', 'Food');
+
+    it('is for an approver, on a waiting family that has a family number', async () => {
+      mount();
+      await screen.findByText('Family 2');
+      expect(screen.queryByRole('button', { name: B.enrol })).toBeNull();
+      cleanup();
+      // no number yet: the family itself is on the waiting list, and is reviewed again on its profile
+      members = [...ROWS, row('5', 'waiting_list', { familyId: null })];
+      mount(false, false, true);
+      await screen.findByText('Family 5');
+      expect(screen.getAllByRole('button', { name: B.enrol })).toHaveLength(1);
+      expect(within(screen.getByText('Family 2').closest('tr')!).getByRole('button', { name: B.enrol })).toBeTruthy();
+    });
+
+    it('enrols only after the confirmation, which can be left', async () => {
+      mount(false, false, true);
+      fireEvent.click(await screen.findByRole('button', { name: B.enrol }));
+      fireEvent.click(within(screen.getByRole('group', { name: ask })).getByRole('button', { name: en.common.cancel }));
+      expect(screen.queryByText(ask)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: B.enrol }));
+      expect(posts).toEqual([]);
+      const before = calls.filter((c) => c.includes('/members')).length;
+      fireEvent.click(within(screen.getByRole('group', { name: ask })).getByRole('button', { name: B.enrol }));
+      await waitFor(() => expect(screen.queryByText(ask)).toBeNull());
+      expect(posts.map((p) => p.path)).toEqual([`/api/households/${ROWS[1]!.householdId}/programs/${P1}/enrol`]);
+      expect(posts[0]!.headers.get('x-country-id')).toBe(GZ);
+      expect(posts[0]!.headers.get('Idempotency-Key')).toBeTruthy();
+      expect(calls.filter((c) => c.includes('/members')).length).toBeGreaterThan(before);
+    });
+
+    it('a program that needs details first says so and links to program fit', async () => {
+      answer = () => new Response(JSON.stringify({ error: 'suggestion_needs_details' }), { status: 409 });
+      mount(false, false, true);
+      fireEvent.click(await screen.findByRole('button', { name: B.enrol }));
+      fireEvent.click(within(screen.getByRole('group', { name: ask })).getByRole('button', { name: B.enrol }));
+      expect(await screen.findByText(en.review.err.suggestion_needs_details)).toBeTruthy();
+      expect(screen.getByRole('link', { name: B.openFit }).getAttribute('href')).toBe(`/intake/program-fit/${ROWS[1]!.householdId}?country=${GZ}`);
+    });
   });
 
   it('empty program shows the empty message', async () => {

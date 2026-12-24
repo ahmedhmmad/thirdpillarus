@@ -132,6 +132,7 @@ const CODES = new Set([
   'visit_in_future', 'not_decider', 'undo_window_closed', 'not_decided', 'wrong_kind',
   'program_fit_not_sent', 'program_fit_changed',
   'message_problem_not_open', 'not_active', 'already_enrolled', 'suggestion_needs_details', 'person_not_in_family', 'application_needed_open',
+  'not_on_waiting_list', 'not_waiting_for_program',
 ]);
 
 /** The i18n key for a review failure. Never the server's English text. */

@@ -53,7 +53,7 @@ const FIT_EMPTY = {
 };
 /**
  * Empty 5b answers only for GETs that a screen older than 5b makes on its own while rendering: the review decision panel reads
- * program fit, and the programs pages read every program's rules. Specs that assert 5b
+ * program fit and the possible duplicates, and the programs pages read every program's rules. Specs that assert 5b
  * behaviour (tags, outside aid, program fit, rules) mock those routes themselves, so a forgotten mock fails instead of passing on empty data.
  */
 const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
@@ -74,6 +74,7 @@ const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
   [/^\/api\/program-backlog$/, { items: [], nextCursor: null, families: 0, programs: [] }],
   [/^\/api\/home-matches$/, { totals: { waiting: 0, linkedThisMonth: 0, familiesSharing: 0 }, items: [] }],
   [/^\/api\/households\/[^/]+\/program-fit$/, FIT_EMPTY],
+  [/^\/api\/review\/[^/]+\/duplicates$/, { items: [] }],
 ];
 
 /** Mocks the API. `me` null means signed out (401). Returns every /api request seen, in order. */

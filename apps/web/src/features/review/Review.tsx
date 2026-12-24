@@ -15,7 +15,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { formatNumber, type Lang } from '../../i18n/format';
-import { useMe } from '../auth/me';
+import { canAnswerReplies, useMe } from '../auth/me';
 import { nameOf } from '../beneficiaries/types';
 import { ZakatStatus } from '../beneficiaries/zakat';
 import { homeErrorKey, type HomeMatch, type HomeMatchesView } from '../home-matches/HomeMatches';
@@ -196,7 +196,7 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                   )}
                   {i.kind === 'safeguarding_visit' && isApprover && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'visit' })}>{t('review.recordVisit')}</button>}
                   {i.kind === 'zakat_review' && perms.includes('zakat_review') && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'zakat' })}>{t('review.decideZakat')}</button>}
-                  {((i.kind === 'message_problem' && perms.includes('messages')) || (i.kind === 'reply' && perms.includes('beneficiaries'))) && (
+                  {((i.kind === 'message_problem' && perms.includes('messages')) || (i.kind === 'reply' && canAnswerReplies(perms))) && (
                     <button type="button" className={i.kind === 'message_problem' ? 'compact' : 'primary compact'} disabled={handled.isPending} onClick={() => handled.mutate({ id: i.id, kind: i.kind as 'message_problem' | 'reply' })}>{t('review.markHandled')}</button>
                   )}
                   {i.kind === 'message_problem' && canEdit && <button type="button" className="primary compact" onClick={() => setPanel({ id: i.id, mode: 'call' })}>{t('review.call.log')}</button>}

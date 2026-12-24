@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
 import type { ProgramRow } from '../programs/program-model';
+import { DuplicateNotice } from './DuplicateNotice';
 import { PlacesFull } from './PlacesFull';
 import { approveBody, denyBody, keyFor, reviewErrorKey, safeguardingBody, zakatBody } from './review-model';
 
@@ -107,6 +108,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   const commentRequired = mode === 'deny' && reason === 'other';
   return (
     <PanelForm id={`panel-${item.id}`} title={title} confirm={confirm} body={body} mutation={m} onClose={onClose} mode={mode}>
+      <DuplicateNotice itemId={item.id} countryId={countryId} />
       {mode === 'deny' ? (
         <Field id={`reason-${item.id}`} label={t('review.denyReason')}>
           {(id) => (

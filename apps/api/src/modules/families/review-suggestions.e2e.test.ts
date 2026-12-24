@@ -151,6 +151,94 @@ describe('program suggestions and application needed', () => {
     expect((await undo(mgr, moved.itemId).expect(409)).body.error).toBe('changed_since');
   });
 
+  describe('from the waiting list of a program into it', () => {
+    const enrol = (s: Session, hh: string, p: string, country = gz) => h.post(`/api/households/${hh}/programs/${p}/enrol`, s, {}).set('x-country-id', country).set('Idempotency-Key', randomUUID());
+    const wait = async (p: string) => {
+      const s = await seed(p);
+      await decide(mgr, s.itemId, { decision: 'waiting_list' }).expect(201);
+      return s;
+    };
+    const fitPath = (hh: string) => `/api/households/${hh}/program-fit`;
+    const openItems = (hh: string) => h.admin(`select 1 from review_items where household_id = $1 and status = 'open'`, [hh]);
+
+    it('an approver enrols a family from the program waiting list', async () => {
+      const p = await program();
+      const s = await wait(p);
+      await h.admin(`update enrollments set started_on = started_on - 30 where household_id = $1`, [s.householdId]);
+      expect((await enrol(mgr, s.householdId, p).expect(201)).body).toEqual({ householdId: s.householdId, programId: p, status: 'active' });
+      expect(await h.admin(`select program_id, status, started_on = (now() at time zone 'utc')::date as today, review_item_id from enrollments where household_id = $1`, [s.householdId]))
+        .toEqual([{ program_id: p, status: 'active', today: true, review_item_id: s.itemId }]);
+      expect(await h.admin(`select 1 from outbox_messages where household_id = $1`, [s.householdId])).toEqual([]);
+      // the waiting-list decision is history now
+      expect((await undo(mgr, s.itemId).expect(409)).body.error).toBe('changed_since');
+    });
+
+    it('the same for a program waitlisted at program fit and approved with the family', async () => {
+      const p = await program();
+      const [x] = await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language, created_by) values ($1,'pending_review','staff','ar',$2) returning id`, [gz, workerId]);
+      await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en, dob) values ($1,$2,'head','Salma','1980-01-01')`, [gz, x!.id]);
+      const [item] = await h.admin<{ id: string }>(`insert into review_items (country_id, kind, household_id) values ($1,'application',$2) returning id`, [gz, x!.id]);
+      await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, submitted_at) values ($1,$2,$3,'waitlist',now())`, [x!.id, p, gz]);
+      await inGz(h.post(`/api/review/${item!.id}/decision`, mgr, { decision: 'approve', programIds: [p], meeting: { date: '2026-12-11', method: 'in_person' } })).set('Idempotency-Key', randomUUID()).expect(201);
+      expect(await enrollments(x!.id)).toEqual([{ program_id: p, status: 'waiting_list' }]);
+      await enrol(sysAdmin, x!.id, p).expect(201);
+      expect(await enrollments(x!.id)).toEqual([{ program_id: p, status: 'active' }]);
+    });
+
+    it('refusals', async () => {
+      const p = await program();
+      const own = await seed(p, mgrId);
+      await decide(sysAdmin, own.itemId, { decision: 'waiting_list' }).expect(201);
+      expect((await enrol(mgr, own.householdId, p).expect(403)).body.error).toBe('own_intake');
+      const s = await wait(p);
+      expect((await enrol(worker, s.householdId, p).expect(403)).body.error).toBe('permission_denied');
+      await enrol(egMgr, s.householdId, p, eg).expect(404);
+      expect(await enrollments(s.householdId)).toEqual([{ program_id: p, status: 'waiting_list' }]);
+      // the family itself still waits: it is reviewed again first
+      await h.admin(`update households set status = 'waiting_list' where id = $1`, [own.householdId]);
+      expect((await enrol(sysAdmin, own.householdId, p).expect(409)).body.error).toBe('not_active');
+      expect((await enrol(mgr, s.householdId, await program()).expect(409)).body.error).toBe('not_waiting_for_program');
+      await enrol(mgr, s.householdId, p).expect(201);
+      expect((await enrol(mgr, s.householdId, p).expect(409)).body.error).toBe('not_waiting_for_program');
+      const off = await program();
+      const t = await wait(off);
+      await h.admin(`update programs set active = false where id = $1`, [off]);
+      expect((await enrol(mgr, t.householdId, off).expect(422)).body.error).toBe('program_unavailable');
+    });
+
+    it('two approvers at once: one enrols it, the other is told it no longer waits', async () => {
+      const p = await program();
+      const s = await wait(p);
+      const res = await Promise.all([enrol(mgr, s.householdId, p), enrol(sysAdmin, s.householdId, p)]);
+      expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(res.find((r) => r.status === 409)!.body.error).toBe('not_waiting_for_program');
+      expect(await enrollments(s.householdId)).toEqual([{ program_id: p, status: 'active' }]);
+    });
+
+    it('a program that asks for cash details needs them first', async () => {
+      const p = await program({ cash: true });
+      const s = await wait(p);
+      expect((await enrol(mgr, s.householdId, p).expect(409)).body.error).toBe('suggestion_needs_details');
+      await inGz(h.put(fitPath(s.householdId), worker, { decisions: [{ programId: p, decision: 'confirm', extra: { purpose: 'Rent', amount: '150' } }] })).expect(200);
+      expect(await openItems(s.householdId)).toEqual([]);
+      expect(await enrollments(s.householdId)).toEqual([{ program_id: p, status: 'waiting_list' }]);
+      await enrol(mgr, s.householdId, p).expect(201);
+      expect(await enrollments(s.householdId)).toEqual([{ program_id: p, status: 'active' }]);
+    });
+
+    it('the same for a program that asks for children', async () => {
+      const p = await program({ kids: true });
+      const s = await wait(p);
+      const [kid] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob) values ($1,$2,'child','Omar','2016-05-05') returning id`, [gz, s.householdId]);
+      await h.admin(`insert into person_tags (person_id, country_id, tag_id, since) select $1, $2, id, current_date from tags where key = 'orphan'`, [kid!.id, gz]);
+      expect((await enrol(mgr, s.householdId, p).expect(409)).body.error).toBe('suggestion_needs_details');
+      await inGz(h.put(fitPath(s.householdId), worker, { decisions: [{ programId: p, decision: 'confirm', childPersonIds: [kid!.id] }] })).expect(200);
+      expect(await openItems(s.householdId)).toEqual([]);
+      await enrol(mgr, s.householdId, p).expect(201);
+      expect(await enrollments(s.householdId)).toEqual([{ program_id: p, status: 'active' }]);
+    });
+  });
+
   describe('application needed', () => {
     const add = (s: Session, hh: string, body: object) => inGz(h.post(`/api/households/${hh}/application-needed`, s, body));
     const done = (s: Session, id: string) => inGz(h.post(`/api/review/${id}/application-needed/done`, s, {})).set('Idempotency-Key', randomUUID());

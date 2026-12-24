@@ -30,6 +30,7 @@
 .hh-id-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); font-size: var(--fs-control); font-variant-numeric: tabular-nums; }
 .hh-id-row .ltr { white-space: nowrap; }
 .hh-muted { margin: 0; font-size: var(--fs-control); color: var(--c-slate); }
+.hh-waiting { margin: 0; }
 .hh-check { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); }
 
 .hh-actions { display: flex; flex-wrap: wrap; gap: var(--sp-10); align-items: center; }

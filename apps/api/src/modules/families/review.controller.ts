@@ -26,10 +26,11 @@ import {
   type ZakatReviewInput,
 } from '@bms/shared';
 import { z } from 'zod';
-import { AnyPermission, Idempotent, Permission } from '../../platform/permission';
+import { AnyPermission, Idempotent, Permission, requireBeneficiaries } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { readCountries } from '../../platform/country-ids';
 import { ZodPipe } from '../../platform/zod.pipe';
+import type { DuplicateHit } from './duplicates';
 import { ReviewService } from './review.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
@@ -56,6 +57,10 @@ const suggestionBody = {
     obj({ decision: { type: 'string', enum: ['deny'] }, reason: { type: 'string', enum: [...NOT_NOW_REASONS] }, comment: { ...str, description: 'Required when reason is other' } }, ['decision', 'reason']),
   ],
 };
+
+const duplicateHit = obj({
+  householdId: uuid, countryId: uuid, refCode: { ...str, nullable: true }, status: str, personName: str, matchedOn: { type: 'string', enum: ['id', 'phone', 'name_dob'] },
+}, ['householdId', 'countryId', 'refCode', 'status', 'personName', 'matchedOn']);
 
 /** The country comes from x-country-id (checked by the permission guard); an item of another country answers 404. */
 @Controller('api')
@@ -97,6 +102,14 @@ export class ReviewController {
     return this.review.doneCounts(req.ctx, countryId.toLowerCase(), q);
   }
 
+  /** Registered families an application may duplicate. Never the ID number, phone or hash that matched, and the caller sends none, so it cannot be used to test numbers. */
+  @Get('review/:id/duplicates')
+  @Permission('beneficiaries', 'country')
+  @ApiOkResponse({ schema: obj({ items: { type: 'array', items: duplicateHit } }, ['items']) })
+  duplicates(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<{ items: DuplicateHit[] }> {
+    return this.review.duplicates(req.ctx, countryId.toLowerCase(), id);
+  }
+
   @Post('review/:id/decision')
   @Permission('approve_applications', 'country')
   @Idempotent()
@@ -130,12 +143,13 @@ export class ReviewController {
     return this.review.logCall(req.ctx, countryId.toLowerCase(), id, body);
   }
 
-  /** A family's reply read and dealt with. Needs `beneficiaries`: the reply is read on the household profile. */
+  /** A family's reply read and dealt with. Needs `beneficiaries` (the reply is read on the household profile) and `records_edit` or `messages`, like answering it. */
   @Post('review/:id/reply/handled')
-  @Permission('beneficiaries', 'country')
+  @AnyPermission(['records_edit', 'messages'], 'country')
   @Idempotent()
   @ApiBody({ schema: obj({ note: str }) })
   replyHandled(@Param('id', uuidParam) id: string, @Body(new ZodPipe(z.object({ note: z.string().trim().max(500).optional() }))) body: { note?: string }, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    requireBeneficiaries(req.ctx, countryId.toLowerCase());
     return this.review.replyHandled(req.ctx, countryId.toLowerCase(), id, body.note);
   }
 
@@ -154,6 +168,22 @@ export class ReviewController {
   @ApiBody({ schema: suggestionBody })
   decideSuggestion(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SuggestionDecisionSchema)) body: SuggestionDecisionInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.review.decideSuggestion(req.ctx, countryId.toLowerCase(), id, body);
+  }
+
+  /** A family on the waiting list back into Needs review. 409 not_on_waiting_list when it is not waiting (any more). */
+  @Post('households/:id/application/reopen')
+  @Permission('approve_applications', 'country')
+  @Idempotent()
+  reopenApplication(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.reopenApplication(req.ctx, countryId.toLowerCase(), id);
+  }
+
+  /** An approved family from the program's waiting list into it. 409 suggestion_needs_details: the program asks for more at program fit first. */
+  @Post('households/:id/programs/:programId/enrol')
+  @Permission('approve_applications', 'country')
+  @Idempotent()
+  enrolFromWaitingList(@Param('id', uuidParam) id: string, @Param('programId', uuidParam) programId: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.enrolFromWaitingList(req.ctx, countryId.toLowerCase(), id, programId);
   }
 
   /** "This person needs their own application", from the family profile. 409 application_needed_open while one is open for the person. */

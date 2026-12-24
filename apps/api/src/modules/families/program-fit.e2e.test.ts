@@ -212,4 +212,87 @@ describe('program fit', () => {
     const plain = await family();
     await inGz(h.post(`/api/review/${plain.item}/decision`, mgr, { decision: 'approve', programIds: [], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(422);
   });
+
+  it('program fit can change again after a waiting family is reopened', async () => {
+    const a = await program(null);
+    const f = await family();
+    const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
+    const answers = (decision: string) => [{ programId: a, decision }, ...rest(list, [a])];
+    await save(f.id, answers('waitlist')).expect(200);
+    await submit(f.id).expect(200);
+    await inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'waiting_list', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    expect((await save(f.id, answers('confirm')).expect(409)).body.error).toBe('program_fit_closed');
+    const again = await inGz(h.post(`/api/households/${f.id}/application/reopen`, mgr, {})).set('Idempotency-Key', randomUUID()).expect(201);
+    await save(f.id, answers('confirm')).expect(200);
+    await submit(f.id).expect(200);
+    await inGz(h.post(`/api/review/${again.body.id}/decision`, mgr, { decision: 'approve', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID()).expect(201);
+    expect(await h.admin(`select program_id, status from enrollments where household_id = $1`, [f.id])).toEqual([{ program_id: a, status: 'active' }]);
+  });
+
+  describe('an approved family that waits for a program', () => {
+    const extra = { purpose: 'Rent', amount: '150' };
+    /** An approved family on the waiting list of these programs, each waitlisted at program fit unless `answered` is off. */
+    const waitingFor = async (programs: string[], answered = true) => {
+      const f = await family();
+      await h.admin(`update households set status = 'active' where id = $1`, [f.id]);
+      for (const p of programs) {
+        await h.admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,'waiting_list')`, [gz, f.id, p]);
+        if (answered) await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, submitted_at) values ($1,$2,$3,'waitlist',now())`, [f.id, p, gz]);
+      }
+      return f;
+    };
+    const answers = (hh: string) => h.admin(`select program_id, decision, extra from program_fit_decisions where household_id = $1 order by decision`, [hh]);
+
+    it('saving one program does not delete the answer of another the family waits for', async () => {
+      const [a, b] = [await program(null, { extraCashDetails: true }), await program(null, { extraCashDetails: true })];
+      const f = await waitingFor([a, b]);
+      await save(f.id, [{ programId: a, decision: 'confirm', extra }]).expect(200);
+      expect(await answers(f.id)).toEqual([{ program_id: a, decision: 'confirm', extra }, { program_id: b, decision: 'waitlist', extra: {} }]);
+      // only the details are saved: no suggestion opens and the place does not change
+      expect(await h.admin(`select 1 from review_items where household_id = $1 and kind = 'program_suggestion'`, [f.id])).toEqual([]);
+      expect((await h.admin<{ status: string }>(`select status from enrollments where household_id = $1`, [f.id])).map((e) => e.status)).toEqual(['waiting_list', 'waiting_list']);
+    });
+
+    it('details saved after the approval are not taken as sent once that approval is undone', async () => {
+      const a = await program(null, { extraCashDetails: true });
+      const f = await family();
+      const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
+      await save(f.id, [{ programId: a, decision: 'waitlist' }, ...rest(list, [a])]).expect(200);
+      await submit(f.id).expect(200);
+      const decide = () => inGz(h.post(`/api/review/${f.item}/decision`, mgr, { decision: 'approve', programIds: [a], meeting: MEETING })).set('Idempotency-Key', randomUUID());
+      await decide().expect(201);
+      await save(f.id, [{ programId: a, decision: 'confirm', extra }]).expect(200);
+      await inGz(h.post(`/api/review/${f.item}/undo`, mgr, {})).expect(201);
+      // Waitlist was sent, Confirm was not: approving now would enrol the family in a program nobody sent for approval
+      expect((await decide().expect(400)).body.error).toBe('program_fit_not_sent');
+      await submit(f.id).expect(200);
+      await decide().expect(201);
+      expect(await h.admin(`select program_id, status from enrollments where household_id = $1`, [f.id])).toEqual([{ program_id: a, status: 'active' }]);
+    });
+
+    it('Waitlist, Not now and an empty save stay refused for a waiting program', async () => {
+      const a = await program(null, { extraCashDetails: true });
+      const f = await waitingFor([a]);
+      for (const decisions of [[{ programId: a, decision: 'waitlist' }], [{ programId: a, decision: 'not_now', reason: 'no_funding' }], []]) {
+        expect((await save(f.id, decisions).expect(409)).body.error).toBe('program_fit_not_open');
+      }
+      expect(await answers(f.id)).toEqual([{ program_id: a, decision: 'waitlist', extra: {} }]);
+    });
+
+    it('a waiting program without extra details still cannot be saved', async () => {
+      const a = await program(null);
+      const f = await waitingFor([a]);
+      expect((await save(f.id, [{ programId: a, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
+    });
+
+    it('a waiting program with details that is neither suggested nor answered is listed', async () => {
+      const never = [{ field: 'familyType', op: 'is', value: 'widow' }];
+      const [cash, plain] = [await program(never, { extraCashDetails: true }), await program(never)];
+      const f = await waitingFor([cash, plain], false);
+      const fit = (await getFit(f.id).expect(200)).body;
+      expect((fit.programs as Prog[]).find((p) => p.programId === cash)).toMatchObject({ strength: 'available', addedByHand: true, extras: 'general_cash', enrolment: 'waiting_list', decision: null });
+      expect((fit.programs as Prog[]).find((p) => p.programId === plain)).toBeUndefined();
+      expect((fit.others as Prog[]).map((p) => p.programId)).not.toContain(cash);
+    });
+  });
 });

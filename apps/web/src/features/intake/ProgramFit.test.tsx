@@ -198,6 +198,40 @@ describe('Program fit of an approved family', () => {
     expect(screen.queryByText(T.locked)).toBeNull();
   });
 
+  it('a program it waits for that asks for details takes Confirm, the fields and a working Save, and nothing else', async () => {
+    const waiting = { ...FIT.programs[2]!, enrolment: 'waiting_list' as const, decision: { decision: 'waitlist' as const, reason: null, reasonText: null, extra: {}, childPersonIds: [] } };
+    matched({ programs: [waiting, { ...FIT.programs[1]!, enrolment: 'waiting_list' }] });
+    expect(await screen.findByText(T.detailsWaiting)).toBeTruthy();
+    expect(screen.queryByText(T.detailsOnly)).toBeNull();
+    expect(screen.queryByText(T.nothingOpen)).toBeNull();
+    expect(screen.queryByText(T.locked)).toBeNull();
+    expect(within(card('General Cash Assistance')).getByText(T.enrolment.waiting_list)).toBeTruthy();
+    expect([isOn('General Cash Assistance', T.decision.confirm), isOn('General Cash Assistance', T.decision.waitlist), isOn('General Cash Assistance', T.decision.not_now)]).toEqual([true, false, false]);
+    expect(within(card('Housing Support')).queryByRole('button')).toBeNull(); // nothing to fill in: enrolled under By program
+    const saveButton = () => screen.getByRole('button', { name: T.save }) as HTMLButtonElement;
+    expect(saveButton().disabled).toBe(true);
+    pickIn('General Cash Assistance', T.decision.confirm);
+    fireEvent.change(within(card('General Cash Assistance')).getByLabelText(T.cashPurpose), { target: { value: 'Rent' } });
+    fireEvent.change(within(card('General Cash Assistance')).getByLabelText(T.cashAmount), { target: { value: '150' } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ decisions: [{ programId: 'cash', decision: 'confirm', extra: { purpose: 'Rent', amount: '150' } }] }));
+  });
+
+  it('a program it waits for with no child to choose says it stays on the waiting list, never to deny a suggestion', async () => {
+    matched({ programs: [{ ...FIT.programs[0]!, enrolment: 'waiting_list' }], orphanChildren: [] });
+    await screen.findByText(T.detailsWaiting);
+    pickIn('Orphan Sponsorship', T.decision.confirm);
+    expect(screen.getByText(T.noKidsWaiting)).toBeTruthy();
+    expect(screen.queryByText(T.noKidsSuggested)).toBeNull();
+  });
+
+  it('a family on the waiting list is told who can open its review again', async () => {
+    matched({ householdStatus: 'waiting_list' });
+    expect(await screen.findByText(T.waitingFamily)).toBeTruthy();
+    expect(screen.queryByText(T.closed)).toBeNull();
+  });
+
   it('says why a program with grey buttons cannot be answered, and only when there is one', async () => {
     matched({ decidable: ['housing'] });
     expect(await screen.findByText(T.locked)).toBeTruthy();

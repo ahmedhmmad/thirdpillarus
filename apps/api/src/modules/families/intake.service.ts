@@ -23,12 +23,12 @@ import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { retagHousehold } from './tagging';
+import { findDuplicates, type DuplicateHit } from './duplicates';
 import { HomeMatchesService } from './home-matches.service';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
 
 export const ID_TYPE = 'national_id';
-const MAX_MATCHES = 20;
 /** What the intake messaging boxes grant: every operational purpose except `invitation` (an invitation is sent before registration, under its own consent). */
 const INTAKE_CONSENT_PURPOSES = ['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'] as const;
 
@@ -51,7 +51,7 @@ export interface SubmitOptions {
   formVersion?: number | null;
 }
 
-export type DuplicateMatch = { householdId: string; refCode: string | null; personName: string; matchedOn: 'id' | 'phone' | 'name_dob' };
+export type DuplicateMatch = Pick<DuplicateHit, 'householdId' | 'refCode' | 'personName' | 'matchedOn'>;
 
 /** What submit created, by form key, for the services that attach to it after the units exist (assessments, wakalah, review items). */
 export interface CreatedIntake {
@@ -337,49 +337,15 @@ export class IntakeService {
     return { ...(stripIdNumbers(rest) as Record<string, unknown>), _ids: sealed };
   }
 
+  /** The people of the form against the registered ones, before anything is written. */
   private async findDuplicates(tx: Kysely<DB>, countryId: string, input: IntakeInput, sealed: SealedIds): Promise<DuplicateMatch[]> {
-    // id_hmac matches across every country in the session scope (RLS bounds the rows to the user's countries);
-    // phone and name+dob stay within the submit country.
     const members = input.units.flatMap((u) => u.members);
-    const hmacs = members.flatMap((m) => (sealed[m.key] ? [Buffer.from(sealed[m.key]!.hmac, 'base64').toString('hex')] : []));
-    const phones = members.flatMap((m) => (m.phone ? [m.phone] : []));
-    const namesAr = members.map((m) => m.nameAr ?? '');
-    const namesEn = members.map((m) => m.nameEn ?? '');
-    const dobs = members.map((m) => m.dob);
-
-    const rows = await sql<{ household_id: string; ref_code: string | null; person_name: string; matched_on: DuplicateMatch['matchedOn'] }>`
-      select household_id, ref_code, person_name, matched_on from (
-        select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en) as person_name, 'id' as matched_on, 1 as rank, p.created_at, p.id
-        from persons p join households h on h.id = p.household_id
-        where p.id_hmac = any (select decode(x, 'hex') from unnest(${hmacs}::text[]) as x)
-        union all
-        select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en), 'phone', 2, p.created_at, p.id
-        from persons p join households h on h.id = p.household_id
-          join person_contacts c on c.person_id = p.id join phone_numbers n on n.id = c.phone_number_id
-        where p.country_id = ${countryId}::uuid and n.e164 = any (${phones}::text[])
-        union all
-        select p.household_id, h.ref_code, coalesce(p.name_ar, p.name_en), 'name_dob', 3, p.created_at, p.id
-        from persons p join households h on h.id = p.household_id
-          -- each normalized name exactly, against either column (as the import does): an Arabic-only or English-only member
-          -- matches a bilingual person, which the combined name_search never did (RF1)
-          join (select nullif(app.normalize_name(u.ar), '') as ar, nullif(app.normalize_name(u.en), '') as en, u.dob
-                from unnest(${namesAr}::text[], ${namesEn}::text[], ${dobs}::date[]) as u (ar, en, dob)) q
-            on p.dob = q.dob
-           and (q.ar in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en))
-                or q.en in (app.normalize_name(p.name_ar), app.normalize_name(p.name_en)))
-        where p.country_id = ${countryId}::uuid
-      ) m order by rank, created_at, id`.execute(tx);
-
-    const seen = new Set<string>();
-    const out: DuplicateMatch[] = [];
-    for (const r of rows.rows) {
-      const k = `${r.household_id}:${r.person_name}:${r.matched_on}`;
-      if (seen.has(k)) continue;
-      seen.add(k);
-      out.push({ householdId: r.household_id, refCode: r.ref_code, personName: r.person_name, matchedOn: r.matched_on });
-      if (out.length >= MAX_MATCHES) break;
-    }
-    return out;
+    const hits = await findDuplicates(tx, countryId, {
+      hmacs: members.flatMap((m) => (sealed[m.key] ? [Buffer.from(sealed[m.key]!.hmac, 'base64').toString('hex')] : [])),
+      phones: members.flatMap((m) => (m.phone ? [m.phone] : [])),
+      people: members.map((m) => ({ ar: m.nameAr ?? '', en: m.nameEn ?? '', dob: m.dob })),
+    });
+    return hits.map(({ householdId, refCode, personName, matchedOn }) => ({ householdId, refCode, personName, matchedOn }));
   }
 
   private async createUnits(

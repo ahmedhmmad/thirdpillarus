@@ -90,4 +90,7 @@
 .rv-handover-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-6); }
 .rv-handover-items li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding-block-start: var(--sp-6); border-block-start: 1px solid var(--c-line-soft); }
 .rv-handover-items li.is-reversed .rv-amount { text-decoration: line-through; }
+.rv-dup { display: flex; flex-direction: column; gap: var(--sp-8); padding: var(--sp-12) var(--sp-14); border: 1px solid var(--tone-warn-line); border-inline-start: 4px solid var(--c-gold); border-radius: var(--r-md); background: var(--c-surface); }
+.rv-dup-title { margin: 0; font-weight: 700; color: var(--tone-warn-strong); }
+.rv-dup ul { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 .rv-full { margin: 0; padding: var(--sp-10) var(--sp-12); border: 1px solid var(--tone-warn-line); border-radius: var(--r-md); background: var(--tone-warn-bg); color: var(--tone-warn-strong); font-size: var(--fs-meta); }

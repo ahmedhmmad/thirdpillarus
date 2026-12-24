@@ -2811,6 +2811,71 @@
         }
       }
     },
+    "/api/review/{id}/duplicates": {
+      "get": {
+        "operationId": "ReviewController_duplicates",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "householdId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "countryId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "refCode": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "personName": {
+                            "type": "string"
+                          },
+                          "matchedOn": {
+                            "type": "string",
+                            "enum": [
+                              "id",
+                              "phone",
+                              "name_dob"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "householdId",
+                          "countryId",
+                          "refCode",
+                          "status",
+                          "personName",
+                          "matchedOn"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/review/{id}/decision": {
       "post": {
         "operationId": "ReviewController_decide",
@@ -3166,6 +3231,48 @@
             }
           }
         },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/application/reopen": {
+      "post": {
+        "operationId": "ReviewController_reopenApplication",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/programs/{programId}/enrol": {
+      "post": {
+        "operationId": "ReviewController_enrolFromWaitingList",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "201": {
             "description": ""
