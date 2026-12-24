@@ -16,6 +16,9 @@ export const PERMISSIONS = [
   'distributions_view', 'programs_view',
   // Added 2026-12-23: locking and unlocking a country. System Admin; given to one Country Manager at a time.
   'country_lock',
+  // Added 2026-12-24: registering staff of one's own country (STAFF_ROLES only). No role holds it: a System Admin gives it to one
+  // Country Manager at a time.
+  'staff_accounts',
 ] as const;
 export type PermissionName = (typeof PERMISSIONS)[number];
 
@@ -23,6 +26,10 @@ export const ROLES = [
   'system_admin', 'country_manager', 'finance', 'case_worker', 'intake_only', 'view_only', 'sharia_reviewer',
 ] as const;
 export type Role = (typeof ROLES)[number];
+
+/** The only roles a holder of `staff_accounts` may give a new person, or act on. app.staff_roles() in SQL is the same list (db/staff-accounts.test.ts). */
+export const STAFF_ROLES = ['case_worker', 'intake_only', 'view_only'] as const satisfies readonly Role[];
+export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export const ROLE_PERMISSIONS: Record<Role, PermissionName[]> = {
   // Global admin: sets the system up and watches. No rates or ledger, and no family or money work (no intake,
@@ -61,6 +68,7 @@ export const LOCKED: Partial<Record<PermissionName, Role[]>> = {
   messaging_settings: ['system_admin'],
   consent_migration: ['system_admin'],
   country_lock: ['country_manager', 'system_admin'],
+  staff_accounts: ['country_manager'], // a System Admin already has `users`
 };
 
 /**

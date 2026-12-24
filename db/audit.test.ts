@@ -29,6 +29,9 @@ describe('audit log', () => {
   it('update on users writes before/after and user_id/request_id', async () => {
     const api = db.asRole('app_api');
     const id = '22222222-2222-2222-2222-222222222222';
+    // only a System Admin may add a user directly (0110)
+    await admin(db.url, `insert into users (id, email, name_en) values ($1, 'actor@x.org', 'Actor')`, [USER]);
+    await admin(db.url, `insert into user_country_roles (user_id, country_id, role) select $1, id, 'system_admin' from countries where code = 'GZ'`, [USER]);
     await api.transaction().execute(async (trx) => {
       await sql`select set_config('app.user_id', ${USER}, true), set_config('app.request_id', 'req-1', true)`.execute(trx);
       await sql`insert into users (id, email, name_en) values (${id}, 'a@x.org', 'Old')`.execute(trx);

@@ -260,6 +260,11 @@ Each action must pass all three checks:
 - **Web:** idle timeout after 30 minutes.
 - **Field app:** after an online sign-in, it works offline **until the distribution ends, for up to 72 hours**.
 - **Deactivation:** sessions end within 5 minutes of a user being deactivated.
+- **Reactivation:** only a System Admin (owner's decision, 2026-12-24). The person gets back the roles and permissions they still had, listed before the admin confirms. Ended sessions stay ended, and revoked or wiped phones stay blocked.
+- **Registering staff** (owner's decision, 2026-12-24): the permission "Register staff" belongs to no role. A System Admin can give it to a Country Manager for their country.
+  - **Can:** make accounts for Case Workers, Intake only and View only; take permissions away from those people; deactivate them.
+  - **Cannot:** act in other countries, or on anyone with another role or who also works in another country; give permissions; reactivate; reset a password or two-step.
+  - System Admins are notified of every account made this way. The API and the database both refuse everything else.
 
 ---
 

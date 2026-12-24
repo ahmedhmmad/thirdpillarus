@@ -3,15 +3,16 @@ import {
 } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  combinesDuties, defaultPermissions, effectivePermissions, notGivableTo, ORG_WIDE, overridesFor, PERMISSIONS, takenEverywhere, TemporaryPasswordSchema, VIEW_OF, withViews,
+  combinesDuties, defaultPermissions, effectivePermissions, notGivableTo, ORG_WIDE, overridesFor, PERMISSIONS, STAFF_ROLES, takenEverywhere, TemporaryPasswordSchema, VIEW_OF, withViews,
   type CreateUserInput, type DeactivateInput, type GrantRoleInput, type GrantSystemAdminInput, type InviteUserInput, type OverrideInput, type Page, type PageQuery,
-  type PermissionName, type PermissionOverride, type RevokeRoleInput, type Role, type UserAccessInput,
+  type PermissionName, type PermissionOverride, type ReactivateInput, type RevokeRoleInput, type Role, type UserAccessInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
 import { decodeCursor, toPage } from '../../platform/pagination';
+import { permissionDenied } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
-import { countActiveAdmins, MIN_SYSTEM_ADMINS } from './admin-floor';
+import { countActiveAdmins, lockAdminSet, MIN_SYSTEM_ADMINS } from './admin-floor';
 import { lockEmail } from './email-lock';
 import {
   IDENTITY_PROVIDER, IdentityExistsError, INVITE_MAILER, WeakPasswordError, type IdentityProvider, type IdentityRef, type InviteMailer,
@@ -57,6 +58,7 @@ const adminFloor = () => new ConflictException({
   error: 'admin_floor',
   message: `At least ${MIN_SYSTEM_ADMINS} active System Admins who can manage users must remain. Make someone else a System Admin first.`,
 });
+const userNotFound = () => new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
 const ownPermissions = () => new ForbiddenException({ error: 'own_permissions', message: 'Another System Admin must change your permissions', params: {} });
 
 /** Refused until the admin confirms: one person could register, approve and pay a family alone. */
@@ -114,6 +116,48 @@ async function accessOf(tx: Kysely<DB>, userIds: string[]): Promise<Map<string, 
   return out;
 }
 
+/*
+ * The limits of a holder of `staff_accounts` (ctx.managesUsers is false on a users route): a Country Manager who registers staff of
+ * their own countries. The database refuses the same writes (0110); these checks come first, so that a refusal says why.
+ */
+const staffRoleNotAllowed = () => new ForbiddenException({
+  error: 'staff_role_not_allowed', message: 'You can register only Case Workers, Intake only and View only. Ask a System Admin to add this role.', params: {},
+});
+const staffCountryNotAllowed = () => new ForbiddenException({
+  error: 'staff_country_not_allowed',
+  message: 'You cannot register staff in this country. Choose one where a System Admin gave you this permission, or ask them for it.',
+  params: {},
+});
+const staffCannotGrant = () => new ForbiddenException({
+  error: 'staff_cannot_grant', message: 'You can take permissions away, not give them. Ask a System Admin.', params: {},
+});
+const OUT_OF_REACH = {
+  other_role: 'This person holds a role only a System Admin manages. Ask a System Admin.',
+  other_country: 'This person also works in a country where you cannot manage staff now. Ask a System Admin.',
+  self: 'You cannot change your own account. Ask a System Admin.',
+};
+/** The email is taken. A holder is not told where that person works or whether the account is deactivated. */
+const emailTaken = (ctx: RequestCtx) => new ConflictException(ctx.managesUsers ? 'a user with this email already exists' : {
+  error: 'user_exists', message: 'This email already has an account. A System Admin can check it and give it a role.', params: {},
+});
+
+/** A holder acts only on people whose every role is a staff role in a country they manage. A person who works elsewhere is not found. */
+async function requireReach(tx: Kysely<DB>, ctx: RequestCtx, userId: string): Promise<void> {
+  if (ctx.managesUsers) return;
+  const reason = (await sql<{ p: keyof typeof OUT_OF_REACH | 'not_found' | null }>`select app.staff_target_problem(${userId}::uuid) as p`.execute(tx)).rows[0]!.p;
+  if (reason === null) return;
+  if (reason === 'not_found') throw userNotFound();
+  throw new ForbiddenException({ error: 'staff_out_of_reach', message: OUT_OF_REACH[reason], params: { reason } });
+}
+
+/** withTx for writes to people: when the database refuses one (0110), the caller lost their permission while the request ran. */
+const writeTx = <T>(ctx: RequestCtx, fn: (tx: Kysely<DB>) => Promise<T>): Promise<T> => withTx(ctx, fn).catch((e: unknown) => {
+  if (pgCode(e) !== '42501' || (e as Error).message !== 'staff_write_refused') throw e;
+  throw ctx.managesUsers ? permissionDenied('users', false) : staffCountryNotAllowed();
+});
+
+type RoleGrant = { countryId: string; role: Role };
+
 @Injectable()
 export class UsersService {
   private readonly log = new Logger(UsersService.name);
@@ -128,7 +172,8 @@ export class UsersService {
     return withTx(ctx, async (tx) => {
       const rows = (await sql<RawUser>`
         select id, email, name_en, name_ar, locale, deactivated_at, created_at from users
-        where not is_system and (${after}::uuid is null or id > ${after}::uuid) order by id limit ${q.limit + 1}`.execute(tx)).rows;
+        where not is_system and (${after}::uuid is null or id > ${after}::uuid)
+          and (${ctx.managesUsers === true} or app.staff_target_problem(id) is null) order by id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map((r) => ({ ...toUser(r) })), q);
       if (page.items.length) {
         const roles = await sql<{ user_id: string; country_id: string; role: string }>`
@@ -149,7 +194,9 @@ export class UsersService {
    * sent, nobody is added and the refusal says so. The password never reaches this service.
    */
   async invite(ctx: RequestCtx, input: InviteUserInput): Promise<UserRow> {
+    const { grants, combined } = await this.checkGrants(ctx, input.roles ?? [], false, input.confirmDuties);
     const row = await this.provision(ctx, input, undefined, async (tx, u, ref) => {
+      await this.giveRoles(tx, ctx, u.id, grants, combined);
       try {
         const st = await this.idp.getAccountState(ref);
         if (!st || st.status === 'FORCE_CHANGE_PASSWORD') {
@@ -162,7 +209,7 @@ export class UsersService {
       // A left-over identity that already has its own password: Cognito cannot resend, and the link is enough.
       await this.mailer.sendInvite(tx, { userId: u.id, email: input.email, locale: input.locale });
     });
-    return toUser(row);
+    return grants.length ? this.withRoles(ctx, row) : toUser(row);
   }
 
   /**
@@ -173,26 +220,46 @@ export class UsersService {
   async create(ctx: RequestCtx, input: CreateUserInput): Promise<UserRow> {
     const pw = TemporaryPasswordSchema.safeParse(input.temporaryPassword);
     if (!pw.success) throw new WeakPasswordException(pw.error.issues.map((i) => i.message));
-    const grants = [...new Map(input.roles.map((r) => [`${r.countryId}:${r.role}`, r])).values()];
+    const { grants, combined } = await this.checkGrants(ctx, input.roles, input.systemAdmin, input.confirmDuties);
+    const row = await this.provision(ctx, input, input.temporaryPassword, (tx, u) => this.giveRoles(tx, ctx, u.id, grants, combined, input.systemAdmin));
+    return this.withRoles(ctx, row);
+  }
+
+  /** The roles given with a new account: allowed to this caller, in known countries, and confirmed when they combine duties. */
+  private async checkGrants(ctx: RequestCtx, roles: RoleGrant[], systemAdmin: boolean, confirmDuties: boolean | undefined): Promise<{ grants: RoleGrant[]; combined: string[] }> {
+    const grants = [...new Map(roles.map((r) => [`${r.countryId}:${r.role}`, r])).values()];
+    if (!ctx.managesUsers) {
+      if (systemAdmin || grants.some((g) => !(STAFF_ROLES as readonly Role[]).includes(g.role))) throw staffRoleNotAllowed();
+      if (!grants.length) throw new UnprocessableEntityException({ error: 'staff_role_required', message: 'Choose a country and a role for this person.', params: {} });
+      const mine = (await withTx(ctx, (tx) => sql<{ ids: string[] }>`select app.staff_account_countries(${ctx.userId}::uuid) as ids`.execute(tx))).rows[0]!.ids;
+      if (grants.some((g) => !mine.includes(g.countryId))) throw staffCountryNotAllowed();
+      return { grants, combined: [] }; // no staff role can hold approve_applications
+    }
     // Checked before the identity exists, so a typo costs no identity round trip. RLS would refuse a country outside the scope anyway.
     const ids = [...new Set(grants.map((g) => g.countryId))];
     const known = await withTx(ctx, (tx) => sql<{ id: string }>`select id from countries where id = any(${ids}::uuid[])`.execute(tx));
     if (known.rows.length !== ids.length || ids.some((c) => !ctx.countryIds.includes(c))) throw new NotFoundException('unknown country');
     // System Admin in one country is System Admin in all of them, so it counts next to a role in another one too.
-    const admin = input.systemAdmin || grants.some((g) => g.role === 'system_admin');
+    const admin = systemAdmin || grants.some((g) => g.role === 'system_admin');
     const combined = ids.filter((c) => combinesDuties(defaultPermissions([...grants.filter((g) => g.countryId === c).map((g) => g.role), ...(admin ? ['system_admin' as const] : [])])));
-    if (combined.length && !input.confirmDuties) throw dutiesUnconfirmed(combined);
-    const row = await this.provision(ctx, input, input.temporaryPassword, async (tx, u) => {
-      for (const g of grants) {
-        await sql`insert into user_country_roles (user_id, country_id, role, created_by)
-                  values (${u.id}, ${g.countryId}, ${g.role}, ${ctx.userId})
-                  on conflict (user_id, country_id, role) do nothing`.execute(tx);
-        await sql`select app.audit_business('role_change', ${CREATED_REASON},
-          ${JSON.stringify({ action: 'grant', userId: u.id, countryId: g.countryId, role: g.role })}::jsonb)`.execute(tx);
-      }
-      if (input.systemAdmin) await this.grantSystemAdminEverywhere(tx, ctx, u.id, CREATED_REASON);
-      for (const countryId of combined) await this.logDutiesConfirmed(tx, u.id, countryId, CREATED_REASON);
-    });
+    if (combined.length && !confirmDuties) throw dutiesUnconfirmed(combined);
+    return { grants, combined };
+  }
+
+  /** Writes the roles of the account being made, and tells the System Admins when it is not one of them who makes it. */
+  private async giveRoles(tx: Kysely<DB>, ctx: RequestCtx, userId: string, grants: RoleGrant[], combined: string[], systemAdmin = false): Promise<void> {
+    for (const g of grants) {
+      await sql`insert into user_country_roles (user_id, country_id, role, created_by)
+                values (${userId}, ${g.countryId}, ${g.role}, ${ctx.userId})
+                on conflict (user_id, country_id, role) do nothing`.execute(tx);
+      await this.logRole(tx, 'grant', userId, g.countryId, g.role, CREATED_REASON);
+    }
+    if (systemAdmin) await this.grantSystemAdminEverywhere(tx, ctx, userId, CREATED_REASON);
+    for (const countryId of combined) await this.logDutiesConfirmed(tx, userId, countryId, CREATED_REASON);
+    if (!ctx.managesUsers) await sql`select app.notify_staff_account(${userId}::uuid)`.execute(tx);
+  }
+
+  private async withRoles(ctx: RequestCtx, row: RawUser): Promise<UserRow> {
     const roles = await withTx(ctx, async (tx) => (await sql<{ country_id: string; role: string }>`
       select country_id, role from user_country_roles where user_id = ${row.id} order by country_id, role`.execute(tx)).rows);
     return { ...toUser(row), roles: roles.map((r) => ({ countryId: r.country_id, role: r.role })) };
@@ -212,10 +279,10 @@ export class UsersService {
     // One transaction from the duplicate check to the insert, under a per-email lock held to commit (for create that
     // is the @Idempotent request transaction): a concurrent invite/create for the same email waits here, then sees the
     // committed row and answers 409. It can never replace or delete the identity of a user about to commit.
-    return withTx(ctx, async (tx) => {
+    return writeTx(ctx, async (tx) => {
       await lockEmail(tx, input.email);
       const taken = await sql`select 1 from users where email = ${input.email}::citext`.execute(tx);
-      if (taken.rows.length) throw new ConflictException('a user with this email already exists');
+      if (taken.rows.length) throw emailTaken(ctx);
       let sub: string | undefined;
       let createdHere = false;
       try {
@@ -258,7 +325,7 @@ export class UsersService {
             this.log.error(`could not remove orphaned identity: ${redact(String((d as Error).message))}`);
           }
         }
-        if (pgCode(e) === '23505') throw new ConflictException('a user with this email already exists');
+        if (pgCode(e) === '23505') throw emailTaken(ctx);
         if (pgCode(e) === '23503') throw new NotFoundException('unknown country');
         throw e;
       }
@@ -272,13 +339,15 @@ export class UsersService {
    * a new role is logged against what that role brings.
    */
   private changeAccess<T>(ctx: RequestCtx, userId: string, input: { reason?: string | undefined; confirmDuties?: boolean | undefined; opened?: CountryAccess[] | undefined }, change: (tx: Kysely<DB>) => Promise<T>): Promise<T> {
-    if (userId === ctx.userId) throw ownPermissions();
-    return withTx(ctx, async (tx) => {
+    if (userId === ctx.userId && ctx.managesUsers) throw ownPermissions();
+    return writeTx(ctx, async (tx) => {
       const admins = await countActiveAdmins(tx); // also makes changes of access wait for each other
+      await requireReach(tx, ctx, userId); // after the lock, so on what a concurrent change left
       const before = (await accessOf(tx, [userId])).get(userId)!;
       if (input.opened && accessKey(input.opened) !== accessKey(before.values())) throw accessChanged();
-      // Changes made for a role the person no longer has: they must not come back with the next one.
-      await sql`delete from user_permission_overrides where user_id = ${userId} and country_id <> all (${[...before.keys()]}::uuid[])`.execute(tx);
+      // Changes made for a role the person no longer has: they must not come back with the next one. (A holder
+      // may delete none, and gives no roles.)
+      if (ctx.managesUsers) await sql`delete from user_permission_overrides where user_id = ${userId} and country_id <> all (${[...before.keys()]}::uuid[])`.execute(tx);
       const result = await change(tx);
       const left = await countActiveAdmins(tx);
       if (left < admins && left < MIN_SYSTEM_ADMINS) throw adminFloor();
@@ -389,7 +458,7 @@ export class UsersService {
   grantSystemAdmin(ctx: RequestCtx, userId: string, input: GrantSystemAdminInput): Promise<{ ok: true; added: number }> {
     return this.changeAccess(ctx, userId, input, async (tx) => {
       const r = await sql`select 1 from users where id = ${userId}::uuid and deactivated_at is null`.execute(tx);
-      if (!r.rows.length) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      if (!r.rows.length) throw userNotFound();
       return { ok: true, added: await this.grantSystemAdminEverywhere(tx, ctx, userId, input.reason) } as const;
     });
   }
@@ -419,6 +488,11 @@ export class UsersService {
 
   setOverride(ctx: RequestCtx, userId: string, input: OverrideInput): Promise<{ ok: true }> {
     return this.changeAccess(ctx, userId, input, async (tx) => {
+      if (!ctx.managesUsers) {
+        if (input.effect === 'grant') throw staffCannotGrant(); // undoing a change too: it may be a System Admin's
+        const mine = (await sql<{ ok: boolean }>`select ${input.countryId}::uuid = any (app.staff_account_countries(${ctx.userId}::uuid)) as ok`.execute(tx)).rows[0]!.ok;
+        if (!mine) throw staffCountryNotAllowed();
+      }
       await this.requireUser(tx, userId);
       const all = (await sql<{ country_id: string; role: Role }>`select country_id, role from user_country_roles where user_id = ${userId}
         and (country_id = ${input.countryId}::uuid or role = 'system_admin')`.execute(tx)).rows;
@@ -436,8 +510,10 @@ export class UsersService {
   }
 
   deactivate(ctx: RequestCtx, userId: string, input: DeactivateInput): Promise<{ ok: true }> {
-    if (userId === ctx.userId) throw new ConflictException('you cannot deactivate yourself');
-    return withTx(ctx, async (tx) => {
+    if (userId === ctx.userId && ctx.managesUsers) throw new ConflictException('you cannot deactivate yourself');
+    return writeTx(ctx, async (tx) => {
+      await lockAdminSet(tx); // before the row, as in reactivate: what is read below is what a concurrent change left
+      await requireReach(tx, ctx, userId);
       // locked first: families being given to them at this moment are counted below (CaseWorkersService.assign holds the row)
       const cur = await sql<{ deactivated_at: Date | null }>`select deactivated_at from users where id = ${userId} for no key update`.execute(tx);
       if (!cur.rows[0]) throw new NotFoundException('user not found');
@@ -453,6 +529,27 @@ export class UsersService {
       if (after < before && after < MIN_SYSTEM_ADMINS) throw adminFloor();
       await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
       await sql`select app.audit_business('user_deactivation', ${input.reason ?? null}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
+      return { ok: true } as const;
+    });
+  }
+
+  /**
+   * Opens a deactivated account again with the access it still has. Nothing that ended comes back: sessions stay ended, and phones
+   * revoked or ordered wiped stay so. No identity-provider call: deactivation does not close the identity there.
+   */
+  reactivate(ctx: RequestCtx, userId: string, input: ReactivateInput): Promise<{ ok: true }> {
+    if (userId === ctx.userId) throw ownPermissions();
+    return writeTx(ctx, async (tx) => {
+      await lockAdminSet(tx); // first: the reads below then see what a concurrent change committed
+      const u = (await sql<{ deactivated_at: Date | null }>`select deactivated_at from users where id = ${userId}::uuid and not is_system`.execute(tx)).rows[0];
+      if (!u) throw userNotFound();
+      if (!u.deactivated_at) return { ok: true } as const; // already active: nothing to audit
+      const has = (await accessOf(tx, [userId])).get(userId)!;
+      if (accessKey(input.opened) !== accessKey(has.values())) throw accessChanged();
+      // One opened by a sign-in that crossed the deactivation must not start working now.
+      await sql`update sessions set ended_at = now() where user_id = ${userId} and ended_at is null`.execute(tx);
+      await sql`update users set deactivated_at = null where id = ${userId}`.execute(tx);
+      await sql`select app.audit_business('user_reactivation', ${input.reason ?? null}, ${JSON.stringify({ userId })}::jsonb)`.execute(tx);
       return { ok: true } as const;
     });
   }
@@ -478,7 +575,7 @@ export class UsersService {
   resetMfa(ctx: RequestCtx, userId: string, input: { reason?: string }): Promise<{ ok: true }> {
     return withTx(ctx, async (tx) => {
       const ref = await identityRefOf(tx, userId);
-      if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      if (!ref) throw userNotFound();
       try {
         await this.idp.resetMfa(ref);
       } catch (e) {
@@ -500,8 +597,11 @@ export class UsersService {
    * invite or Reset password. applicable is false when there is no native Cognito user (federated sign-in or none).
    */
   async signInStatus(ctx: RequestCtx, userId: string): Promise<{ applicable: boolean; firstSignInPending: boolean }> {
-    const ref = await withTx(ctx, (tx) => identityRefOf(tx, userId));
-    if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+    const ref = await withTx(ctx, async (tx) => {
+      await requireReach(tx, ctx, userId);
+      return identityRefOf(tx, userId);
+    });
+    if (!ref) throw userNotFound();
     try {
       const st = await this.idp.getAccountState(ref);
       return { applicable: st !== null, firstSignInPending: st?.status === 'FORCE_CHANGE_PASSWORD' };
@@ -519,7 +619,7 @@ export class UsersService {
       if (status !== 'FORCE_CHANGE_PASSWORD') {
         throw new ConflictException({
           error: 'invite_already_accepted',
-          message: 'This person has already signed in, so there is no invitation to resend. Use Reset password instead.',
+          message: 'This person has already signed in, so there is no invitation to resend. A System Admin can use Reset password instead.',
         });
       }
       await this.idp.resendInvite(ref);
@@ -554,8 +654,9 @@ export class UsersService {
     act: (ref: IdentityRef, status: string) => Promise<void>,
   ): Promise<{ ok: true }> {
     return withTx(ctx, async (tx) => {
+      await requireReach(tx, ctx, userId);
       const ref = await identityRefOf(tx, userId);
-      if (!ref) throw new NotFoundException({ error: 'user_not_found', message: 'No user with this id exists.' });
+      if (!ref) throw userNotFound();
       const sys = await sql`select 1 from users where id = ${userId}::uuid and is_system`.execute(tx);
       if (sys.rows.length) {
         throw new NotFoundException({ error: 'user_not_found', message: 'This is the system user: it has no sign-in, so no invitation or password reset applies.' });

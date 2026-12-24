@@ -53,6 +53,8 @@ export class PermissionGuard implements CanActivate {
     ctx.exportCountryIds = (await perms.countriesWith(ctx.userId, 'export')).filter((c) => open.has(c));
     ctx.recordsCountryIds = (await perms.countriesWith(ctx.userId, 'records')).filter((c) => open.has(c));
     ctx.programsCountryIds = (await perms.countriesWith(ctx.userId, 'programs')).filter((c) => open.has(c));
+    // Without it, a caller of the users routes is a holder of staff_accounts, with its limits (UsersService).
+    ctx.managesUsers = (await perms.countriesWith(ctx.userId, 'users')).some((c) => open.has(c));
     // Read-only program readers: approvers, beneficiaries holders (the By program picker), and (for Log assistance) assistance_log and ledger_record_spend holders.
     const readers = await Promise.all((['approve_applications', 'assistance_log', 'ledger_record_spend', 'beneficiaries', 'programs_view'] as const).map((p) => perms.countriesWith(ctx.userId, p)));
     ctx.programReadCountryIds = [...new Set(readers.flat())].filter((c) => open.has(c));

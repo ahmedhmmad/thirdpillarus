@@ -18,6 +18,8 @@ export type RequestCtx = {
   programsCountryIds?: string[];
   /** Countries (within countryIds) where the user holds `approve_applications`, `assistance_log` or `ledger_record_spend`: read-only program readers (active programs of these countries). */
   programReadCountryIds?: string[];
+  /** Holds `users` in an open country. Absent means no: the users routes then apply the limits of `staff_accounts`. */
+  managesUsers?: boolean;
   /** The role this request acts under (PermissionGuard), written to every audit row as `acting_role`. */
   actingRole?: string;
 };
