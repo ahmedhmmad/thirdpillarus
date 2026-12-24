@@ -849,7 +849,7 @@ As the user reported, its executive regulations were issued on 1 November 2025, 
   - **Who:** the permission "Lock and unlock the country". Every System Admin holds it, and can give it to a Country Manager for their country (owner's decision, 2026-12-23).
   - **Locking:** any one of them can lock the country.
   - **Unlocking:** any one of them can unlock it, the one who locked it included (two were needed before 2026-12-23). A Country Manager with this permission can still sign in on the web while the country is locked, only to unlock it. The audit log records who and when.
-  - **While locked:** sessions end, devices wipe at their next contact, the country's outgoing messages pause, exports are blocked, and only System Admins can open records.
+  - **While locked:** sessions end, devices wipe at their next contact, the country's outgoing messages pause, exports are blocked, the public application link and invitation links answer that applications are paused, and only System Admins can open records.
 - **Remote device wipe:** happens at the phone's next contact.
 - **The limit, stated honestly:** a phone that never reconnects keeps its data until its offline session expires (up to 72 hours) and the 14-day automatic wipe runs. Its contents stay encrypted and need the phone's lock to open.
 

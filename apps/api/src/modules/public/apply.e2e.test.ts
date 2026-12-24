@@ -293,6 +293,39 @@ describe('public application form', () => {
     expect(plain.body.pausedMessage.en).toMatch(/paused/i);
   });
 
+  it('a locked country: the config says closed in the same neutral words, and draft saves and submits are refused 409 applications_closed', async () => {
+    await h.admin(`update countries set settings = settings - 'applicationsPausedMessage' where id = $1`, [gz]);
+    const config = () => h.withOrigin(h.http().get('/api/public/apply/GZ/config')).set('x-bms-client-ip', freshIp()).expect(200);
+    const v = await visit();
+    await save(v);
+    const done = await visit();
+    await save(done);
+    const key = randomUUID();
+    const sent = await submit(done, { key }).expect(200);
+    // the setting is open: the lock alone closes the page
+    expect((await config()).body.applicationsOpen).toBe(true);
+    const before = await households();
+    await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      const cfg = { ...(await config()).body, csrfToken: null }; // the token is random text
+      expect(cfg.applicationsOpen).toBe(false);
+      expect(cfg.pausedMessage.en).toMatch(/paused/i);
+      expect(JSON.stringify(cfg)).not.toMatch(/lock|مقفل/i);
+      for (const r of [await save(await visit(), answers(), 409), await save(v, answers(), 409), await submit(v).expect(409)]) {
+        expect(r.body).toMatchObject({ code: 'applications_closed' });
+        expect(JSON.stringify(r.body)).not.toMatch(/lock|مقفل/i);
+      }
+      // an application already sent still answers its reference
+      expect((await submit(done, { key }).expect(200)).body.reference).toBe(sent.body.reference);
+      expect(await households()).toBe(before);
+      await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+      await submit(v).expect(200);
+      expect(await households()).toBe(before + 1);
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+    }
+  });
+
   it('ID numbers in the draft are sealed at rest: the raw value is absent from public_drafts.payload', async () => {
     const v = await visit();
     const plain = '801234567';
@@ -455,6 +488,29 @@ describe('public application form', () => {
       const second = await submit(b).expect(200);
       expect(Object.keys(second.body).sort()).toEqual(Object.keys(first.body).sort());
       expect(second.body.reference).not.toBe(first.body.reference);
+    });
+
+    it('the reviewer sees that a public application matches a registered family', async () => {
+      const members = [{ key: 'm1', name: 'Reviewer Match', dob: '1991-02-03', gender: 'female', role: 'head', idNumber: '900111222' }, { key: 'm2', name: 'Kid Match', dob: '2016-02-03', gender: 'male', role: 'child' }];
+      const send = async () => {
+        const v = await visit();
+        await save(v, answers({ members, phone: '0599 765 432' }));
+        const res = await submit(v).expect(200);
+        const [item] = await h.admin<{ id: string; household_id: string }>(`select id, household_id from review_items where kind = 'application' order by created_at desc, id limit 1`);
+        return { keys: Object.keys(res.body).sort(), ...item! };
+      };
+      const first = await send();
+      const second = await send();
+      expect(second.household_id).not.toBe(first.household_id);
+      expect(second.keys).toEqual(first.keys);
+      const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+      const res = await h.get(`/api/review/${second.id}/duplicates`, manager).set('x-country-id', gz).expect(200);
+      const hits = (res.body.items as Array<Record<string, unknown>>).filter((x) => x.householdId === first.household_id);
+      expect(new Set(hits.map((x) => x.matchedOn))).toEqual(new Set(['id', 'phone', 'name_dob']));
+      expect(hits[0]).toMatchObject({ countryId: gz, refCode: null, status: 'pending_review', personName: 'Reviewer Match' });
+      for (const x of res.body.items) expect(Object.keys(x).sort()).toEqual(['countryId', 'householdId', 'matchedOn', 'personName', 'refCode', 'status']);
+      expect(JSON.stringify(res.body)).not.toContain('900111222');
+      expect((res.body.items as Array<{ householdId: string }>).some((x) => x.householdId === second.household_id)).toBe(false);
     });
 
     it('unknown draft fields, too many members and an oversize draft are refused; nothing unbounded is stored', async () => {
