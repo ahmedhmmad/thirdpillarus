@@ -60,6 +60,9 @@ class SystemAdminDoc {
 class ReasonDoc {
   @ApiProperty({ type: String, required: false, description: 'Optional; recorded in the business audit log' }) reason?: string;
 }
+class DeactivateDoc extends ReasonDoc {
+  @ApiProperty({ type: Boolean, required: false, description: 'Deactivate although they are still the case worker of families (409 holds_families says how many)' }) confirmFamilies?: boolean;
+}
 class OverrideDoc {
   @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
   @ApiProperty({ type: String, enum: [...PERMISSIONS] }) permission!: string;
@@ -187,7 +190,8 @@ export class UsersController {
 
   @Post(':id/deactivate')
   @Permission('users', 'global')
-  @ApiBody({ type: ReasonDoc })
+  @ApiBody({ type: DeactivateDoc })
+  @ApiResponse({ status: 409, description: 'admin_floor, or holds_families (count, countries: [{countryId, families}]) without confirmFamilies' })
   deactivate(@Param('id', uuidParam) id: string, @Body(new ZodPipe(DeactivateSchema)) body: DeactivateInput, @Req() req: { ctx: RequestCtx }) {
     return this.users.deactivate(req.ctx, id, body);
   }

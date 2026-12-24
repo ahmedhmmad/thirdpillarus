@@ -271,6 +271,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 - `households`:
   - `ref_code` (TP-GZ-00418). The family ID lives here and stays the same when the head changes.
   - Country, status, intake source, preferred language and channel, case worker, and a "collected twice" mark.
+  - **Case worker** says who follows the family up; empty means nobody. A Country Manager or System Admin changes it, for one family or several (owner's decision, 2026-12-24). It never limits who in the office sees the family, and never affects who may approve it.
 - `persons`: everyone in a household (head, adults, dependents), with `role_in_household`.
   - Holds `name_ar`, `name_en`, a generated normalized search column (§8), date of birth, gender, and photo.
   - Full national ID or passport number, **encrypted in the application**, plus `id_last4` and `id_hmac` (§9).

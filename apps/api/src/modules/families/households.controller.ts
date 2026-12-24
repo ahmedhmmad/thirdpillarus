@@ -1,12 +1,13 @@
-import { Body, Controller, Get, Headers, Inject, Param, Patch, Post, Query, Req, Res, applyDecorators } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Query, Req, Res, applyDecorators } from '@nestjs/common';
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import { AddNoteSchema, ChangeHeadSchema, CountryIdsQuerySchema, EvacuationUpdateSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type ChangeHeadInput, type EvacuationUpdate, type HouseholdListQuery, type HouseholdSummary, type PageQuery } from '@bms/shared';
+import { AddNoteSchema, ASSIGN_FAMILIES_MAX, AssignCaseWorkerSchema, ChangeHeadSchema, CountryIdsQuerySchema, EvacuationUpdateSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type AssignCaseWorkerInput, type CaseWorkerOption, type ChangeHeadInput, type EvacuationUpdate, type HouseholdListQuery, type HouseholdSummary, type PageQuery } from '@bms/shared';
 import { z } from 'zod';
 import { readCountries } from '../../platform/country-ids';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { statementLang } from '../money/ledger.controller';
+import { CaseWorkersService } from './case-workers.service';
 import { HouseholdsService } from './households.service';
 
 const uuidParam = new ZodPipe(uuidSchema);
@@ -20,6 +21,7 @@ const FilterDocs = () => applyDecorators(
   ApiQuery({ name: 'zakat', required: false, description: "The head's current zakat outcome (an expired determination counts as needs_review)" }),
   ApiQuery({ name: 'programId', required: false, description: 'Households with a current enrollment (active or waiting list) in this program' }),
   ApiQuery({ name: 'source', required: false }),
+  ApiQuery({ name: 'worker', required: false, description: 'The case worker: a user id, me (the caller) or nobody' }),
   ApiQuery({ name: 'q', required: false, description: 'Name, phone, reference code or full ID number' }),
 );
 const looseBody = new ZodPipe(z.record(z.unknown()));
@@ -52,7 +54,10 @@ class NoteDoc {
 /** The country comes from x-country-id (checked by the permission guard), except the list, its summary and its CSV, which can cover several; a record of another country answers 404. */
 @Controller('api')
 export class HouseholdsController {
-  constructor(@Inject(HouseholdsService) private readonly households: HouseholdsService) {}
+  constructor(
+    @Inject(HouseholdsService) private readonly households: HouseholdsService,
+    @Inject(CaseWorkersService) private readonly caseWorkers: CaseWorkersService,
+  ) {}
 
   @Get('households')
   @Permission('beneficiaries', 'country')
@@ -92,6 +97,39 @@ export class HouseholdsController {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="beneficiaries.csv"');
     return body;
+  }
+
+  @Get('households/case-workers')
+  @Permission('beneficiaries', 'country')
+  @ApiQuery({ name: 'countryIds', required: false, type: String, description: 'As for the list' })
+  @ApiOkResponse({
+    description: 'Staff who can follow up families in these countries, and everyone who still holds some (eligible false when they no longer can)',
+    schema: { type: 'array', items: { type: 'object', required: ['id', 'nameEn', 'nameAr', 'families', 'eligible'], properties: { id: { type: 'string', format: 'uuid' }, nameEn: { type: 'string' }, nameAr: { type: 'string', nullable: true }, families: { type: 'integer' }, eligible: { type: 'boolean' } } } },
+  })
+  listCaseWorkers(@Query('countryIds', new ZodPipe(CountryIdsQuerySchema)) countryIds: string[] | undefined, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }): Promise<CaseWorkerOption[]> {
+    return this.caseWorkers.options(req.ctx, readCountries(req.ctx, countryIds, countryId, 'beneficiaries', req.ctx.beneficiariesCountryIds));
+  }
+
+  /** Gives families of x-country-id to a case worker (null = nobody): the chosen ones, or all of one person's. All or none; audited. */
+  @Post('households/case-worker')
+  @HttpCode(200)
+  @Permission('approve_applications', 'country')
+  @ApiHeader({ name: 'Accept-Language', required: false, description: 'ar names the person in Arabic in a refusal; English otherwise' })
+  @ApiBody({
+    description: 'AssignCaseWorkerSchema: the chosen families with the case worker the sender saw (from), or every family of one person (allOf, null = nobody) with the number the sender saw',
+    schema: {
+      oneOf: [
+        { type: 'object', required: ['caseWorkerId', 'families'], properties: { caseWorkerId: { type: 'string', format: 'uuid', nullable: true }, families: { type: 'array', minItems: 1, maxItems: ASSIGN_FAMILIES_MAX, items: { type: 'object', required: ['id', 'from'], properties: { id: { type: 'string', format: 'uuid' }, from: { type: 'string', format: 'uuid', nullable: true } } } } } },
+        { type: 'object', required: ['caseWorkerId', 'allOf', 'expected'], properties: { caseWorkerId: { type: 'string', format: 'uuid', nullable: true }, allOf: { type: 'string', format: 'uuid', nullable: true }, expected: { type: 'integer', minimum: 0 } } },
+      ],
+    },
+  })
+  @ApiOkResponse({ schema: { type: 'object', required: ['changed'], properties: { changed: { type: 'integer' } } } })
+  @ApiResponse({ status: 404, description: 'families_not_found: one is not in this country; user_not_found' })
+  @ApiResponse({ status: 409, description: 'case_worker_changed (count): reassigned by someone else meanwhile; nothing was saved' })
+  @ApiResponse({ status: 422, description: 'case_worker_not_eligible (name): the account is closed, or has no records_edit in this country' })
+  assignCaseWorker(@Body(new ZodPipe(AssignCaseWorkerSchema)) body: AssignCaseWorkerInput, @Headers('x-country-id') countryId: string, @Headers('accept-language') acceptLanguage: string | undefined, @Req() req: { ctx: RequestCtx }) {
+    return this.caseWorkers.assign(req.ctx, countryId.toLowerCase(), body, statementLang(acceptLanguage));
   }
 
   @Get('households/:id')

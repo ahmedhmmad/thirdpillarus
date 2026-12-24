@@ -43,6 +43,8 @@ export interface HouseholdRow {
   /** The head's current zakat outcome (an expired determination reads needs_review); null when the head has none. */
   zakat: string | null;
   status: string;
+  /** Who follows the family up; null = nobody. */
+  caseWorker: { id: string; nameEn: string; nameAr: string | null } | null;
   approvedAt: string | null;
   /** The approval's day in the country's time zone. */
   approvedOn: string | null;
@@ -100,7 +102,7 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
   const n = a.limit + 1;
   const base = sql.join(where, sql` and `);
   const scanOne = (country: string, cond: RawBuilder<unknown>, order: RawBuilder<unknown>) => sql`(
-      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, h.country_id, h.head_sort_name as sort_name
+      select h.id, h.ref_code, h.family_type, h.status, h.approved_at, h.country_id, h.case_worker_id, h.head_sort_name as sort_name
       from households h
       where h.country_id = ${country}::uuid and ${base} and ${cond}
       order by ${order}
@@ -121,6 +123,7 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
 
   return sql`${matches}
     select x.id, x.country_id, x.ref_code, x.family_type, x.status, x.approved_at, hd.name_ar, hd.name_en, zd.status as zakat, x.sort_name,
+           cw.id as cw_id, cw.name_en as cw_name_en, cw.name_ar as cw_name_ar,
            coalesce((select jsonb_agg(jsonb_build_object('id', en.program_id, 'status', en.status) order by en.created_at, en.id) from enrollments en
                       where en.household_id = x.id and en.status in ('active', 'waiting_list')), '[]'::jsonb) as programs,
            (select count(*)::int from persons d
@@ -131,6 +134,7 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
     left join lateral (${headOf(sql`x`)}) hd on true
     left join lateral (select cd.status from (${currentDeterminationOf(sql`hd.id`)}) cd) zd on true
     left join lateral (${aidOf(sql`x`)}) aid on true
+    left join users cw on cw.id = x.case_worker_id
     order by x.sort_name collate "ar-x-icu" asc nulls last, x.id`;
 }
 
@@ -140,6 +144,7 @@ function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phones' | 
   const where: RawBuilder<unknown>[] = [sql`true`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
   if (f.source) where.push(sql`h.intake_source = ${f.source}`);
+  if (f.worker) where.push(f.worker === 'nobody' ? sql`h.case_worker_id is null` : sql`h.case_worker_id = ${f.worker}::uuid`); // `me` is a user id by now (byWorker)
   // Current enrollments only (an ended or completed one no longer counts). No en.country_id: the (household_id, country_id)
   // foreign key already ties it to h's country (see the lookups below).
   if (f.programId !== undefined) {
@@ -193,8 +198,8 @@ function aidOf(h: RawBuilder<unknown>): RawBuilder<unknown> {
 }
 
 const CSV_HEADERS = {
-  en: ['Family ID', 'Head of household', 'Country', 'Programs', 'Dependents', 'Received this year (USD)', 'Last assistance', 'Approved', 'Zakat', 'Status'],
-  ar: ['رقم العائلة', 'رب الأسرة', 'البلد', 'البرامج', 'المعالون', 'المستلم هذا العام (دولار)', 'آخر مساعدة', 'تاريخ الموافقة', 'الزكاة', 'الحالة'],
+  en: ['Family ID', 'Head of household', 'Country', 'Programs', 'Dependents', 'Received this year (USD)', 'Last assistance', 'Approved', 'Zakat', 'Status', 'Case worker'],
+  ar: ['رقم العائلة', 'رب الأسرة', 'البلد', 'البرامج', 'المعالون', 'المستلم هذا العام (دولار)', 'آخر مساعدة', 'تاريخ الموافقة', 'الزكاة', 'الحالة', 'مسؤول الحالة'],
 } as const;
 const CSV_ZAKAT: Record<'en' | 'ar', Record<string, string>> = {
   en: { eligible: 'eligible', not_eligible_nisab: 'not eligible (owns nisab)', not_eligible_banu_hashim: 'not eligible (Banu Hashim)', not_eligible_non_muslim: 'not eligible (sadaqah only)', needs_review: 'needs review' },
@@ -204,6 +209,9 @@ const CSV_STATUS: Record<'en' | 'ar', Record<string, string>> = {
   en: { draft: 'Draft', pending_review: 'Pending review', active: 'Active', active_imported: 'Active (imported)', waiting_list: 'Waiting list', denied: 'Denied', inactive: 'Inactive' },
   ar: { draft: 'مسودة', pending_review: 'قيد المراجعة', active: 'نشط', active_imported: 'نشط (مستورد)', waiting_list: 'قائمة الانتظار', denied: 'مرفوض', inactive: 'غير نشط' },
 };
+/** The filter with `worker: me` as the reader's own id. */
+const byWorker = (ctx: RequestCtx, f: HouseholdListQuery): HouseholdListQuery => (f.worker === 'me' ? { ...f, worker: ctx.userId } : f);
+
 /** The most families one CSV holds. */
 export const CSV_MAX_ROWS = 10_000;
 
@@ -244,7 +252,8 @@ export class HouseholdsService {
     @Inject(DocumentsService) private readonly documents: DocumentsService,
   ) {}
 
-  async list(ctx: RequestCtx, countryIds: string[], filter: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
+  async list(ctx: RequestCtx, countryIds: string[], asked: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
+    const filter = byWorker(ctx, asked);
     const after = decodeKeyCursor(page.cursor, 1);
     return withTx(ctx, async (tx) => {
       const rows = await this.rows(ctx, tx, { countryIds, filter, ...(await this.searchKeys(tx, countryIds, filter.q)), after, limit: page.limit });
@@ -254,7 +263,8 @@ export class HouseholdsService {
   }
 
   /** People on record (drafts, denied and inactive families left out), and how many families the list's filter matches. */
-  async summary(ctx: RequestCtx, countryIds: string[], filter: HouseholdListQuery): Promise<HouseholdSummary> {
+  async summary(ctx: RequestCtx, countryIds: string[], asked: HouseholdListQuery): Promise<HouseholdSummary> {
+    const filter = byWorker(ctx, asked);
     return withTx(ctx, async (tx) => {
       const p = (await sql<{ adults: number; dependents: number }>`
         select count(*) filter (where p.role_in_household not in ('child', 'other_child'))::int as adults,
@@ -267,7 +277,8 @@ export class HouseholdsService {
   }
 
   /** The filtered list as CSV (BOM, CRLF; headers in `lang`). No phone and no ID numbers. More than csvMaxRows families is refused: a file cut short would pass for the whole list. Audited. */
-  async csv(ctx: RequestCtx, countryIds: string[], filter: HouseholdListQuery, lang: 'en' | 'ar'): Promise<string> {
+  async csv(ctx: RequestCtx, countryIds: string[], asked: HouseholdListQuery, lang: 'en' | 'ar'): Promise<string> {
+    const filter = byWorker(ctx, asked);
     return withTx(ctx, async (tx) => {
       await refuseLockedExport(tx, countryIds, lang);
       const rows = await this.rows(ctx, tx, { countryIds, filter, ...(await this.searchKeys(tx, countryIds, filter.q)), after: null, limit: this.csvMaxRows }); // one more than the limit, when there are more
@@ -279,12 +290,12 @@ export class HouseholdsService {
       const programs = new Map((await sql<{ id: string; name_ar: string; name_en: string }>`select id, name_ar, name_en from programs`.execute(tx)).rows.map((p) => [p.id, lang === 'ar' ? p.name_ar : p.name_en]));
       // never the search text: it can be a name, a phone or an ID number
       await sql`select app.audit_business('households_exported', null, ${JSON.stringify({ countryIds, filter: { ...filter, q: filter.q ? true : undefined }, rows: rows.length })}::jsonb)`.execute(tx);
-      const name = (h: HouseholdRow['head']) => (lang === 'ar' ? h?.nameAr ?? h?.nameEn : h?.nameEn ?? h?.nameAr) ?? '';
+      const name = (h: { nameAr: string | null; nameEn: string | null } | null) => (lang === 'ar' ? h?.nameAr ?? h?.nameEn : h?.nameEn ?? h?.nameAr) ?? '';
       return csvDocument([
         CSV_HEADERS[lang].map((x) => csvCell(x)).join(','),
         ...rows.map((r) => [
           csvCell(r.refCode ?? '', true), csvCell(name(r.head), true), csvCell(countries.get(r.countryId) ?? ''), csvCell(r.programs.map((p) => programs.get(p.id) ?? '').filter(Boolean).join('; '), true),
-          String(r.dependents), r.receivedYtdUsd ?? '', r.lastAssistanceOn ?? '', r.approvedOn ?? '', CSV_ZAKAT[lang][r.zakat ?? ''] ?? '', CSV_STATUS[lang][r.status] ?? r.status,
+          String(r.dependents), r.receivedYtdUsd ?? '', r.lastAssistanceOn ?? '', r.approvedOn ?? '', CSV_ZAKAT[lang][r.zakat ?? ''] ?? '', CSV_STATUS[lang][r.status] ?? r.status, csvCell(name(r.caseWorker), true),
         ].join(',')),
       ]);
     });
@@ -305,7 +316,7 @@ export class HouseholdsService {
   }
 
   private async rows(ctx: RequestCtx, tx: Kysely<DB>, a: ListQueryArgs): Promise<Array<HouseholdRow & { sortName: string | null }>> {
-    type R = { id: string; country_id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null; programs: Array<{ id: string; status: string }>; ytd_minor: string; last_on: string | null; approved_on: string | null };
+    type R = { id: string; country_id: string; ref_code: string | null; family_type: string | null; status: string; approved_at: Date | null; name_ar: string | null; name_en: string | null; sort_name: string | null; dependents: number; zakat: string | null; programs: Array<{ id: string; status: string }>; ytd_minor: string; last_on: string | null; approved_on: string | null; cw_id: string | null; cw_name_en: string; cw_name_ar: string | null };
     return ((await buildListQuery(a).execute(tx)).rows as R[]).map((r) => {
       const money = ctx.recordsCountryIds?.includes(r.country_id) ?? false;
       return {
@@ -318,6 +329,7 @@ export class HouseholdsService {
         programs: r.programs,
         zakat: r.zakat,
         status: r.status,
+        caseWorker: r.cw_id ? { id: r.cw_id, nameEn: r.cw_name_en, nameAr: r.cw_name_ar } : null,
         approvedAt: r.approved_at ? r.approved_at.toISOString() : null,
         approvedOn: r.approved_on,
         receivedYtdUsd: money ? Money.fromMinor(BigInt(r.ytd_minor), 'USD').toString() : null,
@@ -332,8 +344,10 @@ export class HouseholdsService {
       const h = await sql<{
         id: string; ref_code: string | null; status: string; family_type: string | null; intake_source: string; preferred_language: string;
         case_worker_id: string | null; address: unknown; housing: unknown; collected_twice: boolean; approved_at: Date | null; created_at: Date;
-      }>`select id, ref_code, status, family_type, intake_source, preferred_language, case_worker_id, address, housing, collected_twice, approved_at, created_at
-         from households where id = ${id}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+        cw_name_en: string; cw_name_ar: string | null; cw_active: boolean;
+      }>`select h.id, h.ref_code, h.status, h.family_type, h.intake_source, h.preferred_language, h.case_worker_id, h.address, h.housing, h.collected_twice, h.approved_at, h.created_at,
+                cw.name_en as cw_name_en, cw.name_ar as cw_name_ar, cw.deactivated_at is null as cw_active
+         from households h left join users cw on cw.id = h.case_worker_id where h.id = ${id}::uuid and h.country_id = ${countryId}::uuid`.execute(tx);
       const hh = h.rows[0];
       if (!hh) throw new NotFoundException('household not found');
 
@@ -397,6 +411,7 @@ export class HouseholdsService {
         intakeSource: hh.intake_source,
         preferredLanguage: hh.preferred_language,
         caseWorkerId: hh.case_worker_id,
+        caseWorker: hh.case_worker_id ? { id: hh.case_worker_id, nameEn: hh.cw_name_en, nameAr: hh.cw_name_ar, active: hh.cw_active } : null,
         address: hh.address,
         housing: hh.housing,
         collectedTwice: hh.collected_twice,

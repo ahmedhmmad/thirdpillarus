@@ -885,14 +885,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReasonDoc"
+                "$ref": "#/components/schemas/DeactivateDoc"
               }
             }
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "409": {
+            "description": "admin_floor, or holds_families (count, countries: [{countryId, families}]) without confirmFamilies"
           }
         }
       }
@@ -2149,6 +2149,13 @@
             "schema": {}
           },
           {
+            "name": "worker",
+            "required": false,
+            "in": "query",
+            "description": "The case worker: a user id, me (the caller) or nobody",
+            "schema": {}
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -2200,6 +2207,13 @@
             "name": "source",
             "required": false,
             "in": "query",
+            "schema": {}
+          },
+          {
+            "name": "worker",
+            "required": false,
+            "in": "query",
+            "description": "The case worker: a user id, me (the caller) or nobody",
             "schema": {}
           },
           {
@@ -2266,6 +2280,13 @@
             "schema": {}
           },
           {
+            "name": "worker",
+            "required": false,
+            "in": "query",
+            "description": "The case worker: a user id, me (the caller) or nobody",
+            "schema": {}
+          },
+          {
             "name": "q",
             "required": false,
             "in": "query",
@@ -2289,6 +2310,181 @@
           },
           "423": {
             "description": "country_locked (countryName), for every role"
+          }
+        }
+      }
+    },
+    "/api/households/case-workers": {
+      "get": {
+        "operationId": "HouseholdsController_listCaseWorkers",
+        "parameters": [
+          {
+            "name": "countryIds",
+            "required": false,
+            "in": "query",
+            "description": "As for the list",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Staff who can follow up families in these countries, and everyone who still holds some (eligible false when they no longer can)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "nameEn",
+                      "nameAr",
+                      "families",
+                      "eligible"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "nameEn": {
+                        "type": "string"
+                      },
+                      "nameAr": {
+                        "type": "string",
+                        "nullable": true
+                      },
+                      "families": {
+                        "type": "integer"
+                      },
+                      "eligible": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/households/case-worker": {
+      "post": {
+        "operationId": "HouseholdsController_assignCaseWorker",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "ar names the person in Arabic in a refusal; English otherwise",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "AssignCaseWorkerSchema: the chosen families with the case worker the sender saw (from), or every family of one person (allOf, null = nobody) with the number the sender saw",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "caseWorkerId",
+                      "families"
+                    ],
+                    "properties": {
+                      "caseWorkerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "families": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 200,
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "from"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "from": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "caseWorkerId",
+                      "allOf",
+                      "expected"
+                    ],
+                    "properties": {
+                      "caseWorkerId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "allOf": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "expected": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "changed"
+                  ],
+                  "properties": {
+                    "changed": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "families_not_found: one is not in this country; user_not_found"
+          },
+          "409": {
+            "description": "case_worker_changed (count): reassigned by someone else meanwhile; nothing was saved"
+          },
+          "422": {
+            "description": "case_worker_not_eligible (name): the account is closed, or has no records_edit in this country"
           }
         }
       }
@@ -16621,6 +16817,19 @@
           "permission",
           "effect"
         ]
+      },
+      "DeactivateDoc": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Optional; recorded in the business audit log"
+          },
+          "confirmFamilies": {
+            "type": "boolean",
+            "description": "Deactivate although they are still the case worker of families (409 holds_families says how many)"
+          }
+        }
       },
       "SettingsDoc": {
         "type": "object",
