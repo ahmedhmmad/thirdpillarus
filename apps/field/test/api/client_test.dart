@@ -309,6 +309,26 @@ void main() {
       },
     );
 
+    test('a quiet call throws its refusal and tells no screen', () async {
+      final signals = ApiSignals();
+      for (final (status, code) in [
+        (401, 'unauthenticated'),
+        (403, 'device_revoked'),
+        (410, 'device_wipe'),
+        (426, 'app_update_required'),
+      ]) {
+        final c = clientFor(
+          MockClient((r) async => json(status, {'error': code, 'params': {}})),
+          signals: signals,
+        );
+        await expectLater(
+          c.get('/api/field/config', quiet: true),
+          throwsA(isA<ApiError>().having((e) => e.code, 'code', code)),
+        );
+        expect(signals.status, ApiStatus.ok, reason: code);
+      }
+    });
+
     test('any other refusal changes nothing', () async {
       final s = await hit(403, {
         'error': 'permission_denied',

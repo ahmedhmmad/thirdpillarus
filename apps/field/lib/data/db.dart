@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -170,9 +171,34 @@ class AppDatabase extends _$AppDatabase {
         countriesJson: Value(countriesJson),
       ),
     );
+    await _deleteMeta(_endedSessionKey);
   });
 
   Future<void> clearSession() => delete(sessions).go();
+
+  static const _endedSessionKey = 'ended_session';
+
+  /// Keeps [token] when there is no session for it: if this phone is revoked or ordered wiped, it is what the phone still
+  /// hears that with, sends its queue with and confirms with. It opens nothing on the phone.
+  Future<void> keepToken(String userId, String token) => _setMeta(
+    _endedSessionKey,
+    jsonEncode({'userId': userId, 'token': token}),
+  );
+
+  Future<({String userId, String token})?> keptToken() async {
+    final value = await _metaValue(_endedSessionKey);
+    if (value == null) return null;
+    final kept = jsonDecode(value) as Map<String, dynamic>;
+    return (userId: kept['userId'] as String, token: kept['token'] as String);
+  }
+
+  /// The server ended the session: it goes, and its token is kept (see [keepToken]).
+  Future<void> endSession() => transaction(() async {
+    final session = await currentSession();
+    if (session == null) return;
+    await keepToken(session.userId, session.token);
+    await clearSession();
+  });
 
   /// Switches the country whose distributions are listed, for the person already signed in.
   Future<void> setSessionCountry(String countryId, String? countryCode) =>

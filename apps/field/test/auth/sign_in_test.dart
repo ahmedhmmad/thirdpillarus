@@ -212,6 +212,31 @@ void main() {
   });
 
   test(
+    'a phone of another person (409) does not replace the kept token',
+    () async {
+      await db.keepToken('owner', 'owner-token');
+      routes['POST /api/field/devices'] = (_) =>
+          json(409, {'error': 'device_other_user', 'params': {}});
+      await expectLater(build(_OAuth('t')).run(), throwsA(isA<ApiError>()));
+      expect(await db.keptToken(), (userId: 'owner', token: 'owner-token'));
+    },
+  );
+
+  test('a sign-in refused after the phone was registered keeps its token, so a blocked phone can still send and confirm', () async {
+    routes['GET /api/me'] = (_) =>
+        json(403, {'error': 'device_revoked', 'params': {}});
+    await expectLater(build(_OAuth('t')).run(), throwsA(isA<ApiError>()));
+    expect(await db.currentSession(), isNull);
+    expect(await db.keptToken(), (userId: 'user-1', token: 'session-token'));
+  });
+
+  test('a completed sign-in leaves no kept token', () async {
+    await db.keepToken('user-1', 'old-token');
+    await build(_OAuth('t')).run();
+    expect(await db.keptToken(), isNull);
+  });
+
+  test(
     'cancelling the Cognito page changes nothing and calls no API',
     () async {
       await expectLater(

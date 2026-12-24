@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:bms_field/api/client.dart';
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/security/wiper.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -67,6 +69,29 @@ void main() {
       await (h.db.select(h.db.queueItems)..where((t) => t.id.equals(id))).get(),
       isEmpty,
     );
+  });
+
+  test('signed out on a phone ordered wiped: the order is heard before the 14 days delete, so what waits is still sent', () async {
+    await queueHandover(h.db, n: 1);
+    await h.db.endSession();
+    final answer = h.handler!;
+    h.handler = (r) async => r.url.path == '/api/field/config'
+        ? http.Response(jsonEncode({'error': 'device_wipe', 'params': {}}), 410)
+        : await answer(r);
+    await h.services.enforceRetention();
+    expect(h.services.signals.status, ApiStatus.deviceWipe);
+    final report = await h.services.wipeDevice(WipeReason.deviceWipe);
+    expect(order, ['sync']);
+    expect(report.lost, 0);
+    expect(report.confirmed, isTrue);
+  });
+
+  test('signed out with no order, the 14 days delete as before', () async {
+    final id = await queueHandover(h.db, n: 1);
+    await h.db.endSession();
+    await h.services.enforceRetention();
+    expect(await packages(), 0);
+    expect((await queueRow(h.db, id)).status, QueueStatus.lost);
   });
 
   test('an item that cannot be sent is reported as deleted unsent', () async {

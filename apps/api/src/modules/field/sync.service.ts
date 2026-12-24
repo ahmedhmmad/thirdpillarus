@@ -45,6 +45,7 @@ export const SyncEnvelopeSchema = z.object({
 });
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
 
+/** `revoked` also covers a phone only ordered wiped: what it still sends waits for review. */
 interface DeviceFacts { ownerId: string; revoked: boolean; ownerDeactivated: boolean }
 /** `ctx`: the sender's request, which also covers the distribution's country when this phone downloaded its list before losing it. */
 interface DistFacts { ctx: RequestCtx; countryId: string; locked: boolean; hubRequired: boolean; pulledAt: Date | null; mayRecord: boolean; lead: boolean }
@@ -80,7 +81,8 @@ export class SyncService {
    */
   async sync(ctx: RequestCtx, body: SyncEnvelope): Promise<SyncResult> {
     const device = await withTx(ctx, async (tx): Promise<DeviceFacts | null> => {
-      const r = (await sql<{ owner_id: string; revoked: boolean; owner_deactivated: boolean }>`select * from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
+      const r = (await sql<{ owner_id: string; revoked: boolean; owner_deactivated: boolean }>`
+        select owner_id, app.device_blocked(${body.deviceId}::uuid) as revoked, owner_deactivated from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
       return r ? { ownerId: r.owner_id, revoked: r.revoked, ownerDeactivated: r.owner_deactivated } : null;
     });
     if (!device || device.ownerId !== ctx.userId) throw new FieldError('device_not_registered', 'This phone is not registered for field work, so its saved handovers cannot be sent from here. Sign in on the phone while it is online, so it can be registered, then send again.');
@@ -195,7 +197,7 @@ export class SyncService {
     const valid = verifyHubToken(token, scope, publicKeyFromSeed(this.settings.signingKey));
     if (!valid) throw new FieldError('relay_not_verified', 'The server could not verify who made this handover, so it was not taken from the hub. It is also saved on the phone that made it: ask that staff member to connect their phone to the internet and send it.');
     const author = await withTx(ctx, async (tx) => (await sql<{ replaced: boolean; revoked: boolean; deactivated: boolean; assigned: boolean; pulled_at: Date | null }>`
-      select * from app.field_relay_author(${item.distributionId}::uuid, ${hubDevice}::uuid, ${staffId}::uuid, ${deviceId}::uuid, ${packageId}::uuid)`.execute(tx)).rows[0]);
+      select replaced, app.device_blocked(${deviceId}::uuid) as revoked, deactivated, assigned, pulled_at from app.field_relay_author(${item.distributionId}::uuid, ${hubDevice}::uuid, ${staffId}::uuid, ${deviceId}::uuid, ${packageId}::uuid)`.execute(tx)).rows[0]);
     if (!author) throw new FieldError('hub_not_registered', 'This phone was never registered as the hub of this distribution, so it cannot send the handovers of other staff. Ask them to connect their own phones to the internet and send them.');
     const at = Date.parse(deviceTime);
     const inTime = at >= valid.issued - CLOCK_SLACK_MS && at < valid.expires && at <= Date.now() + CLOCK_SLACK_MS;

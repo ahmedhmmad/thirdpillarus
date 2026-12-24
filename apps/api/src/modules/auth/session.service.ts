@@ -27,6 +27,8 @@ export interface AuthedSession {
   deviceBlocked: boolean;
   deviceId: string | null;
   queueItems?: string[];
+  /** The sign-in is over, but its phone is revoked or ordered wiped: it may only hear that, send its queue and confirm the wipe. */
+  spent?: true;
 }
 
 export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
@@ -159,20 +161,21 @@ export class SessionService {
     }
   }
 
-  /** Validate a session token: idle timeout (sliding), absolute 12 h lifetime from creation, periodic deactivation/lock re-check. */
-  async authenticate(token: string): Promise<AuthedSession | null> {
+  /**
+   * Validate a session token: idle timeout (sliding), absolute 12 h lifetime from creation, periodic deactivation/lock re-check.
+   * `again`: the session ended while this request ran, so it is read once more (the phone may just have been ordered to stop).
+   */
+  async authenticate(token: string, again = false): Promise<AuthedSession | null> {
     const hash = sha256Hex(token);
-    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; deactivated_at: Date | null; device_id: string | null; queue_items: string[] | null }>`
-      select s.id, s.user_id, s.created_at, s.last_seen_at, s.device_id, s.queue_items, u.deactivated_at
+    const found = await sql<{ id: string; user_id: string; created_at: Date; last_seen_at: Date; ended_at: Date | null; deactivated_at: Date | null; device_id: string | null; queue_items: string[] | null }>`
+      select s.id, s.user_id, s.created_at, s.last_seen_at, s.ended_at, s.device_id, s.queue_items, u.deactivated_at
       from sessions s join users u on u.id = s.user_id
-      where s.token_hash = ${hash} and s.ended_at is null`.execute(this.db);
+      where s.token_hash = ${hash}`.execute(this.db);
     const row = found.rows[0];
     if (!row) return null;
     const now = this.clock.now();
-    if (now.getTime() - row.created_at.getTime() > ABSOLUTE_LIFETIME_MS || now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) {
-      await this.endById(row.id, now);
-      return null;
-    }
+    if (row.ended_at) return this.over(row, now);
+    if (now.getTime() - row.created_at.getTime() > ABSOLUTE_LIFETIME_MS || now.getTime() - row.last_seen_at.getTime() > IDLE_TIMEOUT_MS) return this.over(row, now);
     if (row.queue_items !== null) {
       if (!row.device_id || now.getTime() - row.created_at.getTime() >= 10 * 60_000 ||
           (await sql<{ blocked: boolean }>`select app.device_blocked(${row.device_id}::uuid) as blocked`.execute(this.db)).rows[0]?.blocked) {
@@ -186,10 +189,7 @@ export class SessionService {
     let cached = this.checked.get(row.id);
     if (!cached || now.getTime() - cached.at >= RECHECK_MS) {
       const v = row.deactivated_at ? { ok: false, countryIds: [] } : await this.verdict(row.user_id, row.device_id !== null);
-      if (!v.ok) {
-        await this.endById(row.id, now);
-        return null;
-      }
+      if (!v.ok) return this.over(row, now);
       cached = { at: now.getTime(), countryIds: v.countryIds };
       this.checked.set(row.id, cached);
       if (this.checked.size > 500) {
@@ -198,9 +198,19 @@ export class SessionService {
     }
     const touched = await sql`update sessions set last_seen_at = ${now}
                               where id = ${row.id} and ended_at is null`.execute(this.db);
-    if (!touched.numAffectedRows) return null;
+    if (!touched.numAffectedRows) return again ? null : this.authenticate(token, true);
     const deviceBlocked = row.device_id ? (await sql<{ b: boolean }>`select app.device_blocked(${row.device_id}::uuid) as b`.execute(this.db)).rows[0]!.b : false;
     return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked, deviceId: row.device_id };
+  }
+
+  /** The sign-in is over. Its phone may still hear an order to stop, and hand in what it holds; nothing else. */
+  private async over(row: { id: string; user_id: string; device_id: string | null; queue_items: string[] | null; ended_at: Date | null }, now: Date): Promise<AuthedSession | null> {
+    if (!row.ended_at) await this.endById(row.id, now);
+    if (!row.device_id || row.queue_items !== null) return null;
+    const r = (await sql<{ blocked: boolean; ids: string[] }>`
+      select app.device_blocked(${row.device_id}::uuid) as blocked, app.user_country_ids(${row.user_id}::uuid) as ids`.execute(this.db)).rows[0]!;
+    if (!r.blocked) return null;
+    return { sessionId: row.id, userId: row.user_id, countryIds: r.ids, deviceId: row.device_id, deviceBlocked: true, spent: true };
   }
 
   /** A country was locked or unlocked: every session's countries are read again on its next request. */

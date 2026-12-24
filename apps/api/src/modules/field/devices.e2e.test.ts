@@ -1,5 +1,6 @@
 import 'reflect-metadata';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startHarness } from '../../../test/harness';
 
 const VERSION = '1.0.0';
@@ -128,14 +129,14 @@ describe('devices and the field guard', () => {
     expect(no.body.error).toBe('device_scope');
   });
 
-  it('cuts the access of a revoked phone: its bearer gets 401 elsewhere while the web session of the same user works, and a new sign-in reaches only the field routes', async () => {
+  it('cuts the access of a revoked phone: its bearer gets 403 elsewhere while the web session of the same user works, and a new sign-in reaches only the field routes', async () => {
     const admin = await h.newUser([[gz, 'system_admin']]);
     const aApi = bearer(await h.loginField(admin, id()));
     const p = await phone([[gz, 'case_worker']]);
     const web = await h.login(p.u);
     expect((await p.api.get('/api/me')).status).toBe(200);
     expect((await aApi.post(`/api/devices/${p.deviceId}/revoke`, { reason: 'lost' })).status).toBe(200);
-    expect((await p.api.get('/api/me')).status).toBe(401);
+    expect(await p.api.get('/api/me')).toMatchObject({ status: 403, body: { error: 'device_revoked' } });
     expect((await h.get('/api/me', web)).status).toBe(200);
     // the phone signs in again (to send what it recorded): a session for a revoked phone reaches only /api/field
     const again = bearer(await h.loginField(p.u, p.deviceId), p.deviceId);
@@ -147,10 +148,129 @@ describe('devices and the field guard', () => {
     // a wipe order ends the phone's sessions too, and the new session still hears 410
     const w = await phone([[gz, 'case_worker']]);
     await aApi.post(`/api/devices/${w.deviceId}/wipe`, { reason: 'stolen' });
-    expect((await w.api.get('/api/me')).status).toBe(401);
+    expect(await w.api.get('/api/me')).toMatchObject({ status: 403, body: { error: 'device_revoked' } });
     const wApi = bearer(await h.loginField(w.u, w.deviceId), w.deviceId);
     expect((await wApi.get('/api/field/config')).status).toBe(410);
     expect((await wApi.post('/api/field/devices/wiped')).status).toBe(200);
+  });
+
+  describe('an order reaches the phone without a sign-in', () => {
+    /** Orders the phone revoked or wiped through the API, which also ends its sign-ins. */
+    const order = async (deviceId: string, what: 'revoke' | 'wipe') => {
+      const aApi = bearer(await h.loginField(await h.newUser([[gz, 'system_admin']]), id()));
+      expect((await aApi.post(`/api/devices/${deviceId}/${what}`, { reason: 'lost' })).status).toBe(200);
+      return aApi;
+    };
+    const age = (deviceId: string) => h.admin(`update sessions set created_at = created_at - interval '3 days', last_seen_at = last_seen_at - interval '3 days' where device_id = $1`, [deviceId]);
+    const answer = async (r: PromiseLike<{ status: number; body: { error?: string } }>) => { const x = await r; return [x.status, x.body.error]; };
+    const ended = async (deviceId: string) => (await h.admin<{ n: number }>(`select count(*)::int as n from sessions where device_id = $1 and ended_at is null`, [deviceId]))[0]!.n === 0;
+
+    it('the token the phone already had hears the order', async () => {
+      const wiped = await phone([[gz, 'case_worker']]);
+      await order(wiped.deviceId, 'wipe');
+      expect(await answer(wiped.api.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      expect(await answer(wiped.api.get('/api/me'))).toEqual([403, 'device_revoked']);
+      const revoked = await phone([[gz, 'case_worker']]);
+      await order(revoked.deviceId, 'revoke');
+      expect(await answer(revoked.api.get('/api/field/config'))).toEqual([403, 'device_revoked']);
+      expect(await answer(revoked.api.get('/api/me'))).toEqual([403, 'device_revoked']);
+      expect(await ended(revoked.deviceId)).toBe(true); // heard, not opened again
+    });
+
+    it('also when that sign-in had expired', async () => {
+      const before = await phone([[gz, 'case_worker']]);
+      await age(before.deviceId);
+      await order(before.deviceId, 'wipe');
+      expect(await answer(before.api.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      const after = await phone([[gz, 'case_worker']]);
+      await age(after.deviceId);
+      expect((await after.api.get('/api/field/config')).status).toBe(401);
+      expect(await ended(after.deviceId)).toBe(true);
+      await order(after.deviceId, 'wipe');
+      expect(await answer(after.api.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      // a sign-in made after the order that then expires
+      const again = bearer(await h.loginField(after.u, after.deviceId), after.deviceId);
+      await age(after.deviceId);
+      expect(await answer(again.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      expect(await ended(after.deviceId)).toBe(true);
+    });
+
+    it('also when the person was deactivated, or their only country is locked', async () => {
+      const left = await phone([[gz, 'case_worker']]);
+      await order(left.deviceId, 'wipe');
+      const again = bearer(await h.loginField(left.u, left.deviceId), left.deviceId); // open when the account is closed
+      await h.admin(`update users set deactivated_at = now() where id = $1`, [left.u.id]);
+      expect(await answer(left.api.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      expect(await answer(again.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      const locked = await phone([[eg, 'case_worker']]);
+      await order(locked.deviceId, 'wipe');
+      const open = bearer(await h.loginField(locked.u, locked.deviceId), locked.deviceId);
+      await h.admin(`update countries set locked_at = now() where id = $1`, [eg]);
+      try {
+        expect(await answer(locked.api.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+        expect(await answer(open.get('/api/field/config'))).toEqual([410, 'device_wipe']);
+      } finally {
+        await h.admin(`update countries set locked_at = null where id = $1`, [eg]);
+      }
+    });
+
+    it.each(['revoke', 'wipe'] as const)('it opens nothing else (%s)', async (what) => {
+      const p = await phone([[gz, 'case_worker']]);
+      await order(p.deviceId, what);
+      const d = id();
+      for (const path of ['/api/field/distributions', `/api/field/distributions/${d}/changes`, `/api/field/packages/${d}/chunks/0`, '/api/households', `/api/users/${p.u.id}/devices`]) {
+        expect([403, 410], path).toContain((await p.api.get(path).set('x-country-id', gz)).status);
+      }
+      expect([403, 410]).toContain((await p.api.post(`/api/field/distributions/${d}/package`).set('x-country-id', gz)).status);
+      expect(await answer(p.api.post('/api/field/devices', reg(p.deviceId)))).toEqual([403, 'device_revoked']);
+      for (const path of ['/api/me', '/api/field/config']) expect((await h.get(path, { session: p.token, csrf: '' })).status, path).toBe(401);
+    });
+
+    it('the phone confirms with it', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const aApi = await order(p.deviceId, 'wipe');
+      expect((await p.api.post('/api/field/devices/wiped')).status).toBe(200);
+      expect((await aApi.get(`/api/users/${p.u.id}/devices`)).body.items[0].wipedAt).toBeTruthy();
+      expect(await answer(p.api.get('/api/field/config'))).toEqual([403, 'device_revoked']);
+      expect((await p.api.post('/api/field/devices/wiped')).status).toBe(200); // its first answer may have been lost
+    });
+
+    it('without an order an ended or expired token stays 401', async () => {
+      const out = await phone([[gz, 'case_worker']]);
+      expect((await out.api.post('/api/auth/logout')).status).toBeLessThan(300);
+      const old = await phone([[gz, 'case_worker']]);
+      await age(old.deviceId);
+      for (const p of [out, old]) {
+        for (const path of ['/api/field/config', '/api/me', '/api/field/config']) expect((await p.api.get(path)).status, path).toBe(401);
+        expect((await p.api.post('/api/field/sync', {})).status).toBe(401);
+      }
+    });
+
+    it('a token whose session names someone else\'s blocked phone gets nothing', async () => {
+      const owner = await phone([[gz, 'case_worker']]);
+      const other = bearer(await h.loginField(await h.newUser([[gz, 'case_worker']]), owner.deviceId), owner.deviceId);
+      await order(owner.deviceId, 'wipe');
+      expect(await answer(other.get('/api/field/config'))).toEqual([403, 'device_not_registered']);
+      for (const path of ['/api/field/sync', '/api/field/devices/wiped']) expect(await answer(other.post(path)), path).toEqual([403, 'device_not_registered']);
+      expect(await h.admin(`select wiped_at from devices where id = $1`, [owner.deviceId])).toEqual([{ wiped_at: null }]);
+    });
+
+    it('an order given during a request is heard, not a 401', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const c = new pg.Client({ connectionString: h.db.url });
+      await c.connect();
+      try {
+        await c.query('begin');
+        await c.query(`update devices set wipe_requested_at = now(), wipe_requested_by = $2, wipe_reason = 'lost' where id = $1`, [p.deviceId, p.u.id]);
+        await c.query(`update sessions set ended_at = now() where device_id = $1`, [p.deviceId]);
+        const asked = answer(p.api.get('/api/field/config'));
+        await vi.waitFor(async () => expect(await h.admin(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like 'update sessions set last_seen_at%'`)).toHaveLength(1), { timeout: 10_000, interval: 50 });
+        await c.query('commit');
+        expect(await asked).toEqual([410, 'device_wipe']);
+      } finally {
+        await c.end();
+      }
+    });
   });
 
   describe('the field guard', () => {

@@ -164,6 +164,29 @@ void main() {
       expect(await db.currentSession(), isNull);
     });
 
+    test(
+      'the token of an ended session is kept until the next completed sign-in',
+      () async {
+        final db = await open();
+        addTearDown(db.close);
+        expect(await db.keptToken(), isNull);
+        await db.saveSession(userId: 'u1', name: 'Mona', token: 't1');
+        await db.endSession();
+        expect(await db.currentSession(), isNull);
+        expect(await db.keptToken(), (userId: 'u1', token: 't1'));
+
+        // With no session there is nothing newer to keep.
+        await db.endSession();
+        expect(await db.keptToken(), (userId: 'u1', token: 't1'));
+
+        await db.keepToken('u2', 't2');
+        expect(await db.keptToken(), (userId: 'u2', token: 't2'));
+
+        await db.saveSession(userId: 'u2', name: 'Sami', token: 't3');
+        expect(await db.keptToken(), isNull);
+      },
+    );
+
     test('every table of the plan exists', () async {
       final db = await open();
       addTearDown(db.close);

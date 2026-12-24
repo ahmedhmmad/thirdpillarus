@@ -88,12 +88,14 @@ class ApiClient {
   final String Function() _newKey;
 
   /// [auth] false sends no Authorization header. [bearer] replaces the stored token (sign-in, before the session is stored); [timeout] replaces [this.timeout].
+  /// [quiet]: a refusal is only thrown, the [signals] are not told.
   Future<Object?> get(
     String path, {
     String? bearer,
     bool auth = true,
     Duration? timeout,
     Map<String, String>? headers,
+    bool quiet = false,
   }) => _send(
     'GET',
     path,
@@ -101,6 +103,7 @@ class ApiClient {
     auth: auth,
     timeout: timeout,
     headers: headers,
+    quiet: quiet,
   );
 
   /// A GET whose body is returned exactly as the server sent it, never decoded: the package chunks are hashed over
@@ -247,7 +250,7 @@ class ApiClient {
     }
   }
 
-  void _throwIfRefused(http.Response response) {
+  void _throwIfRefused(http.Response response, {bool quiet = false}) {
     if (response.statusCode >= 200 && response.statusCode < 300) return;
     Object? parsed;
     try {
@@ -258,7 +261,7 @@ class ApiClient {
       parsed = null;
     }
     final error = ApiError.fromBody(response.statusCode, parsed);
-    signals?.report(error);
+    if (!quiet) signals?.report(error);
     throw error;
   }
 
@@ -271,6 +274,7 @@ class ApiClient {
     String? idempotencyKey,
     Duration? timeout,
     Map<String, String>? headers,
+    bool quiet = false,
   }) async {
     final response = await _perform(
       method,
@@ -282,7 +286,7 @@ class ApiClient {
       timeout: timeout,
       headers: headers,
     );
-    _throwIfRefused(response);
+    _throwIfRefused(response, quiet: quiet);
     Object? parsed;
     try {
       parsed = response.body.isEmpty
