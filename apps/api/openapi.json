@@ -421,8 +421,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "403": {
+            "description": "permission_denied, or country_mismatch: countryId is not the x-country-id country"
           }
         }
       }
@@ -442,8 +442,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "403": {
+            "description": "permission_denied, or country_mismatch: countryId is not the x-country-id country"
           }
         }
       }
@@ -476,8 +476,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": ""
+          "403": {
+            "description": "permission_denied, or country_mismatch: countryId is not the x-country-id country"
           }
         }
       }
@@ -558,10 +558,10 @@
         },
         "responses": {
           "403": {
-            "description": "staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff"
+            "description": "staff_invite_only: someone who only registers staff invites by email instead"
           },
           "409": {
-            "description": "The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required"
+            "description": "The email is taken, or duties_confirmation_required"
           }
         }
       }
@@ -13336,7 +13336,7 @@
         "parameters": [],
         "responses": {
           "403": {
-            "description": "device_scope (needsRole country_manager): the device belongs to a user outside your countries"
+            "description": "device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those"
           }
         }
       }
@@ -13365,7 +13365,7 @@
         },
         "responses": {
           "403": {
-            "description": "device_scope (needsRole country_manager): the device belongs to a user outside your countries"
+            "description": "device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those"
           }
         }
       }
@@ -13394,7 +13394,7 @@
         },
         "responses": {
           "403": {
-            "description": "device_scope (needsRole country_manager): the device belongs to a user outside your countries"
+            "description": "device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those"
           }
         }
       }
@@ -14217,6 +14217,9 @@
           },
           "410": {
             "description": "device_wipe"
+          },
+          "423": {
+            "description": "country_locked (a sign-in that is over, asked without a country)"
           },
           "426": {
             "description": "app_update_required"
