@@ -38,12 +38,35 @@ export interface EnterInput {
 }
 
 export class RateCheckError extends UnprocessableEntityException {
-  constructor(readonly code: string, message: string) {
-    super({ error: code, message });
+  /** `params` fill the web's own text for the code (rates.err.<code>); the message stays English. */
+  constructor(readonly code: string, message: string, params: Record<string, string> = {}) {
+    super({ error: code, message, params });
   }
 }
 
 const D = Decimal.clone({ precision: 30, rounding: Decimal.ROUND_HALF_EVEN });
+
+/** The figures in a refusal of app.confirm_day (migration 0014), read from its text; {} when the text is not known. */
+export function rateParams(code: string, text: string): Record<string, string> {
+  let m: RegExpExecArray | null;
+  switch (code) {
+    case 'large_change':
+      m = /^([A-Z]{3}) moved ([\d.]+) ?% .*since (\d{4}-\d{2}-\d{2})/.exec(text);
+      return m ? { currency: m[1]!, percent: m[2]!, since: m[3]! } : {};
+    case 'ratio_warning':
+    case 'ratio_blocked':
+      m = /ratio ([\d.]+)/.exec(text);
+      return m ? { ratio: m[1]! } : {};
+    case 'out_of_range':
+      m = /^(XAU|XAG) ([\d.]+) USD\/g .*range ([\d.]+)-([\d.]+)$/.exec(text);
+      return m ? { currency: m[1]!, value: new D(m[2]!).toDecimalPlaces(4).toString(), min: m[3]!, max: m[4]! } : {};
+    case 'metal_missing': // names the metal that is missing, not the one present
+      m = /^Only (gold|silver)/.exec(text);
+      return m ? { currency: m[1] === 'gold' ? 'XAG' : 'XAU' } : {};
+    default:
+      return {};
+  }
+}
 const STALE_DAYS = 3;
 
 interface DbRate {
@@ -93,7 +116,7 @@ export class RatesService {
         let fx = m.fxUsdPerUnit;
         if (m.priceCurrency !== 'USD' && fx === undefined) {
           fx = (await this.latestConfirmed(tx, m.priceCurrency, input.rateDate, null))?.usd_per_unit;
-          if (fx === undefined) throw new RateCheckError('missing_fx', `No confirmed ${m.priceCurrency} rate to convert from`);
+          if (fx === undefined) throw new RateCheckError('missing_fx', `No confirmed ${m.priceCurrency} rate to convert from`, { currency: m.priceCurrency });
         }
         try {
           usd = metalToUsdPerGram24k({
@@ -137,11 +160,16 @@ export class RatesService {
    * Confirms the proposed rates of the day (for the given scope). All validation (range, gold+silver pair,
    * ratio band, >10% change) is enforced by app.confirm_day in the database; this only maps its errors.
    * `reasons` acknowledges warnings: key 'ratio' for the gold/silver ratio, or a currency code for a >10% move.
+   * Answers how many rates were waiting, so 0 means nothing was confirmed.
    */
-  async confirmDay(ctx: RequestCtx, date: string, countryId: string | null, reasons: Record<string, string>): Promise<void> {
+  async confirmDay(ctx: RequestCtx, date: string, countryId: string | null, reasons: Record<string, string>): Promise<number> {
     checkDate(date);
     try {
-      await withTx(ctx, async (tx) => {
+      return await withTx(ctx, async (tx) => {
+        const waiting = await sql<{ n: number }>`
+          select count(*)::int as n from rates
+          where rate_date = ${date}::date and country_id is not distinct from ${countryId}::uuid and status = 'proposed'
+            and ${NOT_SUPERSEDED}`.execute(tx);
         await sql`select app.confirm_day(${date}::date, ${countryId}::uuid, ${JSON.stringify(reasons)}::jsonb)`.execute(tx);
         // New confirmed rates can move people across the nisab: the worker rechecks, queued in this same transaction.
         await this.recheck?.enqueue(tx, { countryId, reason: 'rates' });
@@ -154,11 +182,14 @@ export class RatesService {
             order by 1`.execute(tx);
           for (const r of fx.rows) await this.sweep.enqueue(tx, { currency: r.currency });
         }
+        return waiting.rows[0]!.n;
       });
     } catch (e) {
       if (pgCode(e) === 'BR422') {
         const m = /^([a-z_]+): ([\s\S]*)$/.exec((e as Error).message);
-        throw new RateCheckError(m?.[1] ?? 'rate_check', m?.[2] ?? (e as Error).message);
+        const code = m?.[1] ?? 'rate_check';
+        const text = m?.[2] ?? (e as Error).message;
+        throw new RateCheckError(code, text, rateParams(code, text));
       }
       throw e;
     }

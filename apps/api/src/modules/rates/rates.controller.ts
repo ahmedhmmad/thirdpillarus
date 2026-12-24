@@ -43,9 +43,9 @@ export class RatesController {
   @Post('confirm-day')
   @Permission('rates', 'country')
   @ApiBody({ type: ConfirmDayDoc })
-  async confirmDay(@Body(new ZodPipe(ConfirmDaySchema)) body: ConfirmDayInput, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true }> {
-    await this.rates.confirmDay(req.ctx, body.date, body.countryId ?? null, body.reasons);
-    return { ok: true };
+  async confirmDay(@Body(new ZodPipe(ConfirmDaySchema)) body: ConfirmDayInput, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true; confirmed: number }> {
+    const confirmed = await this.rates.confirmDay(req.ctx, body.date, body.countryId ?? null, body.reasons);
+    return { ok: true, confirmed };
   }
 
   @Get('for')
