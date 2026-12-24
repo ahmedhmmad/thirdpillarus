@@ -52,6 +52,9 @@ enum HubStop {
   closed,
   replaced,
   countryChanged,
+
+  /// Its country was locked: the list on this phone is deleted.
+  locked,
 }
 
 /// The hub of [title] stopped: shown until it starts again or staff put it away.
@@ -112,7 +115,7 @@ class AppServices {
     wiper.onChanged = _wiped;
     this.puller.beforePull ??= this.downloader.completePending;
     this.puller.afterPull ??= enforceRetention;
-    this.puller.beforeLockdownWipe ??= flushQueue;
+    this.puller.beforeLockdownWipe ??= _sendLast;
     this.puller.onReachable = connection.report;
     this.puller.onFeed = _feedSaid;
     // Every HTTP answer (or none) tells whether the server is reachable, so the offline flag is never stale for long.
@@ -354,7 +357,9 @@ class AppServices {
     if (sync.distribution != distributionId) return;
     if (changes.wipe != null ||
         const {'closed', 'cancelled'}.contains(changes.status)) {
-      await stopHub(HubStop.closed);
+      await stopHub(
+        changes.wipeReason == 'lockdown' ? HubStop.locked : HubStop.closed,
+      );
       return;
     }
     final now = changes.hub;
@@ -463,7 +468,7 @@ class AppServices {
 
   /// With nobody signed in, the kept token takes the place of the session for the last send. The countries are those of
   /// the queue, so the handovers this phone took as a hub go too; the server decides whether to take them.
-  Future<void> _resumeKeptToken() async {
+  Future<void> _resumeKeptToken() => db.transaction(() async {
     if (await db.currentSession() != null) return;
     final kept = await db.keptToken();
     if (kept == null) return;
@@ -477,23 +482,73 @@ class AppServices {
       token: kept.token,
       leadCountryIds: countries.toList(),
     );
-  }
+  });
 
-  /// With nobody signed in, asks with the kept token whether this phone was revoked or ordered wiped: that must reach it
-  /// without a sign-in. Any other answer, or none, changes nothing.
-  Future<void> checkOrder() async {
-    if (await db.currentSession() != null) return;
-    final kept = await db.keptToken();
-    if (kept == null) return;
+  /// With nobody signed in, asks with the kept token whether this phone was revoked or ordered wiped, or a country of its
+  /// person is locked: that must reach it without a sign-in. Any other answer, or none, changes nothing.
+  /// [signedIn]: ask also with a session on the phone, one that pulls nothing (its sign-in is over).
+  Future<void> checkOrder({bool signedIn = false}) async {
+    final session = await db.currentSession();
+    if (session != null && !signedIn) return;
+    final token = session?.token ?? (await db.keptToken())?.token;
+    if (token == null) return;
     try {
-      await api.get('/api/field/config', bearer: kept.token, quiet: true);
+      await api.get('/api/field/config', bearer: token, quiet: true);
     } on ApiUnreachable {
       return;
     } on ApiError catch (e) {
+      if (e.code == 'country_locked') return clearLocked(token);
       if (!const {'device_revoked', 'device_wipe'}.contains(e.code)) return;
       if (signals.status == ApiStatus.ok) signals.report(e);
     }
   }
+
+  /// Sends what the phone still holds of the locked countries and deletes their lists, asking with [token], whose sign-in
+  /// is over. One at a time.
+  Future<void> clearLocked(String token) => _clearing ??= puller
+      .pullLocked(token)
+      .whenComplete(() => _clearing = null);
+  Future<void>? _clearing;
+
+  /// The last send before a lockdown wipe. Forced: what is not sent now is lost with the wipe, and a hub whose sign-in is
+  /// over counts as offline. With no session (a 401 may have ended it a moment ago) the kept token stands in for it, as
+  /// for a wipe; a sign-in made meanwhile is left alone.
+  Future<void> _sendLast() => _alone(() async {
+    final resumed = await db.currentSession() == null;
+    if (resumed) await _resumeKeptToken();
+    final token = (await db.currentSession())?.token;
+    try {
+      // One already running may be failing (it began offline, or without a session): this send gets its own try after it.
+      if (queue.running) await flushQueue(force: true);
+      await flushQueue(force: true);
+    } finally {
+      if (resumed) await _endSession(token);
+    }
+  });
+
+  /// The server ended the sign-in of [token]: its session goes, once a last send under way no longer needs it. Another
+  /// sign-in made meanwhile stays.
+  Future<void> sessionOver(String? token) => _alone(() => _endSession(token));
+
+  Future<void> _endSession(String? token) => db.transaction(() async {
+    if ((await db.currentSession())?.token == token) await db.endSession();
+  });
+
+  /// Runs [work] after the one before it, so the session is never taken away from under a last send.
+  Future<void> _alone(Future<void> Function() work) async {
+    while (_busy != null) {
+      await _busy!.future;
+    }
+    final mine = _busy = Completer<void>();
+    try {
+      await work();
+    } finally {
+      _busy = null;
+      mine.complete();
+    }
+  }
+
+  Completer<void>? _busy;
 
   /// Signs out: deletes everything on the phone and sends the person back to sign-in. Callers have asked what to do with
   /// anything unsent first (see `signOutFlow`).
@@ -659,7 +714,12 @@ class AppServices {
 
   late final sync = HubSession(
     pull: (country) {
-      if (!signInNeeded.value) unawaited(puller.pullAll(country));
+      if (signInNeeded.value) {
+        // Nothing to pull with, but an order or a country lock still reaches the hub.
+        unawaited(checkOrder(signedIn: true));
+      } else if (_clearing == null) {
+        unawaited(puller.pullAll(country));
+      }
       unawaited(_watchHub());
     },
   );
@@ -864,6 +924,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
         _s.startSync(country);
       } else {
         _s.stopSync();
+        unawaited(_s.checkOrder(signedIn: true));
       }
     }
   }
@@ -880,9 +941,14 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     if (_s.signals.status == ApiStatus.unauthorized) {
       // Back to sign-in. Only the session goes; the queue of handovers stays on the phone, and the token for a later order.
       _s.stopSync();
-      await _s.db.endSession();
-      _s.signals.clear();
-      if (mounted) setState(() => _session = null);
+      await _s.sessionOver((await _s.db.currentSession())?.token);
+      if (await _s.db.currentSession() == null && mounted) {
+        setState(() => _session = null);
+      }
+      // An order heard meanwhile is not cleared with it.
+      if (_s.signals.status == ApiStatus.unauthorized) _s.signals.clear();
+      // Why the sign-in ended may be a revoke, a wipe order or a country lock.
+      unawaited(_s.checkOrder());
     } else {
       // An update is required: the sync and the uploads stay open for an old app (the server's passthrough), so what the
       // phone holds is sent first and only then is Update required shown. One flush per arrival at this state: more 426s
@@ -988,6 +1054,10 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
         onSignIn: _signIn,
         onLanguage: _s.chooseLanguage,
         hasPending: recovery.hasPending,
+        lost: () async => (await (_s.db.select(
+          _s.db.queueItems,
+        )..where((t) => t.status.equalsValue(QueueStatus.lost))).get()).length,
+        changes: _s.queue.revision,
         onRecover: () async => recovery.send(
           await _s.signIn.oauth.idToken().timeout(const Duration(minutes: 5)),
         ),

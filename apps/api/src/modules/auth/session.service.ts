@@ -29,6 +29,11 @@ export interface AuthedSession {
   queueItems?: string[];
   /** The sign-in is over, but its phone is revoked or ordered wiped: it may only hear that, send its queue and confirm the wipe. */
   spent?: true;
+  /**
+   * Set only with `spent`, on a phone with no such order: the locked countries this person downloaded a list of on it. The phone may
+   * only hear that it is to delete those lists, and hand in what it holds of them (SessionGuard).
+   */
+  lockedCountryIds?: string[];
 }
 
 export const sha256Hex = (v: string): string => createHash('sha256').update(v).digest('hex');
@@ -203,14 +208,24 @@ export class SessionService {
     return { sessionId: row.id, userId: row.user_id, countryIds: cached.countryIds, deviceBlocked, deviceId: row.device_id };
   }
 
-  /** The sign-in is over. Its phone may still hear an order to stop, and hand in what it holds; nothing else. */
+  /** The sign-in is over. Its phone may still hear an order to stop, or that a country is locked, and hand in what it holds; nothing else. */
   private async over(row: { id: string; user_id: string; device_id: string | null; queue_items: string[] | null; ended_at: Date | null }, now: Date): Promise<AuthedSession | null> {
     if (!row.ended_at) await this.endById(row.id, now);
     if (!row.device_id || row.queue_items !== null) return null;
     const r = (await sql<{ blocked: boolean; ids: string[] }>`
       select app.device_blocked(${row.device_id}::uuid) as blocked, app.user_country_ids(${row.user_id}::uuid) as ids`.execute(this.db)).rows[0]!;
-    if (!r.blocked) return null;
-    return { sessionId: row.id, userId: row.user_id, countryIds: r.ids, deviceId: row.device_id, deviceBlocked: true, spent: true };
+    if (r.blocked) return { sessionId: row.id, userId: row.user_id, countryIds: r.ids, deviceId: row.device_id, deviceBlocked: true, spent: true };
+    const lockedCountryIds = await this.lockedDownloads(row.user_id, row.device_id);
+    if (lockedCountryIds.length === 0) return null;
+    return { sessionId: row.id, userId: row.user_id, countryIds: [], lockedCountryIds, deviceId: row.device_id, deviceBlocked: false, spent: true };
+  }
+
+  /** The countries locked now of which this person downloaded a list on this phone. */
+  private async lockedDownloads(userId: string, deviceId: string): Promise<string[]> {
+    const locked = (await sql<{ id: string }>`select id from countries where locked_at is not null`.execute(this.db)).rows.map((r) => r.id);
+    if (locked.length === 0) return [];
+    return withTxOn(this.db, { userId, countryIds: locked, requestId: randomUUID() }, async (tx) =>
+      (await sql<{ id: string }>`select distinct country_id as id from field_packages where device_id = ${deviceId}::uuid and user_id = ${userId}::uuid`.execute(tx)).rows.map((r) => r.id));
   }
 
   /** A country was locked or unlocked: every session's countries are read again on its next request. */

@@ -1,8 +1,9 @@
-import { CanActivate, ExecutionContext, ForbiddenException, HttpException, Inject, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { ContextIdFactory, ModuleRef, Reflector } from '@nestjs/core';
 import { namedPermission } from '@bms/shared';
 import { AUTHENTICATED_KEY, PERMISSION_KEY, PUBLIC_KEY, permissionDenied, type PermissionMeta } from '../../platform/permission';
 import { sql, type Kysely } from 'kysely';
+import { countryLocked } from '../../platform/country-ids';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { PermissionsService } from '../identity/permissions.service';
 import type { AuthedRequest } from './session.guard';
@@ -106,12 +107,6 @@ export class PermissionGuard implements CanActivate {
     const db = this.moduleRef.get<Kysely<DB>>(DB_TOKEN, { strict: false });
     const c = (await sql<{ name_en: string; name_ar: string; locked_at: Date | null }>`select name_en, name_ar, locked_at from countries where id = ${countryId}::uuid`.execute(db)).rows[0];
     if (!c?.locked_at || (await perms.summary(userId, [countryId])).length === 0) return;
-    const ar = /^\s*ar/i.test(String(req.headers['accept-language'] ?? ''));
-    const countryName = ar ? c.name_ar : c.name_en;
-    throw new HttpException({
-      error: 'country_locked',
-      message: `${countryName} is locked, so nothing in it can be opened or changed right now. A System Admin can unlock it, or a Country Manager they gave that permission. Until then, work in another country, or ask a System Admin to unlock it.`,
-      params: { countryName },
-    }, 423);
+    throw countryLocked(c, req.headers['accept-language']);
   }
 }

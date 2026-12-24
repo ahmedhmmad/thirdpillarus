@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata } from '
 import { Reflector } from '@nestjs/core';
 import { uuidSchema } from '@bms/shared';
 import { minAppVersionFromEnv } from '../../config';
+import { PERMISSION_KEY, type PermissionMeta } from '../../platform/permission';
 import type { AuthedRequest } from '../auth/session.guard';
 import { DevicesService } from './devices.service';
 import { deviceRevoked, deviceWipe, FieldError } from './field.errors';
@@ -81,8 +82,11 @@ export class FieldClientGuard implements CanActivate {
     // A phone's sign-in speaks for that phone only: otherwise a revoked phone could name another phone of the same person.
     if (req.sessionDeviceId && req.sessionDeviceId !== id) throw notRegistered();
     const passthrough = mode === 'passthrough' || mode === 'queue';
+    // An outdated phone still hears that a locked country's list is to be deleted.
+    const meta = this.reflector.getAllAndOverride<PermissionMeta | undefined>(PERMISSION_KEY, [context.getHandler(), context.getClass()]);
+    const lockedCountry = meta?.whileLocked === true && !req.ctx.countryIds.includes(header(req, 'x-country-id').toLowerCase());
     // Passthrough routes (sync, files, wipe confirmation) accept a phone without a readable version; the version is then not recorded.
-    if (!passthrough && version === null) throw needsUpdate();
+    if (!passthrough && version === null && !lockedCountry) throw needsUpdate();
     // The state is read for the caller's own phone only: someone else's phone looks the same as an unknown one.
     const state = await this.devices.touch(id, req.ctx.userId, version);
     if (!state) throw notRegistered();
@@ -90,7 +94,7 @@ export class FieldClientGuard implements CanActivate {
     if (passthrough) return true;
     if (state.wipe) throw deviceWipe();
     if (state.revoked) throw deviceRevoked();
-    if (outdated) throw needsUpdate();
+    if (outdated && !lockedCountry) throw needsUpdate();
     return true;
   }
 }

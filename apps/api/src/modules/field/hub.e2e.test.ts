@@ -416,6 +416,20 @@ describe('field hub, supervisor PIN and relayed handovers', () => {
       expect(await send(hub, relayed(handover(scanner, d, 0)))).toMatchObject(review);
     });
 
+    it('are taken for review, under their author, from a hub whose sign-in ended when the country was locked', async () => {
+      const { hub, scanner, d, relayed } = await site();
+      const admin = await h.login(await h.newUser([[eg, 'system_admin']]));
+      const item = relayed(handover(scanner, d, 0));
+      await h.post(`/api/countries/${gz}/lock`, admin, { reason: 'drill' }).expect(201);
+      try {
+        expect((await hub.get('/api/me')).status).toBe(401);
+        expect(await send(hub, item)).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
+      } finally {
+        await h.post(`/api/countries/${gz}/unlock`, admin, {}).expect(201);
+      }
+      expect(await h.admin<Row>(`select staff_user_id, device_id from collection_events where id = $1`, [item.collection.id])).toEqual([{ staff_user_id: scanner.u.id, device_id: scanner.device }]);
+    });
+
     it('are accepted from an assigned person whose phone the host may not manage: a System Admin without a role in the country', async () => {
       const u = await h.newUser([[eg, 'system_admin']]);
       await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'distributions','grant')`, [u.id, gz]);

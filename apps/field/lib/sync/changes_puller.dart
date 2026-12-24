@@ -240,8 +240,32 @@ class ChangesPuller {
     }
   }
 
-  /// One distribution: ask since its cursor, apply, remember the new cursor.
-  Future<void> pull(DistributionRow row, String countryId) async {
+  /// The sign-in of [token] is over and a country of this person is locked: asks about every list with a known country,
+  /// downloads cut short included, and deletes what the server says to delete. Nothing is recorded as a pull for such a
+  /// token, and only an answer that names a wipe deletes anything. Not a pull round: it may run during one.
+  Future<void> pullLocked(String token) async {
+    final rows = await (db.select(
+      db.distributions,
+    )..where((t) => t.countryId.isNotNull())).get();
+    for (final row in rows) {
+      try {
+        await pull(row, row.countryId!, bearer: token);
+      } on ApiUnreachable {
+        return;
+      } on Object {
+        // Refused (another country, or unlocked meanwhile), an answer that cannot be read, or a file that could not be
+        // deleted: the list stays, and is asked about again with the next check.
+        continue;
+      }
+    }
+  }
+
+  /// One distribution: ask since its cursor, apply, remember the new cursor. [bearer]: ask with this token, quietly.
+  Future<void> pull(
+    DistributionRow row,
+    String countryId, {
+    String? bearer,
+  }) async {
     final manifest = PackageManifest.tryParse(jsonDecode(row.manifestJson));
     if (manifest == null) return;
     final known = await _sentCollections();
@@ -252,6 +276,8 @@ class ChangesPuller {
       '/api/field/distributions/${manifest.distributionId}/changes$since',
       headers: {'x-country-id': row.countryId ?? countryId},
       timeout: ApiClient.backgroundTimeout,
+      bearer: bearer,
+      quiet: bearer != null,
     ) as Map<String, dynamic>;
     final changes = Changes.fromJson(body);
     await onFeed?.call(manifest.distributionId, changes);
@@ -278,8 +304,8 @@ class ChangesPuller {
   ///  - `closed` (closed or cancelled): wiped only when this phone has nothing of it unsent (every queue item taken, every
   ///    receipt file uploaded). Otherwise it stays (its status and cursor are stored as usual) and [Wiper.settledClosed]
   ///    deletes it once the queue is sent.
-  ///  - `lockdown`: the phone tries one flush if it is online, then wipes at once; whatever could not be sent is left as
-  ///    `lost` stubs on the queue screen.
+  ///  - `lockdown`: the phone tries one flush, then wipes at once; whatever could not be sent is left as
+  ///    `lost` stubs on the queue screen. The downloads cut short in the same country go too: nobody asks about them.
   /// A server that gives no reason is read by the status: not closed or cancelled means a lockdown.
   /// Returns whether the distribution was deleted.
   Future<bool> _wipeIfDue(String packageId, Changes changes) async {
@@ -308,8 +334,24 @@ class ChangesPuller {
       return false;
     }
     await wiper.distribution(manifest.distributionId);
+    final country = row.countryId;
+    if (lockdown && country != null) await _deleteCutShort(country);
     return true;
   }
+
+  /// Finished lists are left alone: the hub of this phone may be serving one, and it stops only for its own answer.
+  Future<void> _deleteCutShort(String countryId) => db.transaction(() async {
+    final cut =
+        await (db.select(db.distributions)..where(
+              (t) => t.countryId.equals(countryId) & t.activatedAt.isNull(),
+            ))
+            .get();
+    final ids = [for (final r in cut) r.packageId];
+    await (db.delete(db.chunks)..where((t) => t.packageId.isIn(ids))).go();
+    await (db.delete(
+      db.distributions,
+    )..where((t) => t.packageId.isIn(ids))).go();
+  });
 
   /// The manifest with a note when the list on this phone names another hub than the server does, so staff are told to
   /// download it again. A hub phone the server no longer counts keeps its own list: it stops only for another hub.

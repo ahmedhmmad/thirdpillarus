@@ -7,7 +7,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { type CollectionFileKind } from '../distributions/collection-files';
 import { FILE_STORE, PRESIGN_SECONDS, type FileStore } from '../families/file-store';
 import { PermissionsService } from '../identity/permissions.service';
-import { FieldError } from './field.errors';
+import { FieldError, queueSigninDenied } from './field.errors';
 
 /** The role named in a refusal. */
 const MANAGER = 'Country Manager';
@@ -33,8 +33,8 @@ export class FilesService {
   ) {}
 
   /** A five-minute URL to PUT the file to. Only for a file the handover declared, with the declared hash, size and type. */
-  async presign(sender: RequestCtx, deviceId: string, input: FilePresignInput, ownOnly = false): Promise<{ url: string; expiresAt: string }> {
-    const ctx = await this.reach(sender, deviceId, input.collectionId);
+  async presign(sender: RequestCtx, deviceId: string, input: FilePresignInput, ownOnly = false, locked?: string[]): Promise<{ url: string; expiresAt: string }> {
+    const ctx = await this.reach(sender, deviceId, input.collectionId, locked);
     const f = await this.declared(ctx, deviceId, input, ownOnly);
     // An uploaded file is final: handing out another PUT would let stored evidence be replaced unnoticed.
     if (f.uploaded_at !== null) {
@@ -46,8 +46,8 @@ export class FilesService {
   }
 
   /** Reads the stored object and marks the file uploaded when its SHA-256 and size are the declared ones; otherwise 409 `file_mismatch`. */
-  async complete(sender: RequestCtx, deviceId: string, input: FileCompleteInput, ownOnly = false): Promise<{ ok: true }> {
-    const ctx = await this.reach(sender, deviceId, input.collectionId);
+  async complete(sender: RequestCtx, deviceId: string, input: FileCompleteInput, ownOnly = false, locked?: string[]): Promise<{ ok: true }> {
+    const ctx = await this.reach(sender, deviceId, input.collectionId, locked);
     const f = await this.declared(ctx, deviceId, input, ownOnly);
     // Already accepted (a repeat after a lost answer): success, and the stored object is not read again. The first completion did the check.
     if (f.uploaded_at !== null) return { ok: true };
@@ -65,9 +65,13 @@ export class FilesService {
     return { ok: true };
   }
 
-  /** The country of a handover this phone recorded or sent stays within reach for its files, also when it was locked down since. */
-  private async reach(ctx: RequestCtx, deviceId: string, collectionId: string): Promise<RequestCtx> {
+  /**
+   * The country of a handover this phone recorded or sent stays within reach for its files, also when it was locked down since.
+   * `locked`: the sign-in is over and sends the files of these countries only; the others wait for the next sign-in.
+   */
+  private async reach(ctx: RequestCtx, deviceId: string, collectionId: string, locked?: string[]): Promise<RequestCtx> {
     const country = await withTx(ctx, async (tx) => (await sql<{ country: string | null }>`select app.field_handover_country(${collectionId}::uuid, ${deviceId}::uuid) as country`.execute(tx)).rows[0]!.country);
+    if (country && locked && !locked.includes(country)) throw queueSigninDenied();
     return country && !ctx.countryIds.includes(country) ? { ...ctx, countryIds: [...ctx.countryIds, country] } : ctx;
   }
 

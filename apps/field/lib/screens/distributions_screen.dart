@@ -863,6 +863,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
               HubStop.countryChanged => t.field_hub_stopped_countryChanged(
                 notice.title,
               ),
+              HubStop.locked => t.field_hub_stopped_locked(notice.title),
             },
             actions: [
               if (notice.why == HubStop.interrupted && stopped != null)

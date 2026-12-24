@@ -21,12 +21,12 @@ export class ChangesController {
     @Inject(PermissionsService) private readonly perms: PermissionsService,
   ) {}
 
-  @Get('field/distributions/:id/changes') @Permission('distributions', 'country') @Header('Cache-Control', 'no-store')
+  @Get('field/distributions/:id/changes') @Permission('distributions', 'country', { whileLocked: true }) @Header('Cache-Control', 'no-store')
   @field({
     implemented: true, ok: ChangesSchema,
     refusals: {
       400: 'invalid_cursor', 403: 'device_not_registered, device_revoked (the state of the X-Device-Id phone)', 404: 'distribution_not_found',
-      410: 'device_wipe', 426: 'app_update_required',
+      410: 'device_wipe', 423: 'country_locked (a sign-in that is over, asked without a country)', 426: 'app_update_required',
     },
   })
   async get(
