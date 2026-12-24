@@ -117,3 +117,23 @@ forEachLook('users-edit', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `users-edit-duties-${lang}-${vp}`, { fullPage: true });
 });
+
+// Deactivating a case worker who still has families: the count, a link to them in each country, and deactivating anyway.
+forEachLook('users-holds-families', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/users': USERS });
+  await page.route('**/api/users/*/deactivate', (r) => r.fulfill({ status: 409, json: { error: 'holds_families', message: 'English for logs', params: { count: 12, countries: [{ countryId: GZ, families: 12 }] } } }));
+  await page.goto('/users');
+  await page.getByRole('button', { name: T.users.manage, exact: true }).first().click();
+  await page.getByRole('button', { name: T.users.deactivate, exact: true }).click();
+  const block = page.getByRole('group', { name: T.users.holdsFamilies.replace('{count}', '12') });
+  const link = block.getByRole('link', { name: T.users.reassignIn.replace('{country}', lang === 'ar' ? 'غزة' : 'Gaza') });
+  await expect(link).toHaveAttribute('href', `/beneficiaries?country=${GZ}&worker=${USERS.items[0]!.id}`);
+  await expect(block.getByRole('button', { name: T.users.deactivateAnyway })).toBeVisible();
+  await expectFocusVisible(page, link);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.us-confirm *');
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-holds-families-${lang}-${vp}`, { fullPage: true });
+});

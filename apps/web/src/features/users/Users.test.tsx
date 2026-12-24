@@ -251,4 +251,39 @@ describe('manage user', () => {
     fireEvent.click(screen.getByRole('button', { name: en.users.resetMfaYes }));
     await waitFor(() => expect(screen.getByText(en.users.resetMfaDone)).toBeTruthy());
   });
+
+  const holds = { status: 409, body: { error: 'holds_families', message: 'x', params: { count: 7, countries: [{ countryId: GZ, families: 7 }] } } };
+  it('deactivating a case worker first says how many families they have, with a link to them; then deactivates anyway', async () => {
+    let first = true;
+    const calls = setup({ 'POST /api/users/u2/deactivate': () => { const r = first ? holds : { body: { ok: true } }; first = false; return r; } });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.deactivate }));
+    const block = await screen.findByRole('group', { name: en.users.holdsFamilies.replace('{count}', '7') });
+    // the button pressed is gone: the question takes the focus, so it is read out and the keyboard goes on from it
+    expect(document.activeElement).toBe(block);
+    expect(within(block).getByRole('link', { name: 'Reassign families in Gaza' }).getAttribute('href')).toBe(`/beneficiaries?country=${GZ}&worker=u2`);
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(within(block).getByRole('button', { name: en.users.deactivateAnyway }));
+    expect(await screen.findByText(en.users.done)).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/api/users/u2/deactivate').map((c) => c.body)).toEqual([{ reason: 'Lost phone' }, { reason: 'Lost phone', confirmFamilies: true }]);
+    expect(screen.queryByRole('button', { name: en.users.deactivateAnyway })).toBeNull();
+  });
+
+  it('Cancel leaves the case worker active', async () => {
+    const calls = setup({ 'POST /api/users/u2/deactivate': () => holds });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.deactivate }));
+    const block = await screen.findByRole('group', { name: /families: 7/ });
+    fireEvent.click(within(block).getByRole('button', { name: en.common.cancel }));
+    expect(screen.getByRole('button', { name: en.users.deactivate })).toBeTruthy();
+    expect(calls.filter((c) => c.path === '/api/users/u2/deactivate')).toHaveLength(1);
+  });
+
+  it('another refusal is shown as before, without the families question', async () => {
+    setup({ 'POST /api/users/u2/deactivate': () => ({ status: 409, body: { error: 'admin_floor' } }) });
+    await openManage();
+    fireEvent.click(screen.getByRole('button', { name: en.users.deactivate }));
+    expect(await screen.findByText(en.users.err.adminFloor)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.users.deactivateAnyway })).toBeNull();
+  });
 });

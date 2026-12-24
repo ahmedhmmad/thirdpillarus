@@ -61,6 +61,8 @@ const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
   [/^\/api\/review\/counts$/, { total: 0, kinds: {} }],
   [/^\/api\/review\/done-counts$/, { total: 0, approve: 0, waiting_list: 0, deny: 0 }],
   [/^\/api\/households\/summary$/, { adults: 0, dependents: 0, total: 0 }],
+  // The people in the Case worker filter of the beneficiaries list.
+  [/^\/api\/households\/case-workers$/, []],
   [/^\/api\/programs\/active-counts$/, { counts: {} }],
   [/^\/api\/programs\/rules$/, { rules: {}, tagNames: {}, partners: {} }],
   [/^\/api\/programs\/[^/]+\/rules$/, { programId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', rules: [], updatedAt: null }],

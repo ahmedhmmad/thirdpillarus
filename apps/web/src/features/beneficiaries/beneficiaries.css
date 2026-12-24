@@ -25,11 +25,11 @@ button.bn-invite { border-color: var(--c-navy); color: var(--c-navy); font-weigh
 .bn-list { gap: 0; padding: 0; }
 .bn-list .table-wrap { border-start-start-radius: var(--r-xl); border-start-end-radius: var(--r-xl); }
 .bn-list[aria-busy] { opacity: 0.6; }
-.bn-table { min-inline-size: 63.75rem; }
+.bn-table { min-inline-size: 69rem; }
 .bn-table th { padding: var(--sp-14) var(--sp-12); border: 0; background: var(--c-tile); }
 .bn-table td { padding: var(--sp-14) var(--sp-12); border-block-end: 0; border-block-start: 1px solid var(--c-line-soft); vertical-align: middle; }
 .bn-table th { vertical-align: middle; }
-.bn-table th:nth-child(2) { min-inline-size: 6.5rem; }
+.bn-table .bn-head { min-inline-size: 6.5rem; }
 .bn-table th:first-child, .bn-table td:first-child { padding-inline-start: var(--sp-16); }
 .bn-table th:last-child, .bn-table td:last-child { padding-inline-end: var(--sp-16); }
 .bn-table .bn-center { text-align: center; }
@@ -45,6 +45,13 @@ button.bn-invite { border-color: var(--c-navy); color: var(--c-navy); font-weigh
 .bn-programs .prog-tag { padding: var(--sp-3) var(--sp-8); font-size: var(--fs-small); white-space: nowrap; }
 .bn-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-14) var(--sp-16); border-block-start: 1px solid var(--c-line); font-size: var(--fs-control); color: var(--c-slate); }
 .bn-pager { display: flex; gap: var(--sp-8); }
+
+/* Assigning families: the bar above the table, and the box that leads each row (no mockup: the list's own styles). */
+.bn-assign { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10) var(--sp-12); padding: var(--sp-14) var(--sp-16); font-size: var(--fs-control); }
+.bn-assign > p { flex: 1 0 100%; margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }
+.bn-chosen { font-weight: 700; color: var(--c-navy); }
+.bn-pick { display: inline-flex; padding: var(--sp-12); margin: calc(-1 * var(--sp-12)); }
+.bn-hint { margin: 0; font-size: var(--fs-control); color: var(--c-slate); }
 
 /* By program (ProgramMembers.dc.html): the programs at the inline start, the chosen program's families beside them. */
 .bp-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-20); }

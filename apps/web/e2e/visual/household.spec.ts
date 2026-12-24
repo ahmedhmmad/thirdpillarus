@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { caseWorkerMe, EG, mockApi } from '../helpers';
-import { expectFocusVisible } from './a11y';
+import { expectContrast, expectFocusVisible } from './a11y';
 import { history, money } from '../assistance-fixtures';
 import { LONG_AR_NAME, REF } from './fixtures';
 import { expectInlineOrder, expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
@@ -22,6 +22,7 @@ const person = (id: string, over: Record<string, unknown> = {}) => ({
 });
 const household = {
   id: H1, refCode: REF, status: 'active', familyType: 'single_mother', intakeSource: 'staff', approvedAt: '2026-12-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z',
+  caseWorkerId: 'c1111111-1111-4111-8111-111111111111', caseWorker: { id: 'c1111111-1111-4111-8111-111111111111', nameEn: 'Amina Rahman', nameAr: 'أمينة رحمن', active: true },
   members: [
     person(P1, { roleInHousehold: 'head', nameAr: LONG_AR_NAME, nameEn: null, dob: '1990-01-01', gender: 'female', idLast4: '1234', phones: ['+201001234567'], wakalahScopes: ['orphan', 'rent'], determination: { status: 'eligible', reason: null, validFrom: '2026-12-01T00:00:00Z', validTo: null, expired: false } }),
     person(P2, { nameAr: 'عمر', nameEn: 'Omar', determination: { status: 'eligible', reason: null, validFrom: '2026-12-01T00:00:00Z', validTo: '2026-01-01T00:00:00Z', expired: true } }),
@@ -63,6 +64,10 @@ forEachLook('household', async ({ page, lang, vp }) => {
   await expect(summary.locator('.badge.tone-info')).toHaveText(T.beneficiaries.statuses.active);
   await expect(summary.locator('.badge.tone-tag')).toHaveText(T.intake.familyType.single_mother);
   await expect(summary.getByTestId('zakat-status').locator('.badge.tone-solid')).toBeVisible();
+
+  // Profile.dc.html "Case worker": the name, and no button for someone who cannot change it.
+  await expect(summary.getByTestId('case-worker')).toHaveText(`${T.beneficiaries.worker.label}: ${lang === 'ar' ? 'أمينة رحمن' : 'Amina Rahman'}`);
+  await expect(summary.getByRole('button')).toHaveCount(0);
 
   // Totals (Profile.dc.html "Totals"): white tiles, 1 px line, radius 12, padding 18; 14 px label, 28 px navy figure.
   const totals = page.getByRole('region', { name: T.profileMoney.totals });
@@ -191,4 +196,26 @@ forEachLook('household-history', async ({ page, lang, vp }) => {
   await expectFocusVisible(page, panel.getByRole('button', { name: T.reversal.submit }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `household-history-${lang}-${vp}`, { fullPage: true });
+});
+
+// Changing the case worker in place, for an approver.
+forEachLook('household-case-worker', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const approver = { ...me, countries: [{ ...me.countries[0]!, permissions: [...STAFF, 'approve_applications'] }] };
+  await mockApi(page, withLang(approver, lang), {
+    [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/wakalah`]: [], [`GET /api/persons/${P1}/money`]: money({}),
+    'GET /api/households/case-workers': [{ ...household.caseWorker, families: 1, eligible: true }],
+  });
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  const summary = page.locator('.hh-summary');
+  await summary.getByRole('button', { name: T.beneficiaries.worker.change, exact: true }).click();
+  const select = summary.getByLabel(T.beneficiaries.worker.assignTo);
+  await expect(select).toBeFocused();
+  await expect(select.locator('option')).toHaveCount(3);
+  await expect(summary).toContainText(T.beneficiaries.worker.help);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.hh-summary *');
+  await expectContrast(page, '.hh-summary *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `household-case-worker-${lang}-${vp}`);
 });

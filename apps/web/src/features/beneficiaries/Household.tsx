@@ -18,6 +18,7 @@ import type { Lang } from '../../i18n/format';
 import { canRequestReversal } from '../assistance/money-model';
 import { ApplicationNeeded } from './ApplicationNeeded';
 import { AssistanceHistory } from './AssistanceHistory';
+import { ProfileCaseWorker } from './CaseWorkerSelect';
 import { ConsentBlock } from './ConsentBlock';
 import { DigitalIdBlock } from './DigitalIdBlock';
 import { Documents } from './Documents';
@@ -214,13 +215,14 @@ export function Household() {
               {canCard && <Link to={`/households/${encodeURIComponent(h.id)}/id-card?country=${countryId}`} className="hh-log-link">{t('idCard.link')}</Link>}
             </>
           ) : undefined} />
-        <p className="hh-summary">
+        <div className="hh-summary">
           <Badge tone="muted">{h.refCode ? <Ltr>{h.refCode}</Ltr> : t('beneficiaries.noRef')}</Badge>
           <Badge tone={householdTone(h.status)}>{t(`beneficiaries.statuses.${h.status}`, { defaultValue: t('beneficiaries.other') })}</Badge>
           {h.collectedTwice ? <Badge tone="warn">{t('beneficiaries.collectedTwice')}</Badge> : null}
           {h.familyType ? <Badge tone="tag">{t(`intake.familyType.${h.familyType}`, { defaultValue: t('beneficiaries.other') })}</Badge> : null}
           <span className="hh-zakat">{t('beneficiaries.col.zakat')}: <ZakatStatus status={head?.determination?.status} expired={head?.determination?.expired ?? false} /></span>
-        </p>
+          <ProfileCaseWorker key={h.id} household={h} countryId={countryId} canAssign={perms.includes('approve_applications')} />
+        </div>
       </div>
 
       {h.status === 'waiting_list' && <WaitingListReview householdId={h.id} countryId={countryId} canApprove={perms.includes('approve_applications')} />}
