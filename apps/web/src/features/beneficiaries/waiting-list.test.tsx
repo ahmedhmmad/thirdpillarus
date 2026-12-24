@@ -76,6 +76,22 @@ describe('a family on the waiting list, on its profile', () => {
     expect(screen.queryByRole('button', { name: W.again })).toBeNull();
   });
 
+  it('under review again: whoever may read or change the answers can open Program fit; on the waiting list there is no link', async () => {
+    status = 'pending_review';
+    permissions = ['records', 'intake'];
+    mount();
+    expect((await screen.findByRole('link', { name: en.programBacklog.fit })).getAttribute('href')).toBe(`/intake/program-fit/${HH}?country=${GZ}`);
+    cleanup();
+    permissions = ['records'];
+    mount('ar');
+    expect(await screen.findByRole('link', { name: ar.programBacklog.fit })).toBeTruthy();
+    cleanup();
+    status = 'waiting_list';
+    mount();
+    await screen.findByText(W.text);
+    expect(screen.queryByRole('link', { name: en.programBacklog.fit })).toBeNull();
+  });
+
   it('a refusal says why and stays on the profile; in Arabic too', async () => {
     answer = () => new Response(JSON.stringify({ error: 'own_intake' }), { status: 403 });
     mount('ar');

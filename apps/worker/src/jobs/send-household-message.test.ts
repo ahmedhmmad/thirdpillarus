@@ -150,6 +150,78 @@ describe('send-household-message job', () => {
       expect(await send(id)).toBe('held');
       expect(twilio.sent).toHaveLength(0);
     });
+
+    it.each(['whatsapp', 'sms'] as const)('a locked country holds a %s row like a pause, a row handed over before the lock too; unlocking releases it', async (channel) => {
+      const id = await queued(await family(), { channel });
+      const handed: string[] = [];
+      await admin(`update countries set locked_at = now() where id = $1`, [gz]);
+      try {
+        expect(await dispatchDue(db, async (x) => void handed.push(x))).toBe(0);
+        expect(await send(id)).toBe('held'); // its job was already in the queue when the country was locked
+        expect(await state(id)).toMatchObject({ status: 'queued', hold_reason: 'paused', attempts: 0, claimed_at: null });
+        expect(twilio.sent).toHaveLength(0);
+      } finally {
+        await admin(`update countries set locked_at = null where id = $1`, [gz]);
+      }
+      await admin(`update outbox_messages set not_before = null where id = $1`, [id]);
+      expect(await dispatchDue(db, async (x) => void handed.push(x))).toBe(1);
+      expect(handed).toEqual([id]);
+      expect(await send(id)).toBe('accepted');
+    });
+
+    it('an SMS fallback held by the lock is not sent when its WhatsApp message was delivered meanwhile; an undelivered one still goes', async () => {
+      const pair = async () => {
+        const f = await family();
+        const original = await queued(f);
+        await admin(`update outbox_messages set status = 'sent', provider_id = $2, sent_at = now() - interval '7 hours' where id = $1`, [original, `SM${randomUUID()}`]);
+        const sms = await queued(f, { channel: 'sms' });
+        await admin(`update outbox_messages set idempotency_key = 'fallback:' || $2 || ':sms', fallback_of = $2::uuid where id = $1`, [sms, original]);
+        return { original, sms };
+      };
+      const delivered = await pair();
+      const lost = await pair();
+      await admin(`update countries set locked_at = now() where id = $1`, [gz]);
+      try {
+        expect(await send(delivered.sms)).toBe('held');
+        expect(await send(lost.sms)).toBe('held');
+        await admin(`update outbox_messages set status = 'delivered' where id = $1`, [delivered.original]); // the phone came back online
+      } finally {
+        await admin(`update countries set locked_at = null where id = $1`, [gz]);
+      }
+      await admin(`update outbox_messages set not_before = null where id = any($1)`, [[delivered.sms, lost.sms]]);
+      expect(await send(delivered.sms)).toBe('suppressed');
+      expect(await state(delivered.sms)).toMatchObject({ suppress_reason: 'duplicate_recent' });
+      expect(await send(lost.sms)).toBe('accepted');
+      expect(twilio.sent).toHaveLength(1);
+    });
+
+    it('a lock on one country holds nothing in another', async () => {
+      const id = await queued(await family());
+      await admin(`update countries set locked_at = now() where code = 'EG'`);
+      try {
+        expect(await dispatchDue(db, async () => undefined)).toBe(1);
+        expect(await send(id)).toBe('accepted');
+      } finally {
+        await admin(`update countries set locked_at = null where code = 'EG'`);
+      }
+    });
+
+    it('consent withdrawn while the country was locked: after unlocking the row is suppressed, not sent', async () => {
+      const f = await family();
+      const id = await queued(f);
+      await admin(`update countries set locked_at = now() where id = $1`, [gz]);
+      try {
+        expect(await send(id)).toBe('held');
+        await admin(`insert into messaging_consents (country_id, person_id, phone_number_id, status, purposes, channels, source, evidence)
+          values ($1,$2,$3,'withdrawn','{application_updates}','{whatsapp,sms}','stop_reply', null)`, [gz, f.person, f.phone]);
+      } finally {
+        await admin(`update countries set locked_at = null where id = $1`, [gz]);
+      }
+      await admin(`update outbox_messages set not_before = null where id = $1`, [id]);
+      expect(await send(id)).toBe('suppressed');
+      expect(await state(id)).toMatchObject({ suppress_reason: 'no_consent' });
+      expect(twilio.sent).toHaveLength(0);
+    });
   });
 
   describe('rechecks before sending', () => {

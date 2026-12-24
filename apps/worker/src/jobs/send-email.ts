@@ -114,12 +114,12 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   };
   if (!row.purpose || !row.country_id || !row.language || !row.person_id || !row.email) return fail('family email row is incomplete');
 
-  const country = (await sql<{ settings: unknown }>`select settings from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0];
+  const country = (await sql<{ settings: unknown; locked: boolean }>`select settings, locked_at is not null as locked from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0];
   if (!CountryReachSettingsSchema.parse(country?.settings ?? {}).familyEmailAllowed) return suppress('no_contact');
   const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
   if (!(type ? type.enabled : purposeDefaultEnabled(row.purpose as MessagePurpose))) return suppress('type_disabled');
 
-  // the same kill switches and quiet hours as WhatsApp and SMS: a held row goes back to the queue and the dispatch job releases it
+  // the same kill switches, country lock and quiet hours as WhatsApp and SMS: a held row goes back to the queue and the dispatch job releases it
   const reach = CountryReachSettingsSchema.parse(country?.settings ?? {});
   const g = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(db)).rows[0];
   const now = (deps.now ?? (() => new Date()))();
@@ -129,7 +129,7 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
     log.info(JSON.stringify({ metric: 'messaging_send', status: 'held', channel: 'email', purpose: row.purpose, reason }));
     return 'skipped';
   };
-  if (g?.global_paused !== false || reach.messagingPaused) return hold('paused', new Date(now.getTime() + 5 * 60_000));
+  if (g?.global_paused !== false || reach.messagingPaused || country?.locked) return hold('paused', new Date(now.getTime() + 5 * 60_000));
   const tz = (await sql<{ time_zone: string }>`select time_zone from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0]!.time_zone;
   const until = quietUntil(now, tz, reach.quietStart, reach.quietEnd);
   if (until) return hold('quiet_hours', until);

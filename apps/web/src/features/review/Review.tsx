@@ -206,7 +206,7 @@ export function Queue({ country, kind, mine, lang }: { country: Country; kind: s
                     <button type="button" className="compact" aria-expanded={isOpen(i.id, 'share')} onClick={() => toggle(i.id, 'share')}>{t(isOpen(i.id, 'share') ? 'review.closeShare' : 'review.shareApplication')}</button>
                   )}
                   {i.kind === 'application_needed' && canEdit && <ApplicationNeededDone item={i} countryId={countryId} />}
-                  {!!i.programMatches?.length && (records || perms.includes('intake')) && <Link className="rv-open" to={fitPath(i.household.id, countryId)}>{t('programBacklog.fit')}</Link>}
+                  {(i.kind === 'application' || !!i.programMatches?.length) && (records || perms.includes('intake')) && <Link className="rv-open" to={fitPath(i.household.id, countryId)}>{t('programBacklog.fit')}</Link>}
                   {i.kind === 'outside_aid' && records && (
                     <button type="button" className="primary compact" aria-expanded={isOpen(i.id, 'aid')} onClick={() => toggle(i.id, 'aid')}>{t(isOpen(i.id, 'aid') ? 'review.aid.close' : 'review.aid.open')}</button>
                   )}

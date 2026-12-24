@@ -20,7 +20,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'support/queue_support.dart' show queueHandover, syncResponse, uuid;
+import 'support/queue_support.dart'
+    show queueHandover, queueLostStub, syncResponse, uuid;
+import 'support/scan_harness.dart' show dId;
 
 class _Auth implements Authenticator {
   bool result = true;
@@ -431,6 +433,357 @@ void main() {
     );
   }
 
+  group('a country lock reaches a phone without a working sign-in', () {
+    const gone = 401;
+    var syncStatus = 201;
+    late List<String> order;
+
+    http.Response refused(int status, String code) => http.Response(
+      jsonEncode({
+        'error': code,
+        'params': {'countryName': 'Gaza'},
+      }),
+      status,
+    );
+
+    setUp(() {
+      syncStatus = 201;
+      order = [];
+    });
+
+    /// The server while c1 is locked, for the token `tok-old`, whose sign-in is over.
+    http.Response locked(http.Request r) {
+      if (r.headers['Authorization'] != 'Bearer tok-old') {
+        return http.Response('{}', 200);
+      }
+      order.add(r.url.path.split('/').last);
+      return switch (order.last) {
+        'config' => refused(423, 'country_locked'),
+        'changes' when r.headers['x-country-id'] == 'c1' => http.Response(
+          jsonEncode({
+            'cursor': 'c',
+            'revokedHashes': <String>[],
+            'removedRecipientIds': <String>[],
+            'reversedRecipientIds': <String>[],
+            'collectedRecipientIds': <Object>[],
+            'hub': null,
+            'wipe': 'distribution',
+            'wipeReason': 'lockdown',
+          }),
+          200,
+        ),
+        'sync' =>
+          syncStatus == 201
+              ? syncResponse(
+                  r,
+                  (id) => {
+                    'id': id,
+                    'status': 'accepted',
+                    'flags': ['needs_review'],
+                  },
+                )
+              : http.Response('bad gateway', syncStatus),
+        _ => refused(gone, 'unauthenticated'),
+      };
+    }
+
+    Future<void> list(String id, String country) => db
+        .into(db.distributions)
+        .insert(
+          DistributionsCompanion.insert(
+            packageId: 'pkg-$id',
+            countryId: Value(country),
+            headerJson: jsonEncode({
+              'id': id,
+              'title': 'Parcels',
+              'date': '2026-12-20',
+              'status': 'scheduled',
+            }),
+            manifestJson: jsonEncode({
+              'packageId': 'pkg-$id',
+              'distributionId': id,
+              'generatedAt': '2026-12-20T08:00:00.000Z',
+              'chunkCount': 1,
+              'chunkSha256': ['a' * 64],
+              'publicKeyId': 'k',
+              'signature': 'AAAA',
+            }),
+            activatedAt: Value(now),
+          ),
+        );
+    Future<List<String>> lists() async => [
+      for (final r in await db.select(db.distributions).get())
+        r.packageId.substring(4),
+    ];
+
+    /// The wipe works on files in real time.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 12; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'signed out: what waits is sent, then the locked country\'s list goes, and nobody is signed in',
+      (tester) async {
+        await db.keepToken('u1', 'tok-old');
+        await list(dId, 'c1');
+        await list('open', 'c2');
+        await queueHandover(db, n: 1);
+        respond = locked;
+        await start(tester);
+        await settle(tester);
+        expect(order, ['config', 'changes', 'sync', 'changes']);
+        expect(await lists(), ['open']);
+        expect(await db.select(db.queueItems).get(), isEmpty);
+        expect(await db.currentSession(), isNull);
+        expect(await db.keptToken(), (userId: 'u1', token: 'tok-old'));
+        expect(find.text('Sign in to the field app'), findsOneWidget);
+        expect(find.byKey(const Key('sign-in-lost')), findsNothing);
+      },
+    );
+
+    for (final (lang, one, two) in [
+      ('en', '1 saved handover', '2 saved handovers'),
+      ('ar', 'تعذّر إرسال تسليم واحد', 'تعذّر إرسال 2'),
+    ]) {
+      testWidgets(
+        'what could not be sent is deleted and counted on the sign-in screen, $lang',
+        (tester) async {
+          syncStatus = 502;
+          await db.keepToken('u1', 'tok-old');
+          await list(dId, 'c1');
+          await queueHandover(db, n: 1);
+          respond = locked;
+          await start(tester, lang: lang);
+          await settle(tester);
+          expect(await lists(), isEmpty);
+          expect(
+            (await db.select(db.queueItems).get()).single.status,
+            QueueStatus.lost,
+          );
+          expect(find.textContaining(one), findsOneWidget);
+          await queueLostStub(db, n: 2);
+          services.queue.revision.value++;
+          await tester.pumpAndSettle();
+          expect(find.textContaining(two), findsOneWidget);
+          services.queue.cancelRetry();
+        },
+      );
+    }
+
+    testWidgets('a 401 in the middle of the work asks once, then deletes', (
+      tester,
+    ) async {
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 'tok-old',
+        lastOnlineContact: now,
+      );
+      await list(dId, 'c1');
+      await queueHandover(db, n: 1);
+      respond = (r) => r.url.path == '/api/field/sync'
+          ? http.Response('bad gateway', 502)
+          : http.Response('{}', 200);
+      await start(tester);
+      services.queue.cancelRetry();
+      respond = locked;
+      await expectLater(services.api.get('/api/me'), throwsA(anything));
+      await settle(tester);
+      expect(order, ['me', 'config', 'changes', 'sync']);
+      expect(await lists(), isEmpty);
+      expect(await db.select(db.queueItems).get(), isEmpty);
+      expect(await db.currentSession(), isNull);
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+    });
+
+    testWidgets('someone who signs in meanwhile stays signed in', (
+      tester,
+    ) async {
+      await db.keepToken('u1', 'tok-old');
+      await list(dId, 'c1');
+      await queueHandover(db, n: 1);
+      final release = Completer<void>();
+      respondFirst = (r) async {
+        if (r.url.path == '/api/field/sync') await release.future;
+        return null;
+      };
+      respond = locked;
+      await start(tester);
+      await settle(tester);
+      expect(order, ['config', 'changes']);
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 'tok-new',
+        lastOnlineContact: now,
+      );
+      release.complete();
+      await settle(tester);
+      expect(await lists(), isEmpty);
+      expect((await db.currentSession())!.token, 'tok-new');
+    });
+
+    testWidgets(
+      'a 401 for the last send does not take the sign-in away from under it',
+      (tester) async {
+        await db.keepToken('u1', 'tok-old');
+        await list(dId, 'c1');
+        await queueHandover(db, n: 1);
+        final release = Completer<void>();
+        respondFirst = (r) async {
+          if (r.url.path.endsWith('/changes')) await release.future;
+          return null;
+        };
+        respond = locked;
+        await start(tester);
+        await settle(tester);
+        services.signals.report(
+          const ApiError(code: 'unauthenticated', status: 401),
+        );
+        await settle(tester);
+        release.complete();
+        await settle(tester);
+        expect(order.where((p) => p == 'sync'), hasLength(1));
+        expect(await lists(), isEmpty);
+        expect(await db.select(db.queueItems).get(), isEmpty);
+        expect(await db.currentSession(), isNull);
+      },
+    );
+
+    Future<void> working(WidgetTester tester) async {
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 'tok-old',
+        lastOnlineContact: now,
+      );
+      await list('open', 'c2');
+      await list(dId, 'c1');
+      services.puller.beforePull = null;
+      await start(tester);
+    }
+
+    testWidgets(
+      'a pull that hears it just after a 401 ended the session still sends first',
+      (tester) async {
+        await working(tester);
+        await queueHandover(db, n: 1);
+        final release = Completer<void>();
+        respondFirst = (r) async {
+          if (r.headers['x-country-id'] == 'c1') await release.future;
+          return r.url.path.endsWith('/config')
+              ? http.Response('bad gateway', 502)
+              : null;
+        };
+        respond = (r) => r.headers['x-country-id'] == 'c2'
+            ? http.Response('{"error":"unavailable"}', 403)
+            : locked(r);
+        unawaited(services.puller.pullAll('c2'));
+        await settle(tester);
+        services.signals.report(
+          const ApiError(code: 'unauthenticated', status: 401),
+        );
+        await settle(tester);
+        expect(await db.currentSession(), isNull);
+        release.complete();
+        await settle(tester);
+        expect(order, contains('sync'));
+        expect(await lists(), ['open']);
+        expect(await db.select(db.queueItems).get(), isEmpty);
+        expect(await db.currentSession(), isNull);
+        expect(await db.keptToken(), (userId: 'u1', token: 'tok-old'));
+      },
+    );
+
+    testWidgets(
+      'a send already failing when the lock is heard is not the last try',
+      (tester) async {
+        await working(tester);
+        await queueHandover(db, n: 1);
+        final release = Completer<void>();
+        var syncs = 0;
+        respondFirst = (r) async {
+          if (r.url.path != '/api/field/sync' || syncs++ > 0) return null;
+          await release.future;
+          return http.Response('bad gateway', 502);
+        };
+        respond = (r) => r.headers['x-country-id'] == 'c2'
+            ? http.Response('{"error":"unavailable"}', 403)
+            : locked(r);
+        unawaited(services.flushQueue());
+        await settle(tester);
+        unawaited(services.puller.pullAll('c2'));
+        await settle(tester);
+        release.complete();
+        await settle(tester);
+        expect(syncs, greaterThan(1));
+        expect(await lists(), ['open']);
+        expect(await db.select(db.queueItems).get(), isEmpty);
+        services.queue.cancelRetry();
+      },
+    );
+
+    testWidgets(
+      'a 401 in the middle of the last send of a pull waits until all of it is sent',
+      (tester) async {
+        await working(tester);
+        for (var n = 1; n <= 101; n++) {
+          await queueHandover(db, n: n);
+        }
+        final release = Completer<void>();
+        respondFirst = (r) async {
+          if (r.url.path == '/api/field/sync') await release.future;
+          if (r.url.path.endsWith('/config')) {
+            return http.Response('bad gateway', 502);
+          }
+          return r.headers['x-country-id'] == 'c2'
+              ? http.Response('{"error":"unavailable"}', 403)
+              : null;
+        };
+        respond = locked;
+        unawaited(services.puller.pullAll('c2'));
+        await settle(tester);
+        services.signals.report(
+          const ApiError(code: 'unauthenticated', status: 401),
+        );
+        await settle(tester);
+        release.complete();
+        for (var i = 0; i < 20 && (await lists()).length > 1; i++) {
+          await settle(tester);
+        }
+        await settle(tester);
+        expect(order.where((p) => p == 'sync'), hasLength(2));
+        expect(await lists(), ['open']);
+        expect(await db.select(db.queueItems).get(), isEmpty);
+        expect(await db.currentSession(), isNull);
+      },
+    );
+
+    testWidgets('a sign-in more than 72 hours old hears it too', (
+      tester,
+    ) async {
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 'tok-old',
+        countryId: 'c1',
+        lastOnlineContact: now.subtract(const Duration(hours: 80)),
+      );
+      await list(dId, 'c1');
+      respond = locked;
+      await start(tester);
+      await settle(tester);
+      expect(await lists(), isEmpty);
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+    });
+  });
+
   group('the update gate (426)', () {
     final update = http.Response(
       jsonEncode({
@@ -607,8 +960,8 @@ void main() {
         expect(await KeyStore().databaseKey(), isNot(before));
         expect(find.textContaining('removed from field work'), findsOneWidget);
         expect(
-          find.textContaining('Country Manager or System Admin'),
-          findsWidgets,
+          find.textContaining('Not even a System Admin can restore it'),
+          findsOneWidget,
         );
         expect(
           find.text('The saved data on this phone has been deleted.'),

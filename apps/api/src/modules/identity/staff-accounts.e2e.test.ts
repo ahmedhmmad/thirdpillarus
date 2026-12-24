@@ -70,9 +70,22 @@ describe('registering staff (staff_accounts)', () => {
     expect(code(await give(cw, gz))).toEqual([409, 'permission_not_givable']);
   });
 
-  it('creates and invites each staff role; every System Admin is told once, and it is audited', async () => {
+  it('cannot create an account with a password they know: the refusal says to invite instead, and nothing is made', async () => {
+    const before = h.idp.created.length;
+    const email = mail();
+    for (const [e, roles, extra] of [[email, at(gz, 'view_only'), {}], [email, at(gz, 'finance'), {}], [email, [], { systemAdmin: true }], [adminUser.email, at(gz, 'view_only'), {}]] as const) {
+      const res = await create(holder, e, [...roles], extra);
+      expect(code(res)).toEqual([403, 'staff_invite_only']);
+      expect(res.body.message).toMatch(/invit.*System Admin/i);
+      expect(JSON.stringify(res.body)).not.toContain(PW);
+    }
+    expect(h.idp.created.length).toBe(before);
+    expect(await h.admin(`select 1 from users where email = $1`, [email])).toEqual([]);
+  });
+
+  it('invites each staff role; every System Admin is told once, and it is audited', async () => {
     for (const role of STAFF_ROLES) {
-      for (const made of [await create(holder, mail(), at(gz, role)), await invite(holder, mail(), at(gz, role))]) {
+      for (const made of [await invite(holder, mail(), at(gz, role))]) {
         expect(made.status, role).toBe(201);
         expect(made.body.roles).toEqual(at(gz, role));
         const { id } = made.body;
@@ -87,7 +100,7 @@ describe('registering staff (staff_accounts)', () => {
 
   it('the notice names both people in the reader’s language and shows no staff id', async () => {
     const email = mail();
-    const made = await create(holder, email, at(gz, 'case_worker')).expect(201);
+    const made = await invite(holder, email, at(gz, 'case_worker')).expect(201);
     const first = async (lang: string) => (await h.get('/api/notifications', admin).set('Accept-Language', lang).expect(200)).body.items[0];
     expect(await first('en')).toMatchObject({ kind: 'staff_account_created', countryId: gz, payload: { actorName: expect.stringMatching(/^User \d+$/), staffName: 'New Person' } });
     expect((await first('ar')).payload.staffName).toBe('موظف جديد');
@@ -102,15 +115,14 @@ describe('registering staff (staff_accounts)', () => {
     expect(code(await invite(admin, mail(), at(randomUUID(), 'view_only')))[0]).toBe(404);
   });
 
-  it('refuses other roles, System Admin, other countries and an invitation without a role, before any identity exists', async () => {
+  it('refuses other roles, System Admin included, other countries and an invitation without a role, before any identity exists', async () => {
     const before = h.idp.created.length;
     for (const role of ['system_admin', 'country_manager', 'finance', 'sharia_reviewer']) {
-      expect(code(await create(holder, mail(), at(gz, role))), role).toEqual([403, 'staff_role_not_allowed']);
+      expect(code(await invite(holder, mail(), at(gz, role))), role).toEqual([403, 'staff_role_not_allowed']);
       expect(code(await invite(holder, mail(), at(gz, 'view_only', role))), role).toEqual([403, 'staff_role_not_allowed']);
     }
-    expect(code(await create(holder, mail(), at(gz, 'view_only'), { systemAdmin: true }))).toEqual([403, 'staff_role_not_allowed']);
     for (const c of [eg, wb, randomUUID()]) {
-      expect(code(await create(holder, mail(), [...at(gz, 'view_only'), ...at(c, 'view_only')]))).toEqual([403, 'staff_country_not_allowed']);
+      expect(code(await invite(holder, mail(), [...at(gz, 'view_only'), ...at(c, 'view_only')]))).toEqual([403, 'staff_country_not_allowed']);
       expect(code(await invite(holder, mail(), at(c, 'view_only')))).toEqual([403, 'staff_country_not_allowed']);
     }
     for (const roles of [undefined, []]) expect(code(await invite(holder, mail(), roles))).toEqual([422, 'staff_role_required']);
@@ -125,7 +137,7 @@ describe('registering staff (staff_accounts)', () => {
     const read = () => h.admin(`select u.*, (select count(*) from user_country_roles r where r.user_id = u.id) as roles from users u where id = any($1::uuid[]) order by id`, [[other.id, closed.id]]);
     const before = await read();
     const answers = [];
-    for (const u of [other, closed]) answers.push((await create(holder, u.email, at(gz, 'view_only'))).body, (await invite(holder, u.email, at(gz, 'view_only'))).body);
+    for (const u of [other, closed]) answers.push((await invite(holder, u.email, at(gz, 'view_only'))).body);
     expect(answers[0].error).toBe('user_exists');
     for (const x of answers) expect(x).toEqual(answers[0]);
     expect(await read()).toEqual(before);
@@ -243,21 +255,18 @@ describe('registering staff (staff_accounts)', () => {
 
   it('a permission taken from the holder while the identity is being made: refused, and the identity is removed', async () => {
     const { user, session } = await newHolder();
-    for (const make of [(e: string) => create(session, e, at(gz, 'view_only')), (e: string) => invite(session, e, at(gz, 'view_only'))]) {
-      const email = mail();
-      await give(user, gz).expect(201);
-      h.idp.delayMs = 600;
-      try {
-        const pending = Promise.resolve(make(email));
-        await wait(300);
-        await revoke(admin, user.id, 'staff_accounts').expect(201);
-        expect(code(await pending)).toEqual([403, 'staff_country_not_allowed']);
-      } finally {
-        h.idp.delayMs = 0;
-      }
-      expect(h.idp.users.has(email)).toBe(false);
-      expect(await h.admin(`select 1 from users where email = $1`, [email])).toEqual([]);
+    const email = mail();
+    h.idp.delayMs = 600;
+    try {
+      const pending = Promise.resolve(invite(session, email, at(gz, 'view_only')));
+      await wait(300);
+      await revoke(admin, user.id, 'staff_accounts').expect(201);
+      expect(code(await pending)).toEqual([403, 'staff_country_not_allowed']);
+    } finally {
+      h.idp.delayMs = 0;
     }
+    expect(h.idp.users.has(email)).toBe(false);
+    expect(await h.admin(`select 1 from users where email = $1`, [email])).toEqual([]);
   });
 
   it('nothing in a locked country', async () => {
@@ -266,7 +275,7 @@ describe('registering staff (staff_accounts)', () => {
     const [inGaza, inBoth] = [await h.newUser([[gz, 'case_worker']]), await h.newUser([[gz, 'case_worker'], [eg, 'view_only']])];
     await h.post(`/api/countries/${gz}/lock`, admin, { reason: 'incident' }).expect(201);
     try {
-      expect(code(await create(session, mail(), at(gz, 'view_only')))).toEqual([403, 'staff_country_not_allowed']);
+      expect(code(await invite(session, mail(), at(gz, 'view_only')))).toEqual([403, 'staff_country_not_allowed']);
       expect(code(await deactivate(session, inGaza.id))).toEqual([404, 'user_not_found']);
       expect(code(await deactivate(session, inBoth.id))).toEqual([403, 'staff_out_of_reach', 'other_country']);
       const ids = (await listed(session)).map((u) => u.id);
@@ -275,6 +284,6 @@ describe('registering staff (staff_accounts)', () => {
     } finally {
       await h.post(`/api/countries/${gz}/unlock`, admin, {}).expect(201);
     }
-    await create(session, mail(), at(eg, 'view_only')).expect(201);
+    await invite(session, mail(), at(eg, 'view_only')).expect(201);
   });
 });

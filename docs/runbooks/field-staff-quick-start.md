@@ -51,7 +51,7 @@ The new hub is another Android phone, used by a Country Manager on the staff lis
 2. On the new phone, turn on the hotspot, open **Tools** and choose **Transfer hub**, then **The hub phone is lost or broken**.
 3. Write what happened. A supervisor approves with their PIN.
 4. Keep the old phone. Handovers saved only on it reach the server if it connects later, and are then reviewed. Until then, a family that collected there may be shown as waiting.
-5. Report a lost phone to a Country Manager or System Admin, who can revoke it.
+5. Report a lost phone to a System Admin, who can revoke it.
 
 **In both cases:** when the new phone says that it is the hub, choose **Download again** on every scanning phone and connect it to the new hotspot. A phone that gave up the hub role cannot be the hub of that distribution again.
 

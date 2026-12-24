@@ -57,9 +57,9 @@ export class FieldError extends HttpException {
 }
 
 export const deviceWipe = () =>
-  new FieldError('device_wipe', 'This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.');
+  new FieldError('device_wipe', 'This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a System Admin if you think this is a mistake.');
 export const deviceRevoked = () =>
-  new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. Ask a Country Manager or System Admin for another phone.');
+  new FieldError('device_revoked', 'This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. Not even a System Admin can restore it: use another phone, or reinstall the app so it registers as a new phone.');
 /** The one answer for everything a queue-only sign-in may not do, so it says nothing about other people, phones or records. */
 export const queueSigninDenied = () =>
   new FieldError('queue_signin_denied', 'This sign-in can only send the records saved on this phone, and only the person who saved them can send them. Sign in as that person on this phone, or ask a Country Manager.');

@@ -100,6 +100,9 @@ class QueueSender {
 
   Timer? _timer;
   int _failures = 0;
+
+  /// Whether a flush is running now.
+  bool get running => _current != null;
   Future<FlushResult>? _current;
   bool _dirty = false;
   bool _forced = false;

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:bms_field/api/client.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/scan/classify.dart';
 import 'package:bms_field/security/wiper.dart';
@@ -11,6 +13,8 @@ import 'package:bms_field/sync/hub_session.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../support/fake_server.dart';
 import '../support/queue_support.dart' show queueRow;
@@ -832,6 +836,173 @@ void main() {
         ),
       );
       expect(await packages(), 1);
+    });
+  });
+
+  group('a locked country', () {
+    /// What the server says of every list of a locked country: only that it is to be deleted.
+    Map<String, Object?> lockdown() =>
+        feed(hub: null, wipe: 'distribution', wipeReason: 'lockdown');
+
+    /// Another list on the phone: an activated one, or a download that was cut short.
+    Future<void> other(
+      String id, {
+      String? country = 'c1',
+      bool active = false,
+    }) async {
+      await db
+          .into(db.distributions)
+          .insert(
+            DistributionsCompanion.insert(
+              packageId: 'pkg-$id',
+              countryId: Value(country),
+              headerJson: jsonEncode({
+                'id': id,
+                'date': '2026-12-20',
+                'status': 'scheduled',
+              }),
+              manifestJson: jsonEncode({
+                'packageId': 'pkg-$id',
+                'distributionId': id,
+                'generatedAt': '2026-12-20T08:00:00.000Z',
+                'chunkCount': 2,
+                'chunkSha256': ['a' * 64, 'b' * 64],
+                'publicKeyId': 'k',
+                'signature': 'AAAA',
+              }),
+              activatedAt: Value(active ? now : null),
+            ),
+          );
+      await db
+          .into(db.chunks)
+          .insert(
+            ChunksCompanion.insert(
+              packageId: 'pkg-$id',
+              index: 0,
+              sha256: 'a' * 64,
+              body: Uint8List(1),
+            ),
+          );
+    }
+
+    Future<Set<String>> lists() async => {
+      for (final r in await db.select(db.distributions).get())
+        (jsonDecode(r.manifestJson) as Map)['distributionId'] as String,
+    };
+
+    test('its answer deletes that list and the downloads cut short there; other countries and other finished lists stay', () async {
+      await other('cut');
+      await other('cut-elsewhere', country: 'c2');
+      await other('cut-old', country: null);
+      await other('finished', active: true);
+      await puller.apply(
+        (await (db.select(
+              db.distributions,
+            )..where((t) => t.packageId.equals(server.packageId))).getSingle())
+            .packageId,
+        Changes.fromJson(lockdown()),
+      );
+      expect(await lists(), {'cut-elsewhere', 'cut-old', 'finished'});
+      expect(
+        {for (final c in await db.select(db.chunks).get()) c.packageId},
+        {'pkg-cut-elsewhere', 'pkg-cut-old', 'pkg-finished'},
+      );
+    });
+
+    test(
+      'a closed distribution leaves the downloads cut short alone',
+      () async {
+        await other('cut');
+        await puller.apply(
+          server.packageId,
+          Changes.fromJson(
+            feed(
+              distribution: {'status': 'closed'},
+              wipe: 'distribution',
+              wipeReason: 'closed',
+            ),
+          ),
+        );
+        expect(await lists(), {'cut'});
+      },
+    );
+
+    group('asked with a token that is over (pullLocked)', () {
+      late List<http.Request> requests;
+      late http.Response Function(http.Request r) answer;
+      late ApiSignals signals;
+
+      setUp(() {
+        requests = [];
+        signals = ApiSignals();
+        puller = ChangesPuller(
+          api: ApiClient(
+            baseUrl: 'https://api.example.test',
+            httpClient: MockClient((r) async {
+              requests.add(r);
+              return answer(r);
+            }),
+            deviceId: () async => 'device-1',
+            appVersion: '0.1.0',
+            token: () async => 'another',
+            signals: signals,
+          ),
+          db: db,
+          wiper: Wiper(db: db, filesDir: () async => Directory.systemTemp),
+          clock: () => now,
+        );
+      });
+
+      test('it uses that token, asks for every list with its own country, cut short or not, and deletes what it is told to', () async {
+        await other('cut', country: 'c1');
+        await other('elsewhere', country: 'c2', active: true);
+        await other('old', country: null, active: true);
+        puller.beforePull = (_) async => fail('not a pull round');
+        puller.afterPull = () async => fail('not a pull round');
+        answer = (r) => r.headers['x-country-id'] == 'c2'
+            ? http.Response('{"error":"unauthenticated"}', 401)
+            : http.Response(jsonEncode(lockdown()), 200);
+        await puller.pullLocked('tok-old');
+        expect(
+          {for (final r in requests) r.headers['Authorization']},
+          {'Bearer tok-old'},
+        );
+        expect(
+          {
+            for (final r in requests)
+              (r.url.pathSegments[3], r.headers['x-country-id']),
+          },
+          {(distId, 'c1'), ('cut', 'c1'), ('elsewhere', 'c2')},
+        );
+        expect(await lists(), {'elsewhere', 'old'});
+        expect(signals.status, ApiStatus.ok);
+      });
+
+      for (final (what, reply) in <(String, http.Response Function())>[
+        for (final status in [401, 403, 404, 410, 423, 426, 500, 502])
+          ('$status', () => http.Response('{"error":"refused"}', status)),
+        ('nothing', () => throw const SocketException('no signal')),
+        ('a page', () => http.Response('<html>', 200)),
+        ('another body', () => http.Response('[]', 200)),
+      ]) {
+        test('$what deletes nothing', () async {
+          await other('cut');
+          answer = (_) => reply();
+          await puller.pullLocked('tok-old');
+          expect(await lists(), {distId, 'cut'});
+          expect(signals.status, ApiStatus.ok);
+          expect(requests, hasLength(what == 'nothing' ? 1 : 2));
+        });
+      }
+
+      test('it also works while a pull round is under way', () async {
+        answer = (r) => r.headers['Authorization'] == 'Bearer tok-old'
+            ? http.Response(jsonEncode(lockdown()), 200)
+            : http.Response(jsonEncode(feed()), 200);
+        puller.afterPull = () => puller.pullLocked('tok-old');
+        await puller.pullAll('c1').timeout(const Duration(seconds: 5));
+        expect(await lists(), isEmpty);
+      });
     });
   });
 

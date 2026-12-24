@@ -5,6 +5,7 @@ import '../auth/sign_in.dart';
 import '../l10n/app_localizations.dart';
 import '../sync/queue_recovery.dart' show RecoveryOutcome;
 import '../theme.dart';
+import '../widgets/notice_banner.dart';
 import '../widgets/notice_dialog.dart';
 
 /// The web Login screen for a phone: its navy brand pane becomes a band across the top and its cream form pane sits
@@ -15,10 +16,19 @@ class SignInScreen extends StatefulWidget {
     required this.onSignIn,
     this.onLanguage,
     this.hasPending,
+    this.lost,
+    this.changes,
     this.onRecover,
   });
   final Future<void> Function(String)? onLanguage;
   final Future<bool> Function()? hasPending;
+
+  /// How many saved records were deleted unsent. Said here because someone whose only country is locked cannot sign in, so
+  /// cannot reach the queue screen.
+  final Future<int> Function()? lost;
+
+  /// Says when to read [hasPending] and [lost] again.
+  final Listenable? changes;
   final Future<RecoveryOutcome> Function()? onRecover;
 
   /// Runs the sign-in. Throws what [SignIn.run] throws; this screen turns each into words.
@@ -32,6 +42,32 @@ class _SignInScreenState extends State<SignInScreen> {
   bool _busy = false;
   Object? _error;
   late Future<bool>? _pending = widget.hasPending?.call();
+  late Future<int>? _lost = widget.lost?.call();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.changes?.addListener(_read);
+  }
+
+  @override
+  void didUpdateWidget(SignInScreen old) {
+    super.didUpdateWidget(old);
+    if (old.changes == widget.changes) return;
+    old.changes?.removeListener(_read);
+    widget.changes?.addListener(_read);
+  }
+
+  @override
+  void dispose() {
+    widget.changes?.removeListener(_read);
+    super.dispose();
+  }
+
+  void _read() => setState(() {
+    _pending = widget.hasPending?.call();
+    _lost = widget.lost?.call();
+  });
 
   Future<void> _recover() async {
     setState(() {
@@ -141,6 +177,23 @@ class _SignInScreenState extends State<SignInScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
+                    FutureBuilder<int>(
+                      future: _lost,
+                      builder: (_, state) {
+                        final n = state.data ?? 0;
+                        if (n == 0) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: NoticeBanner(
+                            key: const Key('sign-in-lost'),
+                            tone: NoticeTone.danger,
+                            text: n == 1
+                                ? t.field_deviceBlocked_lostOne
+                                : t.field_deviceBlocked_lost(n),
+                          ),
+                        );
+                      },
+                    ),
                     if (error != null) ...[
                       Semantics(
                         liveRegion: true,

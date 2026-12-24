@@ -244,6 +244,20 @@ describe('Twilio webhooks and manual message actions', () => {
     expect(await canSend(f.person, ph.id, 'whatsapp')).toBe(true);
   });
 
+  it('STOP is recorded while the country is locked', async () => {
+    const f = await household();
+    const ph = await phone();
+    await link(f.person, ph.id);
+    await grant(f.person, ph.id);
+    await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      await post('/hooks/twilio/inbound', { From: `whatsapp:${ph.e164}`, Body: 'STOP', MessageSid: 'SMstoplock' }).expect(200);
+      expect(await canSend(f.person, ph.id, 'whatsapp')).toBe(false);
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+    }
+  });
+
   it('STOP and START on an invitation number (no person yet) are recorded on the number itself', async () => {
     const ph = await phone();
     await h.admin(`insert into invitations (country_id, name, phone_number_id, language, token_hash, expires_at) values ($1,'Fam',$2,'ar',decode(md5($3) || md5($3), 'hex'),now() + interval '30 days')`, [gz, ph.id, ph.e164]);

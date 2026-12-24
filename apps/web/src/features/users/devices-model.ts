@@ -22,8 +22,8 @@ export const canRevoke = (s: DeviceState): boolean => s === 'active';
 export const canOrderWipe = (s: DeviceState): boolean => s === 'active' || s === 'revoked';
 
 /**
- * Who sees the Devices tab: a System Admin, or anyone holding `users` (a Country Manager). The API decides which users'
- * phones they may manage and refuses the rest with `device_scope`, which the tab words.
+ * Who sees the Devices tab: a System Admin (`users`). The API and the database hold the same rule and refuse anyone else with
+ * `device_scope`, which the tab words.
  */
 export function canSeeDevices(me: Me | undefined): boolean {
   return Boolean(me && (me.isSystemAdmin || me.countries.some((c) => c.permissions.includes('users'))));

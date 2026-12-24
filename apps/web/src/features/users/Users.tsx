@@ -69,19 +69,26 @@ function Invite({ countries, staff }: { countries: CountryRow[]; staff: boolean 
       </div>
       {noRole && <Notice kind="error">{t('users.err.staffRoleRequired')}</Notice>}
       {m.isSuccess && <Notice kind="ok">{t('users.inviteDone', { email: sentTo })}</Notice>}
-      {m.isError && <Notice kind="error">{m.error instanceof ApiError && m.error.status === 409 ? t(existsKey(staff)) : t(userErrorKey(m.error))}</Notice>}
+      {m.isError && <Notice kind="error">{t(inviteErrorKey(m.error, staff))}</Notice>}
     </form>
   );
 }
 
-/** The email is taken: a System Admin finds the person in the list; whoever registers staff may not see them there. */
-const existsKey = (staff: boolean) => (staff ? 'users.err.userExists' : 'users.exists');
+/**
+ * The email is taken: a System Admin finds the person in the list; whoever registers staff may not see them there. The email failed: a
+ * System Admin can create the account directly; whoever registers staff asks one.
+ */
+function inviteErrorKey(e: unknown, staff: boolean): string {
+  if (e instanceof ApiError && e.status === 409) return staff ? 'users.err.userExists' : 'users.exists';
+  const key = userErrorKey(e);
+  return staff && key === 'users.err.inviteNotSent' ? 'users.err.inviteNotSentStaff' : key;
+}
 
 /**
  * Direct creation with a temporary password. The password lives only in this component's state: it is not put in the
  * query or mutation cache or in storage, and it is cleared once the form is sent. After success it is shown once.
  */
-function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: boolean }) {
+function CreateUser({ countries }: { countries: CountryRow[] }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
@@ -105,7 +112,7 @@ function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: bool
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!systemAdmin && !grants.length) return setError(staff ? 'users.err.staffRoleRequired' : 'users.needGrant');
+    if (!systemAdmin && !grants.length) return setError('users.needGrant');
     if (duties.length && !confirmed) return setError('users.err.duties');
     if (!isPolicyPassword(password)) return setError('users.weakPassword');
     setPending(true);
@@ -120,7 +127,7 @@ function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: bool
       await qc.invalidateQueries({ queryKey: ['users'] });
     } catch (x) {
       const body = x instanceof ApiError ? (x.body as { error?: string } | null) : null;
-      setError(body?.error !== 'duties_confirmation_required' && x instanceof ApiError && x.status === 409 ? existsKey(staff) : body?.error === 'weak_password' ? 'users.weakPassword' : userErrorKey(x));
+      setError(body?.error !== 'duties_confirmation_required' && x instanceof ApiError && x.status === 409 ? 'users.exists' : body?.error === 'weak_password' ? 'users.weakPassword' : userErrorKey(x));
     } finally {
       setPending(false);
     }
@@ -165,7 +172,6 @@ function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: bool
         </Field>
       </div>
 
-      {!staff && (
       <div className="us-admin-all">
         <label className="us-check">
           <input type="checkbox" checked={systemAdmin} onChange={(e) => setSystemAdmin(e.target.checked)} aria-describedby="cr-admin-hint" />
@@ -173,9 +179,8 @@ function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: bool
         </label>
         <p id="cr-admin-hint" className="us-hint">{t('users.systemAdminAllHint')}</p>
       </div>
-      )}
 
-      {!systemAdmin && <RolePicker prefix="cr" countries={countries} roles={staff ? STAFF_ROLES : ROLES} grants={grants} onChange={(g) => { if (g.length > grants.length) setConfirmed(false); setError(null); setGrants(g); }} />}
+      {!systemAdmin && <RolePicker prefix="cr" countries={countries} roles={ROLES} grants={grants} onChange={(g) => { if (g.length > grants.length) setConfirmed(false); setError(null); setGrants(g); }} />}
       {duties.length > 0 && <DutiesWarning id="cr-duties" countries={duties.map(cname)} confirm={{ checked: confirmed, onChange: setConfirmed }} />}
 
       <div className="grid">
@@ -193,17 +198,18 @@ function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: bool
   );
 }
 
-/** Invite by email, or create directly with a temporary password. */
+/** Invite by email, or create directly with a temporary password. Whoever only registers staff can only invite. */
 function AddUser({ countries, staff }: { countries: CountryRow[]; staff: boolean }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'invite' | 'create'>('invite');
+  if (staff) return <div className="us-add"><Invite countries={countries} staff /></div>;
   return (
     <div className="us-add">
       <div role="tablist" className="tabs-pills" aria-label={t('users.addUser')}>
         <button type="button" role="tab" aria-selected={mode === 'invite'} onClick={() => setMode('invite')}>{t('users.inviteTab')}</button>
         <button type="button" role="tab" aria-selected={mode === 'create'} onClick={() => setMode('create')}>{t('users.createTab')}</button>
       </div>
-      {mode === 'invite' ? <Invite countries={countries} staff={staff} /> : <CreateUser countries={countries} staff={staff} />}
+      {mode === 'invite' ? <Invite countries={countries} staff={false} /> : <CreateUser countries={countries} />}
     </div>
   );
 }

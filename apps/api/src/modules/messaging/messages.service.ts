@@ -103,6 +103,8 @@ export interface MessagesSummary {
   quietEnd: string;
   /** Sending is held, for this country or for every country. */
   paused: boolean;
+  /** The country is locked: messages to families wait until it is unlocked. */
+  countryLocked: boolean;
   providers: Record<'whatsapp' | 'sms', ProviderState>;
 }
 /** connected: a sender is chosen and Twilio still has it; unavailable: Twilio no longer has it; not_set: no sender chosen for the country. */
@@ -171,7 +173,7 @@ export class MessagesService {
   /** This month's figures for families' WhatsApp and SMS messages (staff email never counts), with the country's quiet hours and senders. */
   summary(ctx: RequestCtx, countryId: string): Promise<MessagesSummary> {
     return withTx(ctx, async (tx) => {
-      const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+      const c = (await sql<{ time_zone: string; settings: unknown; locked: boolean }>`select time_zone, settings, locked_at is not null as locked from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
       const parsed = CountryReachSettingsSchema.safeParse(c.settings);
       const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
       const rows = (await sql<{ purpose: MessagePurpose | null; channel: 'whatsapp' | 'sms'; n: number; delivered: number; failed: number; cost: string }>`
@@ -200,7 +202,7 @@ export class MessagesService {
         sent: total((r) => r.n), delivered: total((r) => r.delivered), failed: total((r) => r.failed),
         whatsapp: total((r) => (r.channel === 'whatsapp' ? r.n : 0)), sms: total((r) => (r.channel === 'sms' ? r.n : 0)),
         costMicros: total((r) => Number(r.cost)), sentByPurpose,
-        quietStart: reach.quietStart, quietEnd: reach.quietEnd, paused: p.global_paused !== false || reach.messagingPaused,
+        quietStart: reach.quietStart, quietEnd: reach.quietEnd, paused: p.global_paused !== false || reach.messagingPaused, countryLocked: c.locked,
         providers: { whatsapp: provider(p.wa, p.wa_state), sms: provider(p.sms, p.sms_state) },
       };
     });

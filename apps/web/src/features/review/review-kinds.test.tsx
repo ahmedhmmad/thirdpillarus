@@ -50,6 +50,28 @@ const button = (name: string) => screen.findByRole('button', { name });
 const none = (name: string) => expect(screen.queryByRole('button', { name })).toBeNull();
 const posted = () => calls.filter((c) => c.method === 'POST');
 
+describe('an application waiting for a decision', () => {
+  const application = { kind: 'application', household: { ...base.household, status: 'pending_review' } };
+  const fit = (t: typeof en | typeof ar = en) => screen.queryByRole('link', { name: t.programBacklog.fit });
+
+  it.each([['intake staff', ['beneficiaries', 'intake']], ['a reader', ['beneficiaries', 'records', 'approve_applications']]])('%s can open its Program fit', async (_who, perms) => {
+    mount(application, perms);
+    expect((await screen.findByRole('link', { name: en.programBacklog.fit })).getAttribute('href')).toBe(`/intake/program-fit/${HH}?country=${GZ}`);
+  });
+
+  it('is in Arabic too', async () => {
+    mount(application, CASE_WORKER, 'ar');
+    await screen.findByText('مريم');
+    expect(fit(ar)).toBeTruthy();
+  });
+
+  it('someone who can neither read nor answer it sees no link', async () => {
+    mount(application, ['beneficiaries']);
+    await screen.findByText('Mariam');
+    expect(fit()).toBeNull();
+  });
+});
+
 describe('outside aid review', () => {
   const aid = (o: object = {}) => ({ kind: 'outside_aid', outsideAid: { reviewedOn: '2025-11-20', dueOn: '2026-11-20', days: 14, current: [{ organisation: 'Zakat committee', aidType: 'Food parcels' }], ...o } });
 

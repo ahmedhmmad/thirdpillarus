@@ -260,7 +260,7 @@
       "form_editor": { "label": "Form admin", "note": "Edit intake form wording and required fields" },
       "country_settings": { "label": "Country settings", "note": "Turn intake forms on or off, and set each country’s settings" },
       "country_lock": { "label": "Lock and unlock the country", "note": "Close the country in an emergency, so that nothing in it can be opened or changed, and open it again" },
-      "staff_accounts": { "label": "Register staff", "note": "Create accounts for Case Workers, Intake only and View only in this country, take permissions away from them, and deactivate them. System Admins are told of every new account." },
+      "staff_accounts": { "label": "Register staff", "note": "Invite Case Workers, Intake only and View only to this country by email, take permissions away from them, and deactivate them. System Admins are told of every new account." },
       "document_types": { "label": "Document types", "note": "Rename document types, add new ones and set the default type for each upload field" },
       "zakat_settings": { "label": "Zakat settings", "note": "Set the nisab basis, gold and silver prices and how often families are reassessed" },
       "users": { "label": "Users & roles", "note": "Add people and set what each one can do" },
@@ -275,6 +275,7 @@
       "needsAdmin": "You do not have permission to do this, so nothing was changed. Ask a System Admin.",
       "staffRoleNotAllowed": "You can register only Case Workers, Intake only and View only. Ask a System Admin to add this role.",
       "staffCountryNotAllowed": "You cannot register staff in this country. Choose one where a System Admin gave you this permission, or ask them for it.",
+      "staffInviteOnly": "You cannot create an account with a temporary password, so nothing was created. Invite the person by email instead, or ask a System Admin to create the account.",
       "staffRoleRequired": "Choose a country and a role for this person, then press Add role.",
       "staffCannotGrant": "You can take permissions away, not give them. Ask a System Admin.",
       "userExists": "This email already has an account. A System Admin can check it and give it a role.",
@@ -294,6 +295,7 @@
       "cannotResetOwn": "You cannot reset your own password here. Change it under Account settings.",
       "userDeactivated": "This user is deactivated, so their password cannot be reset or their invite resent. A System Admin must reactivate them first.",
       "inviteNotSent": "The invitation email could not be sent, so the person was not added. Check the email address and try again. If it keeps failing, use Create user and give them the temporary password yourself.",
+      "inviteNotSentStaff": "The invitation email could not be sent, so the person was not added. Check the email address and try again. If it keeps failing, ask a System Admin to add them.",
       "idpUnavailable": "The sign-in service did not answer, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator."
     }
   },
@@ -2655,7 +2657,7 @@
     "invitation_link_closed": "This link no longer works (it expired, was cancelled or was already used). Send a new link instead.",
     "country_required": "This request needs a country. Choose the country you are working in, then try again.",
     "country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there. If you could open it before, it may have been locked: reload the page.",
-    "country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
+    "country_mismatch": "The country this request is about and the x-country-id header differ, so nothing was done. Send the same country id in both. If you have no permission in that country, ask a System Admin.",
     "location_not_found": "This location does not exist in this country. Reload the list; it may belong to another country, or ask a Country Manager to check it.",
     "partner_not_found": "This partner does not exist. Reload the partner list; ask a Country Manager or System Admin if it should be there.",
     "program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
@@ -2758,11 +2760,11 @@
     "app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
     "client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
     "device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
-    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
-    "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
+    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. Not even a System Admin can restore it: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+    "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a System Admin if you think this is a mistake.",
     "user_not_found": "This person was not found, so nothing was changed. Reload the page and choose again. If they are still missing, ask a System Admin.",
-    "device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
-    "device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
+    "device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
+    "device_scope": "You cannot see, revoke or wipe another person's phones, so nothing was changed. Ask a {needsRole} to do it.",
     "hub_registration_denied": "This phone cannot be the hub of this distribution. The hub is the Android phone of a Country Manager who is on its staff list. Ask a Country Manager to add you to the staff list, or ask one who is on it to start the hub on their phone.",
     "hub_takeover_needed": "The earlier hub of this distribution has stopped. To make this phone the hub, choose Transfer hub: a supervisor enrolled on this phone must approve it with their PIN.",
     "hub_in_use": "Another phone is still the hub of this distribution. Ask its host to release it on that phone. If that phone is lost or broken, say so and write the reason: a supervisor enrolled on this phone can then approve the transfer with their PIN.",
@@ -4150,7 +4152,7 @@
       "reminder_expired": "The reminder could not go out on its day, so it was not sent late."
     },
     "hold": {
-      "paused": "Waiting: sending is paused.",
+      "paused": "Waiting: sending is paused or the country is locked.",
       "duplicate_in_flight": "Waiting: the same message to this family is being sent, checking again in a few minutes.",
       "link_unavailable": "Waiting: the link could not be prepared, trying again."
     },
@@ -4323,7 +4325,8 @@
         "unavailable": "Not found in Twilio",
         "not_set": "No sender chosen"
       },
-      "paused": "Sending is paused, so messages wait. A System Admin can resume it in Admin & settings."
+      "paused": "Sending is paused, so messages wait. A System Admin can resume it in Admin & settings.",
+      "locked": "This country is locked, so messages to families wait and go out after it is unlocked. A System Admin can unlock it, or a Country Manager they gave that permission."
     },
     "recent": {
       "title": "Recent messages",
@@ -4866,7 +4869,8 @@
         "interrupted": "The hub for “{title}” stopped: the app was closed, or this phone’s hotspot or Wi-Fi was turned off or changed. The other phones cannot save through it. Turn the hotspot on, then start again.",
         "closed": "The hub for “{title}” stopped because the distribution is closed or cancelled. If work continues, ask a Country Manager to reopen it.",
         "replaced": "The hub for “{title}” stopped because another phone is the hub now. Download the distribution again on this phone, then join the new hub’s Wi-Fi.",
-        "countryChanged": "The hub for “{title}” stopped because you changed the country. To start it again, go back to that country and choose Start distribution hub."
+        "countryChanged": "The hub for “{title}” stopped because you changed the country. To start it again, go back to that country and choose Start distribution hub.",
+        "locked": "The hub for “{title}” stopped because its country is locked. A System Admin can unlock it, or a Country Manager they gave that permission."
       },
       "gap": {
         "changed": "The hub of this distribution changed since this list was downloaded. Connect to the internet and download the distribution again before scanning.",
@@ -4935,8 +4939,8 @@
       "title": "This phone cannot be used",
       "wiping": "Sending what is saved on this phone, then clearing it…",
       "wiped": "The saved data on this phone has been deleted.",
-      "lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
-      "lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+      "lostOne": "1 saved handover could not be sent before its list was deleted from this phone, so it was deleted too and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+      "lost": "{n} saved handovers could not be sent before their list was deleted from this phone, so they were deleted too and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
       "notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
       "failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin."
     },

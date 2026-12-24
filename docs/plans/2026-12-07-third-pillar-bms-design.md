@@ -262,9 +262,9 @@ Each action must pass all three checks:
 - **Deactivation:** sessions end within 5 minutes of a user being deactivated.
 - **Reactivation:** only a System Admin (owner's decision, 2026-12-24). The person gets back the roles and permissions they still had, listed before the admin confirms. Ended sessions stay ended, and revoked or wiped phones stay blocked.
 - **Registering staff** (owner's decision, 2026-12-24): the permission "Register staff" belongs to no role. A System Admin can give it to a Country Manager for their country.
-  - **Can:** make accounts for Case Workers, Intake only and View only; take permissions away from those people; deactivate them.
-  - **Cannot:** act in other countries, or on anyone with another role or who also works in another country; give permissions; reactivate; reset a password or two-step.
-  - System Admins are notified of every account made this way. The API and the database both refuse everything else.
+  - **Can:** invite Case Workers, Intake only and View only by email; take permissions away from those people; deactivate them.
+  - **Cannot:** create an account directly with a temporary password, which they would know (only a System Admin can); act in other countries, or on anyone with another role or who also works in another country; give permissions; reactivate; reset a password or two-step.
+  - System Admins are notified of every account made this way. The API and the database both refuse everything else, except that the database cannot tell an invitation from a direct creation: only the API refuses the second.
 
 ---
 
@@ -367,7 +367,7 @@ About 5,000 people and a few hundred thousand events over several years. A t4g.m
 - **Metals:** gold and silver aren't money. They're stored only as USD-per-gram prices (XAU, XAG), for the nisab.
 
 ### Rates
-- **Entry:** Finance only. From Phase 4, an automatic feed proposes rates and Finance confirms them.
+- **Entry:** Finance only. A country's own metal price needs the rates permission in that country; a rate for all countries can be entered and confirmed by Finance of any country. From Phase 4, an automatic feed proposes rates and Finance confirms them.
 - **Storage:** one row per date and currency (and per country, for local metal prices).
 - **Never edited once used.** A correction is a new row.
 - **Which rate an event uses:** the latest confirmed rate on or before its date, stored by id and by value. Local metal prices follow the same rule.
@@ -855,8 +855,8 @@ As the user reported, its executive regulations were issued on 1 November 2025, 
   - **Who:** the permission "Lock and unlock the country". Every System Admin holds it, and can give it to a Country Manager for their country (owner's decision, 2026-12-23).
   - **Locking:** any one of them can lock the country.
   - **Unlocking:** any one of them can unlock it, the one who locked it included (two were needed before 2026-12-23). A Country Manager with this permission can still sign in on the web while the country is locked, only to unlock it. The audit log records who and when.
-  - **While locked:** sessions end, devices wipe at their next contact, the country's outgoing messages pause, exports are blocked, the public application link and invitation links answer that applications are paused, and only System Admins can open records.
-- **Remote device wipe:** happens at the phone's next contact.
+  - **While locked:** sessions end, at its next contact each phone sends what it still holds of that country (kept for review), then deletes that country's distributions, also when its sign-in has ended (what could not be sent stays counted on the phone), the country's messages to families wait (WhatsApp, SMS and email; staff email still goes out) and are sent after unlocking if they are still needed, exports are blocked, the public application link and invitation links answer that applications are paused, and only System Admins can open records.
+- **Revoking or wiping a phone:** only a System Admin, for another person's phone (owner's decision, 2026-12-24); anyone can do it for their own. A wipe happens at the phone's next contact.
 - **The limit, stated honestly:** a phone that never reconnects keeps its data until its offline session expires (up to 72 hours) and the 14-day automatic wipe runs. Its contents stay encrypted and need the phone's lock to open.
 
 ### Audit log

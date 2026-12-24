@@ -50,7 +50,7 @@ export class MessagingReviewService {
         items.push({ kind: 'template_not_approved', key: `${t.purpose}/${t.language}`, action: 'open_messaging_settings', actionAllowed: canSettings, params: { purpose: t.purpose, language: t.language, state: t.state } });
       }
 
-      const country = (await sql<{ settings: Record<string, unknown> }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
+      const country = (await sql<{ settings: Record<string, unknown>; locked: boolean }>`select settings, locked_at is not null as locked from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
       const reach = CountryReachSettingsSchema.safeParse(country?.settings ?? {});
       const settings = reach.success ? reach.data : CountryReachSettingsSchema.parse({});
 
@@ -61,9 +61,9 @@ export class MessagingReviewService {
         const state = sid ? states.get(sid) ?? 'missing' : null;
         if (sid && state !== 'available') items.push({ kind: 'sender_missing', key: channel, action: 'open_messaging_settings', actionAllowed: canSettings, params: { channel, sender: sid, state } });
       }
-      // Sending switched on (the global switch off, the country not paused) with no sender for any channel: nothing can go out.
+      // Sending switched on (the global switch off, the country neither paused nor locked) with no sender for any channel: nothing can go out.
       const globalPaused = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(tx)).rows[0]?.global_paused !== false;
-      if (!globalPaused && !settings.messagingPaused && !senders?.whatsapp_sender_sid && !senders?.sms_sender_sid) {
+      if (!globalPaused && !settings.messagingPaused && !country?.locked && !senders?.whatsapp_sender_sid && !senders?.sms_sender_sid) {
         items.push({ kind: 'sender_missing', key: 'none', action: 'open_messaging_settings', actionAllowed: canSettings, params: { channel: 'none', sender: null, state: 'not_set' } });
       }
 

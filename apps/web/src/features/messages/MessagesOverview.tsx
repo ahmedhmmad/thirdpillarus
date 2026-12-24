@@ -35,6 +35,7 @@ export function MessagesOverview({ countryId, canTypes, lang }: { countryId: str
                   <div key={c}><dt>{t(`messages.providers.${c}`)}</dt><dd data-state={s.providers[c]}>{t(`messages.providers.state.${s.providers[c]}`)}</dd></div>
                 ))}
               </dl>
+              {s.countryLocked && <p className="msg-paused">{t('messages.providers.locked')}</p>}
               {s.paused && <p className="msg-paused">{t('messages.providers.paused')}</p>}
             </section>
           )}

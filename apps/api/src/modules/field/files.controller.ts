@@ -10,7 +10,7 @@ import { FieldClientGuard, FieldMode } from './field-client.guard';
 import { field } from './field.openapi';
 import { FilesService } from './files.service';
 
-interface FileRequest { ctx: RequestCtx; queueItems?: string[]; device: { id: string } }
+interface FileRequest { ctx: RequestCtx; queueItems?: string[]; lockedCountryIds?: string[]; device: { id: string } }
 
 /**
  * Uploads of the files taken at a handover (signature, strokes, thumbprint, family photo, document). Like the sync, these stay open below the minimum app
@@ -29,7 +29,7 @@ export class FilesController {
     },
   })
   presign(@Body(new ZodPipe(FilePresignSchema)) body: FilePresignInput, @Req() req: FileRequest): Promise<{ url: string; expiresAt: string }> {
-    return this.scoped(req, body.collectionId, (ownOnly) => this.files.presign(req.ctx, req.device.id, body, ownOnly));
+    return this.scoped(req, body.collectionId, (ownOnly) => this.files.presign(req.ctx, req.device.id, body, ownOnly, req.lockedCountryIds));
   }
 
   @Post('field/files/complete') @Authenticated() @HttpCode(200) @FieldMode('queue') @QueueAccess('receipt')
@@ -37,7 +37,7 @@ export class FilesController {
     implemented: true, body: FileCompleteSchema, refusals: { 403: 'queue_owner_only, queue_signin_denied, device_not_registered', 409: 'file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start' },
   })
   complete(@Body(new ZodPipe(FileCompleteSchema)) body: FileCompleteInput, @Req() req: FileRequest): Promise<{ ok: true }> {
-    return this.scoped(req, body.collectionId, (ownOnly) => this.files.complete(req.ctx, req.device.id, body, ownOnly));
+    return this.scoped(req, body.collectionId, (ownOnly) => this.files.complete(req.ctx, req.device.id, body, ownOnly, req.lockedCountryIds));
   }
 
   /** A queue-only sign-in sends the files of its own listed handovers only, and learns nothing about who made another one. */

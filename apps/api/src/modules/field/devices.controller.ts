@@ -8,10 +8,10 @@ import { FieldClientGuard, FieldMode, type FieldRequest } from './field-client.g
 import { field } from './field.openapi';
 
 const uuidParam = new ZodPipe(uuidSchema);
-const manage = { 403: 'device_scope (needsRole country_manager): the device belongs to a user outside your countries' };
+const manage = { 403: 'device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those' };
 
 /**
- * Devices. Who may administer a user's devices (a System Admin, or a Country Manager of a country the user holds a role in)
+ * Devices. Who may administer a user's devices (the person themselves, or a System Admin)
  * is decided by the database (app.can_manage_device_user), so the routes are open to any signed-in user and refuse with `device_scope`.
  */
 @Controller('api')

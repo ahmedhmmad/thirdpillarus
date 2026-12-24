@@ -78,8 +78,9 @@ export class SyncService {
    * Applies a phone's queue. Every item is its own transaction, so one that cannot be accepted never rolls back the others. The
    * batch row is written once, on first receipt. A batch id sent again runs every item again: an item already applied answers as a
    * replay by its own UUID and creates nothing, and an item that was rejected is retried (the cause may have been fixed since).
+   * `lockedOnly`: the sign-in is over and may hand in only what belongs to a locked country; the rest waits for the next sign-in.
    */
-  async sync(ctx: RequestCtx, body: SyncEnvelope): Promise<SyncResult> {
+  async sync(ctx: RequestCtx, body: SyncEnvelope, lockedOnly = false): Promise<SyncResult> {
     const device = await withTx(ctx, async (tx): Promise<DeviceFacts | null> => {
       const r = (await sql<{ owner_id: string; revoked: boolean; owner_deactivated: boolean }>`
         select owner_id, app.device_blocked(${body.deviceId}::uuid) as revoked, owner_deactivated from app.field_sync_device(${body.deviceId}::uuid)`.execute(tx)).rows[0];
@@ -93,12 +94,12 @@ export class SyncService {
 
     const dists = new Map<string, DistFacts | null>();
     const items: ItemResult[] = [];
-    for (const raw of body.items) items.push(await this.item(ctx, body, device, dists, raw));
+    for (const raw of body.items) items.push(await this.item(ctx, body, device, dists, raw, lockedOnly));
 
     return { items };
   }
 
-  private async item(sender: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown): Promise<ItemResult> {
+  private async item(sender: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown, lockedOnly: boolean): Promise<ItemResult> {
     const envelope = raw as SyncEnvelope['items'][number];
     const id = (envelope.type === 'assistance' ? envelope.assistance : envelope.type === 'scan_denial' ? envelope.denial : envelope.collection)!.id;
     const parsed = ItemSchema.safeParse(raw);
@@ -110,6 +111,8 @@ export class SyncService {
     const item = parsed.data;
     try {
       const d = await this.facts(sender, dists, batch.deviceId, item.distributionId);
+      // Before "not found": this sign-in cannot see the lists of open countries, and a refusal would end the waiting.
+      if (lockedOnly && !d?.locked) return { id, status: 'retry', error: 'queue_signin_denied', params: {} };
       if (!d) {
         return { id, status: 'rejected', error: 'distribution_not_found', params: {} };
       }

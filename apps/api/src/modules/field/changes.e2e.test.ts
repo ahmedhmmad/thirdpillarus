@@ -26,16 +26,18 @@ describe('field changes feed and config', () => {
   type Phone = Awaited<ReturnType<typeof phone>>;
 
   /** A pending-then-scheduled household distribution with `count` listed households, each with a family card (hash = sha256('family-' || household id)). */
-  async function setup(count = 2) {
+  async function setup(count = 2, country = gz) {
+    const place = country === gz ? locationId
+      : (await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [country]))[0]!.id;
     const d = (await h.admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, status, date, location_id, fund_rule, funding_source, unit, currency)
-      values ($1,$2,$3,'Cash','pending',$4::date,$5,'zakat_and_sadaqah','pool','household','ILS') returning id`, [gz, `CH-${randomUUID().slice(0, 8)}`, programId, today, locationId]))[0]!.id;
+      values ($1,$2,$3,'Cash','pending',$4::date,$5,'zakat_and_sadaqah','pool','household','ILS') returning id`, [country, `CH-${randomUUID().slice(0, 8)}`, programId, today, place]))[0]!.id;
     await h.admin(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,'cash',10000)`, [d]);
     const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, family_type, intake_source, preferred_language, ref_code)
-      select $1,'active','single_mother','staff','ar', 'HH-' || $2 || '-' || g from generate_series(1, $3::int) g returning id`, [gz, randomUUID().slice(0, 6), count])).map((r) => r.id);
-    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en) select $1, h, 'head', 'Head' from unnest($2::uuid[]) h`, [gz, hh]);
-    await h.admin(`insert into distribution_recipients (country_id, distribution_id, household_id) select $1, $2, h from unnest($3::uuid[]) h`, [gz, d, hh]);
+      select $1,'active','single_mother','staff','ar', 'HH-' || $2 || '-' || g from generate_series(1, $3::int) g returning id`, [country, randomUUID().slice(0, 6), count])).map((r) => r.id);
+    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en) select $1, h, 'head', 'Head' from unnest($2::uuid[]) h`, [country, hh]);
+    await h.admin(`insert into distribution_recipients (country_id, distribution_id, household_id) select $1, $2, h from unnest($3::uuid[]) h`, [country, d, hh]);
     await h.admin(`update distributions set recipients_total = $2 where id = $1`, [d, count]);
-    await h.admin(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) select $1, h, 'family', sha256(('family-' || h)::text::bytea), $3 from unnest($2::uuid[]) h`, [gz, hh, issuer]);
+    await h.admin(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) select $1, h, 'family', sha256(('family-' || h)::text::bytea), $3 from unnest($2::uuid[]) h`, [country, hh, issuer]);
     await h.admin(`update distributions set status = 'scheduled' where id = $1`, [d]);
     const recs = (await h.admin<{ id: string; household_id: string }>(`select id, household_id from distribution_recipients where distribution_id = $1 order by household_id`, [d]));
     return { id: d, hh, recs };
@@ -263,6 +265,95 @@ describe('field changes feed and config', () => {
     await changes(p, d.id);
     const row = (await h.admin<{ last_pulled_at: Date | null }>(`select last_pulled_at from field_packages where id = $1`, [pkg.body.packageId]))[0]!;
     expect(row.last_pulled_at).not.toBeNull();
+  });
+
+  describe('a locked country, on a phone that downloaded a list there', () => {
+    const lockdown = { revokedHashes: [], removedRecipientIds: [], reversedRecipientIds: [], collectedRecipientIds: [], hub: null, wipe: 'distribution', wipeReason: 'lockdown' };
+    let wb: string, lock: (on: boolean) => Promise<void>;
+    beforeAll(async () => {
+      wb = h.country('WB');
+      const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+      lock = async (on) => { await h.post(`/api/countries/${gz}/${on ? 'lock' : 'unlock'}`, admin, on ? { reason: 'drill' } : {}).expect(201); };
+    });
+    const locked = async (run: () => Promise<void>) => {
+      await lock(true);
+      try { await run(); } finally { await lock(false); }
+    };
+    const inCountry = (p: Phone, d: string, country: string, since?: string) =>
+      p.get(`/api/field/distributions/${d}/changes${since ? `?since=${encodeURIComponent(since)}` : ''}`).set('x-country-id', country);
+    const download = async (p: Phone, d: string, country = gz) => {
+      const r = await p.post(`/api/field/distributions/${d}/package`).set('x-country-id', country);
+      expect(r.status).toBe(201);
+      return r.body.packageId as string;
+    };
+    const lastPull = async (id: string) => (await h.admin<{ t: Date | null }>(`select last_pulled_at as t from field_packages where id = $1`, [id]))[0]!.t;
+
+    it('someone who also works elsewhere is told to delete that list, whatever the cursor; their other country goes on', async () => {
+      const p = await phone([[gz, 'case_worker'], [wb, 'case_worker']]);
+      const [d, other] = [await setup(), await setup(2, wb)];
+      const pkg = await download(p, d.id);
+      await download(p, other.id, wb);
+      const cursor = (await changes(p, d.id)).body.cursor as string;
+      const pulled = await lastPull(pkg);
+      await locked(async () => {
+        const r = await changes(p, d.id, cursor);
+        expect(r.status).toBe(200);
+        expect(r.body).toEqual({ cursor, ...lockdown });
+        ChangesSchema.parse(r.body);
+        const first = await inCountry(p, d.id, gz.toUpperCase());
+        expect(first.body).toEqual({ cursor: expect.any(String), ...lockdown });
+        expect((await changes(p, d.id, 'not-a-cursor')).body).toEqual({ cursor: 'not-a-cursor', ...lockdown });
+        expect(await lastPull(pkg)).toEqual(pulled); // it was not a pull
+        const open = await inCountry(p, other.id, wb);
+        expect(open.body.distribution).toMatchObject({ status: 'scheduled' });
+        expect(open.body.wipe).toBeUndefined();
+      });
+      expect((await changes(p, d.id, cursor)).body).toMatchObject({ distribution: { status: 'scheduled' } });
+      expect((await changes(p, d.id)).body.wipe).toBeUndefined();
+      await download(p, d.id);
+    });
+
+    it('a list never downloaded there, or none at all, is the same 404; so is a list downloaded in another country', async () => {
+      const p = await phone([[gz, 'case_worker'], [wb, 'case_worker']]);
+      const [d, other] = [await setup(), await setup(2, wb)];
+      await download(p, other.id, wb);
+      await locked(async () => {
+        const never = await changes(p, d.id);
+        const none = await changes(p, randomUUID());
+        const elsewhere = await changes(p, other.id);
+        expect(never.status).toBe(404);
+        for (const r of [none, elsewhere]) expect([r.status, r.body]).toEqual([404, never.body]);
+      });
+    });
+
+    it('someone else\'s download is not theirs, and without a role there the country is refused as before', async () => {
+      const [p, q] = [await phone([[gz, 'case_worker'], [wb, 'case_worker']]), await phone([[gz, 'case_worker'], [wb, 'case_worker']])];
+      const outsider = await phone([[wb, 'case_worker']]);
+      const d = await setup();
+      await download(p, d.id);
+      await locked(async () => {
+        expect((await changes(q, d.id)).status).toBe(404);
+        const r = await changes(outsider, d.id);
+        expect([r.status, r.body.error]).toEqual([403, 'country_not_allowed']);
+      });
+    });
+
+    it('an outdated app hears it too; in an open country it must still update first', async () => {
+      const p = await phone([[gz, 'case_worker'], [wb, 'case_worker']]);
+      const [d, other] = [await setup(), await setup(2, wb)];
+      await download(p, d.id);
+      await download(p, other.id, wb);
+      await locked(async () => {
+        process.env.FIELD_APP_MIN_VERSION = '1.2.0';
+        try {
+          expect((await changes(p, d.id)).body).toMatchObject(lockdown);
+          expect((await p.get(`/api/field/distributions/${d.id}/changes`).set('X-App-Version', 'unreadable')).body).toMatchObject(lockdown);
+          expect((await inCountry(p, other.id, wb)).status).toBe(426);
+        } finally {
+          delete process.env.FIELD_APP_MIN_VERSION;
+        }
+      });
+    });
   });
 
   it('answers the field config', async () => {

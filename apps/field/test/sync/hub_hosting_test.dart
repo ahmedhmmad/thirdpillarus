@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
 import '../support/hub_support.dart';
+import '../support/queue_support.dart' show syncResponse;
 import '../support/scan_harness.dart';
 
 /// The life of the hub on the phone that hosts it: it belongs to the app, not to a screen.
@@ -304,6 +305,13 @@ void main() {
       },
     );
 
+    test('a country lock stops it, and it says so', () async {
+      await host();
+      await said({'wipe': 'distribution', 'wipeReason': 'lockdown'});
+      expect(s().sync.distribution, isNull);
+      expect(s().hubNotice.value!.why, HubStop.locked);
+    });
+
     test('another hub takes over; this one or none does not stop it', () async {
       await host();
       await said({'hub': null});
@@ -341,6 +349,66 @@ void main() {
       await answers();
       expect(s().signInNeeded.value, isFalse);
       expect(s().connection.mode, FieldMode.online);
+    });
+
+    test('its country is locked: it stops, sends what it took from the others, then deletes the list', () async {
+      await h.db
+          .update(h.db.distributions)
+          .write(const DistributionsCompanion(countryId: Value('c1')));
+      await host();
+      final taken = await scanner({
+        'deviceId': 'phone 2',
+        'id': '00000000-0000-4000-8000-000000000001',
+        'recipientId': 'r1',
+        'mode': 'offline',
+        'method': 'manual',
+        'deviceTime': '2026-12-18T12:00:00Z',
+        'identityChecked': true,
+        'stationId': sA,
+        'collectedByPersonId': 'p-r1',
+      });
+      expect(taken['status'], 'accepted');
+      s().signals.report(refusal(401, 'unauthenticated'));
+      await settle();
+      expect(s().signInNeeded.value, isTrue);
+
+      final order = <String>[];
+      h.offline = false;
+      h.handler = (r) async {
+        order.add(r.url.path.split('/').last);
+        return switch (order.last) {
+          'config' => http.Response(
+            jsonEncode({
+              'error': 'country_locked',
+              'params': {'countryName': 'Gaza'},
+            }),
+            423,
+          ),
+          'changes' => http.Response(
+            jsonEncode({
+              'cursor': 'c',
+              'hub': null,
+              'wipe': 'distribution',
+              'wipeReason': 'lockdown',
+            }),
+            200,
+          ),
+          'sync' => syncResponse(r, null),
+          _ => http.Response('{"error":"unauthenticated"}', 401),
+        };
+      };
+      s().sync.pull('c1');
+      await settle();
+      await settle();
+      expect(order, ['config', 'changes', 'sync']);
+      expect(
+        h.requests.singleWhere((r) => r.url.path.endsWith('/sync')).body,
+        contains('hub_collection'),
+      );
+      expect(s().sync.distribution, isNull);
+      expect(s().hubNotice.value!.why, HubStop.locked);
+      expect(await h.db.select(h.db.distributions).get(), isEmpty);
+      expect(await h.db.select(h.db.queueItems).get(), isEmpty);
     });
 
     test('someone else signing in stops it', () async {

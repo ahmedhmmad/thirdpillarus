@@ -203,7 +203,6 @@ class Wiper {
   Future<int> distribution(String distributionId) async {
     final queue = await _queueOf(distributionId);
     final files = await _filesOf(distributionId, queue);
-    final attempts = await _openAttempts(distributionId);
     final collections = {
       for (final e in queue)
         if (e.itemId != null) e.itemId!,
@@ -215,6 +214,8 @@ class Wiper {
     }
     var lost = 0;
     await db.transaction(() async {
+      // Read here, so two wipes at the same moment count one handover once.
+      final attempts = await _openAttempts(distributionId);
       for (final e in queue) {
         if (e.status == QueueStatus.lost) continue;
         if (e.status == QueueStatus.sent) {

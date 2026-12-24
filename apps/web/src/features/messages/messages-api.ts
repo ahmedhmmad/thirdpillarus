@@ -99,7 +99,7 @@ export function useMessages(countryId: string, tab: 'sent' | 'queued' | 'attenti
 export interface MessagesSummary {
   sent: number; delivered: number; failed: number; whatsapp: number; sms: number; costMicros: number;
   sentByPurpose: Record<string, number>;
-  quietStart: string; quietEnd: string; paused: boolean;
+  quietStart: string; quietEnd: string; paused: boolean; countryLocked: boolean;
   providers: Record<'whatsapp' | 'sms', 'connected' | 'unavailable' | 'not_set'>;
 }
 export const useMessagesSummary = (countryId: string) =>

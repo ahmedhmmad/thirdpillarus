@@ -73,7 +73,7 @@ export type SyncItem = z.output<typeof SyncItemSchema>;
 export const SyncBatchSchema = z.object({ batchId: uuidSchema, deviceId: uuidSchema, items: z.array(SyncItemSchema).min(1).max(100) });
 export type SyncBatchInput = z.output<typeof SyncBatchSchema>;
 
-/** `retry`: the server failed on this item alone and saved nothing of it. The phone keeps it waiting and sends it again. */
+/** `retry`: the server failed on this item alone and saved nothing of it, or the item waits for a normal sign-in (`queue_signin_denied`). The phone keeps it waiting and sends it again. */
 export const SYNC_STATUSES = ['accepted', 'replay', 'duplicate', 'rejected', 'retry'] as const;
 export const SYNC_FLAGS = ['needs_review', 'duplicate', 'clock_gap'] as const;
 export const SyncResultSchema = z.object({

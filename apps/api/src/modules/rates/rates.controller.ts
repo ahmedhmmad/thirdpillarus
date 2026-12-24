@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Inject, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery } from '@nestjs/swagger';
+import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, Req } from '@nestjs/common';
+import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
@@ -29,6 +29,22 @@ class ConfirmDayDoc {
   reasons?: Record<string, string>;
 }
 
+const MISMATCH = { status: 403, description: 'permission_denied, or country_mismatch: countryId is not the x-country-id country' } as const;
+
+/** The guard checked `rates` in the x-country-id country, so a rate of a country must name that same one. */
+function sameCountry(countryId: string | null | undefined, header: string): void {
+  if (!countryId || countryId.toLowerCase() === header.toLowerCase()) return;
+  throw new ForbiddenException({
+    error: 'country_mismatch',
+    message: 'The countryId and the x-country-id header differ, so nothing was done. Send the same country id in both. A rate of a country needs the rates permission in that country: ask a System Admin for it.',
+    params: {},
+  });
+}
+
+/**
+ * Every route needs `rates` in the country the rate is about. A rate for all countries (no countryId) belongs to none: it needs `rates` in
+ * the x-country-id country, so Finance of any open country enters and confirms it (spec §5, Rates: Finance).
+ */
 @Controller('api/rates')
 export class RatesController {
   constructor(@Inject(RatesService) private readonly rates: RatesService) {}
@@ -36,14 +52,18 @@ export class RatesController {
   @Post()
   @Permission('rates', 'country')
   @ApiBody({ type: EnterRateDoc })
-  enter(@Body(new ZodPipe(EnterRateSchema)) body: EnterRateInput, @Req() req: { ctx: RequestCtx }): Promise<RateRow> {
+  @ApiResponse(MISMATCH)
+  enter(@Body(new ZodPipe(EnterRateSchema)) body: EnterRateInput, @Headers('x-country-id') country: string, @Req() req: { ctx: RequestCtx }): Promise<RateRow> {
+    sameCountry(body.countryId, country);
     return this.rates.enter(req.ctx, body);
   }
 
   @Post('confirm-day')
   @Permission('rates', 'country')
   @ApiBody({ type: ConfirmDayDoc })
-  async confirmDay(@Body(new ZodPipe(ConfirmDaySchema)) body: ConfirmDayInput, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true; confirmed: number }> {
+  @ApiResponse(MISMATCH)
+  async confirmDay(@Body(new ZodPipe(ConfirmDaySchema)) body: ConfirmDayInput, @Headers('x-country-id') country: string, @Req() req: { ctx: RequestCtx }): Promise<{ ok: true; confirmed: number }> {
+    sameCountry(body.countryId, country);
     const confirmed = await this.rates.confirmDay(req.ctx, body.date, body.countryId ?? null, body.reasons);
     return { ok: true, confirmed };
   }
@@ -53,7 +73,9 @@ export class RatesController {
   @ApiQuery({ name: 'currency', example: 'XAU' })
   @ApiQuery({ name: 'date', example: '2026-12-10' })
   @ApiQuery({ name: 'countryId', required: false })
-  rateFor(@Query(new ZodPipe(RateForQuerySchema)) q: { currency: string; date: string; countryId?: string }, @Req() req: { ctx: RequestCtx }) {
+  @ApiResponse(MISMATCH)
+  rateFor(@Query(new ZodPipe(RateForQuerySchema)) q: { currency: string; date: string; countryId?: string }, @Headers('x-country-id') country: string, @Req() req: { ctx: RequestCtx }) {
+    sameCountry(q.countryId, country);
     return this.rates.rateFor(req.ctx, q.currency, q.date, q.countryId);
   }
 }

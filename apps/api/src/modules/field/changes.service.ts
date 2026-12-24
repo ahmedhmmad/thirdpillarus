@@ -33,10 +33,20 @@ export class ChangesService {
    * What changed in one distribution since `since`. Without a cursor the start is the phone's latest package of it (what the
    * package already holds is not repeated), or the beginning when there is none. Reading the feed stamps the package's last pull.
    * Items stamped within FEED_OVERLAP_SECONDS below the cursor are listed again (idempotent: the phone dedups by id/hash).
+   * A country locked down answers only "delete this list", to the phone and person that downloaded it there; it is not a pull.
    * A phone with a wipe order never gets here: the field guard answers 410 device_wipe first, so `wipe: 'all'` is the guard's.
    */
   changes(ctx: RequestCtx, countryId: string, distributionId: string, deviceId: string, since: string | undefined, lead: boolean): Promise<Changes> {
     return withTx(ctx, async (tx) => {
+      const lockdown = (await sql<{ yes: boolean }>`
+        select exists (select 1 from countries where id = ${countryId}::uuid and locked_at is not null
+          and id = app.field_download_country(${distributionId}::uuid, ${deviceId}::uuid)) as yes`.execute(tx)).rows[0]!.yes;
+      if (lockdown) {
+        return {
+          cursor: since ?? encode({ c: EPOCH, r: EPOCH, m: EPOCH, v: EPOCH }), revokedHashes: [], removedRecipientIds: [], reversedRecipientIds: [],
+          collectedRecipientIds: [], hub: null, wipe: 'distribution', wipeReason: 'lockdown',
+        };
+      }
       const dist = (await sql<{ status: DistributionStatus; late_until: string | null; locked: boolean; title: string; date: string; location_name: string; location_address: string }>`
         select d.status, to_char(d.late_until, 'YYYY-MM-DD') as late_until, c.locked_at is not null as locked,
                d.title, to_char(d.date, 'YYYY-MM-DD') as date, l.name as location_name, l.address as location_address

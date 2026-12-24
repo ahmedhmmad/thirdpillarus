@@ -1,7 +1,10 @@
 import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { randomUUID } from 'node:crypto';
-import { PUBLIC_KEY } from '../../platform/permission';
+import { sql, type Kysely } from 'kysely';
+import { countryLocked } from '../../platform/country-ids';
+import { DB_TOKEN, type DB } from '../../platform/db';
+import { PERMISSION_KEY, PUBLIC_KEY, type PermissionMeta } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { parseCookies, SESSION_COOKIE } from './auth.config';
 import { deviceRevoked, queueSigninDenied } from '../field/field.errors';
@@ -22,6 +25,8 @@ export type AuthedRequest = {
   queueItems?: string[];
   /** The sign-in is over and only its blocked phone is still heard (see AuthedSession.spent). */
   sessionSpent?: boolean;
+  /** The sign-in is over and its phone is heard only about these locked countries (see AuthedSession.lockedCountryIds). */
+  lockedCountryIds?: string[];
   /** True when the session came from `Authorization: Bearer` (the field app), which needs no CSRF token. */
   bearer?: boolean;
 };
@@ -32,6 +37,7 @@ export class SessionGuard implements CanActivate {
   constructor(
     @Inject(Reflector) private readonly reflector: Reflector,
     @Inject(SessionService) private readonly sessions: SessionService,
+    @Inject(DB_TOKEN) private readonly db: Kysely<DB>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -54,11 +60,30 @@ export class SessionGuard implements CanActivate {
     }
     // A revoked or wiping phone's session (it can sign in again) reaches only the field routes, where the field guard tells it what to do.
     if (session.deviceBlocked && !(req.url ?? '').startsWith('/api/field/')) throw deviceRevoked();
+    if (session.lockedCountryIds) await this.lockedOnly(context, req, session.deviceId, session.lockedCountryIds);
     req.sessionToken = token;
     req.sessionDeviceId = session.deviceId;
     req.sessionSpent = session.spent;
     req.bearer = !cookieToken;
     req.ctx = { userId: session.userId, countryIds: session.countryIds, requestId: randomUUID() };
     return true;
+  }
+
+  /**
+   * A sign-in that is over, on a phone that holds a list of a locked country: it may hand in what it holds (the sync and the files check
+   * each item's country) and ask what changed, which answers "delete". Any other field route says that the country is locked (423, so an
+   * older app goes on asking, which a 401 would end); outside the field routes, and for another country, the sign-in is simply over.
+   */
+  private async lockedOnly(context: ExecutionContext, req: AuthedRequest, deviceId: string | null, locked: string[]): Promise<void> {
+    if (!(req.url ?? '').startsWith('/api/field/') || req.headers['x-device-id'] !== deviceId) throw new UnauthorizedException();
+    req.lockedCountryIds = locked;
+    if (this.reflector.get<Action | undefined>(queueAccess, context.getHandler())) return;
+    const h = req.headers['x-country-id'];
+    const asked = typeof h === 'string' ? h.toLowerCase() : undefined;
+    if (asked !== undefined && !locked.includes(asked)) throw new UnauthorizedException();
+    const meta = this.reflector.getAllAndOverride<PermissionMeta | undefined>(PERMISSION_KEY, [context.getHandler(), context.getClass()]);
+    if (meta?.whileLocked && asked !== undefined) return;
+    const c = (await sql<{ name_en: string; name_ar: string }>`select name_en, name_ar from countries where id = ${asked ?? locked[0]}::uuid`.execute(this.db)).rows[0]!;
+    throw countryLocked(c, req.headers['accept-language']);
   }
 }

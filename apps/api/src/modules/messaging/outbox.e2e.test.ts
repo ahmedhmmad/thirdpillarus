@@ -115,6 +115,22 @@ describe('family message outbox', () => {
     expect(await jobs(open.outboxId)).toBe(1);
   });
 
+  it('a locked country holds a new message like a pause: queued, hold_reason paused, no job', async () => {
+    await unpause();
+    const p = await person();
+    const ph = await phone(p.personId);
+    await grant(p.personId, ph.id, ['application_updates'], ['whatsapp']);
+    await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      const held = await queue(p);
+      expect(await row(held.outboxId)).toMatchObject({ status: 'queued', hold_reason: 'paused', not_before: null });
+      expect(await jobs(held.outboxId)).toBe(0);
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+    }
+    expect(await jobs((await queue(p)).outboxId)).toBe(1);
+  });
+
   it('WhatsApp is tried first, then SMS', async () => {
     await unpause();
     const p = await person();

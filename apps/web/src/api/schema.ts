@@ -4210,7 +4210,8 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description permission_denied, or country_mismatch: countryId is not the x-country-id country */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4231,7 +4232,8 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description permission_denied, or country_mismatch: countryId is not the x-country-id country */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4252,7 +4254,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description permission_denied, or country_mismatch: countryId is not the x-country-id country */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4333,14 +4336,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff */
+            /** @description staff_invite_only: someone who only registers staff invites by email instead */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required */
+            /** @description The email is taken, or duties_confirmation_required */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11330,7 +11333,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description device_scope (needsRole country_manager): the device belongs to a user outside your countries */
+            /** @description device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11354,7 +11357,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description device_scope (needsRole country_manager): the device belongs to a user outside your countries */
+            /** @description device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11378,7 +11381,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description device_scope (needsRole country_manager): the device belongs to a user outside your countries */
+            /** @description device_scope (needsRole System Admin): the device belongs to someone else, and only a System Admin manages those */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11781,6 +11784,13 @@ export interface operations {
             };
             /** @description device_wipe */
             410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description country_locked (a sign-in that is over, asked without a country) */
+            423: {
                 headers: {
                     [name: string]: unknown;
                 };

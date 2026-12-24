@@ -108,13 +108,16 @@ export class UsersController {
     return this.users.invite(req.ctx, body);
   }
 
-  /** Direct creation with a temporary password and role grants; sends no email. Invite (POST /api/users) is the other way. */
+  /**
+   * Direct creation with a temporary password and role grants; sends no email. Needs `users`: a holder of `staff_accounts` passes the guard
+   * only to be told to invite instead (POST /api/users).
+   */
   @Post('create')
   @AnyPermission([...STAFF], 'global')
   @Idempotent({ secretFields: ['temporaryPassword'] })
   @ApiBody({ type: CreateUserDoc })
-  @ApiResponse({ status: 403, description: 'staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff' })
-  @ApiResponse({ status: 409, description: 'The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required' })
+  @ApiResponse({ status: 403, description: 'staff_invite_only: someone who only registers staff invites by email instead' })
+  @ApiResponse({ status: 409, description: 'The email is taken, or duties_confirmation_required' })
   create(@Body(new ZodPipe(CreateUserSchema)) body: CreateUserInput, @Req() req: { ctx: RequestCtx }): Promise<UserRow> {
     return this.users.create(req.ctx, body);
   }

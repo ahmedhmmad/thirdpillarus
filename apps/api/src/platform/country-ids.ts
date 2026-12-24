@@ -22,6 +22,16 @@ export function readCountries(ctx: RequestCtx, asked: string[] | undefined, head
   });
 }
 
+/** 423 `country_locked`: nothing in the country opens until someone unlocks it. Its name is in the caller's language (Accept-Language). */
+export function countryLocked(c: { name_en: string; name_ar: string }, acceptLanguage: string | string[] | undefined): HttpException {
+  const countryName = /^\s*ar/i.test(String(acceptLanguage ?? '')) ? c.name_ar : c.name_en;
+  return new HttpException({
+    error: 'country_locked',
+    message: `${countryName} is locked, so nothing in it can be opened or changed right now. A System Admin can unlock it, or a Country Manager they gave that permission. Until then, work in another country, or ask a System Admin to unlock it.`,
+    params: { countryName },
+  }, 423);
+}
+
 /** Nothing leaves a locked country, for any role: a System Admin, who can still read it, is refused too (423, naming it in `lang`). */
 export async function refuseLockedExport(tx: Kysely<DB>, countryIds: string[], lang: 'en' | 'ar'): Promise<void> {
   const c = (await sql<{ name_en: string; name_ar: string }>`

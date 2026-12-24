@@ -122,7 +122,7 @@
       "countryName": {}
     }
   },
-  "errors_country_mismatch": "The country in the address and the x-country-id header differ. Send the same country id in both.",
+  "errors_country_mismatch": "The country this request is about and the x-country-id header differ, so nothing was done. Send the same country id in both. If you have no permission in that country, ask a System Admin.",
   "errors_country_not_allowed": "You do not have access to this country. Ask a Country Manager or System Admin of that country to give you a role there. If you could open it before, it may have been locked: reload the page.",
   "errors_country_required": "This request needs a country. Choose the country you are working in, then try again.",
   "errors_country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
@@ -159,20 +159,20 @@
   },
   "errors_deny_reason_required": "Choose the reason this person was denied.",
   "errors_device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
-  "errors_device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
+  "errors_device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
   "@errors_device_other_user": {
     "placeholders": {
       "ownerName": {}
     }
   },
-  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
-  "errors_device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
+  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. Not even a System Admin can restore it: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+  "errors_device_scope": "You cannot see, revoke or wipe another person's phones, so nothing was changed. Ask a {needsRole} to do it.",
   "@errors_device_scope": {
     "placeholders": {
       "needsRole": {}
     }
   },
-  "errors_device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
+  "errors_device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a System Admin if you think this is a mistake.",
   "errors_digital_id_not_found": "This digital ID was not found in this household, or it has no stored link. Issue a new digital ID instead.",
   "errors_distribution_cancelled": "This distribution was cancelled, so it cannot be changed. Create a new distribution instead.",
   "errors_distribution_closed": "This distribution is closed, so it cannot be changed. Ask someone with the {needsPermission} permission to reopen it.",
@@ -789,13 +789,13 @@
   "field_deny_photo_mismatch": "ID photo does not match the person",
   "field_deny_similar_aid_this_month": "Already received similar aid this month",
   "field_deviceBlocked_failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin.",
-  "field_deviceBlocked_lost": "{n} saved handovers could not be sent before the phone was cleared, so they were deleted and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+  "field_deviceBlocked_lost": "{n} saved handovers could not be sent before their list was deleted from this phone, so they were deleted too and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
   "@field_deviceBlocked_lost": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_deviceBlocked_lostOne": "1 saved handover could not be sent before the phone was cleared, so it was deleted and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+  "field_deviceBlocked_lostOne": "1 saved handover could not be sent before its list was deleted from this phone, so it was deleted too and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
   "field_deviceBlocked_notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
   "field_deviceBlocked_startAgain": "Start again",
   "field_deviceBlocked_title": "This phone cannot be used",
@@ -984,6 +984,12 @@
   },
   "field_hub_stopped_interrupted": "The hub for “{title}” stopped: the app was closed, or this phone’s hotspot or Wi-Fi was turned off or changed. The other phones cannot save through it. Turn the hotspot on, then start again.",
   "@field_hub_stopped_interrupted": {
+    "placeholders": {
+      "title": {}
+    }
+  },
+  "field_hub_stopped_locked": "The hub for “{title}” stopped because its country is locked. A System Admin can unlock it, or a Country Manager they gave that permission.",
+  "@field_hub_stopped_locked": {
     "placeholders": {
       "title": {}
     }

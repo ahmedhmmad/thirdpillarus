@@ -117,14 +117,14 @@ describe('Devices tab', () => {
     expect(screen.queryByText(en.users.devices.ownPhone)).toBeNull();
   });
 
-  it('a refusal for a user outside the caller\'s countries says who can do it', async () => {
+  it('a refusal says that only a System Admin can do it', async () => {
     setup('tab', {
-      'POST /api/devices/dev1/revoke': () => ({ status: 403, body: { error: 'device_scope', params: { needsRole: 'Country Manager' } } }),
+      'POST /api/devices/dev1/revoke': () => ({ status: 403, body: { error: 'device_scope', params: { needsRole: 'System Admin' } } }),
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Revoke Pixel 7' }));
     fireEvent.change(screen.getByLabelText(en.users.devices.reasonLabel), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: en.users.devices.revokeConfirm }));
-    expect(await screen.findByText(/Ask a Country manager of one of their countries, or a System Admin/i)).toBeTruthy();
+    expect(await screen.findByText(/another person's phones, so nothing was changed\. Ask a System Admin/i)).toBeTruthy();
   });
 
   it('renders in Arabic, right to left, with Latin digits and the Arabic status', async () => {

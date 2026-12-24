@@ -26,20 +26,23 @@ describe('field sync', () => {
   type Phone = Awaited<ReturnType<typeof phone>>;
 
   /** A scheduled household distribution dated today with `count` listed families, each with a head, a family card and one cash item. */
-  async function setup(opts: { schedule?: boolean; count?: number; funding?: 'pool' | 'held_trust'; fundRule?: string; items?: Array<[string, number]> } = {}) {
+  async function setup(opts: { schedule?: boolean; count?: number; funding?: 'pool' | 'held_trust'; fundRule?: string; items?: Array<[string, number]>; country?: string } = {}) {
     const count = opts.count ?? 2;
+    const country = opts.country ?? gz;
+    const place = country === gz ? locationId
+      : (await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [country]))[0]!.id;
     const d = (await h.admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, status, date, location_id, fund_rule, funding_source, unit, currency)
       values ($1,$2,$3,'Cash','pending',$4::date,$5,$6,$7,'household','ILS') returning id`,
-    [gz, `SY-${randomUUID().slice(0, 8)}`, programId, today, locationId, opts.fundRule ?? 'zakat_and_sadaqah', opts.funding ?? 'pool']))[0]!.id;
+    [country, `SY-${randomUUID().slice(0, 8)}`, programId, today, place, opts.fundRule ?? 'zakat_and_sadaqah', opts.funding ?? 'pool']))[0]!.id;
     for (const [kind, amount] of opts.items ?? [['cash', 10000]]) {
       await h.admin(`insert into distribution_items (distribution_id, kind, amount_minor) values ($1,$2,$3)`, [d, kind, amount]);
     }
     const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, family_type, intake_source, preferred_language, ref_code)
-      select $1,'active','single_mother','staff','ar', 'HH-' || $2 || '-' || g from generate_series(1, $3::int) g returning id`, [gz, randomUUID().slice(0, 6), count])).map((r) => r.id);
-    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en) select $1, h, 'head', 'Head' from unnest($2::uuid[]) h`, [gz, hh]);
-    await h.admin(`insert into distribution_recipients (country_id, distribution_id, household_id) select $1, $2, h from unnest($3::uuid[]) h`, [gz, d, hh]);
+      select $1,'active','single_mother','staff','ar', 'HH-' || $2 || '-' || g from generate_series(1, $3::int) g returning id`, [country, randomUUID().slice(0, 6), count])).map((r) => r.id);
+    await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en) select $1, h, 'head', 'Head' from unnest($2::uuid[]) h`, [country, hh]);
+    await h.admin(`insert into distribution_recipients (country_id, distribution_id, household_id) select $1, $2, h from unnest($3::uuid[]) h`, [country, d, hh]);
     await h.admin(`update distributions set recipients_total = $2 where id = $1`, [d, count]);
-    await h.admin(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) select $1, h, 'family', sha256(('family-' || h)::text::bytea), $3 from unnest($2::uuid[]) h`, [gz, hh, issuer]);
+    await h.admin(`insert into digital_ids (country_id, household_id, kind, token_hash, issued_by) select $1, h, 'family', sha256(('family-' || h)::text::bytea), $3 from unnest($2::uuid[]) h`, [country, hh, issuer]);
     if (opts.schedule !== false) await h.admin(`update distributions set status = 'scheduled' where id = $1`, [d]);
     const recs = (await h.admin<{ id: string; household_id: string; station_id: string; head: string }>(
       `select r.id, r.household_id, r.station_id, (select p.id from persons p where p.household_id = r.household_id) as head
@@ -61,8 +64,8 @@ describe('field sync', () => {
   const send = (p: Phone, items: object[], batchId = randomUUID(), device = p.device) => p.post('/api/field/sync', { batchId, deviceId: device, items });
   const rows = (id: string) => h.admin<Record<string, any>>(`select * from collection_events where id = $1`, [id]); // eslint-disable-line @typescript-eslint/no-explicit-any
   const events = (collectionId: string) => h.admin<Record<string, any>>(`select * from assistance_events where collection_id = $1 order by created_at`, [collectionId]); // eslint-disable-line @typescript-eslint/no-explicit-any
-  const pulled = (p: Phone, d: Dist, lastPulledAt: string) =>
-    h.admin(`insert into field_packages (distribution_id, country_id, device_id, user_id, chunk_count, last_pulled_at) values ($1,$2,$3,$4,0,$5::timestamptz)`, [d.id, gz, p.device, p.u.id, lastPulledAt]);
+  const pulled = (p: Phone, d: Dist, lastPulledAt: string, country = gz) =>
+    h.admin(`insert into field_packages (distribution_id, country_id, device_id, user_id, chunk_count, last_pulled_at) values ($1,$2,$3,$4,0,$5::timestamptz)`, [d.id, country, p.device, p.u.id, lastPulledAt]);
 
   beforeAll(async () => {
     h = await startHarness();
@@ -329,6 +332,45 @@ describe('field sync', () => {
         await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
       }
       expect((await presign()).status).toBe(201);
+    });
+
+    it('a sign-in that is over: what it holds of the locked country is taken for review with its file, and the rest waits for a new sign-in', async () => {
+      const wb = h.country('WB');
+      const admin = await h.login(await h.newUser([[wb, 'system_admin']]));
+      const p = await phone([[gz, 'case_worker'], [wb, 'case_worker']]);
+      const [d, open] = [await setup(), await setup({ country: wb })];
+      const file = { kind: 'signature', sha256: '84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882', size: 10 }; // of '0123456789'
+      const item = await handover(p, d, 0, { files: [file] });
+      const [waits, sent] = [await handover(p, open, 0), await handover(p, open, 1, { files: [file] })];
+      const stranger = await handover(p, await setup(), 0); // a list this phone never downloaded
+      await pulled(p, d, new Date().toISOString());
+      await pulled(p, open, new Date().toISOString(), wb);
+      expect((await send(p, [sent])).body.items[0].status).toBe('accepted');
+      const presign = (id: string) => p.post('/api/field/files/presign', { collectionId: id, ...file, contentType: 'image/png' });
+      await h.admin(`update sessions set created_at = created_at - interval '3 days' where device_id = $1`, [p.device]);
+      expect((await send(p, [item])).status).toBe(401); // over, and nothing is locked
+      await h.post(`/api/countries/${gz}/lock`, admin, { reason: 'drill' }).expect(201);
+      try {
+        const r = await send(p, [item, waits, stranger]);
+        expect(r.status).toBe(201);
+        const later = { status: 'retry', error: 'queue_signin_denied', params: {} };
+        expect(r.body.items).toEqual([
+          { id: item.collection.id, status: 'accepted', flags: ['needs_review'] }, { id: waits.collection.id, ...later }, { id: stranger.collection.id, ...later },
+        ]);
+        for (const x of [waits, stranger]) expect(await rows(x.collection.id)).toHaveLength(0);
+        expect((await presign(item.collection.id)).status).toBe(201);
+        h.files.put(`collections/${gz}/${d.id}/${item.collection.id}/signature`, Buffer.from('0123456789'), 'image/png');
+        expect((await p.post('/api/field/files/complete', { collectionId: item.collection.id, kind: 'signature' })).status).toBe(200);
+        const other = await presign(sent.collection.id);
+        expect([other.status, other.body.error]).toEqual([403, 'queue_signin_denied']);
+        expect((await presign(randomUUID())).body.error).toBe('file_not_expected');
+      } finally {
+        await h.post(`/api/countries/${gz}/unlock`, admin, {}).expect(201);
+      }
+      const signedIn = await h.loginField(p.u, p.device);
+      const again = await h.withOrigin(h.http().post('/api/field/sync')).set('Authorization', `Bearer ${signedIn}`).set('X-Device-Id', p.device).set('X-App-Version', VERSION)
+        .send({ batchId: randomUUID(), deviceId: p.device, items: [waits] });
+      expect(again.body.items[0]).toMatchObject({ id: waits.collection.id, status: 'accepted' });
     });
 
     it('a deactivated System Admin whose role is held in another country', async () => {
@@ -733,7 +775,7 @@ describe('field sync', () => {
   describe('from a phone that was ordered to stop, with the sign-in the order ended', () => {
     /** Through the API: only that ends the phone's sign-ins. */
     const order = async (p: Phone, what: 'revoke' | 'wipe') => {
-      const lead = await h.login(await h.newUser([[gz, 'country_manager']]));
+      const lead = await h.login(await h.newUser([[gz, 'system_admin']]));
       expect((await h.post(`/api/devices/${p.device}/${what}`, lead, { reason: 'lost' })).status).toBe(200);
     };
 

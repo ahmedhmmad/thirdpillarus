@@ -62,25 +62,27 @@ describe('devices (0044)', () => {
     await expect(sql`delete from devices where id = ${id}::uuid`.execute(as(gzWorker))).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('shows a user their own devices, a System Admin all, and a Country Manager those of users in their countries', async () => {
+  it('shows a user their own devices, a System Admin all, and a Country Manager only their own (0111)', async () => {
     const mine = (await register(gzWorker)).id;
     const eg1 = (await register(egWorker)).id;
     expect(await visible(gzWorker)).toContain(mine);
     expect(await visible(gzWorker)).not.toContain(eg1);
     expect(await visible(other)).not.toContain(mine);
     expect(await visible(sysadmin)).toEqual(expect.arrayContaining([mine, eg1]));
-    expect(await visible(gzManager)).toContain(mine);
-    expect(await visible(gzManager)).not.toContain(eg1);
+    const managers = (await register(gzManager)).id;
+    expect(await visible(gzManager)).toEqual([managers]);
   });
 
   it('revokes and wipes through the definers, audits both with their reasons, and refuses others', async () => {
     const { id } = await register(gzWorker);
     await expect(sql`select app.revoke_device(${id}::uuid, 'x')`.execute(as(egWorker))).rejects.toMatchObject({ code: '42501' });
     await expect(sql`select app.request_device_wipe(${id}::uuid, 'x')`.execute(as(other))).rejects.toMatchObject({ code: '42501' });
-    await sql`select app.revoke_device(${id}::uuid, 'phone lost')`.execute(as(gzManager));
+    await expect(sql`select app.revoke_device(${id}::uuid, 'x')`.execute(as(gzManager))).rejects.toMatchObject({ code: '42501' }); // 0111
+    await expect(sql`select app.request_device_wipe(${id}::uuid, 'x')`.execute(as(gzManager))).rejects.toMatchObject({ code: '42501' });
+    await sql`select app.revoke_device(${id}::uuid, 'phone lost')`.execute(as(sysadmin));
     await sql`select app.request_device_wipe(${id}::uuid, 'stolen')`.execute(as(sysadmin));
     const d = (await a(`select * from devices where id = $1`, [id]))[0]!;
-    expect(d.revoked_by).toBe(gzManager);
+    expect(d.revoked_by).toBe(sysadmin);
     expect(d.revoke_reason).toBe('phone lost');
     expect(d.wipe_requested_by).toBe(sysadmin);
     const audit = await a(`select action, reason from audit_log where kind = 'business' and context->>'deviceId' = $1 order by id`, [id]);
@@ -89,12 +91,15 @@ describe('devices (0044)', () => {
     expect(rows.map((r) => r.action)).toEqual(['INSERT', 'UPDATE', 'UPDATE']);
   });
 
-  it('lets a user revoke or wipe their own phone, and a System Admin theirs; a Country Manager still not a System Admin phone', async () => {
+  it('lets a user revoke or wipe their own phone, and so do a Country Manager and a System Admin; a Country Manager still not a System Admin phone', async () => {
     const mine = (await register(gzWorker)).id;
     await sql`select app.revoke_device(${mine}::uuid, 'lost')`.execute(as(gzWorker));
     await sql`select app.request_device_wipe(${mine}::uuid, 'stolen')`.execute(as(gzWorker));
     const d = (await a(`select revoked_by, wipe_requested_by from devices where id = $1`, [mine]))[0]!;
     expect(d).toEqual({ revoked_by: gzWorker, wipe_requested_by: gzWorker });
+    const managerPhone = (await register(gzManager)).id;
+    await sql`select app.revoke_device(${managerPhone}::uuid, 'lost')`.execute(as(gzManager));
+    await sql`select app.request_device_wipe(${managerPhone}::uuid, 'stolen')`.execute(as(gzManager));
     const adminPhone = (await register(sysadmin)).id;
     await sql`select app.request_device_wipe(${adminPhone}::uuid, 'stolen')`.execute(as(sysadmin));
     expect((await a(`select wipe_requested_by from devices where id = $1`, [adminPhone]))[0]!.wipe_requested_by).toBe(sysadmin);
@@ -111,7 +116,7 @@ describe('devices (0044)', () => {
     expect((await a(`select app_version from devices where id = $1`, [id]))[0]!.app_version).toBe('1.2.0');
     expect((await sql`select * from app.touch_device(${newId()}::uuid, ${gzWorker}::uuid, '1.0.0')`.execute(as(gzWorker))).rows).toEqual([]);
 
-    await sql`select app.request_device_wipe(${id}::uuid, 'stolen')`.execute(as(gzManager));
+    await sql`select app.request_device_wipe(${id}::uuid, 'stolen')`.execute(as(sysadmin));
     expect((await sql<Row>`select * from app.touch_device(${id}::uuid, ${gzWorker}::uuid, '1.2.0')`.execute(as(gzWorker))).rows[0]).toMatchObject({ wipe: true });
     await sql`select app.mark_device_wiped(${id}::uuid)`.execute(as(other)); // not the owner: nothing happens
     expect((await a(`select wiped_at from devices where id = $1`, [id]))[0]!.wiped_at).toBeNull();
@@ -140,12 +145,12 @@ describe('devices (0044)', () => {
     const ins = (hash: string, dev: string | null) => a(`insert into sessions (token_hash, user_id, device_id) values ($1, $2, $3)`, [hash, gzWorker, dev]);
     await ins('h-phone-1', id);
     await ins('h-web', null);
-    await sql`select app.revoke_device(${id}::uuid, 'lost')`.execute(as(gzManager));
+    await sql`select app.revoke_device(${id}::uuid, 'lost')`.execute(as(sysadmin));
     const ended = await a(`select token_hash, ended_at is not null as ended from sessions where token_hash in ('h-phone-1','h-web') order by token_hash`);
     expect(ended).toEqual([{ token_hash: 'h-phone-1', ended: true }, { token_hash: 'h-web', ended: false }]);
     const w = (await register(gzWorker)).id;
     await ins('h-phone-2', w);
-    await sql`select app.request_device_wipe(${w}::uuid, 'stolen')`.execute(as(gzManager));
+    await sql`select app.request_device_wipe(${w}::uuid, 'stolen')`.execute(as(sysadmin));
     expect((await a(`select ended_at is not null as ended from sessions where token_hash = 'h-phone-2'`))[0]!.ended).toBe(true);
   });
 
