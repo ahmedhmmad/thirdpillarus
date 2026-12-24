@@ -362,9 +362,11 @@ export class IntakeService {
     const units: CreatedIntake['units'] = [];
 
     for (const unit of planned) {
+      // whoever registers a family follows it up, except the public form's system user: nobody does until a manager assigns someone
       const h = await sql<{ id: string }>`
         insert into households (country_id, status, family_type, intake_source, preferred_language, case_worker_id, address, housing, form_version)
-        values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, ${opts.intakeSource ?? 'staff'}, ${input.preferredLanguage}, ${userId}::uuid,
+        values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, ${opts.intakeSource ?? 'staff'}, ${input.preferredLanguage},
+                (select u.id from users u where u.id = ${userId}::uuid and not u.is_system),
                 ${JSON.stringify(input.address)}::jsonb, ${JSON.stringify({ type: input.housing })}::jsonb, ${opts.formVersion ?? null}::int)
         returning id`.execute(tx);
       const householdId = h.rows[0]!.id;

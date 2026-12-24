@@ -24,6 +24,8 @@ String? errorTextFor(
     'batch_not_applied' => t.errors_batch_not_applied(p('status')),
     'batch_not_found' => t.errors_batch_not_found,
     'cancel_collected' => t.errors_cancel_collected,
+    'case_worker_changed' => t.errors_case_worker_changed(p('count')),
+    'case_worker_not_eligible' => t.errors_case_worker_not_eligible(p('name')),
     'client_mismatch' => t.errors_client_mismatch(p('expected')),
     'close_files_needs_lead' => t.errors_close_files_needs_lead(
       p('needsPermission'),
@@ -100,6 +102,7 @@ String? errorTextFor(
     'export_not_found' => t.errors_export_not_found,
     'export_not_ready' => t.errors_export_not_ready(p('status')),
     'export_too_large' => t.errors_export_too_large(p('max')),
+    'families_not_found' => t.errors_families_not_found,
     'family_token_not_found' => t.errors_family_token_not_found,
     'field_assistance_conflict' => t.errors_field_assistance_conflict,
     'field_distribution_over' => t.errors_field_distribution_over,
@@ -123,6 +126,7 @@ String? errorTextFor(
     'history_not_found' => t.errors_history_not_found,
     'holder_invalid' => t.errors_holder_invalid(p('householdRef')),
     'holder_needed' => t.errors_holder_needed(p('householdRef')),
+    'holds_families' => t.errors_holds_families(p('count')),
     'household_country_mismatch' => t.errors_household_country_mismatch,
     'household_in_distribution' => t.errors_household_in_distribution(
       p('householdRef'),
@@ -311,6 +315,7 @@ String? errorTextFor(
     'token_revoked' => t.errors_token_revoked,
     'too_many_rows' => t.errors_too_many_rows(p('max')),
     'twilio_unreachable' => t.errors_twilio_unreachable,
+    'user_not_found' => t.errors_user_not_found,
     'version_expired' => t.errors_version_expired(p('activatedAt')),
     _ => null,
   };

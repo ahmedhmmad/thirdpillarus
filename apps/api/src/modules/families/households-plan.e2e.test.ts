@@ -162,6 +162,29 @@ describe('households list and search plans without statistics', () => {
     }
   });
 
+  it("one case worker's families, and nobody's, are listed as cheaply as a status page, also on a later page", async () => {
+    const c = new pg.Client({ connectionString: db.url });
+    await c.connect();
+    let worker: string;
+    try {
+      worker = (await c.query<{ id: string }>(`insert into users (email, name_en) values ('plan-worker@example.org', 'Worker') returning id`)).rows[0]!.id;
+      await c.query(`update households set case_worker_id = $1 where right(id::text, 1) in ('1', '2', '3')`, [worker]);
+    } finally {
+      await c.end();
+    }
+    for (const w of [worker, 'nobody']) {
+      const first = (await buildListQuery(args({ worker: w })).execute(api)).rows as Array<{ id: string; sort_name: string | null; cw_id: string | null }>;
+      expect(first).toHaveLength(51);
+      expect(new Set(first.map((x) => x.cw_id))).toEqual(new Set([w === 'nobody' ? null : worker]));
+      for (const a of [args({ worker: w }), args({ worker: w }, { values: [first[49]!.sort_name], id: first[49]!.id })]) {
+        const r = await explain(a);
+        expectPersonsByHousehold(r.nodes);
+        expectPerPageRowAtMost(r.nodes);
+        expect(r.ms).toBeLessThan(200);
+      }
+    }
+  });
+
   it('the zakat filter (no household matches, so every household is checked) looks up each head by household', async () => {
     const r = await explain(args({ zakat: 'eligible' }));
     expectPersonsByHousehold(r.nodes);

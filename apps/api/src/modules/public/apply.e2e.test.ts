@@ -137,9 +137,9 @@ describe('public application form', () => {
     const v = await visit();
     await save(v, answers({ members: [{ key: 'm1', name: 'منى خليل', dob: '1988-01-02', gender: 'female', role: 'head', idNumber: '801234567' }, { key: 'm2', name: 'يوسف', dob: '2014-02-03', gender: 'male', role: 'child' }] }));
     const res = await submit(v).expect(200);
-    const [hh] = await h.admin<{ id: string; status: string; intake_source: string; created_by: string; case_worker_id: string; preferred_language: string }>(
+    const [hh] = await h.admin<{ id: string; status: string; intake_source: string; created_by: string; case_worker_id: string | null; preferred_language: string }>(
       `select id, status, intake_source, created_by, case_worker_id, preferred_language from households where 'TP-' || upper(substr(replace(id::text, '-', ''), 1, 8)) = $1`, [res.body.reference]);
-    expect(hh).toMatchObject({ status: 'pending_review', intake_source: 'public_link', created_by: '00000000-0000-0000-0000-00000000b4b0', preferred_language: 'ar' });
+    expect(hh).toMatchObject({ status: 'pending_review', intake_source: 'public_link', created_by: '00000000-0000-0000-0000-00000000b4b0', case_worker_id: null, preferred_language: 'ar' });
     const people = await h.admin<{ role_in_household: string; id_last4: string | null; sealed: boolean; name_ar: string | null }>(
       `select role_in_household, id_last4, id_number_enc is not null as sealed, name_ar from persons where household_id = $1 order by role_in_household`, [hh!.id]);
     expect(people).toEqual([

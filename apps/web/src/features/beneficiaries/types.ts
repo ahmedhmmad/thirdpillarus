@@ -1,5 +1,7 @@
 export interface HeadName { nameAr: string | null; nameEn: string | null }
 
+export interface CaseWorker { id: string; nameEn: string; nameAr: string | null }
+
 export interface HouseholdRow {
   id: string;
   countryId: string;
@@ -16,6 +18,8 @@ export interface HouseholdRow {
   /** Aid received this calendar year, "150.00" in USD; null when the caller may not see money. */
   receivedYtdUsd: string | null;
   lastAssistanceOn: string | null;
+  /** Who follows the family up; null = nobody. */
+  caseWorker: CaseWorker | null;
 }
 
 export interface Determination { status: string; reason: string | null; validFrom: string; validTo: string | null; expired: boolean }
@@ -74,6 +78,8 @@ export interface Household {
   intakeSource: string;
   approvedAt: string | null;
   createdAt: string;
+  /** Who follows the family up; null = nobody. `active` false: the person's account is closed. */
+  caseWorker: (CaseWorker & { active: boolean }) | null;
   /** A second collection at a distribution was recorded for this family (cleared by the Country Manager's decision). */
   collectedTwice?: boolean;
   /** True only for an enrolment that began after the family's first tag history row. */

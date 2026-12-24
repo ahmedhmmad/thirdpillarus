@@ -102,11 +102,12 @@ export class HomeMatchesService {
         await sql`update home_match_reviews set status = 'linked', link_id = ${link.id}::uuid, decided_by = ${ctx.userId}::uuid, decided_at = now(), updated_at = now()
                   where id = ${id}::uuid`.execute(tx);
       } else if (action === 'visit') {
-        // the case worker of the more recently registered family; both families' case workers see the pair on this screen
+        // the case worker of the more recently registered family; both families' case workers see the pair on this screen.
+        // for share: a reassignment of that family at the same moment is waited for, not missed (CaseWorkersService.assign)
         await sql`
           update home_match_reviews set status = 'visit', decided_by = ${ctx.userId}::uuid, decided_at = now(), updated_at = now(),
             assigned_to = (select h.case_worker_id from households h where h.id in (${r.household_a}::uuid, ${r.household_b}::uuid)
-                           order by h.created_at desc, h.id desc limit 1)
+                           order by h.created_at desc, h.id desc limit 1 for share)
           where id = ${id}::uuid`.execute(tx);
       } else {
         // the hashes of the addresses as they are now: the pair comes back only when one of them changes

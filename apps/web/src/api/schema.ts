@@ -916,6 +916,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/case-workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HouseholdsController_listCaseWorkers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/case-worker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["HouseholdsController_assignCaseWorker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/{id}": {
         parameters: {
             query?: never;
@@ -3695,6 +3727,12 @@ export interface components {
             confirmDuties?: boolean;
             reason?: string;
         };
+        DeactivateDoc: {
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
+            /** @description Deactivate although they are still the case worker of families (409 holds_families says how many) */
+            confirmFamilies?: boolean;
+        };
         SettingsDoc: {
             /** @description Merged into the existing settings */
             settings: {
@@ -4507,11 +4545,12 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReasonDoc"];
+                "application/json": components["schemas"]["DeactivateDoc"];
             };
         };
         responses: {
-            201: {
+            /** @description admin_floor, or holds_families (count, countries: [{countryId, families}]) without confirmFamilies */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5580,6 +5619,8 @@ export interface operations {
                 /** @description Households with a current enrollment (active or waiting list) in this program */
                 programId?: unknown;
                 source?: unknown;
+                /** @description The case worker: a user id, me (the caller) or nobody */
+                worker?: unknown;
                 /** @description Name, phone, reference code or full ID number */
                 q?: unknown;
             };
@@ -5608,6 +5649,8 @@ export interface operations {
                 /** @description Households with a current enrollment (active or waiting list) in this program */
                 programId?: unknown;
                 source?: unknown;
+                /** @description The case worker: a user id, me (the caller) or nobody */
+                worker?: unknown;
                 /** @description Name, phone, reference code or full ID number */
                 q?: unknown;
             };
@@ -5637,6 +5680,8 @@ export interface operations {
                 /** @description Households with a current enrollment (active or waiting list) in this program */
                 programId?: unknown;
                 source?: unknown;
+                /** @description The case worker: a user id, me (the caller) or nobody */
+                worker?: unknown;
                 /** @description Name, phone, reference code or full ID number */
                 q?: unknown;
             };
@@ -5667,6 +5712,101 @@ export interface operations {
             };
             /** @description country_locked (countryName), for every role */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    HouseholdsController_listCaseWorkers: {
+        parameters: {
+            query?: {
+                /** @description As for the list */
+                countryIds?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Staff who can follow up families in these countries, and everyone who still holds some (eligible false when they no longer can) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        nameEn: string;
+                        nameAr: string | null;
+                        families: number;
+                        eligible: boolean;
+                    }[];
+                };
+            };
+        };
+    };
+    HouseholdsController_assignCaseWorker: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ar names the person in Arabic in a refusal; English otherwise */
+                "Accept-Language"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** @description AssignCaseWorkerSchema: the chosen families with the case worker the sender saw (from), or every family of one person (allOf, null = nobody) with the number the sender saw */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    caseWorkerId: string | null;
+                    families: {
+                        /** Format: uuid */
+                        id: string;
+                        /** Format: uuid */
+                        from: string | null;
+                    }[];
+                } | {
+                    /** Format: uuid */
+                    caseWorkerId: string | null;
+                    /** Format: uuid */
+                    allOf: string | null;
+                    expected: number;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changed: number;
+                    };
+                };
+            };
+            /** @description families_not_found: one is not in this country; user_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description case_worker_changed (count): reassigned by someone else meanwhile; nothing was saved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description case_worker_not_eligible (name): the account is closed, or has no records_edit in this country */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

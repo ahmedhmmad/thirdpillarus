@@ -11,7 +11,7 @@ const H1 = 'a1111111-1111-4111-8111-111111111111';
 const DT = 'd1111111-1111-4111-8111-111111111111';
 
 const household = (extra: Record<string, unknown> = {}) => ({
-  id: H1, refCode: 'TP-EG-00418', status: 'active', familyType: 'single_mother', intakeSource: 'staff', approvedAt: '2026-12-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z',
+  id: H1, refCode: 'TP-EG-00418', status: 'active', familyType: 'single_mother', intakeSource: 'staff', approvedAt: '2026-12-01T00:00:00Z', createdAt: '2026-11-01T00:00:00Z', caseWorkerId: null, caseWorker: null,
   members: [
     person(P1, { roleInHousehold: 'head', nameAr: 'فاطمة أبو حسن', nameEn: 'Fatima', dob: '1990-01-01', gender: 'female', idLast4: '1234', phones: ['+201001234567'], wakalahScopes: ['orphan', 'rent'], determination: { status: 'eligible', reason: null, validFrom: '2026-12-01T00:00:00Z', validTo: null, expired: false } }),
     person(P2, { nameAr: 'عمر', nameEn: 'Omar', determination: { status: 'eligible', reason: null, validFrom: '2026-12-01T00:00:00Z', validTo: '2026-01-01T00:00:00Z', expired: true } }),
@@ -29,9 +29,9 @@ const STAFF = ['dashboard', 'beneficiaries', 'records', 'records_edit', 'intake'
 const SHELL = ['/api/me', '/api/countries', '/api/notifications'];
 const screenCalls = (seen: Recorded[]) => seen.filter((r) => !SHELL.includes(r.path.split('?')[0]!));
 
-const row = (i: number, name: string) => ({ countryId: EG, receivedYtdUsd: '150.00', lastAssistanceOn: '2026-11-20', id: `b${i}000000-0000-4000-8000-000000000000`, refCode: `TP-EG-${String(i).padStart(5, '0')}`, head: { nameAr: name, nameEn: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null, approvedOn: null });
+const row = (i: number, name: string) => ({ countryId: EG, receivedYtdUsd: '150.00', lastAssistanceOn: '2026-11-20', id: `b${i}000000-0000-4000-8000-000000000000`, refCode: `TP-EG-${String(i).padStart(5, '0')}`, head: { nameAr: name, nameEn: null }, familyType: 'single_mother', dependents: 2, programs: [], zakat: 'needs_review', status: 'active', approvedAt: null, approvedOn: null, caseWorker: null as { id: string; nameEn: string; nameAr: string | null } | null });
 
-test('typing a name sends q, renders the rows in Arabic RTL, and the page costs four calls', async ({ page }) => {
+test('typing a name sends q, renders the rows in Arabic RTL, and the page costs five calls', async ({ page }) => {
   const seen = await mockApi(page, meWith(STAFF), {
     'GET /api/households': (r: Request) => ({ items: [new URL(r.url()).searchParams.get('q') ? row(1, 'أحمد علي') : row(2, 'سارة')], nextCursor: null }),
   });
@@ -39,8 +39,8 @@ test('typing a name sends q, renders the rows in Arabic RTL, and the page costs 
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { level: 1, name: 'المستفيدون' })).toBeVisible();
   await expect(page.getByText('سارة')).toBeVisible();
-  // the list, the people line with its total, the program names and the Needs review badge
-  expect(screenCalls(seen).map((r) => r.path).sort()).toEqual(['/api/households/summary', '/api/households?limit=10', '/api/programs?limit=200', '/api/review/counts']);
+  // the list, the people line with its total, the people of the Case worker filter, the program names and the Needs review badge
+  expect(screenCalls(seen).map((r) => r.path).sort()).toEqual(['/api/households/case-workers', '/api/households/summary', '/api/households?limit=10', '/api/programs?limit=200', '/api/review/counts']);
   expect(screenCalls(seen).filter((r) => !r.path.startsWith('/api/programs')).every((r) => r.headers['x-country-id'] === EG)).toBe(true);
 
   await page.getByLabel('بحث', { exact: true }).fill('احمد');
@@ -352,4 +352,65 @@ test('recording a wakalah sends scopes, consent method, wording version and onBe
   await expect.poll(() => seen.some((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)).toBe(true);
   const post = seen.find((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)!;
   expect(post.body).toEqual({ scopes: ['rent'], consentMethod: 'signature', wordingVersion: 'v0.1', onBehalfOf: [P2] });
+});
+
+// ---- The case worker: who follows a family up ----
+const AMINA = { id: 'c1111111-1111-4111-8111-111111111111', nameEn: 'Amina Rahman', nameAr: 'أمينة رحمن' };
+const LEFT = { id: 'c2222222-2222-4222-8222-222222222222', nameEn: 'Left Person', nameAr: null };
+const WORKERS = [{ ...AMINA, families: 1, eligible: true }, { ...LEFT, families: 12, eligible: false }];
+const APPROVER = [...STAFF, 'approve_applications'];
+
+test('a leaver\'s families: filtered from the Users link, all chosen at once and given to someone else', async ({ page }) => {
+  let moved = false;
+  const seen = await mockApi(page, meWith(APPROVER, 'en'), {
+    'GET /api/households': () => ({ items: [{ ...row(1, 'Mona'), caseWorker: moved ? AMINA : LEFT }], nextCursor: null }),
+    'GET /api/households/summary': { adults: 20, dependents: 30, total: 12 },
+    'GET /api/households/case-workers': () => (moved ? [{ ...AMINA, families: 13, eligible: true }] : WORKERS),
+    'POST /api/households/case-worker': () => { moved = true; return { changed: 12 }; },
+  });
+  await page.goto(`/beneficiaries?country=${EG}&worker=${LEFT.id}`);
+  await expect(page.getByLabel('Case worker', { exact: true })).toHaveValue(LEFT.id);
+  await expect(page.getByRole('row', { name: /Mona/ })).toContainText('Left Person');
+  await page.getByRole('button', { name: 'Choose all (12)' }).click();
+  await page.getByLabel('Assign to').selectOption({ label: 'Amina Rahman' });
+  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expect(page.getByText('Families reassigned: 12')).toBeVisible();
+  const call = seen.find((r) => r.method === 'POST')!;
+  expect(call.path).toBe('/api/households/case-worker');
+  expect(call.body).toEqual({ caseWorkerId: AMINA.id, allOf: LEFT.id, expected: 12 });
+  expect(call.headers['x-country-id']).toBe(EG);
+  await expect(page.getByRole('row', { name: /Mona/ })).toContainText('Amina Rahman');
+});
+
+test('chosen families stay chosen across pages; a refusal says why, in Arabic', async ({ page }) => {
+  await mockApi(page, meWith(APPROVER), {
+    'GET /api/households': (r: Request) => (new URL(r.url()).searchParams.get('cursor') ? { items: [row(2, 'نور')], nextCursor: null } : { items: [row(1, 'منى')], nextCursor: 'CUR1' }),
+    'GET /api/households/case-workers': WORKERS,
+  });
+  await page.route('**/api/households/case-worker', (r) => r.fulfill({ status: 422, json: { error: 'case_worker_not_eligible', message: 'English for logs', params: { name: 'أمينة رحمن' } } }));
+  await page.goto('/beneficiaries');
+  await page.getByRole('checkbox', { name: 'اختيار أسرة منى' }).check();
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await page.getByRole('checkbox', { name: 'اختيار أسرة نور' }).check();
+  await expect(page.getByText('الأسر المختارة: 2')).toBeVisible();
+  await page.getByLabel('إسناد إلى').selectOption({ label: 'أمينة رحمن' });
+  await page.getByRole('button', { name: 'إسناد', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('لا يمكن لـأمينة رحمن متابعة الأسر هنا');
+  await expect(page.getByText('الأسر المختارة: 2')).toBeVisible();
+});
+
+test('the profile names the case worker; only an approver can change it', async ({ page }) => {
+  const withWorker = { [`GET /api/households/${H1}`]: household({ caseWorkerId: AMINA.id, caseWorker: { ...AMINA, active: true } }) };
+  await openHousehold(page, meWith(STAFF, 'en'), withWorker);
+  await expect(page.getByTestId('case-worker')).toHaveText('Case worker: Amina Rahman');
+  await expect(page.getByRole('button', { name: 'Change', exact: true })).toHaveCount(0);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+  const seen = await openHousehold(page, meWith(APPROVER, 'en'), { ...withWorker, 'GET /api/households/case-workers': WORKERS, 'POST /api/households/case-worker': { changed: 1 } });
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  await expect(page.getByLabel('Assign to')).toBeFocused();
+  await page.getByLabel('Assign to').selectOption({ label: 'Nobody' });
+  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Change', exact: true })).toBeFocused();
+  expect(seen.find((r) => r.method === 'POST')!.body).toEqual({ caseWorkerId: null, families: [{ id: H1, from: AMINA.id }] });
 });

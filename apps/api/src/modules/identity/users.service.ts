@@ -68,6 +68,16 @@ function dutiesUnconfirmed(countryIds: string[]): ConflictException {
   });
 }
 
+/** Refused until the admin confirms: families would be left with a case worker who can no longer follow them up. */
+function holdsFamilies(countries: Array<{ countryId: string; families: number }>): ConflictException {
+  const count = countries.reduce((n, c) => n + c.families, 0);
+  return new ConflictException({
+    error: 'holds_families',
+    message: `This person is the case worker of families: ${count}. Reassign them, or deactivate now (confirmFamilies) and reassign later. A Country Manager or System Admin can do it.`,
+    params: { count, countries },
+  });
+}
+
 const accessChanged = () => new ConflictException({
   error: 'access_changed',
   message: "This person's access was changed after you opened the form, so nothing was saved. Check what they have now, then make your change again.",
@@ -428,9 +438,15 @@ export class UsersService {
   deactivate(ctx: RequestCtx, userId: string, input: DeactivateInput): Promise<{ ok: true }> {
     if (userId === ctx.userId) throw new ConflictException('you cannot deactivate yourself');
     return withTx(ctx, async (tx) => {
-      const cur = await sql<{ deactivated_at: Date | null }>`select deactivated_at from users where id = ${userId}`.execute(tx);
+      // locked first: families being given to them at this moment are counted below (CaseWorkersService.assign holds the row)
+      const cur = await sql<{ deactivated_at: Date | null }>`select deactivated_at from users where id = ${userId} for no key update`.execute(tx);
       if (!cur.rows[0]) throw new NotFoundException('user not found');
       if (cur.rows[0].deactivated_at) return { ok: true } as const; // already deactivated: nothing to audit
+      if (!input.confirmFamilies) {
+        const held = (await sql<{ countryId: string; families: number }>`
+          select country_id as "countryId", count(*)::int as families from households where case_worker_id = ${userId}::uuid group by country_id order by country_id`.execute(tx)).rows;
+        if (held.length) throw holdsFamilies(held);
+      }
       const before = await countActiveAdmins(tx);
       await sql`update users set deactivated_at = now() where id = ${userId}`.execute(tx);
       const after = await countActiveAdmins(tx);

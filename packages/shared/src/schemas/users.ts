@@ -55,7 +55,8 @@ export type OverrideInput = z.output<typeof OverrideSchema>;
 export const GrantSystemAdminSchema = z.object({ confirmDuties: confirmDutiesSchema, reason: optionalReasonSchema });
 export type GrantSystemAdminInput = z.output<typeof GrantSystemAdminSchema>;
 
-export const DeactivateSchema = z.object({ reason: optionalReasonSchema });
+/** `confirmFamilies`: the admin has seen how many families this person is the case worker of, and deactivates anyway. */
+export const DeactivateSchema = z.object({ reason: optionalReasonSchema, confirmFamilies: z.boolean().optional() });
 export type DeactivateInput = z.output<typeof DeactivateSchema>;
 
 /**

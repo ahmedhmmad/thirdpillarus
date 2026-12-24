@@ -1,13 +1,14 @@
 import { Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  effectivePermissions, Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type PermissionOverride, type Role, type EmergencyEditInput, type UpdateDistributionInput,
+  Money, type CreateDistributionInput, type FundingInput, type Page, type PageQuery, type EmergencyEditInput, type UpdateDistributionInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { FILE_STORE, type FileStore } from '../families/file-store';
 import { collectionFileLinks, type AttachmentKind, type CollectionFileLinks } from './collection-files';
+import { staffWith } from '../identity/staff-with';
 import { OutboxService } from '../messaging/outbox.service';
 import { DistributionError } from './distributions.errors';
 import { queueReminders, rescheduleReminders } from './reminders';
@@ -380,14 +381,7 @@ export class DistributionsService {
   }
 
   private async eligibleStaff(tx: Kysely<DB>, countryId: string): Promise<StaffView[]> {
-    return (await sql<{ id: string; name_en: string; roles: Role[]; changes: PermissionOverride[] }>`
-      select u.id, u.name_en, array_agg(r.role) as roles,
-        coalesce((select jsonb_agg(jsonb_build_object('permission', o.permission, 'effect', o.effect)) from user_permission_overrides o
-          where o.user_id = u.id and o.country_id = ${countryId}::uuid), '[]') as changes
-      from users u join user_country_roles r on r.user_id = u.id
-      where r.country_id = ${countryId}::uuid and u.deactivated_at is null group by u.id, u.name_en order by u.name_en, u.id`.execute(tx)).rows
-      .filter((u) => effectivePermissions(u.roles, u.changes).includes('distributions'))
-      .map((u) => ({ id: u.id, name: u.name_en }));
+    return (await staffWith(tx, countryId, 'distributions')).map((u) => ({ id: u.id, name: u.nameEn }));
   }
 
   get(ctx: RequestCtx, countryId: string, id: string): Promise<DistributionView> {

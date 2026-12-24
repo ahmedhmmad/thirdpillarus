@@ -58,6 +58,18 @@
   },
   "errors_batch_not_found": "This migration batch was not found in the countries you can open. Reload the list and try again.",
   "errors_cancel_collected": "Aid was already handed over in this distribution, so it cannot be cancelled or set back to pending. Close it instead; families who have not collected can be added to a new distribution.",
+  "errors_case_worker_changed": "Someone else changed the case worker meanwhile (families: {count}), so nothing was saved. Reload and try again.",
+  "@errors_case_worker_changed": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "errors_case_worker_not_eligible": "{name} cannot follow up families here: the account is closed, or it lacks permission to edit family records in this country. Choose someone else, or ask a System Admin to give the permission.",
+  "@errors_case_worker_not_eligible": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "errors_client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
   "@errors_client_mismatch": {
     "placeholders": {
@@ -241,6 +253,7 @@
       "max": {}
     }
   },
+  "errors_families_not_found": "Some of these families are not in this country, so nothing was changed. Reload the list and choose again.",
   "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
   "errors_field_assistance_conflict": "Aid with this number was already recorded with other details, so this record was not saved and the first one stands. Ask a Country Manager to compare the two.",
   "errors_field_distribution_over": "This distribution is closed, cancelled or past its last day, so its hub and supervisor PINs can no longer be changed. Ask a Country Manager to reopen it or give it a later last day if work continues.",
@@ -300,6 +313,12 @@
   "@errors_holder_needed": {
     "placeholders": {
       "householdRef": {}
+    }
+  },
+  "errors_holds_families": "This person is the case worker of families: {count}. Reassign them, or deactivate now and reassign later. A Country Manager or System Admin can do it.",
+  "@errors_holds_families": {
+    "placeholders": {
+      "count": {}
     }
   },
   "errors_household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
@@ -717,6 +736,7 @@
     }
   },
   "errors_twilio_unreachable": "Twilio could not be reached to check these credentials, so nothing was saved and the current settings are unchanged. Try again in a few minutes.",
+  "errors_user_not_found": "This person was not found, so nothing was changed. Reload the page and choose again. If they are still missing, ask a System Admin.",
   "errors_version_expired": "This earlier set of credentials was activated at {activatedAt} and is too old to restore: the secure store keeps only the latest 100 versions of each secret. Enter the credentials again instead.",
   "@errors_version_expired": {
     "placeholders": {

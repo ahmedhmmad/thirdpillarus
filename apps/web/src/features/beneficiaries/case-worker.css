@@ -1,0 +1,3 @@
+/* "Assign to": on the beneficiaries list and on the family profile. Tokens only. */
+.cw-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-inline-size: 0; }
+.cw-form > select { inline-size: 16rem; max-inline-size: 100%; }

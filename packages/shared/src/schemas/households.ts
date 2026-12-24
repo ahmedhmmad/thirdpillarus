@@ -7,12 +7,16 @@ import { normalizePhone } from '../phone';
 export const INTAKE_SOURCES = ['staff', 'import'] as const;
 export const MARITAL_STATUSES = ['single', 'married', 'divorced', 'widowed'] as const;
 
-/** Query of GET /api/households. `zakat` filters on the head's current outcome; `programId` matches current enrollments (active or waiting list). */
+/**
+ * Query of GET /api/households. `zakat` filters on the head's current outcome; `programId` matches current enrollments (active or
+ * waiting list); `worker` on the case worker: one person's id, the reader's own families (`me`), or families nobody follows up (`nobody`).
+ */
 export const HouseholdListQuerySchema = z.object({
   status: z.enum(HOUSEHOLD_STATUSES).optional(),
   zakat: z.string().trim().min(1).max(50).optional(),
   programId: uuidSchema.optional(),
   source: z.enum(HOUSEHOLD_INTAKE_SOURCES).optional(),
+  worker: z.union([z.enum(['me', 'nobody']), uuidSchema]).optional(),
   q: z.string().trim().max(200).optional(),
 });
 export type HouseholdListQuery = z.output<typeof HouseholdListQuerySchema>;
@@ -29,6 +33,26 @@ export const CountryIdsQuerySchema = z.preprocess(
 /** GET /api/households/summary: people on record in the countries, and how many families match the list's filter. */
 export const HouseholdSummarySchema = z.object({ adults: z.number().int(), dependents: z.number().int(), total: z.number().int() });
 export type HouseholdSummary = z.output<typeof HouseholdSummarySchema>;
+
+/** GET /api/households/case-workers: who can follow families up in these countries, and everyone still holding some (`eligible: false` when they no longer can). */
+export const CaseWorkerOptionSchema = z.object({ id: uuidSchema, nameEn: z.string(), nameAr: z.string().nullable(), families: z.number().int(), eligible: z.boolean() });
+export type CaseWorkerOption = z.output<typeof CaseWorkerOptionSchema>;
+
+/** The most families one POST /api/households/case-worker may name; `allOf` has no such limit. */
+export const ASSIGN_FAMILIES_MAX = 200;
+/**
+ * POST /api/households/case-worker: gives families of one country to a case worker (null = nobody). Either the chosen families, each with
+ * the case worker the sender saw (`from`), or every family of one person (`allOf`, null = nobody's) with the number the sender saw.
+ */
+export const AssignCaseWorkerSchema = z.union([
+  z.object({
+    caseWorkerId: uuidSchema.nullable(),
+    families: z.array(z.object({ id: uuidSchema, from: uuidSchema.nullable() }).strict()).min(1).max(ASSIGN_FAMILIES_MAX)
+      .refine((f) => new Set(f.map((x) => x.id.toLowerCase())).size === f.length, { message: 'Send each family once.' }),
+  }).strict(),
+  z.object({ caseWorkerId: uuidSchema.nullable(), allOf: uuidSchema.nullable(), expected: z.number().int().min(0) }).strict(),
+]);
+export type AssignCaseWorkerInput = z.output<typeof AssignCaseWorkerSchema>;
 
 const name = z.string().trim().min(1).max(200);
 /** '' and null clear a value. */

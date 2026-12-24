@@ -164,7 +164,7 @@ describe('beneficiaries list, search and household records', () => {
       await h.admin(`update persons set deceased = true where household_id = $1 and name_en = 'Gone'`, [r.householdId]);
       const res = await list(worker, '?q=TP-GZ-91002').expect(200);
       expect(res.body.items).toEqual([
-        { id: r.householdId, countryId: gz, refCode: 'TP-GZ-91002', head: { nameAr: 'نور الهدى', nameEn: 'Nour' }, familyType: 'two_parents', dependents: 1, programs: [], zakat: null, status: 'active', approvedAt: null, approvedOn: null, receivedYtdUsd: '0.00', lastAssistanceOn: null },
+        { id: r.householdId, countryId: gz, refCode: 'TP-GZ-91002', head: { nameAr: 'نور الهدى', nameEn: 'Nour' }, familyType: 'two_parents', dependents: 1, programs: [], zakat: null, status: 'active', caseWorker: null, approvedAt: null, approvedOn: null, receivedYtdUsd: '0.00', lastAssistanceOn: null },
       ]);
     });
 

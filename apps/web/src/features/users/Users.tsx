@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { roleName } from '../../i18n/role-name';
 import { ROLES, type Role } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
@@ -251,6 +252,11 @@ function Manage({ user, countries, onClose }: { user: UserRow; countries: Countr
   const [adminDuties, setAdminDuties] = useState<string[]>([]);
   const [dutiesOk, setDutiesOk] = useState(false);
   const [confirmCred, setConfirmCred] = useState(false);
+  /** The families this person is the case worker of (the server's answer to Deactivate), until the admin decides. */
+  const [held, setHeld] = useState<{ count: number; countries: Array<{ countryId: string; families: number }> } | null>(null);
+  // The question comes after a wait, in place of the button pressed: it takes the focus, so it is read out.
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (held) question.current?.focus(); }, [held]);
   // Whether the person has not signed in yet decides Resend invite or Reset password. Not for a user without a native sign-in.
   const status = useQuery({ queryKey: ['users', user.id, 'sign-in-status'], queryFn: () => api<{ applicable: boolean; firstSignInPending: boolean }>(`${base}/sign-in-status`) });
   const pending = status.data?.applicable ? status.data.firstSignInPending : null;
@@ -289,6 +295,18 @@ function Manage({ user, countries, onClose }: { user: UserRow; countries: Countr
   const resetMfa = async () => {
     await api(`${base}/mfa-reset`, { json: { reason } });
     return t('users.resetMfaDone');
+  };
+  const deactivate = async (confirmFamilies: boolean) => {
+    try {
+      await api(`${base}/deactivate`, { json: { reason, ...(confirmFamilies ? { confirmFamilies } : {}) } });
+      return undefined;
+    } catch (e) {
+      // Their families would be left with nobody to follow them up: ask first, instead of failing.
+      const body = e instanceof ApiError ? (e.body as { error?: string; params?: NonNullable<typeof held> } | null) : null;
+      if (body?.error !== 'holds_families' || !body.params) throw e;
+      setHeld(body.params);
+      return '';
+    }
   };
   return (
     <div className="manage">
@@ -335,8 +353,18 @@ function Manage({ user, countries, onClose }: { user: UserRow; countries: Countr
       )}
       </div>
 
-      {!user.deactivatedAt && (
-        <div className="us-actions"><button type="button" className="danger" onClick={() => guarded(() => api(`${base}/deactivate`, { json: { reason } }))}>{t('users.deactivate')}</button></div>
+      {!user.deactivatedAt && !held && (
+        <div className="us-actions"><button type="button" className="danger" disabled={run.isPending} onClick={() => guarded(() => deactivate(false))}>{t('users.deactivate')}</button></div>
+      )}
+      {!user.deactivatedAt && held && (
+        <div ref={question} tabIndex={-1} role="group" aria-labelledby={`held-q-${user.id}`} className="us-confirm">
+          <p id={`held-q-${user.id}`} className="us-hint">{t('users.holdsFamilies', { count: held.count })}</p>
+          {held.countries.map((c) => <Link key={c.countryId} to={`/beneficiaries?country=${c.countryId}&worker=${user.id}`}>{t('users.reassignIn', { country: cname(c.countryId) })}</Link>)}
+          <div className="us-actions">
+            <button type="button" className="danger" disabled={run.isPending} onClick={() => { setHeld(null); guarded(() => deactivate(true)); }}>{t('users.deactivateAnyway')}</button>
+            <button type="button" onClick={() => setHeld(null)}>{t('common.cancel')}</button>
+          </div>
+        </div>
       )}
       {run.isError && <Notice kind="error">{t(userErrorKey(run.error))}</Notice>}
       {done && !run.isError && <Notice kind="ok">{done}</Notice>}
