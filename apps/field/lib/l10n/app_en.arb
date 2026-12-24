@@ -153,7 +153,7 @@
       "ownerName": {}
     }
   },
-  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent after a normal sign-in. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+  "errors_device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
   "errors_device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
   "@errors_device_scope": {
     "placeholders": {
@@ -569,7 +569,7 @@
       "program": {}
     }
   },
-  "errors_program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
+  "errors_program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day. If the family is on the waiting list, a Country Manager or System Admin can press \"Review again\" on the family profile.",
   "errors_program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
   "@errors_program_fit_incomplete": {
     "placeholders": {

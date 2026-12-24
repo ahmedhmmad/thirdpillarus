@@ -103,6 +103,7 @@
     "language": "Language",
     "inviteButton": "Invite",
     "invited": "Invitation sent.",
+    "inviteDone": "Invitation sent. {email} will get a temporary password by email (it may land in spam) and must choose a new password at first sign-in. The temporary password expires after 3 days.",
     "name": "Name",
     "roles": "Roles",
     "status": "Status",
@@ -125,7 +126,7 @@
     "generate": "Generate",
     "createButton": "Create user",
     "weakPassword": "The password does not meet the policy: at least 12 characters, with an upper-case and a lower-case letter, a digit and a symbol.",
-    "exists": "A user with this email already exists.",
+    "exists": "A user with this email already exists. Find them in the users list; if they have not signed in yet, open Edit and press Resend invite.",
     "created": "User created",
     "passwordOnce": "Temporary password (shown only once)",
     "copy": "Copy",
@@ -256,6 +257,7 @@
       "signInPending": "This person has not signed in yet, so there is no password to reset. Use Resend invite instead.",
       "cannotResetOwn": "You cannot reset your own password here. Change it under Account settings.",
       "userDeactivated": "This user is deactivated, so their password cannot be reset or their invite resent. A System Admin must reactivate them first.",
+      "inviteNotSent": "The invitation email could not be sent, so the person was not added. Check the email address and try again. If it keeps failing, use Create user and give them the temporary password yourself.",
       "idpUnavailable": "The sign-in service did not answer, so nothing was changed. Try again in a few minutes; if it keeps failing, tell the system administrator."
     }
   },
@@ -585,7 +587,19 @@
     "scope": "Applies to",
     "global": "All countries (global)",
     "priceLabelSilver": "Price per {unit}",
-    "usdPerGramSilver": "USD per gram"
+    "usdPerGramSilver": "USD per gram",
+    "reasonFor": "Reason for the change: {name}",
+    "reasonRatio": "Reason for the unusual gold to silver ratio",
+    "nothingToConfirm": "Nothing was confirmed: no saved rates are waiting for {date} ({scope}). Save the rates first, or check the date and what they apply to.",
+    "err": {
+      "large_change": "{name} changed by {percent}% since {since}. A change of more than 10% needs a written reason. Check the rate; if it is right, write the reason below and confirm again.",
+      "ratio_warning": "Gold is {ratio} times the price of silver, which is unusual (normally 50 to 110). Check both prices; if they are right, write the reason below and confirm again.",
+      "ratio_blocked": "Gold is {ratio} times the price of silver. Outside 30 to 150 the day cannot be confirmed, even with a reason. Correct the wrong price, save it, then confirm again.",
+      "out_of_range": "{name} is {value} USD per gram, outside the accepted range ({min} to {max}). Check the price, unit, karat and currency, save the right price, then confirm again.",
+      "metal_missing": "{name} has no price for this day. Gold and silver are confirmed together: save its price, then confirm again.",
+      "missing_fx": "There is no confirmed {name} rate to convert this price. Save and confirm the {name} rate first, or enter the price in US dollars.",
+      "invalid_rate": "The price was not accepted. Enter a number greater than zero with at most 10 decimals."
+    }
   },
   "audit": {
     "title": "Audit log",
@@ -990,7 +1004,10 @@
     "newDistribution": "New distribution for this program",
     "searchLabel": "Search beneficiaries",
     "search": "Search name, ID or phone",
-    "noMatch": "No family matches. Clear the search or choose another status."
+    "noMatch": "No family matches. Clear the search or choose another status.",
+    "enrol": "Enrol now",
+    "enrolConfirm": "Enrol {name} in {program}? This cannot be undone here.",
+    "openFit": "Open Program fit"
   },
   "beneficiaries": {
     "tags": {
@@ -1411,6 +1428,18 @@
     "programs": "Programs (required)",
     "programsHelp": "Choose one or more programs.",
     "placesFull": "{program} has {slots, plural, one {# place} other {# places}} in this country and {active, plural, one {# family is} other {# families are}} already active. You can still approve; to change the places, ask a System Admin.",
+    "waitingFamily": {
+      "text": "This family is on the waiting list. A Country Manager or System Admin who did not register the family can review it again.",
+      "again": "Review again",
+      "help": "The application returns to Needs review, where you approve it, keep it waiting or deny it."
+    },
+    "dup": {
+      "title": "This family may already be registered",
+      "help": "Compare the records before you decide. If it is the same family, choose Deny with the reason \"{reason}\".",
+      "failed": "We could not check whether this family is already registered. Close this panel and open it again, or search for the family in All beneficiaries before you decide.",
+      "checking": "Checking whether this family is already registered…",
+      "newTab": "opens in a new tab"
+    },
     "programsUnavailable": "The program list is not available to your role, so approval cannot be completed here. Ask a system administrator.",
     "meetingTitle": "Assessment Meeting",
     "meetingDate": "Date of Assessment Meeting",
@@ -1528,6 +1557,8 @@
       "wrong_kind": "This item is decided in a different way.",
       "message_problem_not_open": "Someone already closed this item. Reload the list.",
       "not_active": "This family is no longer active, so it cannot join a program. Reload the list.",
+      "not_on_waiting_list": "This family is no longer on the waiting list. Reload the page. If its application is open again, a Country Manager or System Admin decides it in Needs review.",
+      "not_waiting_for_program": "This family is no longer waiting for this program. Reload the list; a Country Manager or System Admin may have enrolled it already.",
       "already_enrolled": "This family is already in the program or on its waiting list. Reload the list.",
       "suggestion_needs_details": "This program asks for the children or the cash details first. Intake staff fill them in at Program fit, then an approver approves it here.",
       "person_not_in_family": "Choose a living member of this family. Reload the page if the family has changed.",
@@ -2484,7 +2515,7 @@
     "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
     "program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
     "program_fit_not_open": "This family is already approved, so only programs it matches in the nightly check can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, no longer matches, or is not part of the nightly check because its rules use medical answers or it is open to every family. Reload the page to see where it stands.",
-    "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.",
+    "program_fit_closed": "Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day. If the family is on the waiting list, a Country Manager or System Admin can press \"Review again\" on the family profile.",
     "program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
     "program_fit_changed": "The programs sent from program fit changed after you opened this page, so nothing was decided. Reload the page and decide again.",
     "rule_medical_forbidden": "This rule uses medical answers (conditions, evacuation or urgency), so saving it or switching it on needs Medical access; otherwise the tag would reveal medical answers. Ask a user with Medical access to save it, or remove the medical conditions.",
@@ -2668,7 +2699,7 @@
     "app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
     "client_mismatch": "This sign-in belongs to the {expected} app, not the app you are using, so it was refused. Sign in again from this app.",
     "device_not_registered": "This phone is not registered for field work. Sign in on the phone while it is online, so it can be registered, then try again.",
-    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it can still be sent after a normal sign-in. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
+    "device_revoked": "This phone was removed from field work by an administrator, so it cannot download or load anything. Anything already recorded on it is sent for review by itself when the phone is online, and then its saved data is deleted. A Country Manager or System Admin can revoke or wipe phones but cannot restore this one: to keep working, use another phone, or reinstall the app so it registers as a new phone.",
     "device_wipe": "This phone was ordered wiped by an administrator. Its saved data will be deleted once the phone is online. Ask a Country Manager or System Admin if you think this is a mistake.",
     "device_other_user": "This phone is already registered to {ownerName}, so it cannot be used by another account. A Country Manager or System Admin can revoke it from {ownerName}'s devices; after that, reinstall the app on it so it registers as a new phone, or use another phone.",
     "device_scope": "This account may not manage the devices of that user. Ask a {needsRole} of one of their countries, or a System Admin, to do it.",
@@ -5354,6 +5385,9 @@
     "inReview": "In Needs review",
     "viewOnly": "View only. People with the Intake permission decide here, usually a Case Worker or a Country Manager. Ask one of them about this family.",
     "nothingOpen": "This family is approved, and it has no program match to answer now.",
+    "waitingFamily": "This family is on the waiting list, so program fit cannot change now. A Country Manager or System Admin can press \"Review again\" on the family profile; then intake staff can change it.",
+    "detailsWaiting": "This family is waiting for a program that asks for more details. Choose Confirm, fill them in and save. Then a Country Manager or System Admin enrols the family under By program.",
+    "noKidsWaiting": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile; until then the family stays on the waiting list.",
     "locked": "Programs with grey buttons cannot be answered here. An approver denied them, the nightly check has not reached them yet, or it leaves them out because their rules use medical answers or they are open to every family.",
     "noKidsApproved": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or choose Not now.",
     "noKidsSuggested": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or ask an approver to deny the suggestion in Needs review."
