@@ -194,6 +194,8 @@ test.describe('a Country Manager who may register staff', () => {
     await page.goto('/countries');
     await page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link', { name: 'Users', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Invite a user' })).toBeVisible();
+    await expect(page.getByRole('tab')).toHaveCount(0); // no direct creation with a password
     await expect(page.getByLabel('Country', { exact: true }).getByRole('option')).toHaveText(['Gaza']);
     await expect(page.getByLabel('Role', { exact: true }).getByRole('option')).toHaveText(['Case worker', 'Intake only', 'View only']);
     await page.getByLabel('Email').fill('new@example.org');

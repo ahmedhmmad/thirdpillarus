@@ -18,7 +18,7 @@ type Action = { id: string; kind: 'revoke' | 'wipe' };
 
 /**
  * The phones a user signed in on (a mockup gap: the Users table and button classes only). Revoke and Order wipe each ask for a
- * reason first; the API records it in the audit log and refuses with `device_scope` for a user outside the caller's countries.
+ * reason first; the API records it in the audit log and refuses with `device_scope` for anyone but a System Admin.
  */
 export function DevicesTab({ userId }: { userId: string }) {
   const { t, i18n } = useTranslation();

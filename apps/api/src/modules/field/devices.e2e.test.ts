@@ -1,11 +1,12 @@
 import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startHarness } from '../../../test/harness';
 
 const VERSION = '1.0.0';
 
-/** Devices: registering, administering (System Admin, Country Manager within their countries), and what the field guard does with each state. */
+/** Devices: registering, administering (one's own phone, or a System Admin), and what the field guard does with each state. */
 describe('devices and the field guard', () => {
   let h: Awaited<ReturnType<typeof startHarness>>;
   let gz: string, eg: string;
@@ -63,24 +64,30 @@ describe('devices and the field guard', () => {
     expect(res.body.message).not.toMatch(/[a-z]+_[a-z]+ permission/);
   });
 
-  it('lets a Country Manager revoke a device of a user in their countries, and refuses one outside them', async () => {
-    const manager = await h.newUser([[gz, 'country_manager']]);
-    const mApi = bearer(await h.loginField(manager, id()));
+  it('lets a Country Manager revoke or wipe only their own phone: another person\'s, also in their country, is for a System Admin', async () => {
+    const manager = await phone([[gz, 'country_manager']]);
+    const mApi = manager.api;
     const gazaWorker = await phone([[gz, 'case_worker']]);
     const egyptWorker = await phone([[eg, 'case_worker']]);
-    const ok = await mApi.post(`/api/devices/${gazaWorker.deviceId}/revoke`, { reason: 'lost on the road' });
-    expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ id: gazaWorker.deviceId, revokeReason: 'lost on the road' });
-    expect(ok.body.revokedAt).toBeTruthy();
-    const no = await mApi.post(`/api/devices/${egyptWorker.deviceId}/revoke`, { reason: 'x' });
-    expect(no.status).toBe(403);
-    expect(no.body).toMatchObject({ error: 'device_scope', params: { needsRole: 'Country Manager' } });
-    expect((await mApi.get(`/api/users/${egyptWorker.u.id}/devices`)).status).toBe(403);
-    expect((await mApi.get(`/api/users/${gazaWorker.u.id}/devices`)).body.items[0].revokedAt).toBeTruthy();
+    for (const p of [gazaWorker, egyptWorker]) {
+      for (const r of [
+        await mApi.post(`/api/devices/${p.deviceId}/revoke`, { reason: 'x' }), await mApi.post(`/api/devices/${p.deviceId}/wipe`, { reason: 'x' }), await mApi.get(`/api/users/${p.u.id}/devices`),
+      ]) {
+        expect(r.status).toBe(403);
+        expect(r.body).toMatchObject({ error: 'device_scope', params: { needsRole: 'System Admin' } });
+        expect(r.body.message).not.toContain('Country Manager');
+      }
+      expect(await h.admin(`select revoked_at, wipe_requested_at from devices where id = $1`, [p.deviceId])).toEqual([{ revoked_at: null, wipe_requested_at: null }]);
+    }
+    expect((await mApi.get(`/api/users/${manager.u.id}/devices`)).body.items).toHaveLength(1);
     // a case worker cannot administer devices, and an unknown device is 404
     expect((await egyptWorker.api.post(`/api/devices/${gazaWorker.deviceId}/wipe`, { reason: 'x' })).status).toBe(403);
     expect((await mApi.post(`/api/devices/${id()}/revoke`, { reason: 'x' })).status).toBe(404);
     expect((await mApi.post(`/api/devices/${gazaWorker.deviceId}/revoke`, {})).status).toBe(422);
+    const own = await mApi.post(`/api/devices/${manager.deviceId}/revoke`, { reason: 'lost on the road' });
+    expect(own.status).toBe(200);
+    expect(own.body).toMatchObject({ id: manager.deviceId, revokeReason: 'lost on the road' });
+    expect(own.body.revokedAt).toBeTruthy();
   });
 
   it('lets a System Admin administer any device, and audits revoke and wipe with their reasons', async () => {
@@ -270,6 +277,148 @@ describe('devices and the field guard', () => {
       } finally {
         await c.end();
       }
+    });
+  });
+
+  describe('a country lock reaches a phone whose sign-in is over', () => {
+    type Phone = Awaited<ReturnType<typeof phone>>;
+    let wb: string, programId: string;
+    let lock: (on: boolean) => Promise<void>;
+    beforeAll(async () => {
+      wb = h.country('WB');
+      programId = (await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,'برنامج','Program',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]))[0]!.id;
+      const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+      lock = async (on) => { await h.post(`/api/countries/${wb}/${on ? 'lock' : 'unlock'}`, admin, on ? { reason: 'drill' } : {}).expect(201); };
+    });
+    const locked = async (run: () => Promise<void>) => {
+      await lock(true);
+      try { await run(); } finally { await lock(false); }
+    };
+    /** A list of `country` that this phone downloaded. */
+    const downloaded = async (p: Phone, country: string) => {
+      const l = (await h.admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [country]))[0]!.id;
+      const d = (await h.admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, status, date, location_id, fund_rule, funding_source, unit, currency)
+        values ($1,$2,$3,'Cash','pending',current_date,$4,'zakat_and_sadaqah','pool','household','ILS') returning id`, [country, `DV-${randomUUID().slice(0, 8)}`, programId, l]))[0]!.id;
+      await h.admin(`insert into field_packages (distribution_id, country_id, device_id, user_id, chunk_count) values ($1,$2,$3,$4,0)`, [d, country, p.deviceId, p.u.id]);
+      return d;
+    };
+    const path = (d: string) => `/api/field/distributions/${d}/changes`;
+    const changes = (p: { api: Phone['api'] }, d: string, country = wb) => p.api.get(path(d)).set('x-country-id', country);
+    const config = async (p: Phone) => { const r = await p.api.get('/api/field/config').set('Accept-Language', 'en'); return [r.status, r.body.error, r.body.params?.countryName]; };
+    const openSessions = async (p: Phone) => (await h.admin(`select 1 from sessions where device_id = $1 and ended_at is null`, [p.deviceId])).length;
+    const age = (p: Phone) => h.admin(`update sessions set created_at = created_at - interval '3 days', last_seen_at = last_seen_at - interval '3 days' where device_id = $1`, [p.deviceId]);
+    const LOCKED = [423, 'country_locked', 'West Bank'];
+
+    /** The phone hears "delete" and the country's name; its sign-in stays over. */
+    const hears = async (p: Phone, d: string) => {
+      const r = await changes(p, d);
+      expect(r.status).toBe(200);
+      expect(r.body).toMatchObject({ wipe: 'distribution', wipeReason: 'lockdown' });
+      expect(r.body.distribution).toBeUndefined();
+      expect(await config(p)).toEqual(LOCKED);
+      expect((await p.api.get('/api/me')).status).toBe(401);
+      expect(await openSessions(p)).toBe(0);
+    };
+
+    it('when the person\'s only country is locked; the online handover stays 401, so the phone saves it', async () => {
+      const p = await phone([[wb, 'case_worker']]);
+      const d = await downloaded(p, wb);
+      await locked(async () => {
+        await hears(p, d);
+        expect((await p.api.post(`/api/distributions/${d}/collections`).set('x-country-id', wb)).status).toBe(401);
+        const seen = await h.admin(`select last_seen_at from sessions where device_id = $1`, [p.deviceId]);
+        await hears(p, d);
+        expect(await h.admin(`select last_seen_at from sessions where device_id = $1`, [p.deviceId])).toEqual(seen);
+        const ar = await p.api.get('/api/field/config').set('Accept-Language', 'ar');
+        expect(ar.body.params.countryName).toBe((await h.admin<{ name_ar: string }>(`select name_ar from countries where id = $1`, [wb]))[0]!.name_ar);
+      });
+      // after unlocking the old sign-in opens nothing, and a new one works
+      expect((await changes(p, d)).status).toBe(401);
+      expect((await config(p))[0]).toBe(401);
+      const again = bearer(await h.loginField(p.u, p.deviceId), p.deviceId);
+      expect((await again.get('/api/field/config')).status).toBe(200);
+    });
+
+    it('when the sign-in expired, the person was deactivated, or may unlock the country on the web', async () => {
+      const [old, left] = [await phone([[wb, 'case_worker']]), await phone([[wb, 'case_worker']])];
+      const manager = await phone([[wb, 'country_manager']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'country_lock','grant')`, [manager.u.id, wb]);
+      const web = await h.login(manager.u);
+      const lists = [await downloaded(old, wb), await downloaded(left, wb), await downloaded(manager, wb)] as const;
+      await age(old);
+      await h.admin(`update users set deactivated_at = now() where id = $1`, [left.u.id]);
+      await lock(true);
+      try {
+        await hears(old, lists[0]);
+        await hears(left, lists[1]);
+        await hears(manager, lists[2]);
+      } finally {
+        await h.post(`/api/countries/${wb}/unlock`, web, {}).expect(201);
+      }
+    });
+
+    it('an expired sign-in of someone with two countries hears it for the locked one only', async () => {
+      const p = await phone([[wb, 'case_worker'], [gz, 'case_worker']]);
+      const [d, open] = [await downloaded(p, wb), await downloaded(p, gz)];
+      await age(p);
+      await locked(async () => {
+        await hears(p, d);
+        expect((await changes(p, open, gz)).status).toBe(401);
+        expect((await p.api.get('/api/field/config').set('x-country-id', gz)).status).toBe(401);
+        expect((await changes(p, open)).status).toBe(404); // the open country's list, asked for as the locked one's
+      });
+    });
+
+    it('nothing downloaded there, a stranger\'s token or phone, or the token in a cookie: refused without a country name', async () => {
+      const none = await phone([[wb, 'case_worker']]);
+      const p = await phone([[wb, 'case_worker']]);
+      const d = await downloaded(p, wb);
+      const thief = bearer(await h.loginField(await h.newUser([[wb, 'case_worker']]), p.deviceId), p.deviceId);
+      await locked(async () => {
+        const tries = [
+          none.api.get('/api/field/config'), changes(none, d), thief.get('/api/field/config'), changes({ api: thief }, d),
+          bearer('no-such-token', p.deviceId).get('/api/field/config'), bearer(p.token, none.deviceId).get('/api/field/config'), bearer(p.token).get('/api/field/config'),
+          bearer(p.token, none.deviceId).post('/api/field/sync', {}),
+          h.get('/api/field/config', { session: p.token, csrf: '' }).set('X-Device-Id', p.deviceId).set('X-App-Version', VERSION),
+        ];
+        for (const [i, t] of tries.entries()) {
+          const r = await t;
+          expect(r.status, String(i)).toBe(401);
+          expect(JSON.stringify(r.body), String(i)).not.toContain('West Bank');
+        }
+        await hears(p, d);
+      });
+    });
+
+    it('it opens nothing else', async () => {
+      const p = await phone([[wb, 'country_manager']]);
+      const d = await downloaded(p, wb);
+      await locked(async () => {
+        const pack = randomUUID();
+        for (const url of ['/api/field/distributions', `/api/field/packages/${pack}/chunks/0`]) {
+          expect([(await p.api.get(url).set('x-country-id', wb)).status, url]).toEqual([423, url]);
+        }
+        for (const url of [`/api/field/distributions/${d}/package`, `/api/field/packages/${pack}/complete`, `/api/field/distributions/${d}/supervisor-pin`, '/api/field/devices/wiped']) {
+          expect([(await p.api.post(url).set('x-country-id', wb)).status, url]).toEqual([423, url]);
+        }
+        expect((await p.api.post('/api/field/devices', reg(p.deviceId))).status).toBe(423);
+        for (const url of ['/api/households', `/api/distributions/${d}`, `/api/users/${p.u.id}/devices`]) {
+          expect([(await p.api.get(url).set('x-country-id', wb)).status, url]).toEqual([401, url]);
+        }
+        expect(await h.admin(`select wiped_at from devices where id = $1`, [p.deviceId])).toEqual([{ wiped_at: null }]);
+      });
+    });
+
+    it('a phone that was revoked or ordered wiped still hears that order', async () => {
+      const aApi = bearer(await h.loginField(await h.newUser([[gz, 'system_admin']]), id()));
+      const [revoked, wiped] = [await phone([[wb, 'case_worker']]), await phone([[wb, 'case_worker']])];
+      const lists = [await downloaded(revoked, wb), await downloaded(wiped, wb)] as const;
+      await locked(async () => {
+        expect((await aApi.post(`/api/devices/${revoked.deviceId}/revoke`, { reason: 'lost' })).status).toBe(200);
+        expect((await aApi.post(`/api/devices/${wiped.deviceId}/wipe`, { reason: 'lost' })).status).toBe(200);
+        for (const r of [await revoked.api.get('/api/field/config'), await changes(revoked, lists[0])]) expect([r.status, r.body.error]).toEqual([403, 'device_revoked']);
+        for (const r of [await wiped.api.get('/api/field/config'), await changes(wiped, lists[1])]) expect([r.status, r.body.error]).toEqual([410, 'device_wipe']);
+      });
     });
   });
 

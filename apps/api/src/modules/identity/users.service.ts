@@ -128,6 +128,11 @@ const staffCountryNotAllowed = () => new ForbiddenException({
   message: 'You cannot register staff in this country. Choose one where a System Admin gave you this permission, or ask them for it.',
   params: {},
 });
+const staffInviteOnly = () => new ForbiddenException({
+  error: 'staff_invite_only',
+  message: 'You cannot create an account with a temporary password, so nothing was created. Invite the person by email instead, or ask a System Admin to create the account.',
+  params: {},
+});
 const staffCannotGrant = () => new ForbiddenException({
   error: 'staff_cannot_grant', message: 'You can take permissions away, not give them. Ask a System Admin.', params: {},
 });
@@ -204,7 +209,7 @@ export class UsersService {
           return;
         }
       } catch (e) {
-        throw this.inviteNotSent(e);
+        throw this.inviteNotSent(ctx, e);
       }
       // A left-over identity that already has its own password: Cognito cannot resend, and the link is enough.
       await this.mailer.sendInvite(tx, { userId: u.id, email: input.email, locale: input.locale });
@@ -218,6 +223,7 @@ export class UsersService {
    * goes only to the identity provider: it is not stored, audited, logged or returned.
    */
   async create(ctx: RequestCtx, input: CreateUserInput): Promise<UserRow> {
+    if (!ctx.managesUsers) throw staffInviteOnly(); // whoever only registers staff must never know a password
     const pw = TemporaryPasswordSchema.safeParse(input.temporaryPassword);
     if (!pw.success) throw new WeakPasswordException(pw.error.issues.map((i) => i.message));
     const { grants, combined } = await this.checkGrants(ctx, input.roles, input.systemAdmin, input.confirmDuties);
@@ -229,7 +235,7 @@ export class UsersService {
   private async checkGrants(ctx: RequestCtx, roles: RoleGrant[], systemAdmin: boolean, confirmDuties: boolean | undefined): Promise<{ grants: RoleGrant[]; combined: string[] }> {
     const grants = [...new Map(roles.map((r) => [`${r.countryId}:${r.role}`, r])).values()];
     if (!ctx.managesUsers) {
-      if (systemAdmin || grants.some((g) => !(STAFF_ROLES as readonly Role[]).includes(g.role))) throw staffRoleNotAllowed();
+      if (grants.some((g) => !(STAFF_ROLES as readonly Role[]).includes(g.role))) throw staffRoleNotAllowed();
       if (!grants.length) throw new UnprocessableEntityException({ error: 'staff_role_required', message: 'Choose a country and a role for this person.', params: {} });
       const mine = (await withTx(ctx, (tx) => sql<{ ids: string[] }>`select app.staff_account_countries(${ctx.userId}::uuid) as ids`.execute(tx))).rows[0]!.ids;
       if (grants.some((g) => !mine.includes(g.countryId))) throw staffCountryNotAllowed();
@@ -695,11 +701,11 @@ export class UsersService {
     });
   }
 
-  private inviteNotSent(e: unknown): BadGatewayException {
+  private inviteNotSent(ctx: RequestCtx, e: unknown): BadGatewayException {
     this.log.error(`invitation email failed: ${(e as { name?: string }).name ?? 'error'}`); // name only, as above
     return new BadGatewayException({
       error: 'invite_not_sent',
-      message: 'The invitation email could not be sent, so the person was not added. Check the email address and try again, or use Create user and give them the temporary password yourself.',
+      message: `The invitation email could not be sent, so the person was not added. Check the email address and try again, or ${ctx.managesUsers ? 'use Create user and give them the temporary password yourself' : 'ask a System Admin to add them'}.`,
     });
   }
 

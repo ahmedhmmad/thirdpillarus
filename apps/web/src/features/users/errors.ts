@@ -16,6 +16,7 @@ const CODES: Record<string, string> = {
   permission_denied: 'users.err.needsAdmin',
   staff_role_not_allowed: 'users.err.staffRoleNotAllowed',
   staff_country_not_allowed: 'users.err.staffCountryNotAllowed',
+  staff_invite_only: 'users.err.staffInviteOnly',
   staff_role_required: 'users.err.staffRoleRequired',
   staff_cannot_grant: 'users.err.staffCannotGrant',
   identity_provider_unavailable: 'users.err.idpUnavailable',

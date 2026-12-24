@@ -40,8 +40,8 @@ const view = (r: Row): DeviceView => ({
   revokeReason: r.revoke_reason, wipeRequestedAt: iso(r.wipe_requested_at), wipeReason: r.wipe_reason, wipedAt: iso(r.wiped_at),
 });
 
-/** Who may manage devices: the owner (a lost or stolen phone), a System Admin, or a Country Manager of a country the user holds a role in (decided in the database, app.can_manage_device_user). */
-const NEEDS_ROLE = 'Country Manager';
+/** Who may manage devices: the owner (a lost or stolen phone), or a System Admin (decided in the database, app.can_manage_device_user). */
+const NEEDS_ROLE = 'System Admin';
 
 @Injectable()
 export class DevicesService {
@@ -53,7 +53,7 @@ export class DevicesService {
       const r = await sql<{ owner: string | null }>`select app.register_device(${input.deviceId}::uuid, ${input.platform}, ${input.model}, ${input.osVersion}, ${input.appVersion}) as owner`.execute(tx);
       const owner = r.rows[0]?.owner;
       if (owner) {
-        throw new FieldError('device_other_user', `This phone is already registered to ${owner}. They must be signed out and the phone removed from their devices first. Ask a Country Manager or System Admin to do that.`, { ownerName: owner });
+        throw new FieldError('device_other_user', `This phone is already registered to ${owner}. They must be signed out and the phone removed from their devices first. Ask a System Admin to do that.`, { ownerName: owner });
       }
       return this.one(tx, input.deviceId);
     });
@@ -67,7 +67,7 @@ export class DevicesService {
     return row ? { revoked: row.revoked, wipe: row.wipe, userId: row.user_id } : null;
   }
 
-  /** The devices of a user: their own, or those of a user the caller manages. */
+  /** The devices of a user: their own, or anyone's for a System Admin. */
   async list(ctx: RequestCtx, userId: string): Promise<DeviceView[]> {
     return withTx(ctx, async (tx) => {
       if (userId !== ctx.userId) await this.mustManage(tx, userId);
@@ -107,7 +107,7 @@ export class DevicesService {
   private async mustManage(tx: Kysely<DB>, userId: string): Promise<void> {
     const r = await sql<{ ok: boolean }>`select app.can_manage_device_user(${userId}::uuid) as ok`.execute(tx);
     if (!r.rows[0]?.ok) {
-      throw new FieldError('device_scope', `You cannot manage the devices of this user. Ask a ${NEEDS_ROLE} of one of their countries, or a System Admin, to do it.`, { needsRole: NEEDS_ROLE });
+      throw new FieldError('device_scope', `You cannot see, revoke or wipe another person's phones, so nothing was changed. Ask a ${NEEDS_ROLE} to do it.`, { needsRole: NEEDS_ROLE });
     }
   }
 

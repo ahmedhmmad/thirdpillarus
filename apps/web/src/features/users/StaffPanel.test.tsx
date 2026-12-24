@@ -29,7 +29,6 @@ async function setup(routes: Record<string, () => Reply> = {}, o: { lang?: 'en' 
     'GET /api/users': () => ({ body: { items: [{ id: 'u2', email: 'omar@example.org', nameEn: 'Omar', nameAr: null, locale: 'en', deactivatedAt: o.deactivatedAt ?? null, access: [{ countryId: GZ, roles: ['case_worker'], permissions: defaultPermissions(['case_worker']) }] }], nextCursor: null } }),
     'GET /api/users/u2/sign-in-status': () => ({ body: { applicable: true, firstSignInPending: true } }),
     'POST /api/users': () => ({ status: 201, body: { id: 'new', email: 'new@example.org' } }),
-    'POST /api/users/create': () => ({ status: 201, body: { id: 'new' } }),
     'POST /api/users/u2/overrides': () => ({ body: { ok: true } }),
     'POST /api/users/u2/deactivate': () => ({ body: { ok: true } }),
     'POST /api/users/u2/resend-invite': () => ({ body: { ok: true } }),
@@ -66,14 +65,14 @@ const sent = (calls: Call[], path: string) => calls.filter((c) => c.method === '
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('adding staff, as a Country Manager who may register staff', () => {
-  it('both tabs offer the held country and the three staff roles only, and no System Admin', async () => {
+  it('only the invitation form, with the held country and the three staff roles: no direct creation, no password, no System Admin', async () => {
     await setup();
-    for (const tab of [en.users.inviteTab, en.users.createTab]) {
-      fireEvent.click(screen.getByRole('tab', { name: tab }));
-      expect(options(en.common.country)).toEqual(['Gaza']);
-      expect(options(en.common.role)).toEqual(['Case worker', 'Intake only', 'View only']);
-      expect(screen.queryByLabelText(en.users.systemAdminAll)).toBeNull();
-    }
+    expect(options(en.common.country)).toEqual(['Gaza']);
+    expect(options(en.common.role)).toEqual(['Case worker', 'Intake only', 'View only']);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByText(en.users.createTab)).toBeNull();
+    expect(screen.queryByLabelText(en.users.tempPassword)).toBeNull();
+    expect(screen.queryByLabelText(en.users.systemAdminAll)).toBeNull();
   });
 
   it('a held country that is locked is not offered', async () => {
@@ -97,38 +96,17 @@ describe('adding staff, as a Country Manager who may register staff', () => {
     expect(screen.queryByRole('listitem')).toBeNull();
   });
 
-  const create = async (reply?: Reply) => {
-    const r = await setup(reply ? { 'POST /api/users/create': () => reply } : {});
-    fireEvent.click(screen.getByRole('tab', { name: en.users.createTab }));
-    change(screen.getByLabelText(en.users.email), 'new@example.org');
-    change(screen.getByLabelText(en.users.nameEn), 'New');
-    change(screen.getByLabelText(en.users.tempPassword), 'Abcdefgh1234!');
-    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
-    expect(screen.getByText(en.users.err.staffRoleRequired)).toBeTruthy();
-    expect(sent(r.calls, '/api/users/create')).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: en.users.addGrant }));
-    fireEvent.click(screen.getByRole('button', { name: en.users.createButton }));
-    return r;
-  };
-  it('direct creation sends the role', async () => {
-    const { calls } = await create();
-    await screen.findByText(en.users.created);
-    expect(sent(calls, '/api/users/create')).toEqual([{ email: 'new@example.org', nameEn: 'New', locale: 'ar', roles: [{ countryId: GZ, role: 'case_worker' }], temporaryPassword: 'Abcdefgh1234!' }]);
-  });
   it.each([
     [409, 'user_exists', en.users.err.userExists], [403, 'staff_role_not_allowed', en.users.err.staffRoleNotAllowed],
     [403, 'staff_country_not_allowed', en.users.err.staffCountryNotAllowed], [403, 'permission_denied', en.users.err.needsAdmin],
-  ])('creation refused with %i %s says why and who can', async (status, error, text) => {
-    await create({ status, body: { error, message: 'x' } });
-    expect(await screen.findByText(text)).toBeTruthy();
-  });
-  it('an invitation to an email that exists does not send them to a list they cannot see', async () => {
-    await setup({ 'POST /api/users': () => ({ status: 409, body: { error: 'user_exists', message: 'x' } }) });
+    [502, 'invite_not_sent', en.users.err.inviteNotSentStaff], // it does not tell them to create the account themselves
+  ])('an invitation refused with %i %s says why and who can', async (status, error, text) => {
+    await setup({ 'POST /api/users': () => ({ status, body: { error, message: 'x' } }) });
     change(screen.getByLabelText(en.users.email), 'new@example.org');
     change(screen.getByLabelText(en.users.nameEn), 'New');
     fireEvent.click(screen.getByRole('button', { name: en.users.addGrant }));
     fireEvent.click(screen.getByRole('button', { name: en.users.inviteButton }));
-    expect(await screen.findByText(en.users.err.userExists)).toBeTruthy();
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
 
