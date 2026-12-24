@@ -69,6 +69,20 @@ describe('email.send job', () => {
     expect(await state(id)).toMatchObject({ status: 'sent', provider_id: 'ses-1' });
   });
 
+  it('staff email goes out while every country is locked', async () => {
+    sender = new FakeSender();
+    alerts = [];
+    const id = await row();
+    await admin(`update outbox_messages set provider_id = null where provider_id is not null`); // each fake sender numbers its ids from 1
+    await admin(`update countries set locked_at = now()`);
+    try {
+      expect(await sendEmail(deps(), id)).toBe('sent');
+    } finally {
+      await admin(`update countries set locked_at = null`);
+    }
+    expect(sender.sent).toHaveLength(1);
+  });
+
   it('delivering the same job twice sends once', async () => {
     sender = new FakeSender();
     alerts = [];

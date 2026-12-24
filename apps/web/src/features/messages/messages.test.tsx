@@ -25,6 +25,7 @@ const detail = (r: MessageRow): MessageDetail => ({ ...r, lastError: null, timel
 let lists: Record<string, MessageRow[]>;
 let details: Record<string, MessageDetail>;
 let replies: ReplyRow[];
+let summary: object;
 let templates: TemplateRow[];
 let posts: Array<{ path: string; body: unknown; country: string | null }>;
 let calls: string[];
@@ -56,7 +57,7 @@ function setup(path = '/messages') {
     }
     if (url.pathname === '/api/countries') return json({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null });
     if (url.pathname === '/api/messages') return json({ items: lists[url.searchParams.get('tab') ?? 'sent'] ?? [], nextCursor: null });
-    if (url.pathname === '/api/messages/summary') return json({ sent: 200, delivered: 188, failed: 9, whatsapp: 150, sms: 50, costMicros: 8_640_000, sentByPurpose: { application_received: 31 }, quietStart: '22:00', quietEnd: '06:30', paused: true, providers: { whatsapp: 'connected', sms: 'not_set' } });
+    if (url.pathname === '/api/messages/summary') return json({ sent: 200, delivered: 188, failed: 9, whatsapp: 150, sms: 50, costMicros: 8_640_000, sentByPurpose: { application_received: 31 }, quietStart: '22:00', quietEnd: '06:30', paused: true, countryLocked: false, providers: { whatsapp: 'connected', sms: 'not_set' }, ...summary });
     if (url.pathname === '/api/messages/replies') return json({ items: replies, nextCursor: null });
     if (url.pathname === '/api/messaging/templates') return json(templates);
     const id = url.pathname.split('/').pop()!;
@@ -73,6 +74,7 @@ beforeEach(() => {
   details = {};
   replies = [];
   templates = [];
+  summary = {};
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -100,6 +102,14 @@ describe('Messages page', () => {
     expect(within(providers).getByText(T.providers.state.connected)).toBeTruthy();
     expect(within(providers).getByText(T.providers.state.not_set)).toBeTruthy();
     expect(within(providers).getByText(T.providers.paused)).toBeTruthy();
+  });
+
+  it('a locked country says so, not that sending is paused', async () => {
+    summary = { paused: false, countryLocked: true };
+    setup();
+    const providers = await screen.findByRole('region', { name: T.providers.title });
+    expect(within(providers).getByText(T.providers.locked)).toBeTruthy();
+    expect(within(providers).queryByText(T.providers.paused)).toBeNull();
   });
 
   it('a link to one list opens it: /messages?tab=attention', async () => {

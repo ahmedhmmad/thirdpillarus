@@ -69,8 +69,10 @@ describe('Needs review items for messaging', () => {
     expect(of(await items(sysAdmin), 'sender_missing')).toMatchObject([{ key: 'none', params: { channel: 'none', state: 'not_set' } }]);
     await h.admin(`update countries set settings = settings || '{"messagingPaused": true}'::jsonb where id = $1`, [gz]);
     expect(of(await items(sysAdmin), 'sender_missing')).toEqual([]); // a paused country expects no sender either
+    await h.admin(`update countries set settings = settings - 'messagingPaused', locked_at = now() where id = $1`, [gz]);
+    expect(of(await items(sysAdmin), 'sender_missing')).toEqual([]); // nor does a locked one
     await h.admin(`update messaging_config set global_paused = true where id = 1`);
-    await h.admin(`update countries set settings = settings - 'messagingPaused' where id = $1`, [gz]);
+    await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
   });
 
   it('awaiting_investigation lists household and invitation messages with a link to Messages', async () => {

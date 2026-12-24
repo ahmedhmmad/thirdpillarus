@@ -108,6 +108,27 @@ describe('email.send job: family approval email', () => {
     expect(sender.sent).toHaveLength(1);
   });
 
+  it('a locked country holds the email like a pause; unlocking lets dispatch release it and it is sent', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true });
+    const m = await queued();
+    const enq: string[] = [];
+    await admin(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      await dispatchDue(db, async () => undefined, 200, async (id) => void enq.push(id));
+      expect(enq).not.toContain(m.id);
+      await sendEmail(deps(), m.id);
+      expect(await state(m.id)).toMatchObject({ status: 'queued', hold_reason: 'paused' });
+      expect(sender.sent).toHaveLength(0);
+    } finally {
+      await admin(`update countries set locked_at = null where id = $1`, [gz]);
+    }
+    await admin(`update outbox_messages set not_before = null where id = $1`, [m.id]);
+    await dispatchDue(db, async () => undefined, 200, async (id) => void enq.push(id));
+    expect(enq).toContain(m.id);
+    expect(await sendEmail(deps(), m.id)).toBe('sent');
+  });
+
   it('quiet hours hold the email until the window ends', async () => {
     sender = new FakeSender();
     await setSettings({ familyEmailAllowed: true, quietStart: '21:00', quietEnd: '07:00' });

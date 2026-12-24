@@ -112,7 +112,13 @@ describe('Messages page API', () => {
     await h.admin(`insert into messaging_country_senders (country_id, whatsapp_sender_sid, sms_sender_sid) values ($1,'XEsum1','PNsum1')`, [gz]);
     await h.admin(`update messaging_config set global_paused = false`);
     const after = (await get(gzStaff, gz).expect(200)).body;
-    expect(after).toMatchObject({ paused: false, providers: { whatsapp: 'connected', sms: 'unavailable' } });
+    expect(after).toMatchObject({ paused: false, countryLocked: false, providers: { whatsapp: 'connected', sms: 'unavailable' } });
+    await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      expect((await get(sysAdmin, gz).expect(200)).body).toMatchObject({ paused: false, countryLocked: true });
+    } finally {
+      await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+    }
     expect(JSON.stringify(after)).not.toContain('+1555');
     await h.admin(`update messaging_config set global_paused = true`);
     expect((await get(gzStaff, gz).expect(200)).body.paused).toBe(true);

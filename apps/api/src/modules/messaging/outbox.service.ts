@@ -369,9 +369,9 @@ export class OutboxService {
     return usable ? null : 'template_not_approved';
   }
 
-  /** When the message may go: the type's timing, then past quiet hours (country time zone); held while either pause is on. */
+  /** When the message may go: the type's timing, then past quiet hours (country time zone); held while either pause is on or the country is locked. */
   private async schedule(tx: Kysely<DB>, countryId: string, timing: MessageTiming, quiet: boolean, from?: Date | null): Promise<Schedule> {
-    const c = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const c = (await sql<{ time_zone: string; settings: unknown; locked: boolean }>`select time_zone, settings, locked_at is not null as locked from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
     const g = (await sql<{ global_paused: boolean }>`select global_paused from messaging_config where id = 1`.execute(tx)).rows[0];
     const s = CountryReachSettingsSchema.safeParse(c.settings);
     const reach = s.success ? s.data : CountryReachSettingsSchema.parse({});
@@ -381,7 +381,7 @@ export class OutboxService {
     else if (timing === 'one_hour') at = new Date(now.getTime() + 3_600_000);
     else if (timing === 'next_morning') at = nextMorning(now, c.time_zone);
     if (quiet) at = quietUntil(at, c.time_zone, reach.quietStart, reach.quietEnd) ?? at;
-    return { notBefore: at.getTime() === now.getTime() ? null : at, hold: g?.global_paused !== false || reach.messagingPaused ? 'paused' : null };
+    return { notBefore: at.getTime() === now.getTime() ? null : at, hold: g?.global_paused !== false || reach.messagingPaused || c.locked ? 'paused' : null };
   }
 
   /** The "Needs review" item for a household whose message cannot go out; one open item per household. */

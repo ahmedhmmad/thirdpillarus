@@ -131,12 +131,12 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
   };
 
   const cfg = await deps.config.current();
-  const country = (await sql<{ time_zone: string; settings: unknown }>`select time_zone, settings from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0]!;
+  const country = (await sql<{ time_zone: string; settings: unknown; locked: boolean }>`select time_zone, settings, locked_at is not null as locked from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0]!;
   const parsed = CountryReachSettingsSchema.safeParse(country.settings);
   const reach = parsed.success ? parsed.data : CountryReachSettingsSchema.parse({});
 
-  // 1. kill switches (global, country) and a Twilio set to send with
-  if (cfg.globalPaused || reach.messagingPaused || !cfg.accountSid || !cfg.apiKeySid || !cfg.apiKeySecret) return hold('paused', new Date(now().getTime() + PAUSE_RECHECK_MS));
+  // 1. kill switches (global, country), a locked country, and a Twilio set to send with
+  if (cfg.globalPaused || reach.messagingPaused || country.locked || !cfg.accountSid || !cfg.apiKeySid || !cfg.apiKeySecret) return hold('paused', new Date(now().getTime() + PAUSE_RECHECK_MS));
 
   // 2. the type (the test message is the admin's own choice) and the template and sender for this country
   if (!test && row.purpose) {
@@ -183,6 +183,11 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     if (dup?.sent) return suppress('duplicate_recent');
     if (dup) return hold('duplicate_in_flight', new Date(now().getTime() + PAUSE_RECHECK_MS));
   }
+
+  // 2c. an SMS fallback that waited (a pause, a locked country) while its WhatsApp message arrived after all is not needed any more
+  const arrived = (await sql`select 1 from outbox_messages me join outbox_messages o on o.id = me.fallback_of
+    where me.id = ${row.id}::uuid and o.status in ('delivered', 'read')`.execute(db)).rows;
+  if (arrived.length > 0) return suppress('duplicate_recent');
 
   // 3. quiet hours (a test message and a staff reply go now: staff were warned when they sent it)
   if (!test && !freeText) {
@@ -313,7 +318,7 @@ export async function sweepStuckProcessing(db: AnyDb, log: (line: Record<string,
 
 /**
  * Hands the queued rows that are due to the send queue: past `not_before`, and neither paused (globally or
- * for the country) nor without a Twilio set (a row held for a retry is due again at its own `not_before`). This is how a held row (quiet hours, cap, pause) goes out when its time comes; a row
+ * for the country), in a locked country, nor without a Twilio set (a row held for a retry is due again at its own `not_before`). This is how a held row (quiet hours, cap, pause) goes out when its time comes; a row
  * queued with nothing holding it was already given its job by the API. A second job for the same row does nothing (the claim).
  */
 export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Promise<void>, limit = 200, enqueueEmail?: (outboxId: string) => Promise<void>): Promise<number> {
@@ -325,7 +330,7 @@ export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Prom
       join countries c on c.id = o.country_id
       cross join messaging_config g
       where o.status = 'queued' and o.channel = 'email' and o.recipient_kind = 'household' and (o.not_before is null or o.not_before <= now())
-        and not g.global_paused and coalesce((c.settings->>'messagingPaused')::boolean, false) = false
+        and not g.global_paused and coalesce((c.settings->>'messagingPaused')::boolean, false) = false and c.locked_at is null
       order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
     for (const r of mail.rows) await enqueueEmail(r.id);
     sentEmail = mail.rows.length;
@@ -336,7 +341,7 @@ export async function dispatchDue(db: AnyDb, enqueue: (outboxId: string) => Prom
     cross join messaging_config g
     where o.status = 'queued' and o.channel in ('whatsapp', 'sms') and (o.not_before is null or o.not_before <= now())
       and not g.global_paused and g.account_sid is not null and g.api_key_sid is not null and g.api_key_secret_version is not null
-      and coalesce((c.settings->>'messagingPaused')::boolean, false) = false
+      and coalesce((c.settings->>'messagingPaused')::boolean, false) = false and c.locked_at is null
     order by coalesce(o.not_before, o.created_at), o.id limit ${limit}`.execute(db);
   for (const r of due.rows) await enqueue(r.id);
   return due.rows.length + sentEmail;
