@@ -29,6 +29,11 @@ describe('admin tab row', () => {
     expect(keys(adminTabs(withPerms(['audit', 'rates', 'zakat_settings', 'users'])))).toEqual(['nav.users', 'nav.countries', 'nav.zakatSettings', 'nav.rates', 'nav.audit']);
   });
 
+  it('a Country Manager who may register staff gets Users, and starts there', () => {
+    expect(keys(adminTabs(withPerms(['staff_accounts'])))).toEqual(['nav.users', 'nav.countries']);
+    expect(adminHome(withPerms(['staff_accounts']))).toBe('/users');
+  });
+
   it('adminHome is the first tab: /users with users, otherwise /countries', () => {
     expect(adminHome(adminMe as Me)).toBe('/users');
     expect(adminHome(financeMe as Me)).toBe('/countries');

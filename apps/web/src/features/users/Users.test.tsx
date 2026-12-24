@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaultPermissions } from '@bms/shared';
+import ar from '../../../../../packages/shared/src/i18n/ar.json';
 import en from '../../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../../i18n';
 import { Users } from './Users';
@@ -14,7 +16,7 @@ const users = { items: [{ id: 'u2', email: 'omar@example.org', nameEn: 'Omar', n
 type Reply = { status?: number; body?: unknown };
 interface Call { method: string; path: string; body: unknown }
 
-function setup(routes: Record<string, () => Reply> = {}) {
+function setup(routes: Record<string, () => Reply> = {}, lang: 'en' | 'ar' = 'en') {
   const calls: Call[] = [];
   const all: Record<string, () => Reply> = {
     'GET /api/users': () => ({ body: users }),
@@ -32,7 +34,7 @@ function setup(routes: Record<string, () => Reply> = {}) {
   }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <I18nextProvider i18n={createI18n('en')}>
+      <I18nextProvider i18n={createI18n(lang)}>
         <MemoryRouter><Users /></MemoryRouter>
       </I18nextProvider>
     </QueryClientProvider>,
@@ -285,5 +287,98 @@ describe('manage user', () => {
     fireEvent.click(screen.getByRole('button', { name: en.users.deactivate }));
     expect(await screen.findByText(en.users.err.adminFloor)).toBeTruthy();
     expect(screen.queryByRole('button', { name: en.users.deactivateAnyway })).toBeNull();
+  });
+});
+
+describe('reactivate a deactivated user', () => {
+  const caseWorker = [{ countryId: GZ, roles: ['case_worker'], permissions: [...defaultPermissions(['case_worker']), 'export'] }];
+  const gone = (access: unknown[] = caseWorker) => ({ items: [{ ...users.items[0]!, deactivatedAt: '2026-12-01T00:00:00Z', access }], nextCursor: null });
+  const PATH = '/api/users/u2/reactivate';
+  async function ask(routes: Record<string, () => Reply> = {}, access?: unknown[], T: typeof en = en, lang: 'en' | 'ar' = 'en') {
+    const calls = setup({ 'GET /api/users': () => ({ body: gone(access) }), [`POST ${PATH}`]: () => ({ body: { ok: true } }), ...routes }, lang);
+    fireEvent.click(await screen.findByRole('button', { name: T.users.manage }));
+    fireEvent.click(screen.getByRole('button', { name: T.users.reactivate }));
+    return { calls, block: screen.getByRole('group', { name: T.users.reactivateConfirm.replace('{email}', 'omar@example.org') }) };
+  }
+  const yes = (block: HTMLElement) => fireEvent.click(within(block).getByRole('button', { name: en.users.reactivateYes }));
+
+  it('is offered instead of Deactivate, and an active person has only Deactivate', async () => {
+    setup({ 'GET /api/users': () => ({ body: gone() }) });
+    fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));
+    expect(screen.getByRole('button', { name: en.users.reactivate })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.users.deactivate })).toBeNull();
+    cleanup();
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));
+    expect(screen.queryByRole('button', { name: en.users.reactivate })).toBeNull();
+    expect(screen.getByRole('button', { name: en.users.deactivate })).toBeTruthy();
+  });
+
+  it('shows the role and country that come back, sends nothing before Yes, then what was shown and the reason', async () => {
+    const { calls, block } = await ask();
+    expect(document.activeElement).toBe(block);
+    expect(within(block).getByText('Case worker · customised: Gaza')).toBeTruthy();
+    expect(within(block).getByText(en.users.reactivateNote)).toBeTruthy();
+    expect(document.getElementById(block.getAttribute('aria-describedby')!)?.textContent).toContain('Case worker · customised: Gaza');
+    expect(within(block).queryByText(en.users.reactivateAdmin)).toBeNull();
+    change(screen.getByLabelText(en.common.reasonOptional), 'Back from leave');
+    expect(calls.some((c) => c.path === PATH)).toBe(false);
+    yes(block);
+    expect(await screen.findByText(en.users.reactivateDone)).toBeTruthy();
+    expect(calls.find((c) => c.path === PATH)!.body).toEqual({ opened: caseWorker, reason: 'Back from leave' });
+  });
+
+  it('warns that a System Admin gets everything back', async () => {
+    const { block } = await ask({}, [{ countryId: GZ, roles: ['system_admin'], permissions: defaultPermissions(['system_admin']) }]);
+    expect(within(block).getByText(en.users.reactivateAdmin)).toBeTruthy();
+  });
+
+  it('says when no role is left', async () => {
+    const { block } = await ask({}, []);
+    expect(within(block).getByText(en.users.reactivateNoRoles)).toBeTruthy();
+  });
+
+  it('shows the saved access, not an unsaved change in the form above', async () => {
+    const { block } = await ask();
+    change(screen.getByLabelText(new RegExp(`^${en.common.role}`), { selector: 'select[id^="eu-"]' }), 'view_only');
+    expect(within(block).getByText('Case worker · customised: Gaza')).toBeTruthy();
+    expect(within(block).queryByText(/View only/)).toBeNull();
+  });
+
+  it.each([[true, 'reactivateDonePending'], [false, 'reactivateDoneReset']] as const)('first sign-in pending %s: says what to press next', async (firstSignInPending, text) => {
+    const { block } = await ask({ 'GET /api/users/u2/sign-in-status': () => ({ body: { applicable: true, firstSignInPending } }) });
+    yes(block);
+    expect(await screen.findByText(en.users[text])).toBeTruthy();
+  });
+
+  it('access changed meanwhile: says so and reads the list again', async () => {
+    const { calls, block } = await ask({ [`POST ${PATH}`]: () => ({ status: 409, body: { error: 'access_changed', message: 'x' } }) });
+    const reads = () => calls.filter((c) => c.method === 'GET' && c.path === '/api/users').length;
+    const before = reads();
+    yes(block);
+    expect(await screen.findByText(en.users.err.accessChanged)).toBeTruthy();
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('refused for lack of the permission: names who can', async () => {
+    const { block } = await ask({ [`POST ${PATH}`]: () => ({ status: 403, body: { error: 'permission_denied', message: 'x' } }) });
+    yes(block);
+    expect(await screen.findByText(en.users.err.needsAdmin)).toBeTruthy();
+  });
+
+  it('Cancel sends nothing, and another question closes this one', async () => {
+    const { calls, block } = await ask();
+    fireEvent.click(within(block).getByRole('button', { name: en.common.cancel }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: en.users.reactivate })));
+    fireEvent.click(screen.getByRole('button', { name: en.users.reactivate }));
+    fireEvent.click(screen.getByRole('button', { name: en.users.resetMfa }));
+    expect(screen.queryByRole('button', { name: en.users.reactivateYes })).toBeNull();
+    expect(calls.some((c) => c.path === PATH)).toBe(false);
+  });
+
+  it('reads in Arabic', async () => {
+    const { block } = await ask({}, undefined, ar as typeof en, 'ar');
+    expect(within(block).getByText('أخصائي الحالات · مخصّص: غزة')).toBeTruthy();
+    expect(within(block).getByRole('button', { name: ar.users.reactivateYes })).toBeTruthy();
   });
 });

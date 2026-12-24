@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultPermissions, type PermissionName, type Role } from '@bms/shared';
+import { defaultPermissions, PERMISSIONS, type PermissionName, type Role } from '@bms/shared';
 import ar from '../../../../../packages/shared/src/i18n/ar.json';
 import en from '../../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../../i18n';
+import { ORDER } from './EditUser';
 import { Users } from './Users';
 
 const GZ = '11111111-1111-4111-8111-111111111111';
@@ -92,6 +93,19 @@ describe('Edit user: permissions', () => {
     expect(within(form).getAllByText('Not available to people whose role is View only').length).toBeGreaterThan(5);
     expect(box(form, 'document_types').disabled).toBe(true);
     expect(within(form).getAllByText('Only available to: System admin').length).toBeGreaterThan(1);
+  });
+
+  it('every permission has its box; registering staff is unticked, and only for a Country Manager', async () => {
+    expect([...ORDER].sort()).toEqual([...PERMISSIONS].sort());
+    const { open, puts } = setup([at(GZ, ['country_manager'])]);
+    const form = await open();
+    expect(box(form, 'staff_accounts').checked).toBe(false);
+    fireEvent.click(box(form, 'staff_accounts'));
+    save(form);
+    await waitFor(() => expect(puts[0]?.access[0]?.permissions).toContain('staff_accounts'));
+    fireEvent.change(within(form).getByLabelText(new RegExp(`^${en.common.role}`)), { target: { value: 'case_worker' } });
+    expect(box(form, 'staff_accounts').disabled).toBe(true);
+    expect(box(form, 'staff_accounts').checked).toBe(false);
   });
 
   it('register + approve + pay: warns, needs the confirmation, and sends it', async () => {

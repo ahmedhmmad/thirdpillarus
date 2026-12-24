@@ -11,6 +11,7 @@ const note = (id: string, kind: string, payload: object) => ({ id, countryId: GZ
 const NOTES = [
   note('n1', 'schedule_created', { programId: 'p1', distributionId: 'd1', date: '2027-01-05', count: 12, leftOut: 2, programName: 'Orphans' }),
   note('n2', 'schedule_blocked', { programId: 'p1', date: '2027-01-05', reason: 'location_closed', programName: 'Orphans' }),
+  note('n3', 'staff_account_created', { actorName: 'Rana', staffName: 'Omar' }),
 ];
 const open = async (permissions: string[], lang: 'en' | 'ar' = 'en') => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => new Response(JSON.stringify(
@@ -43,5 +44,19 @@ describe('schedule notices', () => {
   it('reads in Arabic', async () => {
     await open([], 'ar');
     expect(screen.getByRole('link', { name: /أنشأ الجدول توزيعًا لبرنامج Orphans/ }).textContent).toContain('أُضيفت 12 أسرة');
+  });
+});
+
+describe('a new account made by a Country Manager', () => {
+  it('names who made it and for whom, and leads to the users', async () => {
+    await open(['users']);
+    expect((await screen.findByRole('link', { name: 'Rana created an account for Omar' })).getAttribute('href')).toBe('/users');
+    cleanup();
+    await open(['users'], 'ar');
+    expect(await screen.findByRole('link', { name: 'أُنشئ حساب جديد باسم Omar من قِبل Rana' })).toBeTruthy();
+  });
+  it('is no link for someone who can no longer open the users', async () => {
+    await open([]);
+    expect(screen.getByRole('button', { name: 'Rana created an account for Omar' })).toBeTruthy();
   });
 });

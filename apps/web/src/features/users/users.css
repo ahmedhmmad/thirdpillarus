@@ -13,6 +13,7 @@
 .us-user-email { display: block; font-size: var(--fs-meta); color: var(--c-slate-2); }
 .us-line { display: block; }
 .us-held { font-size: var(--fs-meta); color: var(--c-slate); }
+.us-list-note { padding-block: var(--sp-12); }
 .us-manage-cell { text-align: end; white-space: nowrap; }
 
 /* Edit user: the navy-edged card above the list. */
@@ -33,6 +34,9 @@ button.us-quiet { align-self: flex-start; min-block-size: var(--h-button-quiet);
 .us-perm { display: flex; align-items: flex-start; gap: var(--sp-10); font-size: var(--fs-body); }
 .us-perm > input { flex: none; inline-size: var(--sp-20); block-size: var(--sp-20); margin: var(--sp-2) 0 0; }
 .us-perm > span { display: flex; flex-direction: column; min-inline-size: 0; }
+/* A held permission with its Remove button at the end, for a Country Manager who may register staff. */
+.us-perm-held { justify-content: space-between; }
+.us-perm-held > button { flex: none; }
 .us-perm-name { font-weight: 600; }
 .us-perm-note { font-size: var(--fs-meta); color: var(--c-slate); }
 .us-perm-warn { display: block; color: var(--tone-warn-fg); }
@@ -52,3 +56,4 @@ input.us-password.us-password { font-size: var(--fs-secret); font-weight: 700; u
 .us-check { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-control); font-weight: 700; color: var(--c-ink-2); }
 .us-check > input { flex: none; margin: 0; }
 .us-confirm { display: flex; flex-direction: column; gap: var(--sp-8); }
+.us-back { margin: 0; padding-inline-start: var(--sp-20); font-weight: 600; }

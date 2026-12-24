@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { defaultPermissions } from '@bms/shared';
-import { adminMe, caseWorkerMe, financeMe, GZ, mockApi, type Recorded } from './helpers';
+import { adminMe, caseWorkerMe, financeMe, GZ, mockApi, staffManagerMe, type Recorded } from './helpers';
 
 // Rule (controller ruling): /api/me and /api/countries are session-level reference data loaded once by the
 // shell (long staleTime) and are excluded from the per-screen count. Everything else a screen asks for on
@@ -185,5 +185,42 @@ test.describe('admin creates a user with a temporary password', () => {
     await expect(page.getByText('A user with this email already exists.')).toBeVisible();
     await expect(page.getByLabel('Email')).toHaveValue('Direct@Example.org');
     await expect(page.getByRole('heading', { name: 'User created' })).toHaveCount(0);
+  });
+});
+
+test.describe('a Country Manager who may register staff', () => {
+  test('reaches Users, invites with a role of their own country, and is offered nothing else', async ({ page }) => {
+    const seen = await mockApi(page, staffManagerMe);
+    await page.goto('/countries');
+    await page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link', { name: 'Users', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+    await expect(page.getByLabel('Country', { exact: true }).getByRole('option')).toHaveText(['Gaza']);
+    await expect(page.getByLabel('Role', { exact: true }).getByRole('option')).toHaveText(['Case worker', 'Intake only', 'View only']);
+    await page.getByLabel('Email').fill('new@example.org');
+    await page.getByLabel('Name (English)').fill('New Person');
+    await page.getByRole('button', { name: 'Invite', exact: true }).click();
+    await expect(page.getByText('Choose a country and a role for this person, then press Add role.')).toBeVisible();
+    expect(seen.filter((r) => r.method === 'POST')).toHaveLength(0);
+    await page.getByRole('button', { name: 'Add role' }).click();
+    await page.getByRole('button', { name: 'Invite', exact: true }).click();
+    await expect.poll(() => seen.find((r) => r.method === 'POST' && r.path === '/api/users')?.body).toEqual({ email: 'new@example.org', nameEn: 'New Person', locale: 'ar', roles: [{ countryId: GZ, role: 'case_worker' }] });
+  });
+
+  test('takes a permission away and deactivates, each after a question', async ({ page }) => {
+    const seen = await mockApi(page, staffManagerMe);
+    await page.goto('/users');
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'w@example.org' });
+    await expect(panel.getByRole('checkbox')).toHaveCount(0);
+    await expect(panel.getByRole('tab')).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Remove View beneficiary records in Gaza' }).click();
+    await expect(panel.getByText('This also takes away: Edit beneficiary records.')).toBeVisible();
+    await panel.getByRole('button', { name: 'Yes, take it away' }).click();
+    await expect.poll(() => seen.find((r) => r.path.endsWith('/overrides'))?.body).toEqual({ countryId: GZ, permission: 'records', effect: 'revoke', reason: '' });
+    await panel.getByRole('button', { name: 'Deactivate user' }).click();
+    await expect(panel.getByText('Only a System Admin can undo this.')).toBeVisible();
+    expect(seen.filter((r) => r.path.endsWith('/deactivate'))).toHaveLength(0);
+    await panel.getByRole('button', { name: 'Yes, deactivate' }).click();
+    await expect.poll(() => seen.find((r) => r.path.endsWith('/deactivate'))?.body).toEqual({ reason: '' });
   });
 });

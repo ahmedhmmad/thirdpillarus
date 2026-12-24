@@ -19,6 +19,15 @@ export const caseWorkerMe = {
   countries: [{ countryId: EG, code: 'EG', roles: ['case_worker'], permissions: ['dashboard', 'beneficiaries'] }],
 };
 
+/** A Country Manager of Gaza and Egypt who may register staff in Gaza only. */
+export const staffManagerMe = {
+  ...financeMe, email: 'manager@example.org', name_ar: 'مدير المكتب', name_en: 'Manager',
+  countries: [
+    { countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: [...defaultPermissions(['country_manager']), 'staff_accounts'] },
+    { countryId: EG, code: 'EG', roles: ['country_manager'], permissions: defaultPermissions(['country_manager']) },
+  ],
+};
+
 export const countries = {
   items: [
     { id: GZ, code: 'GZ', nameAr: 'غزة', nameEn: 'Gaza', currency: 'ILS', phoneCode: '+970', timeZone: 'Asia/Gaza', settings: { a: 1 }, lockedAt: null },

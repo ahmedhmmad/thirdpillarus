@@ -1,9 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
-import { roleName } from '../../i18n/role-name';
-import { ROLES, type Role } from '@bms/shared';
+import { ROLES, STAFF_ROLES } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { nameFor, useCountries, useList, type CountryRow } from '../../api/hooks';
 import { Badge } from '../../ui/Badge';
@@ -12,38 +10,43 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
-import { useMe } from '../auth/me';
-import { accessGroups, dutyCountries, fromRoles, isCustomised, shownPermissions, type CountryAccess } from './access-model';
+import { countriesWith, hasPermission, useMe } from '../auth/me';
+import { accessGroups, dutyCountries, fromRoles, shownPermissions } from './access-model';
 import { DevicesTab } from './DevicesTab';
 import { canSeeDevices } from './devices-model';
 import { DutiesWarning, EditUser } from './EditUser';
 import { userErrorKey } from './errors';
 import { isPolicyPassword, newTemporaryPassword } from './password';
+import { RolePicker, type Grant } from './RolePicker';
+import { StaffPanel } from './StaffPanel';
+import { HeldFamilies, Question, useAccessWords, useUserActions, type UserRow } from './user-actions';
 import './users.css';
 
-interface UserRow {
-  id: string; email: string; nameEn: string; nameAr: string | null; locale: 'ar' | 'en'; deactivatedAt: string | null;
-  roles?: Array<{ countryId: string; role: string }>;
-  access?: CountryAccess[];
-}
-
-function Invite() {
+/** `staff`: the person adding is a Country Manager who may register staff, so a role comes with the invitation. */
+function Invite({ countries, staff }: { countries: CountryRow[]; staff: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [nameAr, setNameAr] = useState('');
   const [locale, setLocale] = useState<'ar' | 'en'>('ar');
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [noRole, setNoRole] = useState(false);
   const [sentTo, setSentTo] = useState(''); // the email field is cleared on success
   const m = useMutation({
-    mutationFn: (to: string) => api<{ email?: string }>('/api/users', { json: { email: to, nameEn, locale, ...(nameAr.trim() ? { nameAr } : {}) } }),
+    mutationFn: (to: string) => api<{ email?: string }>('/api/users', { json: { email: to, nameEn, locale, ...(staff ? { roles: grants } : {}), ...(nameAr.trim() ? { nameAr } : {}) } }),
     onSuccess: async (res, to) => {
       setSentTo(res.email ?? to);
-      setEmail(''); setNameEn(''); setNameAr('');
+      setEmail(''); setNameEn(''); setNameAr(''); setGrants([]);
       await qc.invalidateQueries({ queryKey: ['users'] });
     },
   });
-  const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(email); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    m.reset();
+    setNoRole(staff && !grants.length);
+    if (!staff || grants.length) m.mutate(email);
+  };
   return (
     <form onSubmit={submit} className="card">
       <h2>{t('users.invite')}</h2>
@@ -60,60 +63,51 @@ function Invite() {
           )}
         </Field>
       </div>
+      {staff && <RolePicker prefix="inv" countries={countries} roles={STAFF_ROLES} grants={grants} onChange={(g) => { setNoRole(false); setGrants(g); }} />}
       <div className="us-actions">
         <button type="submit" className="primary" disabled={m.isPending}>{t('users.inviteButton')}</button>
       </div>
+      {noRole && <Notice kind="error">{t('users.err.staffRoleRequired')}</Notice>}
       {m.isSuccess && <Notice kind="ok">{t('users.inviteDone', { email: sentTo })}</Notice>}
-      {m.isError && <Notice kind="error">{m.error instanceof ApiError && m.error.status === 409 ? t('users.exists') : t(userErrorKey(m.error))}</Notice>}
+      {m.isError && <Notice kind="error">{m.error instanceof ApiError && m.error.status === 409 ? t(existsKey(staff)) : t(userErrorKey(m.error))}</Notice>}
     </form>
   );
 }
 
-type Grant = { countryId: string; role: Role };
-type CreateError = 'weak' | 'exists' | 'noRoles' | 'duties' | 'other';
+/** The email is taken: a System Admin finds the person in the list; whoever registers staff may not see them there. */
+const existsKey = (staff: boolean) => (staff ? 'users.err.userExists' : 'users.exists');
 
 /**
  * Direct creation with a temporary password. The password lives only in this component's state: it is not put in the
  * query or mutation cache or in storage, and it is cleared once the form is sent. After success it is shown once.
  */
-function CreateUser({ countries }: { countries: CountryRow[] }) {
-  const { t, i18n } = useTranslation();
+function CreateUser({ countries, staff }: { countries: CountryRow[]; staff: boolean }) {
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [email, setEmail] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [nameAr, setNameAr] = useState('');
   const [locale, setLocale] = useState<'ar' | 'en'>('ar');
-  const [countryId, setCountryId] = useState(countries[0]?.id ?? '');
-  const [role, setRole] = useState<Role>(ROLES[0]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [confirmed, setConfirmed] = useState(false);
   const [systemAdmin, setSystemAdmin] = useState(false);
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<CreateError | null>(null);
+  const [error, setError] = useState<string | null>(null); // i18n key
   const [shown, setShown] = useState<{ email: string; password: string } | null>(null);
   const [copied, setCopied] = useState(false);
-  const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
-  const chip = (g: { countryId: string; role: Role }) => {
-    const [country, name] = [cname(g.countryId), roleName(t, g.role, cname(g.countryId))];
-    return name.includes(country) ? name : `${country} · ${name}`;
-  };
+  const { cname } = useAccessWords(countries);
 
   // System Admin in one country is System Admin in all of them, so it counts next to a role in another one too.
   const adminRole = grants.filter((g) => g.role === 'system_admin').slice(0, 1).map((g) => g.role);
   const granted = systemAdmin ? [] : [...new Set(grants.map((g) => g.countryId))].map((c) => ({ countryId: c, ...fromRoles([...new Set([...grants.filter((g) => g.countryId === c).map((g) => g.role), ...adminRole])]) }));
   const duties = dutyCountries(granted, []).all;
-  const addGrant = () => {
-    const c = countryId || countries[0]?.id;
-    if (!c || grants.some((g) => g.countryId === c && g.role === role)) return;
-    setGrants([...grants, { countryId: c, role }]);
-  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!systemAdmin && !grants.length) return setError('noRoles');
-    if (duties.length && !confirmed) return setError('duties');
-    if (!isPolicyPassword(password)) return setError('weak');
+    if (!systemAdmin && !grants.length) return setError(staff ? 'users.err.staffRoleRequired' : 'users.needGrant');
+    if (duties.length && !confirmed) return setError('users.err.duties');
+    if (!isPolicyPassword(password)) return setError('users.weakPassword');
     setPending(true);
     try {
       await api('/api/users/create', {
@@ -126,7 +120,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
       await qc.invalidateQueries({ queryKey: ['users'] });
     } catch (x) {
       const body = x instanceof ApiError ? (x.body as { error?: string } | null) : null;
-      setError(body?.error === 'duties_confirmation_required' ? 'duties' : x instanceof ApiError && x.status === 409 ? 'exists' : body?.error === 'weak_password' ? 'weak' : 'other');
+      setError(body?.error !== 'duties_confirmation_required' && x instanceof ApiError && x.status === 409 ? existsKey(staff) : body?.error === 'weak_password' ? 'users.weakPassword' : userErrorKey(x));
     } finally {
       setPending(false);
     }
@@ -171,6 +165,7 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
         </Field>
       </div>
 
+      {!staff && (
       <div className="us-admin-all">
         <label className="us-check">
           <input type="checkbox" checked={systemAdmin} onChange={(e) => setSystemAdmin(e.target.checked)} aria-describedby="cr-admin-hint" />
@@ -178,30 +173,9 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
         </label>
         <p id="cr-admin-hint" className="us-hint">{t('users.systemAdminAllHint')}</p>
       </div>
-
-      {!systemAdmin && (
-      <div className="tile">
-      <h3>{t('users.roles')}</h3>
-      <ul className="chips">
-        {grants.map((g) => (
-          <li key={`${g.countryId}-${g.role}`} className="chip">
-            {chip(g)}{' '}
-            <button type="button" aria-label={t('users.removeGrantAria', { role: roleName(t, g.role), country: cname(g.countryId) })}
-              onClick={() => setGrants(grants.filter((x) => x !== g))}>{t('users.removeGrant')}</button>
-          </li>
-        ))}
-      </ul>
-      <div className="grid">
-        <Field id="cr-country" label={t('common.country')}>
-          {(id) => <select id={id} value={countryId} onChange={(e) => setCountryId(e.target.value)}>{countries.map((c) => <option key={c.id} value={c.id}>{nameFor(c, i18n.language)}</option>)}</select>}
-        </Field>
-        <Field id="cr-role" label={t('common.role')}>
-          {(id) => <select id={id} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{roleName(t, r, countryId ? cname(countryId) : undefined)}</option>)}</select>}
-        </Field>
-      </div>
-      <div className="us-actions"><button type="button" className="compact" onClick={() => { setConfirmed(false); addGrant(); }}>{t('users.addGrant')}</button></div>
-      </div>
       )}
+
+      {!systemAdmin && <RolePicker prefix="cr" countries={countries} roles={staff ? STAFF_ROLES : ROLES} grants={grants} onChange={(g) => { if (g.length > grants.length) setConfirmed(false); setError(null); setGrants(g); }} />}
       {duties.length > 0 && <DutiesWarning id="cr-duties" countries={duties.map(cname)} confirm={{ checked: confirmed, onChange: setConfirmed }} />}
 
       <div className="grid">
@@ -214,17 +188,13 @@ function CreateUser({ countries }: { countries: CountryRow[] }) {
         <button type="button" onClick={() => setPassword(newTemporaryPassword())}>{t('users.generate')}</button>
         <button type="submit" className="primary" disabled={pending}>{t('users.createButton')}</button>
       </div>
-      {error === 'noRoles' && <Notice kind="error">{t('users.needGrant')}</Notice>}
-      {error === 'weak' && <Notice kind="error">{t('users.weakPassword')}</Notice>}
-      {error === 'duties' && <Notice kind="error">{t('users.err.duties')}</Notice>}
-      {error === 'exists' && <Notice kind="error">{t('users.exists')}</Notice>}
-      {error === 'other' && <Notice kind="error">{t('common.error')}</Notice>}
+      {error && <Notice kind="error">{t(error)}</Notice>}
     </form>
   );
 }
 
 /** Invite by email, or create directly with a temporary password. */
-function AddUser({ countries }: { countries: CountryRow[] }) {
+function AddUser({ countries, staff }: { countries: CountryRow[]; staff: boolean }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'invite' | 'create'>('invite');
   return (
@@ -233,46 +203,26 @@ function AddUser({ countries }: { countries: CountryRow[] }) {
         <button type="button" role="tab" aria-selected={mode === 'invite'} onClick={() => setMode('invite')}>{t('users.inviteTab')}</button>
         <button type="button" role="tab" aria-selected={mode === 'create'} onClick={() => setMode('create')}>{t('users.createTab')}</button>
       </div>
-      {mode === 'invite' ? <Invite /> : <CreateUser countries={countries} />}
+      {mode === 'invite' ? <Invite countries={countries} staff={staff} /> : <CreateUser countries={countries} staff={staff} />}
     </div>
   );
 }
 
-/** The person's role and permissions, then the sign-in and deactivate actions; the reason is optional and recorded server-side when given. */
+/** The person's role and permissions, then the sign-in and deactivate or reactivate actions; the reason is optional and recorded server-side when given. */
 function Manage({ user, countries, onClose }: { user: UserRow; countries: CountryRow[]; onClose: () => void }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const [reason, setReason] = useState('');
-  const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
-  const base = `/api/users/${user.id}`;
-  const [done, setDone] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
-  const [confirmAdmin, setConfirmAdmin] = useState(false);
+  const { cname, join, roleLine } = useAccessWords(countries);
+  const actions = useUserActions(user, reason);
+  const { base, pending, run, guarded, done, held, credential, deactivate } = actions;
+  /** The one question that is open. */
+  const [ask, setAsk] = useState<'credential' | 'admin' | 'mfa' | 'reactivate' | null>(null);
+  const open = (q: typeof ask) => { actions.setDone(null); setAsk(q); };
   /** Where becoming System Admin combines duties (the server's answer), and whether the admin confirmed it. */
   const [adminDuties, setAdminDuties] = useState<string[]>([]);
   const [dutiesOk, setDutiesOk] = useState(false);
-  const [confirmCred, setConfirmCred] = useState(false);
-  /** The families this person is the case worker of (the server's answer to Deactivate), until the admin decides. */
-  const [held, setHeld] = useState<{ count: number; countries: Array<{ countryId: string; families: number }> } | null>(null);
-  // The question comes after a wait, in place of the button pressed: it takes the focus, so it is read out.
-  const question = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (held) question.current?.focus(); }, [held]);
-  // Whether the person has not signed in yet decides Resend invite or Reset password. Not for a user without a native sign-in.
-  const status = useQuery({ queryKey: ['users', user.id, 'sign-in-status'], queryFn: () => api<{ applicable: boolean; firstSignInPending: boolean }>(`${base}/sign-in-status`) });
-  const pending = status.data?.applicable ? status.data.firstSignInPending : null;
-
-  /** Each action may return its own success text; otherwise "Saved." */
-  const run = useMutation({
-    mutationFn: (fn: () => Promise<unknown>) => fn(),
-    onSuccess: async (msg) => {
-      setDone(typeof msg === 'string' ? msg : t('users.done'));
-      await qc.invalidateQueries({ queryKey: ['users'] });
-    },
-  });
-  const guarded = (fn: () => Promise<unknown>) => {
-    setDone(null);
-    run.mutate(fn);
-  };
+  const access = user.access ?? [];
   const makeSystemAdmin = async () => {
     const r = await api<{ ok: true; added: number }>(`${base}/system-admin`, { json: { reason, ...(adminDuties.length ? { confirmDuties: true } : {}) } }).catch((e: unknown) => {
       // Their country role plus System Admin combines duties: ask again, with the warning and its box, instead of failing.
@@ -280,33 +230,26 @@ function Manage({ user, countries, onClose }: { user: UserRow; countries: Countr
       if (body?.error !== 'duties_confirmation_required') throw e;
       setAdminDuties(body.params?.countryIds ?? countries.map((c) => c.id));
       setDutiesOk(false);
-      setConfirmAdmin(true);
+      setAsk('admin');
       return null;
     });
     if (!r) return '';
     setAdminDuties([]);
     return t('users.systemAdminAdded', { count: r.added });
   };
-  const credential = async () => {
-    await api(`${base}/${pending ? 'resend-invite' : 'reset-password'}`, { headers: { 'Idempotency-Key': globalThis.crypto.randomUUID() }, json: { reason } });
-    await qc.invalidateQueries({ queryKey: ['users', user.id, 'sign-in-status'] });
-    return t(pending ? 'users.resendInviteDone' : 'users.resetPasswordDone', { email: user.email });
-  };
   const resetMfa = async () => {
     await api(`${base}/mfa-reset`, { json: { reason } });
     return t('users.resetMfaDone');
   };
-  const deactivate = async (confirmFamilies: boolean) => {
+  const reactivate = async () => {
     try {
-      await api(`${base}/deactivate`, { json: { reason, ...(confirmFamilies ? { confirmFamilies } : {}) } });
-      return undefined;
+      await api(`${base}/reactivate`, { json: { opened: access, reason } });
     } catch (e) {
-      // Their families would be left with nobody to follow them up: ask first, instead of failing.
-      const body = e instanceof ApiError ? (e.body as { error?: string; params?: NonNullable<typeof held> } | null) : null;
-      if (body?.error !== 'holds_families' || !body.params) throw e;
-      setHeld(body.params);
-      return '';
+      await qc.invalidateQueries({ queryKey: ['users'] }); // refused because something changed: show how it is now
+      throw e;
     }
+    const never = await actions.readPending();
+    return t(never === null ? 'users.reactivateDone' : never ? 'users.reactivateDonePending' : 'users.reactivateDoneReset');
   };
   return (
     <div className="manage">
@@ -315,57 +258,58 @@ function Manage({ user, countries, onClose }: { user: UserRow; countries: Countr
       <div className="tile">
       <h3>{t('users.accessTitle')}</h3>
       <div className="us-actions">
-        {pending !== null && !user.deactivatedAt && !confirmCred && (
-          <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmAdmin(false); setConfirmCred(true); }}>
+        {pending !== null && !user.deactivatedAt && ask !== 'credential' && (
+          <button type="button" disabled={run.isPending} onClick={() => open('credential')}>
             {t(pending ? 'users.resendInvite' : 'users.resetPassword')}
           </button>
         )}
-        {!confirmAdmin && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmReset(false); setConfirmCred(false); setConfirmAdmin(true); }}>{t('users.makeSystemAdmin')}</button>}
-        {!confirmReset && <button type="button" disabled={run.isPending} onClick={() => { setDone(null); setConfirmAdmin(false); setConfirmCred(false); setConfirmReset(true); }}>{t('users.resetMfa')}</button>}
+        {ask !== 'admin' && <button type="button" disabled={run.isPending} onClick={() => open('admin')}>{t('users.makeSystemAdmin')}</button>}
+        {ask !== 'mfa' && <button type="button" disabled={run.isPending} onClick={() => open('mfa')}>{t('users.resetMfa')}</button>}
       </div>
-      {confirmCred && pending !== null && (
+      {ask === 'credential' && pending !== null && (
         <div role="group" aria-labelledby={`cred-q-${user.id}`} className="us-confirm">
           <p id={`cred-q-${user.id}`} className="us-hint">{t(pending ? 'users.resendInviteConfirm' : 'users.resetPasswordConfirm', { email: user.email })}</p>
           <div className="us-actions">
-            <button type="button" className="primary" disabled={run.isPending} onClick={() => { setConfirmCred(false); guarded(credential); }}>{t(pending ? 'users.resendInviteYes' : 'users.resetPasswordYes')}</button>
-            <button type="button" onClick={() => setConfirmCred(false)}>{t('common.cancel')}</button>
+            <button type="button" className="primary" disabled={run.isPending} onClick={() => { setAsk(null); guarded(credential); }}>{t(pending ? 'users.resendInviteYes' : 'users.resetPasswordYes')}</button>
+            <button type="button" onClick={() => setAsk(null)}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
-      {confirmAdmin && (
+      {ask === 'admin' && (
         <div role="group" aria-labelledby={`admin-q-${user.id}`} className="us-confirm">
           <p id={`admin-q-${user.id}`} className="us-hint">{t('users.makeSystemAdminConfirm', { email: user.email })}</p>
           {adminDuties.length > 0 && <DutiesWarning id={`admin-duties-${user.id}`} countries={adminDuties.map(cname)} confirm={{ checked: dutiesOk, onChange: setDutiesOk }} />}
           <div className="us-actions">
-            <button type="button" className="primary" disabled={run.isPending || (adminDuties.length > 0 && !dutiesOk)} onClick={() => { setConfirmAdmin(false); guarded(makeSystemAdmin); }}>{t('users.makeSystemAdminYes')}</button>
-            <button type="button" onClick={() => { setConfirmAdmin(false); setAdminDuties([]); }}>{t('common.cancel')}</button>
+            <button type="button" className="primary" disabled={run.isPending || (adminDuties.length > 0 && !dutiesOk)} onClick={() => { setAsk(null); guarded(makeSystemAdmin); }}>{t('users.makeSystemAdminYes')}</button>
+            <button type="button" onClick={() => { setAsk(null); setAdminDuties([]); }}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
-      {confirmReset && (
+      {ask === 'mfa' && (
         <div role="group" aria-labelledby={`reset-q-${user.id}`} className="us-confirm">
           <p id={`reset-q-${user.id}`} className="us-hint">{t('users.resetMfaConfirm', { email: user.email })}</p>
           <div className="us-actions">
-            <button type="button" className="danger" disabled={run.isPending} onClick={() => { setConfirmReset(false); guarded(resetMfa); }}>{t('users.resetMfaYes')}</button>
-            <button type="button" onClick={() => setConfirmReset(false)}>{t('common.cancel')}</button>
+            <button type="button" className="danger" disabled={run.isPending} onClick={() => { setAsk(null); guarded(resetMfa); }}>{t('users.resetMfaYes')}</button>
+            <button type="button" onClick={() => setAsk(null)}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
       </div>
 
-      {!user.deactivatedAt && !held && (
-        <div className="us-actions"><button type="button" className="danger" disabled={run.isPending} onClick={() => guarded(() => deactivate(false))}>{t('users.deactivate')}</button></div>
+      {user.deactivatedAt && ask === 'reactivate' && (
+        <Question id={`on-q-${user.id}`} opener={`on-${user.id}`} text={t('users.reactivateConfirm', { email: user.email })} yes={t('users.reactivateYes')} busy={run.isPending}
+          onYes={() => { setAsk(null); guarded(reactivate); }} onCancel={() => setAsk(null)}>
+          {access.length ? <ul className="us-back">{accessGroups(access).map((g) => <li key={g.countryIds[0]}>{`${roleLine(g)}: ${join(g.countryIds.map(cname))}`}</li>)}</ul> : <p className="us-hint">{t('users.reactivateNoRoles')}</p>}
+          {access.some((g) => g.roles.includes('system_admin')) && <div className="tile tone-warn">{t('users.reactivateAdmin')}</div>}
+          <p className="us-hint">{t('users.reactivateNote')}</p>
+        </Question>
       )}
-      {!user.deactivatedAt && held && (
-        <div ref={question} tabIndex={-1} role="group" aria-labelledby={`held-q-${user.id}`} className="us-confirm">
-          <p id={`held-q-${user.id}`} className="us-hint">{t('users.holdsFamilies', { count: held.count })}</p>
-          {held.countries.map((c) => <Link key={c.countryId} to={`/beneficiaries?country=${c.countryId}&worker=${user.id}`}>{t('users.reassignIn', { country: cname(c.countryId) })}</Link>)}
-          <div className="us-actions">
-            <button type="button" className="danger" disabled={run.isPending} onClick={() => { setHeld(null); guarded(() => deactivate(true)); }}>{t('users.deactivateAnyway')}</button>
-            <button type="button" onClick={() => setHeld(null)}>{t('common.cancel')}</button>
-          </div>
-        </div>
+      {user.deactivatedAt ? ask !== 'reactivate' && (
+        <div className="us-actions"><button id={`on-${user.id}`} type="button" disabled={run.isPending} onClick={() => open('reactivate')}>{t('users.reactivate')}</button></div>
+      ) : !held && (
+        <div className="us-actions"><button id={`off-${user.id}`} type="button" className="danger" disabled={run.isPending} onClick={() => guarded(() => deactivate(false))}>{t('users.deactivate')}</button></div>
       )}
+      {!user.deactivatedAt && <HeldFamilies user={user} opener={`off-${user.id}`} actions={actions} cname={cname} />}
       {run.isError && <Notice kind="error">{t(userErrorKey(run.error))}</Notice>}
       {done && !run.isError && <Notice kind="ok">{done}</Notice>}
     </div>
@@ -392,23 +336,25 @@ function UserPanel({ user, countries, onClose }: { user: UserRow; countries: Cou
 
 export function Users() {
   const { t, i18n } = useTranslation();
+  const me = useMe().data;
   const users = useList<UserRow>('users', '/api/users');
   const countries = useCountries();
   const [open, setOpen] = useState<string | null>(null);
   const cs = countries.data?.items ?? [];
+  const { cname, join, roleLine } = useAccessWords(cs);
+  // A Country Manager who may register staff sees and does less than a System Admin, in the countries where they may. The server decides.
+  const staff = hasPermission(me, 'staff_accounts') && !hasPermission(me, 'users');
+  const own = new Set(countriesWith(me, 'staff_accounts').map((c) => c.countryId));
   const editing = users.data?.items.find((u) => u.id === open);
-  const cname = (id: string) => nameFor(cs.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
-  const join = (words: string[]) => words.join(i18n.language === 'ar' ? '، ' : ', ');
-  const roleLine = (g: ReturnType<typeof accessGroups>[number]) => {
-    const role = join(g.roles.map((r) => roleName(t, r, g.countryIds.length === 1 ? cname(g.countryIds[0]!) : undefined)));
-    return isCustomised(g) ? t('users.roleCustomised', { role }) : role;
-  };
+  const close = () => { document.getElementById(`us-open-${open}`)?.focus(); setOpen(null); };
   return (
     <section className="page">
       <PageHeader eyebrow={t('nav.admin')} title={t('users.title')} />
-      <AddUser countries={cs} />
-      {editing && cs.length > 0 && <UserPanel key={editing.id} user={editing} countries={cs} onClose={() => { document.getElementById(`us-open-${editing.id}`)?.focus(); setOpen(null); }} />}
-      {users.isPending ? <p>{t('common.loading')}</p> : users.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
+      <AddUser countries={staff ? cs.filter((c) => own.has(c.id) && !c.lockedAt) : cs} staff={staff} />
+      {editing && cs.length > 0 && (staff
+        ? <section key={editing.id} className="card emphasis us-panel" aria-label={editing.email}><StaffPanel user={editing} countries={cs} onClose={close} /></section>
+        : <UserPanel key={editing.id} user={editing} countries={cs} onClose={close} />)}
+      {users.isPending ? <p>{t('common.loading')}</p> : users.isError ? <Notice kind="error">{t(userErrorKey(users.error))}</Notice> : (
         <div className="card us-list">
           <TableWrap>
             <table className="table us-table">
@@ -434,6 +380,7 @@ export function Users() {
               </tbody>
             </table>
           </TableWrap>
+          {staff && <p className="us-hint us-list-note">{t('users.staffListNote')}</p>}
         </div>
       )}
     </section>

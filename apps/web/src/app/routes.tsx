@@ -10,7 +10,7 @@ import { Countries } from '../features/countries/Countries';
 import { Rates } from '../features/rates/Rates';
 import { Users } from '../features/users/Users';
 import { PageHeader } from '../ui/PageHeader';
-import { LEDGER_PERMISSIONS, type Section } from './nav';
+import { LEDGER_PERMISSIONS, USERS_PERMISSIONS, type Section } from './nav';
 import { Shell } from './Shell';
 
 export interface RouteHandle { section: Section }
@@ -140,7 +140,7 @@ export const routes: RouteObject[] = [
           { path: '/tags', handle: ADMIN, element: <RequirePermission permission="tags" title="tags.title"><Suspense fallback={<Loading />}><Tags /></Suspense></RequirePermission> },
           { path: '/form-settings', handle: ADMIN, element: <RequirePermission permission="form_editor" title="formSettings.title"><Suspense fallback={<Loading />}><FormSettings /></Suspense></RequirePermission> },
           { path: '/zakat-settings', handle: ADMIN, element: <RequirePermission permission="zakat_settings" title="zakat.settings.title"><Suspense fallback={<Loading />}><ZakatSettings /></Suspense></RequirePermission> },
-          { path: '/users', handle: ADMIN, element: <RequirePermission permission="users" title="users.title"><Users /></RequirePermission> },
+          { path: '/users', handle: ADMIN, element: <RequirePermission permission={USERS_PERMISSIONS} title="users.title"><Users /></RequirePermission> },
           { path: '/countries', handle: ADMIN, element: <Countries /> },
           { path: '/programs', element: <RequirePermission permission={['programs', 'programs_view']} title="programs.title"><Suspense fallback={<Loading />}><Programs /></Suspense></RequirePermission> },
           { path: '/program-settings', handle: ADMIN, element: <RequirePermission permission="programs" title="programs.settings.title"><Suspense fallback={<Loading />}><ProgramSettings /></Suspense></RequirePermission> },
