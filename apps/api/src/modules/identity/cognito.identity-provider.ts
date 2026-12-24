@@ -11,7 +11,7 @@ const usernameOf = (ref: IdentityRef): string => ref.sub ?? ref.email;
 /** A Cognito call gives up after this long, so an API request never hangs on it. */
 const TIMEOUT_MS = 5000;
 
-/** AdminCreateUser with the Cognito invite email suppressed: the invite is sent by InviteMailer. */
+/** Creating a user never sends mail (SUPPRESS); the invitation with the temporary password is sent by resendInvite. */
 export class CognitoIdentityProvider implements IdentityProvider {
   private readonly client: CognitoIdentityProviderClient;
   constructor(private readonly userPoolId: string, region: string) {
@@ -83,9 +83,15 @@ export class CognitoIdentityProvider implements IdentityProvider {
     }
   }
 
-  /** RESEND: Cognito sets a new temporary password and sends its own invitation message; the pool's invitation template is in the identity stack. */
+  /**
+   * RESEND: Cognito sets a new temporary password and sends its own invitation message; the pool's invitation template is in the
+   * identity stack. By email: Cognito's default is SMS. Username is the email, not the sub: AdminCreateUser accepts only an email in
+   * this pool. It is the same person: the email is unique in the pool and cannot change before the first sign-in.
+   */
   async resendInvite(ref: IdentityRef): Promise<void> {
-    await this.client.send(new AdminCreateUserCommand({ UserPoolId: this.userPoolId, Username: usernameOf(ref), MessageAction: 'RESEND' }));
+    await this.client.send(new AdminCreateUserCommand({
+      UserPoolId: this.userPoolId, Username: ref.email, MessageAction: 'RESEND', DesiredDeliveryMediums: ['EMAIL'],
+    }));
   }
 
   async resetPassword(ref: IdentityRef): Promise<void> {

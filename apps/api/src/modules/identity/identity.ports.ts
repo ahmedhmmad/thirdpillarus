@@ -8,7 +8,7 @@ export interface IdentityRef { sub: string | null; email: string }
 /** Creates the login identity (Cognito user) for an invited person. */
 export interface IdentityProvider {
   /**
-   * Must not send any email itself: the invite mail comes from InviteMailer. `sub` is returned when known.
+   * Must not send any email itself: an invitation is sent by resendInvite, once the users row is written. `sub` is returned when known.
    * With `temporaryPassword` the person signs in with it, and the hosted UI forces a new password at
    * first sign-in (TOTP is optional and chosen by the person). Throws WeakPasswordError when the pool policy rejects it. Implementations never log the value.
    */
@@ -50,7 +50,10 @@ export class WeakPasswordError extends Error {
 }
 export const IDENTITY_PROVIDER = Symbol('BMS_IDENTITY_PROVIDER');
 
-/** Sends the invitation email. Real implementation: OutboxInviteMailer (notify module). */
+/**
+ * Sends the invitation link to a person whose left-over identity already has its own password; everyone else gets
+ * Cognito's invitation (resendInvite). Real implementation: OutboxInviteMailer (notify module).
+ */
 export interface InviteMailer {
   /** Runs inside the transaction that creates the users row, so the email is queued iff the user is created. */
   sendInvite(tx: Kysely<DB>, invite: { userId: string; email: string; locale: 'ar' | 'en' }): Promise<void>;

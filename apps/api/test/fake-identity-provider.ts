@@ -23,6 +23,8 @@ export class FakeIdentityProvider implements IdentityProvider {
   confirmed = new Set<string>();
   /** emails Cognito was asked to re-send the invitation to / reset the password of / sign out everywhere */
   resends: string[] = [];
+  /** Make only resendInvite fail (the invitation email could not be sent). */
+  failResend = false;
   passwordResets: string[] = [];
   signedOut: string[] = [];
   /** Make resetPassword fail at its first step (global sign-out) or its second (the reset itself). */
@@ -67,7 +69,7 @@ export class FakeIdentityProvider implements IdentityProvider {
     return Promise.resolve(email === undefined ? null : { status: this.confirmed.has(email) ? 'CONFIRMED' : 'FORCE_CHANGE_PASSWORD' });
   }
   resendInvite(ref: IdentityRef): Promise<void> {
-    if (this.fail) return Promise.reject(new Error('idp down'));
+    if (this.fail || this.failResend) return Promise.reject(new Error('idp down'));
     const email = this.find(ref);
     if (email === undefined) return Promise.reject(Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' }));
     this.resends.push(email);
