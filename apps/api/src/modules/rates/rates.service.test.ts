@@ -160,6 +160,48 @@ describe('RatesService', () => {
     expect(logged).toHaveLength(1);
   });
 
+  // Fixed dates outside nextDay()'s month. The country settings an earlier test gave EG do not apply to the global scope.
+  const refusalOf = async (p: Promise<unknown>) => {
+    const e = await p.then(() => null, (x: unknown) => x);
+    expect(e).toBeInstanceOf(RateCheckError);
+    return (e as RateCheckError).getResponse();
+  };
+
+  it('>10% refusal carries the currency, percent and date', async () => {
+    const d1 = '2032-01-01';
+    await svc.enter(ctxFor(eg), { rateDate: d1, currency: 'TRY', usdPerUnit: '0.0400000000', source: 'manual' });
+    await svc.confirmDay(ctxFor(eg), d1, null, {});
+    await svc.enter(ctxFor(eg), { rateDate: '2032-01-02', currency: 'TRY', usdPerUnit: '0.0500000000', source: 'manual' });
+    expect(await refusalOf(svc.confirmDay(ctxFor(eg), '2032-01-02', null, {})))
+      .toMatchObject({ error: 'large_change', params: { currency: 'TRY', percent: '25.0', since: d1 } });
+  });
+
+  it('the other refusals carry their params', async () => {
+    const day32 = async (d: string, xau: string, xag: string | null) => {
+      await gold(d, xau);
+      if (xag) await silver(d, xag);
+      return refusalOf(svc.confirmDay(ctxFor(eg), d, null, {}));
+    };
+    expect(await day32('2032-01-03', '120', '1')).toMatchObject({ error: 'ratio_warning', params: { ratio: '120.0' } });
+    expect(await day32('2032-01-04', '100', '4')).toMatchObject({ error: 'ratio_blocked', params: { ratio: '25.0' } });
+    expect(await day32('2032-01-05', '600', '8')).toMatchObject({ error: 'out_of_range', params: { currency: 'XAU', value: '600', min: '20', max: '500' } });
+    expect(await day32('2032-01-06', '80', null)).toMatchObject({ error: 'metal_missing', params: { currency: 'XAG' } });
+    // Not rounded to 0.20, which would read as inside the range.
+    expect(await day32('2032-01-07', '80', '0.195')).toMatchObject({ error: 'out_of_range', params: { currency: 'XAG', value: '0.195', min: '0.2', max: '10' } });
+    expect(await refusalOf(svc.enter(ctxFor(eg), { rateDate: '2032-01-08', currency: 'XAU', source: 'manual', metal: { price: '100', priceCurrency: 'KWD', unit: 'gram', karat: 24 } })))
+      .toMatchObject({ error: 'missing_fx', params: { currency: 'KWD' } });
+  });
+
+  it('confirmDay answers how many rates it confirmed', async () => {
+    const d = '2032-01-10';
+    expect(await svc.confirmDay(ctxFor(eg), d, null, {})).toBe(0);
+    await svc.enter(ctxFor(eg), { rateDate: d, currency: 'GBP', usdPerUnit: '1.2500000000', source: 'manual' });
+    expect(await svc.confirmDay(ctxFor(eg), d, null, {})).toBe(1);
+    expect(await svc.confirmDay(ctxFor(eg), d, null, {})).toBe(0);
+    await svc.enter(ctxFor(eg), { rateDate: d, currency: 'XAU', countryId: eg, usdPerUnit: '80', source: 'manual' });
+    expect(await svc.confirmDay(ctxFor(eg), d, null, {})).toBe(0); // only the country price is waiting
+  });
+
   it('second entry for same date/currency is stored with supersedes_id, original row unchanged', async () => {
     const d = nextDay();
     const a = await svc.enter(ctxFor(eg), { rateDate: d, currency: 'ILS', usdPerUnit: '0.2700000000', source: 'manual' });

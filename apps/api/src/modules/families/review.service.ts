@@ -13,6 +13,7 @@ import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 import { DigitalIdService, type ApprovalDigitalId } from './digital-id.service';
+import { findDuplicates, type DuplicateHit } from './duplicates';
 import { programMatches } from './program-matches';
 import { openReviewItem, type ReviewRefs } from './review-items';
 
@@ -262,6 +263,37 @@ export class ReviewService {
     });
   }
 
+  /**
+   * Registered families that look like the one of an application, for whoever decides it: a public application is never refused as a duplicate
+   * and the family is told nothing. Computed when asked, never stored; it warns and blocks nothing.
+   */
+  async duplicates(ctx: RequestCtx, countryId: string, id: string): Promise<{ items: DuplicateHit[] }> {
+    return withTx(ctx, async (tx) => {
+      const item = (await sql<{ kind: ReviewKind; household_id: string }>`select kind, household_id from review_items where id = ${id}::uuid and country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!item) throw new NotFoundException('review item not found');
+      if (item.kind !== 'application') throw new ReviewError('wrong_kind', 'This route reads application items');
+      const hh = item.household_id;
+      const people = (await sql<{ hmac: string | null; ar: string | null; en: string | null; dob: string | null; phones: string[] }>`
+        select encode(p.id_hmac, 'hex') as hmac, p.name_ar as ar, p.name_en as en, p.dob::text as dob,
+               array(select n.e164 from person_contacts c join phone_numbers n on n.id = c.phone_number_id where c.person_id = p.id) as phones
+        from persons p where p.household_id = ${hh}::uuid`.execute(tx)).rows;
+      // The families split from the same application usually share a phone; the extra ones are linked only to the main one. A 'same_home' link
+      // joins families registered separately, where a shared phone is a useful sign.
+      const split = (await sql<{ id: string }>`
+        with main as (
+          select ${hh}::uuid as id
+          union select linked_household_id from household_links where household_id = ${hh}::uuid and reason <> 'same_home')
+        select id from main
+        union select l.household_id from household_links l join main m on l.linked_household_id = m.id where l.reason <> 'same_home'`.execute(tx)).rows.map((r) => r.id);
+      const items = await findDuplicates(tx, countryId, {
+        hmacs: people.flatMap((p) => (p.hmac ? [p.hmac] : [])),
+        phones: people.flatMap((p) => p.phones),
+        people: people.flatMap((p) => (p.dob ? [{ ar: p.ar ?? '', en: p.en ?? '', dob: p.dob }] : [])),
+      }, { idCountryIds: ctx.beneficiariesCountryIds ?? [], exclude: [hh], excludePhone: split });
+      return { items };
+    });
+  }
+
   // ---- decisions
 
   private async lockItem(tx: Kysely<DB>, countryId: string, id: string, ...kinds: ReviewKind[]): Promise<ItemRow> {
@@ -411,6 +443,23 @@ export class ReviewService {
     }
   }
 
+  /** An approved family from a program's waiting list into the program, under the rules of a suggestion. No message goes to the family. */
+  async enrolFromWaitingList(ctx: RequestCtx, countryId: string, householdId: string, programId: string): Promise<{ householdId: string; programId: string; status: 'active' }> {
+    return withTx(ctx, async (tx) => {
+      const hh = await this.household(tx, countryId, householdId, ctx, true);
+      if (hh.status !== 'active' && hh.status !== 'active_imported') throw new ConflictException({ error: 'not_active', message: `The household is ${hh.status}` });
+      const waiting = (await sql<{ id: string }>`
+        select id from enrollments where household_id = ${hh.id}::uuid and program_id = ${programId}::uuid and person_id is null and status = 'waiting_list' for update`.execute(tx)).rows[0];
+      if (!waiting) {
+        throw new ConflictException({ error: 'not_waiting_for_program', message: 'This family is no longer waiting for this program. Reload the list; a Country Manager or System Admin may have enrolled it already.' });
+      }
+      await this.checkPrograms(tx, countryId, [programId]);
+      await this.checkDetails(tx, hh.id, programId);
+      await sql`update enrollments set status = 'active', started_on = (now() at time zone 'utc')::date where id = ${waiting.id}::uuid`.execute(tx);
+      return { householdId: hh.id, programId, status: 'active' as const };
+    });
+  }
+
   /** An approver's own same-day decision on a suggestion, taken back: its enrolment goes and the item is open again. */
   private async undoSuggestion(tx: Kysely<DB>, countryId: string, item: ItemRow): Promise<{ id: string; status: 'open'; household: { id: string; status: string } }> {
     const hh = (await sql<{ status: string }>`select status from households where id = ${item.household_id}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0]!;
@@ -462,6 +511,11 @@ export class ReviewService {
       if (!item.decided_today) throw new ReviewError('undo_window_closed', 'A decision can be undone on the day it was made');
       if (item.kind === 'program_suggestion') return this.undoSuggestion(tx, countryId, item);
       const hh = await this.household(tx, countryId, item.household_id, ctx, false);
+      // Reviewed again since (reopenApplication): only the newest decision can be taken back. Compared in SQL, a JS Date drops the microseconds.
+      const newer = await sql`
+        select 1 from review_items n join review_items o on o.id = ${id}::uuid
+         where n.household_id = o.household_id and n.kind = 'application' and n.id <> o.id and n.created_at > o.created_at`.execute(tx);
+      if (newer.rows.length > 0) throw new ConflictException({ error: 'changed_since' });
       const result = (item.decision.result ?? {}) as { householdStatus?: string; refCode?: string | null };
       if (hh.status !== result.householdStatus || hh.ref_code !== (result.refCode ?? null)) throw new ConflictException({ error: 'changed_since' });
       const wantStatus = result.householdStatus === 'active' ? 'active' : result.householdStatus === 'waiting_list' ? 'waiting_list' : null;
@@ -481,6 +535,25 @@ export class ReviewService {
       await sql`update review_items set status = 'open', decision = null, decided_by = null, decided_at = null, decision_count = decision_count + 1 where id = ${id}::uuid`.execute(tx);
       await this.outbox.cancelUnsent(tx, decisionPrefix(id), 'decision_undone');
       return { id, status: 'open', household: { id: hh.id, status: 'pending_review' } };
+    });
+  }
+
+  /**
+   * A family on the waiting list back into Needs review, on any day and by any approver who did not register it: a NEW application item, so
+   * the earlier decision stays in Completed reviews. Its waiting enrolments go (the next decision makes its own), and so does its unsent message.
+   */
+  async reopenApplication(ctx: RequestCtx, countryId: string, householdId: string): Promise<{ id: string; status: 'open'; household: { id: string; status: 'pending_review' } }> {
+    return withTx(ctx, async (tx) => {
+      const hh = await this.household(tx, countryId, householdId, ctx, true);
+      if (hh.status !== 'waiting_list') {
+        throw new ConflictException({ error: 'not_on_waiting_list', message: 'This family is no longer on the waiting list. Reload the page. If its application is open again, a Country Manager or System Admin decides it in Needs review.' });
+      }
+      const old = (await sql<{ id: string }>`select id from review_items where household_id = ${hh.id}::uuid and kind = 'application' and status = 'done'`.execute(tx)).rows;
+      for (const o of old) await this.outbox.cancelUnsent(tx, decisionPrefix(o.id), 'decision_undone');
+      await sql`delete from enrollments where household_id = ${hh.id}::uuid and status = 'waiting_list'`.execute(tx);
+      await sql`update households set status = 'pending_review' where id = ${hh.id}::uuid`.execute(tx);
+      const item = await openReviewItem(tx, 'application', { countryId, householdId: hh.id });
+      return { id: item.id, status: 'open' as const, household: { id: hh.id, status: 'pending_review' as const } };
     });
   }
 

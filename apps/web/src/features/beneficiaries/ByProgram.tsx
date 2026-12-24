@@ -1,7 +1,7 @@
-import { useDeferredValue, useState } from 'react';
+import { Fragment, useDeferredValue, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PROGRAM_MEMBER_STATUSES, type ProgramActiveCounts, type ProgramMembersView, type ProgramMemberStatus } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { downloadFile } from '../../api/download';
@@ -16,7 +16,10 @@ import { TableWrap } from '../../ui/TableWrap';
 import { formatDay, formatNumber, type Lang } from '../../i18n/format';
 import { countriesWith, useMe } from '../auth/me';
 import { programMoney, settingsIn, type ProgramRow } from '../programs/program-model';
-import { errorKey } from './errors';
+import { PlacesFull } from '../review/PlacesFull';
+import { fitPath, reviewErrorKey } from '../review/review-model';
+import { bodyOf, errorKey } from './errors';
+import '../review/review.css';
 import './beneficiaries.css';
 
 const TONES: Record<ProgramMemberStatus, Tone> = { active: 'solid', waiting_list: 'warn', completed: 'neutral', ended: 'muted' };
@@ -44,18 +47,19 @@ export function ByProgram() {
           </div>
         )}
       </BeneficiaryHeader>
-      <ByProgramList key={country.countryId} countryId={country.countryId} canExport={country.permissions.includes('export')} canDistribute={country.permissions.includes('distributions')} />
+      <ByProgramList key={country.countryId} countryId={country.countryId} canExport={country.permissions.includes('export')} canDistribute={country.permissions.includes('distributions')} canApprove={country.permissions.includes('approve_applications')} />
     </section>
   );
 }
 
-export function ByProgramList({ countryId, canExport, canDistribute = false }: { countryId: string; canExport: boolean; canDistribute?: boolean }) {
+export function ByProgramList({ countryId, canExport, canDistribute = false, canApprove = false }: { countryId: string; canExport: boolean; canDistribute?: boolean; canApprove?: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const [sp, setSp] = useSearchParams();
   const headers = { 'x-country-id': countryId };
   const [csvError, setCsvError] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [enrolling, setEnrolling] = useState<string | null>(null);
   const q = useDeferredValue(text.trim());
   const country = useCountries().data?.items.find((c) => c.id === countryId);
 
@@ -102,7 +106,7 @@ export function ByProgramList({ countryId, canExport, canDistribute = false }: {
     <div className="bp-layout">
       <nav className="card bp-programs" aria-label={t('byProgram.programs')}>
         {offered.map((p) => (
-          <button key={p.id} type="button" aria-pressed={p.id === programId} onClick={() => { setText(''); setParams({ program: p.id, status: '' }); }}>
+          <button key={p.id} type="button" aria-pressed={p.id === programId} onClick={() => { setText(''); setEnrolling(null); setParams({ program: p.id, status: '' }); }}>
             <span dir="auto">{nameFor(p, lang)}</span>
             {counts.data && <span className="bp-programs-n">{t('byProgram.activeCount', { count: counts.data.counts[p.id] ?? 0 })}</span>}
           </button>
@@ -146,23 +150,59 @@ export function ByProgramList({ countryId, canExport, canDistribute = false }: {
                 </thead>
                 <tbody>
                   {rows.map((r) => (
-                    <tr key={r.householdId}>
+                    <Fragment key={r.householdId}>
+                    <tr>
                       <td>
                         <Link className="bn-name bp-link" dir="auto" to={`/beneficiaries/${r.householdId}?country=${countryId}`}>{r.name}</Link>
                         <div className="bn-ref bp-ref">{r.familyId ? <Ltr>{r.familyId}</Ltr> : '—'}</div>
                       </td>
                       <td>{formatNumber(r.covers, lang)}</td>
-                      <td><Badge tone={TONES[r.status]} compact>{t(`byProgram.status.${r.status}`)}</Badge></td>
+                      <td><Badge tone={TONES[r.status]} compact>{t(`byProgram.status.${r.status}`)}</Badge>
+                        {/* No family number yet: the family itself is on the waiting list, and is reviewed again on its profile. */}
+                        {canApprove && r.status === 'waiting_list' && r.familyId && enrolling !== r.householdId && <button type="button" className="compact bp-enrol" onClick={() => setEnrolling(r.householdId)}>{t('byProgram.enrol')}</button>}
+                      </td>
                       <td className="bn-nowrap"><DateText>{formatDay(r.enrolledOn, lang)}</DateText></td>
                       <td className="bn-nowrap">{r.lastAidOn ? <DateText>{formatDay(r.lastAidOn, lang)}</DateText> : '—'}</td>
                       <td dir="auto">{r.caseWorker ?? '—'}</td>
                     </tr>
+                    {canApprove && r.status === 'waiting_list' && enrolling === r.householdId && (
+                      <tr><td colSpan={6}><EnrolConfirm householdId={r.householdId} name={r.name} programId={programId} program={nameFor(current, lang)} countryId={countryId} onClose={() => setEnrolling(null)} /></td></tr>
+                    )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </TableWrap>
           )}
       </section>
+    </div>
+  );
+}
+
+/** The question before a waiting family is enrolled: nothing on this page takes it back. */
+function EnrolConfirm({ householdId, name, programId, program, countryId, onClose }: { householdId: string; name: string; programId: string; program: string; countryId: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const key = useRef(crypto.randomUUID()).current;
+  const m = useMutation({
+    mutationFn: () => api(`/api/households/${householdId}/programs/${programId}/enrol`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key } }),
+    onSuccess: async () => {
+      for (const queryKey of [['households'], ['program-fit', householdId]]) void qc.invalidateQueries({ queryKey });
+      await qc.invalidateQueries({ queryKey: ['program-members'] });
+      onClose();
+    },
+  });
+  const ask = t('byProgram.enrolConfirm', { name, program });
+  return (
+    <div role="group" aria-label={ask} className="bp-confirm">
+      <p>{ask}</p>
+      <PlacesFull programIds={[programId]} countryId={countryId} />
+      {m.isError && <Notice kind="error">{t(reviewErrorKey(m.error))}</Notice>}
+      {m.isError && bodyOf(m.error).error === 'suggestion_needs_details' && <Link to={fitPath(householdId, countryId)}>{t('byProgram.openFit')}</Link>}
+      <div className="bp-actions">
+        <button type="button" className="primary compact" disabled={m.isPending} onClick={() => m.mutate()}>{t('byProgram.enrol')}</button>
+        <button type="button" className="compact" disabled={m.isPending} onClick={onClose}>{t('common.cancel')}</button>
+      </div>
     </div>
   );
 }

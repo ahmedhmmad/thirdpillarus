@@ -12,7 +12,7 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { TextInput } from '../../ui/inputs';
-import { countriesWith, useMe } from '../auth/me';
+import { canAnswerReplies, countriesWith, useMe } from '../auth/me';
 import type { CurrencyCode } from '@bms/shared';
 import type { Lang } from '../../i18n/format';
 import { canRequestReversal } from '../assistance/money-model';
@@ -30,6 +30,7 @@ import { PersonEditor, PersonPanel } from './PersonPanel';
 import { useReach } from './reach-api';
 import { nameOf, type Household as HouseholdData } from './types';
 import { Totals } from './Totals';
+import { WaitingListReview } from './WaitingListReview';
 import { ZakatStatus } from './zakat';
 import './household.css';
 
@@ -222,6 +223,8 @@ export function Household() {
         </p>
       </div>
 
+      {h.status === 'waiting_list' && <WaitingListReview householdId={h.id} countryId={countryId} canApprove={perms.includes('approve_applications')} />}
+
       {subject && <Totals person={subject} countryId={countryId} local={currency as CurrencyCode} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} caption={tab !== 'history'} />}
 
       <div role="tablist" className="hh-tabs" aria-label={t('beneficiaries.household')}>
@@ -301,7 +304,7 @@ export function Household() {
         {tab === 'reach' && reach.data && (
           <div className="hh-stack">
             <DigitalIdBlock reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
-            <MessagingBlock reach={reach.data} householdId={h.id} countryId={countryId} />
+            <MessagingBlock reach={reach.data} householdId={h.id} countryId={countryId} canReply={canAnswerReplies(perms)} />
             <ConsentBlock reach={reach.data} />
           </div>
         )}

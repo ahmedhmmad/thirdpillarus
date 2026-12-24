@@ -110,11 +110,12 @@ const flaggedEvent = (id: string, flags: string[]) => ({
   createdBy: 'someone-else', person: { id: MONEY_PERSON.id, nameAr: LONG_AR_NAME, nameEn: LONG_AR_NAME }, householdRefCode: 'TP-EG-00418', program: { id: PROG, nameAr: 'غذاء', nameEn: 'Food' }, reviewReasons: [], recordedBy: null, clockGap: false,
 });
 
-// A family's reply: the "New reply" card links to the household's Communications tab and can be marked handled.
+// A family's reply: the "New reply" card links to the household's Communications tab and can be marked handled (by whoever may answer it).
+const replyMe = { ...me, countries: me.countries.map((c) => ({ ...c, permissions: [...c.permissions, 'records_edit'] })) };
 forEachLook('review-reply', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   const reply = item('b2222222-2222-4222-8222-222222222222', { kind: 'reply', household: { ...item('x').household, status: 'active' } });
-  await mockApi(page, withLang(me, lang), { 'GET /api/review': { items: [reply], nextCursor: null } });
+  await mockApi(page, withLang(replyMe, lang), { 'GET /api/review': { items: [reply], nextCursor: null } });
   await page.goto('/review');
   const card = page.getByTestId('review-item');
   await expect(card).toHaveAttribute('data-kind', 'reply');

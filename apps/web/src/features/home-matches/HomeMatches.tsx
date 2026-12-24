@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HomeMatchReason } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { useBeneficiaryPlace } from '../../app/BeneficiaryHeader';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
@@ -13,7 +14,7 @@ import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { formatDay, formatNumber, type Lang } from '../../i18n/format';
-import { countriesWith, useMe } from '../auth/me';
+import { canDecideHomes, countriesWith, useMe } from '../auth/me';
 import './home-matches.css';
 
 type Status = 'open' | 'visit' | 'linked' | 'dismissed';
@@ -46,10 +47,11 @@ export function HomeMatches() {
   const me = useMe().data;
   const at = screenCountry(useWorkspace().value, countriesWith(me, 'beneficiaries'));
   if (at.kind !== 'ok') return <WorkspaceGate className="hm-page" eyebrow={t('homeMatches.eyebrow')} title={t('homeMatches.title')} kind={at.kind} />;
-  return <HomeMatchesList key={at.country.countryId} countryId={at.country.countryId} />;
+  return <HomeMatchesList key={at.country.countryId} countryId={at.country.countryId} canDecide={canDecideHomes(at.country.permissions)} />;
 }
 
-export function HomeMatchesList({ countryId }: { countryId: string }) {
+/** `canDecide`: whoever may only read sees the pairs and their results, without the buttons. */
+export function HomeMatchesList({ countryId, canDecide }: { countryId: string; canDecide: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const qc = useQueryClient();
@@ -77,7 +79,7 @@ export function HomeMatchesList({ countryId }: { countryId: string }) {
         </section>
       )}
       {view.isError && <Notice kind="error">{t(homeErrorKey(view.error))}</Notice>}
-      {act.isError && <Notice kind="error">{t(homeErrorKey(act.error))}</Notice>}
+      {act.isError && <Notice kind="error">{act.error instanceof ApiError && act.error.status === 403 ? apiErrorText(act.error, t) : t(homeErrorKey(act.error))}</Notice>}
       {view.isPending && !view.isError && <p>{t('common.loading')}</p>}
       {view.data && view.data.items.length === 0 && <EmptyState>{t('homeMatches.empty')}</EmptyState>}
       <div className="hm-list">
@@ -109,7 +111,7 @@ export function HomeMatchesList({ countryId }: { countryId: string }) {
                 })}
               </div>
               <ul className="hm-reasons">{m.reasons.map((r) => <li key={r}>{t(`homeMatches.reason.${r}`)}</li>)}</ul>
-              {m.status === 'open' ? (
+              {m.status === 'open' ? canDecide && (
                 <div className="hm-actions">
                   <button type="button" className="primary" disabled={busy} onClick={() => run('link')}>{t('homeMatches.action.link')}</button>
                   <button type="button" disabled={busy} onClick={() => run('visit')}>{t('homeMatches.action.visit')}</button>
@@ -120,11 +122,11 @@ export function HomeMatchesList({ countryId }: { countryId: string }) {
                   <span className={`hm-result hm-result-${m.status}`} role="status">
                     {m.status === 'visit' ? t('homeMatches.result.visit', { name: m.assignedTo ?? t('homeMatches.nobody') }) : t(`homeMatches.result.${m.status}`)}
                   </span>
-                  {m.status === 'visit' && <>
+                  {canDecide && m.status === 'visit' && <>
                     <button type="button" className="primary" disabled={busy} onClick={() => run('link')}>{t('homeMatches.action.link')}</button>
                     <button type="button" className="neutral" disabled={busy} onClick={() => run('dismiss')}>{t('homeMatches.action.dismiss')}</button>
                   </>}
-                  <button type="button" className="quiet" disabled={busy} onClick={() => run('undo')}>{t('homeMatches.action.undo')}</button>
+                  {canDecide && <button type="button" className="quiet" disabled={busy} onClick={() => run('undo')}>{t('homeMatches.action.undo')}</button>}
                 </div>
               )}
             </article>

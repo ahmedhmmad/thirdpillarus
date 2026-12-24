@@ -20,6 +20,8 @@ export type AuthedRequest = {
   sessionToken?: string;
   sessionDeviceId?: string | null;
   queueItems?: string[];
+  /** The sign-in is over and only its blocked phone is still heard (see AuthedSession.spent). */
+  sessionSpent?: boolean;
   /** True when the session came from `Authorization: Bearer` (the field app), which needs no CSRF token. */
   bearer?: boolean;
 };
@@ -44,6 +46,7 @@ export class SessionGuard implements CanActivate {
     if (!token) throw new UnauthorizedException();
     const session = await this.sessions.authenticate(token);
     if (!session) throw new UnauthorizedException();
+    if (session.spent && !bearer) throw new UnauthorizedException();
     if (session.queueItems) {
       const action = this.reflector.get<Action | undefined>(queueAccess, context.getHandler());
       if (!action || !bearer || req.headers['x-device-id'] !== session.deviceId) throw queueSigninDenied();
@@ -53,6 +56,7 @@ export class SessionGuard implements CanActivate {
     if (session.deviceBlocked && !(req.url ?? '').startsWith('/api/field/')) throw deviceRevoked();
     req.sessionToken = token;
     req.sessionDeviceId = session.deviceId;
+    req.sessionSpent = session.spent;
     req.bearer = !cookieToken;
     req.ctx = { userId: session.userId, countryIds: session.countryIds, requestId: randomUUID() };
     return true;

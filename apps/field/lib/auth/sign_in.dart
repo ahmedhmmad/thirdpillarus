@@ -73,7 +73,8 @@ class SignInResult {
 
 /// Signs in: Cognito, then `POST /api/auth/exchange` as client `field`, `POST /api/field/devices`, `GET /api/me` and
 /// `GET /api/field/config`. Only when all of them answer is the session stored, with this online contact's time. Any
-/// refusal is thrown as it came (an [ApiError] names what is wrong) and stores nothing; the queue is never touched.
+/// refusal is thrown as it came (an [ApiError] names what is wrong) and stores no session; the queue is never touched. Once
+/// the phone is registered its token is kept (see [AppDatabase.keepToken]): a blocked phone sends and confirms with it.
 class SignIn {
   SignIn({
     required this.oauth,
@@ -157,6 +158,7 @@ class SignIn {
       timeout: _patience,
     ) as Map<String, dynamic>;
     final token = exchanged['token'] as String;
+    final userId = exchanged['userId'] as String;
 
     await api.post(
       '/api/field/devices',
@@ -164,6 +166,9 @@ class SignIn {
       bearer: token,
       timeout: _patience,
     );
+    // Before /me: its refusal of a blocked phone starts the wipe at once. After the registration: a person refused there
+    // must not replace the token of the phone's owner.
+    await db.keepToken(userId, token);
     final me = await api.get(
       '/api/me',
       bearer: token,
@@ -188,13 +193,12 @@ class SignIn {
     final countryCode = _codeOf(me, countryId);
     final leadCountryIds = _leadCountries(me);
     final now = _clock();
-    final userId = exchanged['userId'] as String;
     // Another person's downloaded lists never stay on the phone for the next one: they are deleted before anything is shown.
     // (The queue stays: it has owner rules of its own, and what is unsent still belongs to whoever saved it.)
     if (await db.lastUserId() != userId) await deleteAllDistributionData(db);
     await db.setLastUserId(userId);
     await db.saveSession(
-      userId: exchanged['userId'] as String,
+      userId: userId,
       name: name,
       token: token,
       lastOnlineContact: now,
@@ -206,7 +210,7 @@ class SignIn {
     api.timeout = config.onlineTimeout;
     return SignInResult(
       session: Session(
-        userId: exchanged['userId'] as String,
+        userId: userId,
         name: name,
         token: token,
         lastOnlineContact: now,

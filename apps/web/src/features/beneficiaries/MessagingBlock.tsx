@@ -20,9 +20,9 @@ export function NotSent({ reason }: { reason: string }) {
 /**
  * "Communications" of Profile.dc.html: where messages go (each person's phone and email, partly hidden) and the thread with this family,
  * newest first: every automatic message sent (never its text, a link or a full number) and every reply, as an incoming bubble with its text.
- * The profile read carries the first page; "Load more" reads the next one.
+ * The profile read carries the first page; "Load more" reads the next one. `canReply`: whoever may only read gets no reply box.
  */
-export function MessagingBlock({ reach, householdId, countryId }: { reach: HouseholdReach; householdId: string; countryId: string }) {
+export function MessagingBlock({ reach, householdId, countryId, canReply }: { reach: HouseholdReach; householdId: string; countryId: string; canReply: boolean }) {
   const { t, i18n } = useTranslation();
   const [more, setMore] = useState<{ items: ThreadItem[]; cursor: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -96,7 +96,7 @@ export function MessagingBlock({ reach, householdId, countryId }: { reach: House
                       : <button key={x.id} type="button" className="neutral" onClick={() => void openMedia(x.id)}>{t('reach.messages.mediaOpen')}</button>))}
                     <span className="hh-meta">{meta}</span>
                   </span>
-                  {m === latestIn ? <ReplyBox item={m} householdId={householdId} countryId={countryId} quiet={reach.quietHoursNow} /> : null}
+                  {m === latestIn && canReply ? <ReplyBox item={m} householdId={householdId} countryId={countryId} quiet={reach.quietHoursNow} /> : null}
                 </li>
               );
             }

@@ -122,6 +122,24 @@ describe('possible same home', () => {
     expect((after.items as Item[]).find((i) => i.id === p.id)).toMatchObject({ status: 'linked', strength: 'high' });
   });
 
+  it('View Only sees the pairs but link, visit, dismiss and undo are refused 403; a System Admin may decide', async () => {
+    const p = await pair('Watched building flat 6');
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    const blind = await h.newUser([[gz, 'case_worker']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'beneficiaries','revoke')`, [blind.id, gz]);
+    const blindSession = await h.login(blind);
+    expect(((await list(viewer).expect(200)).body.items as Item[]).some((i) => i.id === p.id)).toBe(true);
+    for (const action of ['link', 'visit', 'dismiss', 'undo']) {
+      expect((await act(p.id, action, viewer).expect(403)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'records_edit' });
+      // editing records is not enough without `beneficiaries`
+      expect((await act(p.id, action, blindSession).expect(403)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'beneficiaries' });
+    }
+    expect(await h.admin(`select status from home_match_reviews where id = $1`, [p.id])).toEqual([{ status: 'open' }]);
+    expect(await h.admin(`select id from household_links where household_id in ($1, $2)`, [p.a, p.b])).toEqual([]);
+    const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+    await act(p.id, 'link', admin).expect(201);
+  });
+
   it('other country cannot see; staff without beneficiaries are refused', async () => {
     const p = await pair('Hidden building flat 5');
     const eglist = await h.get('/api/home-matches', egMgr).set('x-country-id', eg).expect(200);

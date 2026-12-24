@@ -117,6 +117,40 @@ describe('create user: System Admin in all countries', () => {
   });
 });
 
+describe('invite user', () => {
+  const invite = async (reply: Reply) => {
+    setup({ 'POST /api/users': () => reply });
+    change(screen.getByLabelText(en.users.email), 'typed@example.org');
+    change(screen.getByLabelText(en.users.nameEn), 'Invited Person');
+    fireEvent.click(screen.getByRole('button', { name: en.users.inviteButton }));
+  };
+  const done = (email: string) => en.users.inviteDone.replace('{email}', email);
+
+  it('an email that exists says so', async () => {
+    await invite({ status: 409, body: { message: 'a user with this email already exists' } });
+    expect(await screen.findByText(en.users.exists)).toBeTruthy();
+    expect(screen.queryByText(en.common.error)).toBeNull();
+  });
+
+  it('a mail that could not be sent says the person was not added', async () => {
+    await invite({ status: 502, body: { error: 'invite_not_sent', message: 'x' } });
+    expect(await screen.findByText(en.users.err.inviteNotSent)).toBeTruthy();
+    expect(screen.queryByText(en.common.error)).toBeNull();
+    expect((screen.getByLabelText(en.users.email) as HTMLInputElement).value).toBe('typed@example.org');
+  });
+
+  it('success names the email and the temporary password', async () => {
+    await invite({ status: 201, body: { id: 'new', email: 'saved@example.org' } });
+    expect(await screen.findByText(done('saved@example.org'))).toBeTruthy();
+    expect((screen.getByLabelText(en.users.email) as HTMLInputElement).value).toBe('');
+  });
+
+  it('success without an email in the answer shows the typed address', async () => {
+    await invite({ status: 201, body: { ok: true } });
+    expect(await screen.findByText(done('typed@example.org'))).toBeTruthy();
+  });
+});
+
 describe('manage user', () => {
   async function openManage() {
     fireEvent.click(await screen.findByRole('button', { name: en.users.manage }));

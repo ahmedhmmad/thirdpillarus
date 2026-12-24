@@ -70,3 +70,8 @@ export function permissionDenied(missing: PermissionName, inCountry: boolean): F
     params: { needsRole, missingPermission: missing },
   });
 }
+
+/** For a write opened by another permission on a page read with `beneficiaries`: the caller must hold that one in the country too. */
+export function requireBeneficiaries(ctx: { beneficiariesCountryIds?: string[] }, countryId: string): void {
+  if (!ctx.beneficiariesCountryIds?.includes(countryId)) throw permissionDenied('beneficiaries', true);
+}

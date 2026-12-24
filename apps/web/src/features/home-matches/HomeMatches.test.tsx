@@ -17,18 +17,24 @@ const medium: HomeMatch = { id: 'm2', strength: 'medium', reasons: ['same_area',
 const VIEW: HomeMatchesView = { totals: { waiting: 1, linkedThisMonth: 12, familiesSharing: 87 }, items: [high, medium] };
 let calls: Array<{ method: string; path: string }>;
 let postStatus = 201;
+let refusal: object;
+
+const mount = (canDecide: boolean) => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<MemoryRouter><QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><HomeMatchesList countryId="c1" canDecide={canDecide} /></I18nextProvider></QueryClientProvider></MemoryRouter>);
+};
 
 beforeEach(() => {
   calls = [];
   postStatus = 201;
+  refusal = { error: 'home_match_already_decided' };
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     calls.push({ method, path: String(input) });
     if (method === 'GET') return new Response(JSON.stringify(VIEW), { status: 200 });
-    return postStatus === 201 ? new Response(JSON.stringify({ ...high, status: 'linked' }), { status: 201 }) : new Response(JSON.stringify({ error: 'home_match_already_decided' }), { status: postStatus });
+    return postStatus === 201 ? new Response(JSON.stringify({ ...high, status: 'linked' }), { status: 201 }) : new Response(JSON.stringify(refusal), { status: postStatus });
   }));
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<MemoryRouter><QueryClientProvider client={qc}><I18nextProvider i18n={createI18n('en')}><HomeMatchesList countryId="c1" /></I18nextProvider></QueryClientProvider></MemoryRouter>);
+  mount(true);
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -63,5 +69,23 @@ describe('Possible same home', () => {
     const [open] = await screen.findAllByRole('article');
     fireEvent.click(within(open!).getByRole('button', { name: T.action.dismiss }));
     expect((await screen.findByRole('alert')).textContent).toBe(T.err.alreadyDecided);
+  });
+
+  it('a decision the person may not make names the permission and who has it', async () => {
+    postStatus = 403;
+    refusal = { error: 'permission_denied', missingPermission: 'records_edit', params: { needsRole: 'country_manager, case_worker', missingPermission: 'records_edit' } };
+    const [open] = await screen.findAllByRole('article');
+    fireEvent.click(within(open!).getByRole('button', { name: T.action.link }));
+    expect((await screen.findByRole('alert')).textContent).toBe(en.errors.permission_denied
+      .replace('{missingPermission}', en.permissionLabels.records_edit).replace('{needsRole}', `${en.roles.country_manager}, ${en.roles.case_worker}`));
+  });
+
+  it('someone who may only read sees the pairs and their results, with no buttons', async () => {
+    cleanup();
+    mount(false);
+    const cards = await screen.findAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(within(cards[1]!).getByText(T.result.linked)).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toEqual([]);
   });
 });

@@ -39,8 +39,8 @@ export interface HomeMatchesDto {
 const SHARES = new Set(['none', 'related', 'unrelated']);
 
 /**
- * Possible same home (Phase 5b, Task 7). Country staff with `beneficiaries` see and decide the pairs of their own country (RLS). Every
- * write is audited by the row triggers on home_match_reviews and household_links.
+ * Possible same home (Phase 5b, Task 7). Country staff with `beneficiaries` see the pairs of their own country (RLS); deciding one also
+ * needs `records_edit` or `approve_applications` (the controller). Every write is audited by the row triggers on home_match_reviews and household_links.
  */
 @Injectable()
 export class HomeMatchesService {

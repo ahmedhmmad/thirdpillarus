@@ -12,6 +12,7 @@ const CODES: Record<string, string> = {
   duties_confirmation_required: 'users.err.duties',
   access_changed: 'users.err.accessChanged',
   admin_floor: 'users.err.adminFloor',
+  invite_not_sent: 'users.err.inviteNotSent',
   identity_provider_unavailable: 'users.err.idpUnavailable',
 };
 

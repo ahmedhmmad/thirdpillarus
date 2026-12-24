@@ -262,6 +262,188 @@ describe('review queue', () => {
     });
   });
 
+  describe('waiting list, reviewed again', () => {
+    const wait = (s: Session, id: string, programIds = [p1]) => decide(s, id, { decision: 'waiting_list', programIds, meeting: MEETING });
+    const reopen = (s: Session, householdId: string, key: string = randomUUID(), country = gz) =>
+      h.post(`/api/households/${householdId}/application/reopen`, s, {}).set('x-country-id', country).set('Idempotency-Key', key);
+    const undo = (id: string) => inGz(h.post(`/api/review/${id}/undo`, mgr));
+    const waiting = async (createdBy?: string) => {
+      const s = await seed(createdBy ? { createdBy } : {});
+      await wait(mgr, s.items.application!).expect(201);
+      return s;
+    };
+
+    it('a manager puts a waiting family back in Needs review and approves it', async () => {
+      const s = await waiting();
+      const res = await reopen(mgr, s.householdId).expect(201);
+      expect(res.body).toEqual({ id: expect.any(String), status: 'open', household: { id: s.householdId, status: 'pending_review' } });
+      expect(res.body.id).not.toBe(s.items.application);
+      expect(await hh(s.householdId)).toMatchObject({ status: 'pending_review', ref_code: null });
+      expect(await enrollments(s.householdId)).toEqual([]);
+      const items = await h.admin<{ id: string; status: string; decision: { decision: string } | null }>(`select id, status, decision from review_items where household_id = $1 and kind = 'application' order by created_at`, [s.householdId]);
+      expect(items).toEqual([
+        { id: s.items.application, status: 'done', decision: expect.objectContaining({ decision: 'waiting_list' }) },
+        { id: res.body.id, status: 'open', decision: null },
+      ]);
+      const ok = await approve(mgr, res.body.id).expect(201);
+      expect(ok.body.household).toMatchObject({ status: 'active', refCode: expect.stringMatching(/^TP-GZ-/) });
+      expect((await hh(s.householdId)).approved_by).toBe(mgrId);
+      expect((await enrollments(s.householdId)).map((e) => e.status)).toEqual(['active', 'active']);
+    });
+
+    it('works on a later day and for a manager who did not make the first decision', async () => {
+      const s = await waiting();
+      await h.admin(`update review_items set created_at = now() - interval '50 days', decided_at = now() - interval '40 days' where id = $1`, [s.items.application]);
+      const res = await reopen(mgr2, s.householdId).expect(201);
+      await approve(mgr2, res.body.id).expect(201);
+      expect(await hh(s.householdId)).toMatchObject({ status: 'active' });
+    });
+
+    it('whoever registered the family is refused with own_intake', async () => {
+      const s = await waiting(bothId);
+      expect((await reopen(both, s.householdId).expect(403)).body.error).toBe('own_intake');
+      expect(await hh(s.householdId)).toMatchObject({ status: 'waiting_list' });
+      expect(await enrollments(s.householdId)).toEqual([{ program_id: p1, status: 'waiting_list' }]);
+      expect((await itemsOf(s.householdId)).map((i) => i.status)).toEqual(['done']);
+    });
+
+    it('only an approver of this country', async () => {
+      const s = await waiting();
+      for (const x of [intakeW, viewer]) expect((await reopen(x, s.householdId).expect(403)).body.error).toBe('permission_denied');
+      await reopen(egMgr, s.householdId, randomUUID(), eg).expect(404);
+      expect(await hh(s.householdId)).toMatchObject({ status: 'waiting_list' });
+    });
+
+    it('refuses a family that is not waiting', async () => {
+      const [pending, active, denied] = [await seed(), await seed(), await seed()];
+      await approve(mgr, active.items.application!).expect(201);
+      await decide(mgr, denied.items.application!, { decision: 'deny', reason: 'criteria' }).expect(201);
+      for (const x of [pending, active, denied]) expect((await reopen(mgr, x.householdId).expect(409)).body.error).toBe('not_on_waiting_list');
+      // the same key replays the stored answer; a second press finds the family already back in review
+      const s = await waiting();
+      const key = randomUUID();
+      const first = await reopen(mgr, s.householdId, key).expect(201);
+      expect((await reopen(mgr, s.householdId, key).expect(201)).body).toEqual(first.body);
+      expect((await reopen(mgr, s.householdId).expect(409)).body.error).toBe('not_on_waiting_list');
+      expect((await itemsOf(s.householdId)).filter((i) => i.status === 'open').map((i) => i.id)).toEqual([first.body.id]);
+    });
+
+    it('two approvers at once: one reopens it, the other is told it is no longer waiting', async () => {
+      const s = await waiting();
+      const res = await Promise.all([reopen(mgr, s.householdId), reopen(mgr2, s.householdId)]);
+      expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+      expect(res.find((r) => r.status === 409)!.body.error).toBe('not_on_waiting_list');
+      expect((await itemsOf(s.householdId)).map((i) => i.status).sort()).toEqual(['done', 'open']);
+    });
+
+    it('the old decision cannot be undone once the family was reviewed again', async () => {
+      // every program "Not now" and sent: neither decision has an enrolment to tell them apart
+      const s = await seed();
+      await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, reason, submitted_at) values ($1,$2,$3,'not_now','no_funding',now())`, [s.householdId, p1, gz]);
+      await wait(mgr, s.items.application!, []).expect(201);
+      const again = await reopen(mgr, s.householdId).expect(201);
+      expect((await undo(s.items.application!).expect(409)).body.error).toBe('changed_since');
+      await wait(mgr, again.body.id, []).expect(201);
+      expect((await undo(s.items.application!).expect(409)).body.error).toBe('changed_since');
+      expect(await hh(s.householdId)).toMatchObject({ status: 'waiting_list' });
+      expect((await itemsOf(s.householdId)).map((i) => i.status)).toEqual(['done', 'done']);
+    });
+
+    it('the new decision can still be undone the same day', async () => {
+      const s = await waiting();
+      const again = await reopen(mgr, s.householdId).expect(201);
+      await wait(mgr, again.body.id).expect(201);
+      await undo(again.body.id).expect(201);
+      expect(await hh(s.householdId)).toMatchObject({ status: 'pending_review' });
+      expect(await enrollments(s.householdId)).toEqual([]);
+    });
+  });
+
+  describe('possible duplicates of an application', () => {
+    type Hit = { householdId: string; countryId: string; refCode: string | null; status: string; personName: string; matchedOn: string };
+    const dups = (s: Session, id: string, country = gz) => h.get(`/api/review/${id}/duplicates`, s).set('x-country-id', country);
+    const hits = async (id: string, s: Session = mgr) => (await dups(s, id).expect(200)).body.items as Hit[];
+    const phone = async (personId: string, e164: string) => {
+      await h.admin(`insert into phone_numbers (e164) values ($1) on conflict (e164) do nothing`, [e164]);
+      await h.admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) select p.country_id, p.id, n.id, 'own' from persons p, phone_numbers n where p.id = $1 and n.e164 = $2`, [personId, e164]);
+    };
+    const idHash = (personId: string, hash: string) => h.admin(`update persons set id_hmac = decode($2, 'hex') where id = $1`, [personId, hash]);
+    const newHash = () => randomUUID().replaceAll('-', '');
+    const link = (a: string, b: string, reason: string) => h.admin(`insert into household_links (country_id, household_id, linked_household_id, reason) values ($1,$2,$3,$4)`, [gz, a, b, reason]);
+    let nextPhone = 599200000;
+    const newPhone = () => `+970${(nextPhone += 1)}`;
+
+    it('same phone only', async () => {
+      const [a, b] = [await seed(), await seed()];
+      const n = newPhone();
+      for (const x of [a, b]) await phone(x.personId, n);
+      expect(await hits(b.items.application!)).toEqual([{ householdId: a.householdId, countryId: gz, refCode: null, status: 'pending_review', personName: expect.any(String), matchedOn: 'phone' }]);
+    });
+
+    it('the family itself is never listed, and no two units split from one application match on a shared phone', async () => {
+      const units = [await seed(), await seed(), await seed()];
+      const n = newPhone();
+      for (const u of units) await phone(u.personId, n);
+      // the extra units are linked to the main one only, as intake writes them
+      await link(units[1]!.householdId, units[0]!.householdId, 'married_child');
+      await link(units[2]!.householdId, units[0]!.householdId, 'parents');
+      for (const u of units) expect(await hits(u.items.application!)).toEqual([]);
+    });
+
+    it('a family linked as same home still matches on the phone', async () => {
+      const [a, b] = [await seed(), await seed()];
+      const n = newPhone();
+      for (const x of [a, b]) await phone(x.personId, n);
+      await link(a.householdId, b.householdId, 'same_home');
+      expect((await hits(b.items.application!)).map((x) => [x.householdId, x.matchedOn])).toEqual([[a.householdId, 'phone']]);
+      expect((await hits(a.items.application!)).map((x) => [x.householdId, x.matchedOn])).toEqual([[b.householdId, 'phone']]);
+    });
+
+    it('a split-off unit with the same ID is still listed', async () => {
+      const [main, extra] = [await seed(), await seed()];
+      const hash = newHash();
+      for (const x of [main, extra]) await idHash(x.personId, hash);
+      await link(extra.householdId, main.householdId, 'relative');
+      expect((await hits(main.items.application!)).map((x) => [x.householdId, x.matchedOn])).toEqual([[extra.householdId, 'id']]);
+    });
+
+    it('no match gives an empty list', async () => {
+      const s = await seed();
+      await phone(s.personId, newPhone());
+      await idHash(s.personId, newHash());
+      // a person without a date of birth is not compared by name
+      const [x, y] = [await seed(), await seed()];
+      await h.admin(`update persons set name_en = 'No Birth Date', dob = null where id = any ($1::uuid[])`, [[x.personId, y.personId]]);
+      for (const f of [s, x]) expect((await dups(mgr, f.items.application!).expect(200)).body).toEqual({ items: [] });
+    });
+
+    it('a match in another country shows only to someone who holds beneficiaries there', async () => {
+      const [here, there] = [await seed(), await seed({ country: eg })];
+      const hash = newHash();
+      for (const x of [here, there]) await idHash(x.personId, hash);
+      const wide = await h.login(await h.newUser([[gz, 'country_manager'], [eg, 'view_only']]));
+      // works in Egypt, but may not read families there
+      const zakatThere = await h.login(await h.newUser([[gz, 'country_manager'], [eg, 'sharia_reviewer']]));
+      expect((await hits(here.items.application!, wide)).map((x) => [x.householdId, x.countryId])).toEqual([[there.householdId, eg]]);
+      for (const s of [mgr, zakatThere]) expect(await hits(here.items.application!, s)).toEqual([]);
+    });
+
+    it('an earlier denied application is listed with its status', async () => {
+      const [old, now] = [await seed(), await seed()];
+      await h.admin(`update persons set name_en = 'Denied Before', name_ar = null where id = any ($1::uuid[])`, [[old.personId, now.personId]]);
+      await decide(mgr, old.items.application!, { decision: 'deny', reason: 'criteria' }).expect(201);
+      expect(await hits(now.items.application!)).toEqual([{ householdId: old.householdId, countryId: gz, refCode: null, status: 'denied', personName: 'Denied Before', matchedOn: 'name_dob' }]);
+    });
+
+    it('another country 404; without beneficiaries 403; a zakat item 422 wrong_kind', async () => {
+      const s = await seed({ kinds: ['application', 'zakat_review'] });
+      await dups(egMgr, s.items.application!, eg).expect(404);
+      await dups(mgr, randomUUID()).expect(404);
+      expect((await dups(sharia, s.items.application!).expect(403)).body.error).toBe('permission_denied');
+      expect((await dups(mgr, s.items.zakat_review!).expect(422)).body.error).toBe('wrong_kind');
+    });
+  });
+
   describe('listing', () => {
     it('listOpenApplications: the oldest open applications of the chosen countries, with the head name and waiting days', async () => {
       const old = await seed({ createdAt: '2000-01-01T00:00:00Z' });

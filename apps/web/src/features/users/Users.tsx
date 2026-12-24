@@ -33,14 +33,16 @@ function Invite() {
   const [nameEn, setNameEn] = useState('');
   const [nameAr, setNameAr] = useState('');
   const [locale, setLocale] = useState<'ar' | 'en'>('ar');
+  const [sentTo, setSentTo] = useState(''); // the email field is cleared on success
   const m = useMutation({
-    mutationFn: () => api('/api/users', { json: { email, nameEn, locale, ...(nameAr.trim() ? { nameAr } : {}) } }),
-    onSuccess: async () => {
+    mutationFn: (to: string) => api<{ email?: string }>('/api/users', { json: { email: to, nameEn, locale, ...(nameAr.trim() ? { nameAr } : {}) } }),
+    onSuccess: async (res, to) => {
+      setSentTo(res.email ?? to);
       setEmail(''); setNameEn(''); setNameAr('');
       await qc.invalidateQueries({ queryKey: ['users'] });
     },
   });
-  const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(); };
+  const submit = (e: FormEvent) => { e.preventDefault(); m.mutate(email); };
   return (
     <form onSubmit={submit} className="card">
       <h2>{t('users.invite')}</h2>
@@ -60,8 +62,8 @@ function Invite() {
       <div className="us-actions">
         <button type="submit" className="primary" disabled={m.isPending}>{t('users.inviteButton')}</button>
       </div>
-      {m.isSuccess && <Notice kind="ok">{t('users.invited')}</Notice>}
-      {m.isError && <Notice kind="error">{t('common.error')}</Notice>}
+      {m.isSuccess && <Notice kind="ok">{t('users.inviteDone', { email: sentTo })}</Notice>}
+      {m.isError && <Notice kind="error">{m.error instanceof ApiError && m.error.status === 409 ? t('users.exists') : t(userErrorKey(m.error))}</Notice>}
     </form>
   );
 }

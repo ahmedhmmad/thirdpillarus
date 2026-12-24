@@ -17,7 +17,7 @@ describe('staff replies', () => {
   let n = 0;
   let sid = 0;
   const inGz = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
-  const post = (hh: string, body: object) => inGz(h.post(`/api/households/${hh}/replies`, worker, body)).set('Idempotency-Key', randomUUID());
+  const post = (hh: string, body: object, s: Session = worker) => inGz(h.post(`/api/households/${hh}/replies`, s, body)).set('Idempotency-Key', randomUUID());
 
   /** A household whose head has a number and wrote from it `agoMin` minutes before NOW on `channel`. */
   const family = async (o: { agoMin?: number; channel?: 'whatsapp' | 'sms' } = {}) => {
@@ -51,6 +51,30 @@ describe('staff replies', () => {
     const routes = listRoutes(h.app);
     expect(findUnguardedRoutes(routes)).toEqual([]);
     expect(routes.find((r) => r.path.endsWith('api/households/:id/replies'))).toMatchObject({ hasPermission: true });
+  });
+
+  it('View Only may read the thread but not answer; a Case Worker, a Country Manager and a System Admin may', async () => {
+    const f = await family();
+    const rows = () => h.admin(`select id from outbox_messages where household_id = $1`, [f.hh]);
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    await inGz(h.get(`/api/households/${f.hh}/thread`, viewer)).expect(200);
+    const r = await post(f.hh, { inboundId: f.inbound, body: 'Hello' }, viewer).expect(403);
+    expect(r.body).toMatchObject({ error: 'permission_denied', missingPermission: 'records_edit', params: { needsRole: 'country_manager, case_worker' } });
+    expect(await rows()).toHaveLength(0);
+    // an open reply takes one row per different text
+    for (const role of ['case_worker', 'country_manager', 'system_admin']) {
+      await post(f.hh, { inboundId: f.inbound, body: `Hello from ${role}` }, await h.login(await h.newUser([[gz, role]]))).expect(201);
+    }
+    expect(await rows()).toHaveLength(3);
+  });
+
+  it('someone who may edit records but not open beneficiaries may not answer', async () => {
+    const f = await family();
+    const u = await h.newUser([[gz, 'case_worker']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'beneficiaries','revoke')`, [u.id, gz]);
+    const r = await post(f.hh, { inboundId: f.inbound, body: 'Hello' }, await h.login(u)).expect(403);
+    expect(r.body).toMatchObject({ error: 'permission_denied', missingPermission: 'beneficiaries' });
+    expect(await h.admin(`select id from outbox_messages where household_id = $1`, [f.hh])).toHaveLength(0);
   });
 
   it('within 24 hours: one free-text row to the number and channel of the reply, queued now, audited without its text', async () => {

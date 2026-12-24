@@ -40,6 +40,7 @@ import 'sync/hub_network.dart';
 import 'sync/hub_receiver.dart';
 import 'scan/distribution_info.dart';
 import 'sync/distribution_list.dart' show dayOf;
+import 'sync/queue_entry.dart';
 import 'sync/queue_sender.dart';
 import 'sync/queue_recovery.dart';
 import 'theme.dart';
@@ -307,6 +308,8 @@ class AppServices {
         // The other phones depend on this one: it goes on, without the server, until the lead signs in again.
         _setSignInNeeded(true);
         signals.clear();
+      case ApiStatus.ok:
+        _wipeReport = null; // the person has read it and starts again
       default:
     }
   }
@@ -435,13 +438,61 @@ class AppServices {
   }
 
   /// A revoked phone or a wipe order (plan call 11): sends what can be sent one last time, then deletes everything and
-  /// tells the server. [WipeReport.lost] counts what could not be sent and went with it.
-  Future<WipeReport> wipeDevice(WipeReason reason) async {
+  /// tells the server. [WipeReport.lost] counts what could not be sent and went with it. A revoke and an order may be
+  /// heard together, and each shows its own screen: both get the one wipe. Asked again before the person starts again (the
+  /// app lock dropped the screen), the report still says what the earlier wipe deleted and that the server was told.
+  Future<WipeReport> wipeDevice(WipeReason reason) =>
+      _wiping ??= _wipe(reason).whenComplete(() => _wiping = null);
+
+  Future<WipeReport>? _wiping;
+  WipeReport? _wipeReport;
+
+  Future<WipeReport> _wipe(WipeReason reason) async {
     await sync.stop();
+    await _resumeKeptToken();
     // Forced: the offline flag may be stale, and what is not sent now is lost with the wipe.
     await flushQueue(force: true);
     queue.cancelRetry();
-    return wiper.all(reason: reason);
+    final report = await wiper.all(reason: reason);
+    final before = _wipeReport ?? const WipeReport();
+    return _wipeReport = WipeReport(
+      lost: before.lost + report.lost,
+      confirmed: before.confirmed || report.confirmed,
+    );
+  }
+
+  /// With nobody signed in, the kept token takes the place of the session for the last send. The countries are those of
+  /// the queue, so the handovers this phone took as a hub go too; the server decides whether to take them.
+  Future<void> _resumeKeptToken() async {
+    if (await db.currentSession() != null) return;
+    final kept = await db.keptToken();
+    if (kept == null) return;
+    final countries = {
+      for (final row in await db.select(db.queueItems).get())
+        QueueEntry.fromRow(row).countryId ?? '',
+    }..remove('');
+    await db.saveSession(
+      userId: kept.userId,
+      name: '',
+      token: kept.token,
+      leadCountryIds: countries.toList(),
+    );
+  }
+
+  /// With nobody signed in, asks with the kept token whether this phone was revoked or ordered wiped: that must reach it
+  /// without a sign-in. Any other answer, or none, changes nothing.
+  Future<void> checkOrder() async {
+    if (await db.currentSession() != null) return;
+    final kept = await db.keptToken();
+    if (kept == null) return;
+    try {
+      await api.get('/api/field/config', bearer: kept.token, quiet: true);
+    } on ApiUnreachable {
+      return;
+    } on ApiError catch (e) {
+      if (!const {'device_revoked', 'device_wipe'}.contains(e.code)) return;
+      if (signals.status == ApiStatus.ok) signals.report(e);
+    }
   }
 
   /// Signs out: deletes everything on the phone and sends the person back to sign-in. Callers have asked what to do with
@@ -469,10 +520,18 @@ class AppServices {
 
   /// Plan call 17: a distribution is deleted 14 days after its date, synced or not, by the phone's clock and by the
   /// server's date at the next contact (the phone's clock may be wrong). What can be sent is sent first; what could not
-  /// be is reported on the queue screen as deleted unsent.
+  /// be is reported on the queue screen as deleted unsent. With nobody signed in, a revoke or a wipe order is asked about
+  /// first: that wipe still sends what waits, and would delete the report unseen.
   Future<void> enforceRetention() async {
     final due = await wiper.expired(now: clock(), serverDate: api.serverDate);
     if (due.isEmpty) return;
+    await checkOrder();
+    if (const {
+      ApiStatus.deviceRevoked,
+      ApiStatus.deviceWipe,
+    }.contains(signals.status)) {
+      return;
+    }
     await flushQueue();
     await wiper.wipeExpired(now: clock(), serverDate: api.serverDate);
   }
@@ -790,6 +849,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
       _distributionEnd = end;
       _loaded = true;
     });
+    if (row == null) unawaited(_s.checkOrder());
     if (row != null) await _s.noticeStoppedHub();
     // The server's settings are read again at every start and return, not only at sign-in.
     if (row != null) {
@@ -818,9 +878,9 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   Future<void> _signalled() async {
     if (_s.signals.status != ApiStatus.ok) _popToRoot();
     if (_s.signals.status == ApiStatus.unauthorized) {
-      // Back to sign-in. Only the session goes; the queue of handovers stays on the phone.
+      // Back to sign-in. Only the session goes; the queue of handovers stays on the phone, and the token for a later order.
       _s.stopSync();
-      await _s.db.clearSession();
+      await _s.db.endSession();
       _s.signals.clear();
       if (mounted) setState(() => _session = null);
     } else {

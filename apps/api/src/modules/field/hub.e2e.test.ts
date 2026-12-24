@@ -397,6 +397,12 @@ describe('field hub, supervisor PIN and relayed handovers', () => {
       expect(await send(hub, relayed(handover(scanner, d, 0)))).toMatchObject(review);
     });
 
+    it('a relayed handover whose author\'s phone is only ordered wiped waits for review', async () => {
+      const { hub, scanner, d, relayed } = await site();
+      await h.admin(`update devices set wipe_requested_at = now(), wipe_requested_by = $2, wipe_reason = 'lost' where id = $1`, [scanner.device, issuer]);
+      expect(await send(hub, relayed(handover(scanner, d, 0)))).toMatchObject(review);
+    });
+
     it('are accepted from an assigned person whose phone the host may not manage: a System Admin without a role in the country', async () => {
       const u = await h.newUser([[eg, 'system_admin']]);
       await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'distributions','grant')`, [u.id, gz]);

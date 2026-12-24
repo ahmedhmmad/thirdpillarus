@@ -109,8 +109,8 @@ export class DraftsService {
   /**
    * The idempotent submit. One transaction under an advisory lock on the draft: a second request with the same submit key (a double tap, a second
    * tab) waits, then reads the first one's result instead of making another household. Everything the intake service does for staff happens here
-   * too, as the system user: sealing, units, assessments, review items. Duplicates are not refused (the review queue sees them; the family sees
-   * the same confirmation either way).
+   * too, as the system user: sealing, units, assessments, review items. Duplicates are not refused: whoever decides the application sees them
+   * in its decision panel (ReviewService.duplicates), and the family sees the same confirmation either way.
    */
   async submit(draftId: string, country: { id: string; phoneCode: string; familyEmailAllowed: boolean }, submitKey: string, verifyHuman: () => Promise<HumanCheck>): Promise<SubmitResult> {
     const ctx: RequestCtx = { userId: PUBLIC_APPLICATION_USER_ID, countryIds: [country.id], requestId: randomUUID() };

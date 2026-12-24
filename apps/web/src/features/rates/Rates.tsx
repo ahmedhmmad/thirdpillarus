@@ -1,12 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CURRENCY_CODES, metalToUsdPerGram24k } from '@bms/shared';
 import { api } from '../../api/client';
+import { apiErrorText, refusal } from '../../api/error-text';
+import { formatDay, type Lang } from '../../i18n/format';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
-import { NumberInput } from '../../ui/inputs';
+import { NumberInput, TextInput } from '../../ui/inputs';
 import { initialScope } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
 import { countriesWith, useMe } from '../auth/me';
@@ -23,10 +26,32 @@ export function roundDecimal(s: string, dp: number): string {
   return dp === 0 ? digits : `${digits.slice(0, -dp)}.${digits.slice(-dp)}`;
 }
 
+/** The params each refusal text (rates.err.<code>) needs. */
+const ERROR_PARAMS: Record<string, string[]> = {
+  large_change: ['currency', 'percent', 'since'],
+  ratio_warning: ['ratio'],
+  ratio_blocked: ['ratio'],
+  out_of_range: ['currency', 'value', 'min', 'max'],
+  metal_missing: ['currency'],
+  missing_fx: ['currency'],
+  invalid_rate: [],
+};
+
+const rateName = (code: string, t: TFunction): string => (code === 'XAU' ? t('rates.gold') : code === 'XAG' ? t('rates.silver') : code);
+
+/** Why a rate was not saved or the day not confirmed. An older API sends no params: then the general text for the status. */
+function rateErrorText(e: unknown, t: TFunction, lang: Lang): string {
+  const { code, vars } = refusal(e);
+  const needs = code ? ERROR_PARAMS[code] : undefined;
+  if (!needs?.every((p) => vars[p])) return apiErrorText(e, t);
+  return t(`rates.err.${code}`, { ...vars, name: rateName(vars.currency ?? '', t), since: vars.since ? formatDay(vars.since, lang) : '' });
+}
+
 const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
 
 function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code: string }> }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang: Lang = i18n.language === 'ar' ? 'ar' : 'en';
   // 'global' stores country_id = null; otherwise a country-specific metal rate. Permission scope is always a country the user holds `rates` in.
   // It starts at the workspace country only as ruling A allows (initialScope); otherwise 'global'.
   const me = useMe().data;
@@ -43,7 +68,9 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
   const [priceCurrency, setPriceCurrency] = useState<string>('EGP');
   const [currency, setCurrency] = useState<string>(NON_USD[0]!);
   const [usdPerUnit, setUsdPerUnit] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // The reasons the server asked for: 'ratio' or a currency code. It names one problem at a time, so they add up.
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const headers = { 'x-country-id': countryId };
 
   // The latest confirmed rate for the quote currency converts the local price to USD for the preview.
@@ -70,20 +97,44 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
           ? { rateDate: date, currency: metal, source: 'manual', ...(scope !== 'global' ? { countryId: scope } : {}), metal: { price, priceCurrency, unit, karat } }
           : { rateDate: date, currency, source: 'manual', usdPerUnit },
       }),
-    onSuccess: () => setMsg(t('rates.saved')),
+    onSuccess: () => {
+      setReasons({}); // written for the old price
+      setMsg({ kind: 'ok', text: t('rates.saved') });
+    },
   });
+  const confirmScope = type === 'metal' && scope !== 'global' ? scope : null;
   const confirm = useMutation({
-    mutationFn: () => api('/api/rates/confirm-day', { headers, json: { date } }),
-    onSuccess: () => setMsg(t('rates.confirmed')),
+    mutationFn: () => api<{ ok: true; confirmed?: number }>('/api/rates/confirm-day', {
+      headers,
+      json: { date, ...(confirmScope ? { countryId: confirmScope } : {}), ...(Object.keys(reasons).length ? { reasons } : {}) },
+    }),
+    onSuccess: (res) => {
+      setReasons({});
+      const scopeName = countryIds.find((c) => c.countryId === confirmScope)?.code ?? t('rates.global');
+      setMsg(res.confirmed === 0
+        ? { kind: 'error', text: t('rates.nothingToConfirm', { date: formatDay(date, lang), scope: scopeName }) }
+        : { kind: 'ok', text: t('rates.confirmed') });
+    },
+    onError: (e) => {
+      const r = refusal(e);
+      const key = r.code === 'ratio_warning' ? 'ratio' : r.code === 'large_change' ? r.vars.currency : undefined;
+      if (key) setReasons((x) => ({ ...x, [key]: x[key] ?? '' }));
+    },
   });
   const canSave = type === 'metal' ? Boolean(price) : Boolean(usdPerUnit);
+  // Locked while a request runs, so a late answer is never about another day or scope.
+  const busy = save.isPending || confirm.isPending;
+  const canConfirm = !busy && Object.values(reasons).every((r) => r.trim());
+  const runConfirm = () => { setMsg(null); save.reset(); confirm.mutate(); };
+  /** Another day or scope: what was said about the last one no longer applies. */
+  const startOver = () => { setReasons({}); setMsg(null); save.reset(); confirm.reset(); };
 
   return (
-    <form className="card rt-form" onSubmit={(e) => { e.preventDefault(); setMsg(null); save.mutate(); }}>
+    <form className="card rt-form" onSubmit={(e) => { e.preventDefault(); setMsg(null); confirm.reset(); save.mutate(); }}>
       <div className="grid">
         <Field id="r-type" label={t('rates.type')}>
           {(id) => (
-            <select id={id} value={type} onChange={(e) => setType(e.target.value as 'metal' | 'currency')}>
+            <select id={id} value={type} disabled={busy} onChange={(e) => { setType(e.target.value as 'metal' | 'currency'); startOver(); }}>
               <option value="metal">{t('rates.typeMetal')}</option>
               <option value="currency">{t('rates.typeCurrency')}</option>
             </select>
@@ -92,14 +143,14 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
         {type === 'metal' && (
           <Field id="r-scope" label={t('rates.scope')}>
             {(id) => (
-              <select id={id} value={scope} onChange={(e) => setScope(e.target.value)}>
+              <select id={id} value={scope} disabled={busy} onChange={(e) => { setScope(e.target.value); startOver(); }}>
                 <option value="global">{t('rates.global')}</option>
                 {countryIds.map((c) => <option key={c.countryId} value={c.countryId}>{c.code}</option>)}
               </select>
             )}
           </Field>
         )}
-        <Field id="r-date" label={t('rates.date')}>{(id) => <input id={id} type="date" dir="ltr" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
+        <Field id="r-date" label={t('rates.date')}>{(id) => <input id={id} type="date" dir="ltr" value={date} disabled={busy} onChange={(e) => { setDate(e.target.value); startOver(); }} />}</Field>
         {type === 'metal' ? (
           <>
             <Field id="r-metal" label={t('rates.metal')}>
@@ -139,12 +190,28 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
         </div>
       )}
 
+      {Object.entries(reasons).map(([key, value]) => (
+        <Field key={key} id={`r-reason-${key}`} label={key === 'ratio' ? t('rates.reasonRatio') : t('rates.reasonFor', { name: rateName(key, t) })} required>
+          {(id, a11y) => (
+            <TextInput
+              id={id} {...a11y} value={value} disabled={confirm.isPending}
+              onValueChange={(v) => setReasons((x) => ({ ...x, [key]: v }))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault(); // Enter would submit the form, which saves a rate
+                if (canConfirm) runConfirm();
+              }}
+            />
+          )}
+        </Field>
+      ))}
+
       <div className="rt-actions">
-      <button type="submit" className="primary" disabled={!canSave || save.isPending}>{t('rates.save')}</button>
-      <button type="button" className="neutral" disabled={confirm.isPending} onClick={() => { setMsg(null); confirm.mutate(); }}>{t('rates.confirmDay')}</button>
+      <button type="submit" className="primary" disabled={!canSave || busy}>{t('rates.save')}</button>
+      <button type="button" className="neutral" disabled={!canConfirm} onClick={runConfirm}>{t('rates.confirmDay')}</button>
       </div>
-      {(save.isError || confirm.isError) && <Notice kind="error">{t('common.error')}</Notice>}
-      {msg && !save.isError && !confirm.isError && <Notice kind="ok">{msg}</Notice>}
+      {(save.isError || confirm.isError) && <Notice kind="error">{rateErrorText(save.error ?? confirm.error, t, lang)}</Notice>}
+      {msg && !save.isError && !confirm.isError && <Notice kind={msg.kind}>{msg.text}</Notice>}
     </form>
   );
 }

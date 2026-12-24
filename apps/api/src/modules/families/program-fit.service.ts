@@ -74,6 +74,14 @@ export class ProgramFitService {
         listed.add(p.id);
         list.push(this.shape(p, 'available', [BY_HAND], true, d, enrolments.get(p.id)));
       }
+      // Waited for since before the rules changed, or put there without program fit: listed too, so its details can be filled in.
+      if (APPROVED.includes(hh.status)) {
+        for (const id of this.waitingForDetails(programs, enrolments)) {
+          if (listed.has(id)) continue;
+          listed.add(id);
+          list.push(this.shape(programs.get(id)!, 'available', [BY_HAND], true, undefined, 'waiting_list'));
+        }
+      }
       const submitted = [...decisions.values()].find((d) => d.submitted_at)?.submitted_at ?? null;
       return {
         householdId, householdStatus: hh.status, submittedAt: submitted ? submitted.toISOString() : null,
@@ -94,8 +102,9 @@ export class ProgramFitService {
 
   /**
    * Replaces the household's decisions with the list sent (a program left out is open again). Any change takes back "Send for approval".
-   * For an approved family only two kinds of program can be saved, and its other decisions stay as they are: one with an open suggestion
-   * (only Confirm with what it asks: the suggestion itself is decided in Needs review), and one it matches that nobody has put forward.
+   * For an approved family only three kinds of program can be saved, and its other decisions stay as they are: one with an open suggestion
+   * (only Confirm with what it asks: the suggestion itself is decided in Needs review), one it waits for that asks for children or cash
+   * details (only Confirm with them: an approver enrols it under By program), and one it matches that nobody has put forward.
    * There Confirm opens the suggestion for an approver, and "Not now" keeps the program from being suggested until it is taken back (left out).
    */
   async save(ctx: RequestCtx, countryId: string, householdId: string, input: SaveProgramFitInput): Promise<ProgramFit> {
@@ -106,8 +115,9 @@ export class ProgramFitService {
       const decidable = only ? await this.decidable(tx, householdId, suggested) : [];
       if (only) {
         if (!APPROVED.includes(hh.status)) throw this.closed(hh.status);
-        const allowed = (d: { programId: string; decision: FitDecision }) => (only.includes(d.programId) ? d.decision === 'confirm' : decidable.includes(d.programId) && d.decision !== 'waitlist');
-        if (only.length + decidable.length === 0 || !input.decisions.every(allowed)) throw this.notOpen();
+        const waiting = this.waitingForDetails(programs, await this.enrolments(tx, householdId));
+        const allowed = (d: { programId: string; decision: FitDecision }) => ([...only, ...waiting].includes(d.programId) ? d.decision === 'confirm' : decidable.includes(d.programId) && d.decision !== 'waitlist');
+        if ((only.length + decidable.length === 0 && !(waiting.length && input.decisions.length)) || !input.decisions.every(allowed)) throw this.notOpen();
       }
       const suggestedIds = new Set(suggested.map((s) => s.program.id));
       const orphans = new Set((await this.orphanChildren(tx, householdId)).map((c) => c.id));
@@ -130,6 +140,7 @@ export class ProgramFitService {
       await sql`delete from program_fit_decisions where household_id = ${householdId}::uuid
         and not (program_id = any (${input.decisions.map((d) => d.programId)}::uuid[]))
         and (${only === null}::boolean or program_id = any (${only ?? []}::uuid[]) or (decision = 'not_now' and program_id = any (${decidable}::uuid[])))`.execute(tx);
+      // A changed answer was not sent, on an approved family too: if its approval is undone the same day, it must be sent again first.
       for (const d of input.decisions) {
         const extras = extrasOf(programs.get(d.programId)!);
         const extra = d.decision === 'confirm' && asksCash(extras) ? d.extra ?? {} : {};
@@ -142,7 +153,7 @@ export class ProgramFitService {
             ${kids}::uuid[], ${!suggestedIds.has(d.programId)})
           on conflict (household_id, program_id) do update set decision = excluded.decision, reason = excluded.reason, reason_text = excluded.reason_text,
             extra = excluded.extra, child_person_ids = excluded.child_person_ids, added_by_hand = excluded.added_by_hand,
-            decided_by = app.setting_uuid('app.user_id'), decided_at = now()
+            decided_by = app.setting_uuid('app.user_id'), decided_at = now(), submitted_at = null
           where (program_fit_decisions.decision, program_fit_decisions.reason, program_fit_decisions.reason_text, program_fit_decisions.extra,
                  program_fit_decisions.child_person_ids, program_fit_decisions.added_by_hand)
             is distinct from (excluded.decision, excluded.reason, excluded.reason_text, excluded.extra, excluded.child_person_ids, excluded.added_by_hand)`.execute(tx);
@@ -184,7 +195,7 @@ export class ProgramFitService {
   }
 
   private closed(status: string): ConflictException {
-    return new ConflictException({ error: 'program_fit_closed', params: { status }, message: 'Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day.' });
+    return new ConflictException({ error: 'program_fit_closed', params: { status }, message: 'Program fit can only change while the application waits for approval. The Country Manager who decided can undo the decision on the same day. If the family is on the waiting list, a Country Manager or System Admin can press "Review again" on the family profile.' });
   }
 
   private notOpen(): ConflictException {
@@ -201,6 +212,11 @@ export class ProgramFitService {
     const rows = (await sql<{ program_id: string; status: Enrolment }>`
       select program_id, status from enrollments where household_id = ${householdId}::uuid and status in ('active', 'waiting_list')`.execute(tx)).rows;
     return new Map(rows.map((r) => [r.program_id, r.status]));
+  }
+
+  /** Programs the family waits for that ask for children or cash details, which an approver needs before enrolling it. */
+  private waitingForDetails(programs: Map<string, ProgramRow>, enrolments: Map<string, Enrolment>): string[] {
+    return [...enrolments].filter(([id, status]) => status === 'waiting_list' && programs.has(id) && extrasOf(programs.get(id)!)).map(([id]) => id);
   }
 
   private async openSuggestions(tx: Tx, householdId: string, status: string): Promise<string[]> {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bms_field/api/client.dart';
+import 'package:bms_field/api/errors.dart';
 import 'package:bms_field/app.dart';
 import 'package:bms_field/auth/device.dart';
 import 'package:bms_field/auth/sign_in.dart';
@@ -19,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'support/queue_support.dart' show queueHandover, syncResponse;
+import 'support/queue_support.dart' show queueHandover, syncResponse, uuid;
 
 class _Auth implements Authenticator {
   bool result = true;
@@ -34,8 +35,12 @@ class _Info implements DeviceInfoSource {
 }
 
 class _OAuth implements OAuthFlow {
+  int calls = 0;
   @override
-  Future<String> idToken() async => 'id-token';
+  Future<String> idToken() async {
+    calls++;
+    return 'id-token';
+  }
 }
 
 void main() {
@@ -44,6 +49,7 @@ void main() {
   late AppDatabase db;
   late _Auth auth;
   late AppLock lock;
+  late _OAuth oauth;
   late AppServices services;
   late http.Response Function(http.Request) respond;
   Future<http.Response?> Function(http.Request)? respondFirst;
@@ -58,6 +64,7 @@ void main() {
     respondFirst = null;
     db = AppDatabase(NativeDatabase.memory());
     auth = _Auth();
+    oauth = _OAuth();
     lock = AppLock(auth);
     now = DateTime.utc(2026, 12, 20, 9);
     respond = (_) => http.Response('{}', 200);
@@ -81,7 +88,7 @@ void main() {
       api: api,
       signals: signals,
       signIn: SignIn(
-        oauth: _OAuth(),
+        oauth: oauth,
         api: api,
         db: db,
         device: device,
@@ -382,6 +389,48 @@ void main() {
     expect(await db.queueFor('u1'), hasLength(1));
   });
 
+  testWidgets('a 401 keeps the token for a later order', (tester) async {
+    await signedIn();
+    await db.enqueue(payloadJson: '{}', ownerUserId: 'u1');
+    respond = (_) => http.Response(
+      jsonEncode({'error': 'unauthenticated', 'params': {}}),
+      401,
+    );
+    await start(tester);
+    expect(find.text('Sign in to the field app'), findsOneWidget);
+    expect(await db.currentSession(), isNull);
+    expect(await db.keptToken(), (userId: 'u1', token: 'tok'));
+    expect(await db.queueFor('u1'), hasLength(1));
+  });
+
+  for (final (what, answer) in <(String, http.Response Function())>[
+    (
+      '401',
+      () => http.Response(
+        jsonEncode({'error': 'unauthenticated', 'params': {}}),
+        401,
+      ),
+    ),
+    ('200', () => http.Response('{}', 200)),
+    ('nothing', () => throw const SocketException('no signal')),
+  ]) {
+    testWidgets(
+      'signed out, the check for an order answering $what changes nothing',
+      (tester) async {
+        await db.keepToken('u1', 'tok-old');
+        await queueHandover(db, n: 1, owner: 'u1');
+        respond = (_) => answer();
+        await start(tester);
+        expect(requests.map((r) => r.url.path), ['/api/field/config']);
+        expect(requests.single.headers['Authorization'], 'Bearer tok-old');
+        expect(find.text('Sign in to the field app'), findsOneWidget);
+        expect(await db.currentSession(), isNull);
+        expect(await db.keptToken(), (userId: 'u1', token: 'tok-old'));
+        expect((await db.queueFor('u1')).single.status, QueueStatus.waiting);
+      },
+    );
+  }
+
   group('the update gate (426)', () {
     final update = http.Response(
       jsonEncode({
@@ -497,6 +546,21 @@ void main() {
       };
     });
 
+    // File and database work run in real time; the progress bar animates until it is done.
+    Future<void> settleWipe(WidgetTester tester) async {
+      for (var i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        if (find.byKey(const Key('blocked-wiped')).evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+    }
+
+    Iterable<http.Request> to(String path) =>
+        requests.where((r) => r.url.path == path);
+
     Future<void> hitBlocked(WidgetTester tester, String code) async {
       await signedIn();
       await db.saveSession(
@@ -514,15 +578,7 @@ void main() {
         services.api.get('/api/field/config'),
         throwsA(anything),
       );
-      // File and database work run in real time; the progress bar animates until it is done.
-      for (var i = 0; i < 40; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pump(const Duration(milliseconds: 50));
-        if (find.byKey(const Key('blocked-wiping')).evaluate().isEmpty) break;
-      }
-      await tester.pumpAndSettle();
+      await settleWipe(tester);
     }
 
     testWidgets(
@@ -611,6 +667,171 @@ void main() {
         expect(find.textContaining('has not been told yet'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'signed out by expiry, an order is heard at the next start with nobody signing in',
+      (tester) async {
+        await db.saveSession(userId: 'u1', name: 'Sami', token: 'tok-old');
+        await db.endSession();
+        await queueHandover(db, n: 1, owner: 'u1');
+        error = 'device_wipe';
+        await tester.pumpWidget(
+          BmsFieldApp(locale: const Locale('en'), services: services),
+        );
+        await settleWipe(tester);
+
+        expect(order, [
+          '/api/field/config',
+          '/api/field/sync',
+          '/api/field/devices/wiped',
+        ]);
+        expect(requests.map((r) => r.headers['Authorization']).toSet(), {
+          'Bearer tok-old',
+        });
+        expect(oauth.calls, 0);
+        expect(find.textContaining('ordered wiped'), findsOneWidget);
+        expect(find.byKey(const Key('blocked-lost')), findsNothing);
+        expect(find.byKey(const Key('blocked-unconfirmed')), findsNothing);
+        expect(await db.select(db.queueItems).get(), isEmpty);
+        expect(await db.currentSession(), isNull);
+        expect(await db.keptToken(), isNull);
+      },
+    );
+
+    testWidgets('handovers taken as a hub are sent too from a kept token', (
+      tester,
+    ) async {
+      await queueHandover(db, n: 1, owner: 'u1');
+      await queueHandover(db, n: 2, owner: 'u2');
+      final other = (await db.queueFor('u2')).single;
+      await (db.update(
+        db.queueItems,
+      )..where((t) => t.id.equals(other.id))).write(
+        QueueItemsCompanion(
+          payloadJson: Value(
+            jsonEncode({
+              ...jsonDecode(other.payloadJson) as Map<String, dynamic>,
+              'relay': {'staffId': 'u2', 'packageId': 'pkg', 'token': 'signed'},
+            }),
+          ),
+        ),
+      );
+      await db.keepToken('u1', 'tok-old');
+      error = 'device_revoked';
+      await tester.pumpWidget(
+        BmsFieldApp(locale: const Locale('en'), services: services),
+      );
+      await settleWipe(tester);
+
+      final items =
+          (jsonDecode(to('/api/field/sync').single.body) as Map)['items']
+              as List;
+      expect(
+        [
+          for (final i in items)
+            ((i as Map)['type'], (i['collection'] as Map)['id']),
+        ],
+        [('collection', uuid(1)), ('hub_collection', uuid(2))],
+      );
+      expect(find.byKey(const Key('blocked-lost')), findsNothing);
+    });
+
+    testWidgets('signing in on a blocked phone sends before deleting', (
+      tester,
+    ) async {
+      await queueHandover(db, n: 1, owner: 'u1');
+      final blocked = respond;
+      respond = (r) {
+        if (r.url.path == '/api/auth/exchange') {
+          return http.Response(
+            jsonEncode({'userId': 'u1', 'token': 'tok-new'}),
+            201,
+          );
+        }
+        if (r.url.path == '/api/field/devices') return http.Response('{}', 201);
+        return blocked(r);
+      };
+      await start(tester);
+      error = 'device_revoked';
+      await tester.tap(find.byType(FilledButton));
+      await settleWipe(tester);
+
+      expect(order, ['/api/me', '/api/field/sync', '/api/field/devices/wiped']);
+      for (final path in ['/api/field/sync', '/api/field/devices/wiped']) {
+        expect(
+          to(path).single.headers['Authorization'],
+          'Bearer tok-new',
+          reason: path,
+        );
+      }
+      expect(find.byKey(const Key('blocked-lost')), findsNothing);
+      expect(await db.select(db.queueItems).get(), isEmpty);
+    });
+
+    testWidgets(
+      'what was lost stays on the screen when it is built again after the wipe (the app lock, or the other answer)',
+      (tester) async {
+        syncStatus = 502;
+        await hitBlocked(tester, 'device_wipe');
+        expect(find.textContaining('2 saved handovers'), findsOneWidget);
+
+        lock.lock();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('blocked-wiped')), findsNothing);
+        await tester.tap(find.text('Unlock'));
+        await tester.pump();
+        await settleWipe(tester);
+        expect(find.textContaining('2 saved handovers'), findsOneWidget);
+        expect(find.byKey(const Key('blocked-unconfirmed')), findsNothing);
+
+        services.signals.report(
+          const ApiError(code: 'device_revoked', status: 403),
+        );
+        await tester.pump();
+        await settleWipe(tester);
+        expect(find.textContaining('2 saved handovers'), findsOneWidget);
+
+        // Start again begins a new count.
+        await tester.tap(find.byKey(const Key('blocked-start-again')));
+        await tester.pumpAndSettle();
+        final next = await tester.runAsync(
+          () => services.wipeDevice(WipeReason.deviceWipe),
+        );
+        expect((next!.lost, next.confirmed), (0, false));
+      },
+    );
+
+    testWidgets('revoked and wipe heard together wipe once', (tester) async {
+      syncStatus = 502;
+      final release = Completer<void>();
+      respondFirst = (r) async {
+        if (r.url.path == '/api/field/sync') await release.future;
+        return null;
+      };
+      await db.keepToken('u1', 'tok-old');
+      await queueHandover(db, n: 1, owner: 'u1');
+      error = 'device_revoked';
+      await tester.pumpWidget(
+        BmsFieldApp(locale: const Locale('en'), services: services),
+      );
+      for (var i = 0; i < 40 && to('/api/field/sync').isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(to('/api/field/sync'), hasLength(1));
+
+      // The other answer comes while the first wipe is still sending.
+      services.signals.report(const ApiError(code: 'device_wipe', status: 410));
+      await tester.pump();
+      release.complete();
+      await settleWipe(tester);
+
+      expect(to('/api/field/devices/wiped'), hasLength(1));
+      expect(find.byKey(const Key('blocked-lost')), findsOneWidget);
+      expect(find.byKey(const Key('blocked-unconfirmed')), findsNothing);
+    });
   });
 
   group(

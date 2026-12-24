@@ -119,6 +119,20 @@ describe('invitations and public tables (0055)', () => {
     await expect(sql`insert into rate_counters (key, window_start) values ('k', now())`.execute(w)).rejects.toThrow(/permission denied/);
   });
 
+  it('public_apply_config: a locked country is closed whatever its setting', async () => {
+    const pub = db.asRole('app_public');
+    const isOpen = async () => (await sql<{ c: Row }>`select app.public_apply_config('GZ') as c`.execute(pub)).rows[0]!.c.applicationsOpen;
+    await a(`update countries set settings = settings || '{"applicationsOpen": true}'::jsonb where id = $1`, [gz]);
+    expect(await isOpen()).toBe(true);
+    await a(`update countries set locked_at = now() where id = $1`, [gz]);
+    try {
+      expect(await isOpen()).toBe(false);
+    } finally {
+      await a(`update countries set locked_at = null where id = $1`, [gz]);
+    }
+    expect(await isOpen()).toBe(true);
+  });
+
   it('forces RLS everywhere; audit on all but rate_counters', async () => {
     const tables = ['invitations', 'invitation_consents', 'public_drafts', 'rate_counters'];
     const rows = await a(`select c.relname, c.relrowsecurity rls, c.relforcerowsecurity force,

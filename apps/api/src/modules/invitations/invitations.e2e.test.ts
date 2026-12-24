@@ -325,6 +325,23 @@ describe('invitations', () => {
       expect(await drafts()).toBe(before);
       expect(await row(live)).toMatchObject({ opened_count: 0, status: 'queued' }); // a refused visit is not counted
     });
+
+    it('an invitation link of a locked country answers applications_closed, creates no draft and is not counted', async () => {
+      const id = (await invite().expect(201)).body.id as string;
+      const token = await linkOf(id);
+      const v = await family();
+      const before = await drafts();
+      await h.admin(`update countries set locked_at = now() where id = $1`, [gz]);
+      try {
+        expect((await open(token, v).expect(409)).body.code).toBe('applications_closed');
+        expect(await drafts()).toBe(before);
+        expect(await row(id)).toMatchObject({ opened_count: 0, status: 'queued' });
+        await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+        await open(token, v).expect(200);
+      } finally {
+        await h.admin(`update countries set locked_at = null where id = $1`, [gz]);
+      }
+    });
   });
 
   describe('consent', () => {

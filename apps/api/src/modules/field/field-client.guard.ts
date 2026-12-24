@@ -68,6 +68,7 @@ export class FieldClientGuard implements CanActivate {
     const needsUpdate = () => new FieldError('app_update_required', `This version of the app is too old to work with the system. Update the app to version ${min} or later, then try again. Anything already saved on the phone is kept.`, { minVersion: min });
 
     if (mode === 'register') {
+      if (req.sessionSpent) throw deviceRevoked();
       if (outdated) throw needsUpdate();
       return true;
     }

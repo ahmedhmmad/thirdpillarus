@@ -87,23 +87,29 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const approved = fit.householdStatus === 'active' || fit.householdStatus === 'active_imported';
   // An approved family has two kinds of program left to answer. A suggested one (Needs review) takes only what it asks on Confirm; an approver
   // decides there. One it matches that nobody has put forward takes Confirm, which puts it forward, or "Not now".
-  const detailsOnly = closed ? fit.programs.filter((p) => p.extras && fit.openSuggestions?.includes(p.programId)).map((p) => p.programId) : [];
+  // One it waits for that asks for more takes Confirm with the details too; the approver then enrols it under By program.
+  const detailsSuggested = closed ? fit.programs.filter((p) => p.extras && fit.openSuggestions?.includes(p.programId)).map((p) => p.programId) : [];
+  const detailsWaiting = approved ? fit.programs.filter((p) => p.extras && p.enrolment === 'waiting_list').map((p) => p.programId) : [];
+  const detailsOnly = [...new Set([...detailsSuggested, ...detailsWaiting])];
   const decidable = closed ? fit.decidable : [];
   const answerable = (id: string) => !closed || detailsOnly.includes(id) || decidable.includes(id);
   const lockedFor = (id: string) => !canEdit || !answerable(id);
   // Once approved, a program the family is in or waits for is a fact, not a question.
   const placeOf = (p: FitProgram) => (closed ? p.enrolment : null);
+  const settled = (p: FitProgram) => placeOf(p) && !detailsWaiting.includes(p.programId);
   const offFor = (id: string, v: FitDecision) => lockedFor(id) || (closed && v !== 'confirm' && !(v === 'not_now' && decidable.includes(id)));
   const programs = [...fit.programs, ...added.filter((a) => !fit.programs.some((p) => p.programId === a.programId))];
   const draftOf = (id: string) => drafts[id] ?? EMPTY;
   const set = (id: string, patch: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...(d[id] ?? EMPTY), ...patch } }));
   const name = (x: { nameEn: string | null; nameAr: string | null }) => (lang === 'ar' ? x.nameAr || x.nameEn : x.nameEn || x.nameAr) ?? '';
-  const counted = programs.filter((p) => !placeOf(p) && answerable(p.programId));
+  const counted = programs.filter((p) => !settled(p) && answerable(p.programId));
   const count = (v: FitDecision) => counted.filter((p) => draftOf(p.programId).decision === v).length;
   const open = counted.filter((p) => !draftOf(p.programId).decision).length;
   // On an approved family a card can stay locked for a reason its badges do not show.
-  const unexplained = approved && programs.some((p) => !placeOf(p) && !answerable(p.programId) && !fit.openSuggestions.includes(p.programId));
+  const unexplained = approved && programs.some((p) => !settled(p) && !answerable(p.programId) && !fit.openSuggestions.includes(p.programId));
   const problems = programs.filter((p) => answerable(p.programId)).map((p) => draftProblem(p, draftOf(p.programId))).filter((x): x is string => !!x);
+  // An approved family with only details to fill in has nothing to save before one of them is on Confirm.
+  const nothingToSave = approved && decidable.length === 0 && !detailsOnly.some((id) => draftOf(id).decision === 'confirm');
   const others = fit.others.filter((o) => !programs.some((p) => p.programId === o.programId));
 
   const persist = async (): Promise<boolean> => {
@@ -158,8 +164,9 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
       </section>
       {!canEdit && <Notice kind="ok">{t('programFit.viewOnly')}</Notice>}
       {canEdit && closed && decidable.length > 0 && <Notice kind="ok">{t('programFit.decidable')}</Notice>}
-      {canEdit && closed && detailsOnly.length > 0 && <Notice kind="ok">{t('programFit.detailsOnly')}</Notice>}
-      {canEdit && closed && decidable.length + detailsOnly.length === 0 && <Notice kind="ok">{t(approved ? 'programFit.nothingOpen' : 'programFit.closed')}</Notice>}
+      {canEdit && detailsSuggested.length > 0 && <Notice kind="ok">{t('programFit.detailsOnly')}</Notice>}
+      {canEdit && detailsWaiting.length > 0 && <Notice kind="ok">{t('programFit.detailsWaiting')}</Notice>}
+      {canEdit && closed && decidable.length + detailsOnly.length === 0 && <Notice kind="ok">{t(approved ? 'programFit.nothingOpen' : fit.householdStatus === 'waiting_list' ? 'programFit.waitingFamily' : 'programFit.closed')}</Notice>}
       {canEdit && unexplained && <p className="pf-note">{t('programFit.locked')}</p>}
       {failure && <Notice kind="error">{failure}</Notice>}
       {notice && <Notice kind="ok">{notice}</Notice>}
@@ -169,6 +176,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
             const d = draftOf(p.programId);
             const problem = attempted && answerable(p.programId) ? draftProblem(p, d) : null;
             const place = placeOf(p);
+            const hide = settled(p);
             const pname = name(p);
             const locked = lockedFor(p.programId);
             return (
@@ -181,7 +189,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                       : <Badge tone={STRENGTH_TONE[p.strength] ?? 'neutral'}>{t(`programFit.strength.${p.strength}`)}</Badge>}
                   </span>
                 </div>
-                {!place && <ul className="pf-reasons">
+                {!hide && <ul className="pf-reasons">
                   {p.reasons.map((r, i) => (
                     <li key={i}>
                       <span aria-hidden="true" className={r.met === true ? 'pf-ok' : 'pf-q'}>{r.met === true ? '✓' : '?'}</span>
@@ -190,13 +198,13 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                     </li>
                   ))}
                 </ul>}
-                {!place && <div role="group" aria-label={t('programFit.decisionFor', { name: pname })} className="pf-actions">
+                {!hide && <div role="group" aria-label={t('programFit.decisionFor', { name: pname })} className="pf-actions">
                   {(['confirm', 'waitlist', 'not_now'] as const).map((v) => (
                     <button key={v} type="button" disabled={offFor(p.programId, v)} aria-pressed={d.decision === v} className={`pf-btn pf-btn-${v}${d.decision === v ? ' on' : ''}`}
                       onClick={() => set(p.programId, { decision: d.decision === v ? '' : v })}>{t(`programFit.decision.${v}`)}</button>
                   ))}
                 </div>}
-                {!place && d.decision === 'not_now' && (
+                {!hide && d.decision === 'not_now' && (
                   <div className="pf-fields">
                     <label className="pf-label">{t('programFit.reason')}
                       <select value={d.reason} disabled={locked} onChange={(e) => set(p.programId, { reason: e.target.value as NotNowReason })}>
@@ -227,7 +235,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                 {d.decision === 'confirm' && asksChildren(p.extras) && (
                   <div className="pf-module">
                     <span className="pf-module-title"><span aria-hidden="true">✓</span> {t('programFit.orphanTitle')}</span>
-                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t(!closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : 'programFit.noKidsSuggested')}</p> : (
+                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t(!closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : detailsWaiting.includes(p.programId) ? 'programFit.noKidsWaiting' : 'programFit.noKidsSuggested')}</p> : (
                       <div role="group" aria-label={t('programFit.kidsQuestion')} className="pf-kids">
                         <span className="pf-label">{t('programFit.kidsQuestion')}</span>
                         <div className="pf-actions">
@@ -279,7 +287,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                 {!closed && <button type="button" className="pf-send" disabled={open > 0 || busy !== null} onClick={() => void run('send')}>
                   {busy === 'send' ? t('programFit.sending') : open > 0 ? t('programFit.decideFirst') : t('programFit.send')}
                 </button>}
-                <button type="button" className="neutral" disabled={busy !== null} onClick={() => void run('save')}>{busy === 'save' ? t('programFit.saving') : t('programFit.save')}</button>
+                <button type="button" className="neutral" disabled={busy !== null || nothingToSave} onClick={() => void run('save')}>{busy === 'save' ? t('programFit.saving') : t('programFit.save')}</button>
               </>
             )}
           </section>}

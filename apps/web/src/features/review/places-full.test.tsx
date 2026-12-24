@@ -20,6 +20,7 @@ const stub = () => vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const path = new URL(input, 'http://localhost').pathname;
     if (path === '/api/programs') return new Response(JSON.stringify({ items: [prog('full', 'Orphans', 20), prog('room', 'Rent', 30), prog('open', 'Cash', null)], nextCursor: null }));
     if (path === '/api/programs/active-counts') return new Response(JSON.stringify({ counts: { full: 20, room: 29, open: 500 } }));
+    if (path === '/api/review/r1/duplicates') return new Response(JSON.stringify({ items: [] }));
     return new Response('{}', { status: 404 });
   }));
 const WARNING = 'Orphans has 20 places in this country and 20 families are already active. You can still approve; to change the places, ask a System Admin.';

@@ -40,37 +40,83 @@ describe('users, roles and overrides', () => {
     expect(ids).not.toContain(sys!.id);
   });
 
-  it('invite creates the identity, the user row and sends the invite', async () => {
+  it('invite creates the identity and the user row, and Cognito emails the temporary password once', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const res = await h.post('/api/users', a, { email: 'Invitee@Example.org', nameEn: 'Invitee', locale: 'en' }).expect(201);
     expect(res.body.email).toBe('invitee@example.org');
-    expect(h.idp.created).toContain('invitee@example.org');
-    expect(h.mailer.sent).toContainEqual({ userId: res.body.id, email: 'invitee@example.org', locale: 'en' });
+    expect(JSON.stringify(res.body)).not.toMatch(/password/i);
     await h.post('/api/users', a, { email: 'invitee@example.org', nameEn: 'Dup' }).expect(409);
     await h.post('/api/users', a, { email: 'not-an-email', nameEn: 'X' }).expect(422);
+    expect(h.idp.created.filter((e) => e === 'invitee@example.org')).toHaveLength(1);
+    expect(h.idp.resends.filter((e) => e === 'invitee@example.org')).toHaveLength(1);
+    expect(h.mailer.sent.filter((m) => m.email === 'invitee@example.org')).toEqual([]); // one email, not two
+  });
+
+  it('when the invitation email cannot be sent, nobody is added and the refusal says so', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const body = { email: 'nomail@example.org', nameEn: 'No Mail' };
+    h.idp.failResend = true;
+    try {
+      const res = await h.post('/api/users', a, body).expect(502);
+      expect(res.body.error).toBe('invite_not_sent');
+      expect(res.body.message).toContain('the person was not added');
+    } finally {
+      h.idp.failResend = false;
+    }
+    expect(await h.admin(`select 1 from users where email = 'nomail@example.org'`)).toHaveLength(0);
+    expect(h.idp.users.has('nomail@example.org')).toBe(false);
+    expect(h.idp.deleted).toContain('nomail@example.org');
+    await h.post('/api/users', a, body).expect(201);
   });
 
   it('re-invite after an orphaned identity reuses the existing sub', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     h.idp.users.set('orphan@example.org', 'sub-orphan');
+    // The identity was not made by this call, so a failed mail leaves it alone.
+    h.idp.failResend = true;
+    try {
+      await h.post('/api/users', a, { email: 'orphan@example.org', nameEn: 'Orphan' }).expect(502);
+    } finally {
+      h.idp.failResend = false;
+    }
+    expect(h.idp.users.get('orphan@example.org')).toBe('sub-orphan');
     const res = await h.post('/api/users', a, { email: 'orphan@example.org', nameEn: 'Orphan' }).expect(201);
     const [row] = await h.admin<{ cognito_sub: string }>(`select cognito_sub from users where id=$1`, [res.body.id]);
     expect(row!.cognito_sub).toBe('sub-orphan');
     expect(h.idp.deleted).not.toContain('orphan@example.org');
+    expect(h.idp.resends).toContain('orphan@example.org');
   });
 
-  it('a failed database step deletes the identity created in this call', async () => {
+  it('a left-over identity that already has a password gets the link email, not a new password', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
-    const orig = h.mailer.sendInvite.bind(h.mailer);
-    h.mailer.sendInvite = () => Promise.reject(new Error('outbox down'));
+    h.idp.users.set('settled@example.org', 'sub-settled');
+    h.idp.confirmed.add('settled@example.org');
+    const res = await h.post('/api/users', a, { email: 'settled@example.org', nameEn: 'Settled', locale: 'en' }).expect(201);
+    expect(h.idp.resends).not.toContain('settled@example.org');
+    expect(h.mailer.sent).toContainEqual({ userId: res.body.id, email: 'settled@example.org', locale: 'en' });
+  });
+
+  it('when the provider returns no sub, the invitation still goes out', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    h.idp.returnSub = false;
     try {
-      await h.post('/api/users', a, { email: 'rollback@example.org', nameEn: 'Rb' }).expect(500);
+      await h.post('/api/users', a, { email: 'nosub@example.org', nameEn: 'No Sub' }).expect(201);
     } finally {
-      h.mailer.sendInvite = orig;
+      h.idp.returnSub = true;
     }
-    expect(h.idp.deleted).toContain('rollback@example.org');
-    expect(h.idp.users.has('rollback@example.org')).toBe(false);
-    await h.post('/api/users', a, { email: 'rollback@example.org', nameEn: 'Rb' }).expect(201);
+    expect(h.idp.resends).toContain('nosub@example.org');
+  });
+
+  it('invite: a sign-in service failure has a code', async () => {
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
+    h.idp.fail = true;
+    try {
+      const res = await h.post('/api/users', a, { email: 'idpdown@example.org', nameEn: 'Idp Down' }).expect(502);
+      expect(res.body.error).toBe('identity_provider_unavailable');
+    } finally {
+      h.idp.fail = false;
+    }
+    expect(await h.admin(`select 1 from users where email = 'idpdown@example.org'`)).toHaveLength(0);
   });
 
   it('granting a role writes a business audit entry with reason', async () => {

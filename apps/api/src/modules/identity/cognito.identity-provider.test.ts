@@ -106,11 +106,12 @@ describe('CognitoIdentityProvider account state, resend invite and password rese
     const gone = stubbed(() => { throw Object.assign(new Error('nope'), { name: 'UserNotFoundException' }); });
     expect(await gone.p.getAccountState(bySub)).toBeNull();
   });
-  it('resendInvite: AdminCreateUser with MessageAction RESEND and no password given', async () => {
+  // Not the sub: in a pool whose only sign-in name is the email, AdminCreateUser refuses any other Username.
+  it('resendInvite: AdminCreateUser with MessageAction RESEND by email and no password given', async () => {
     const { p, sent } = stubbed(() => ({}));
     await p.resendInvite(bySub);
     expect(sent[0]).toBeInstanceOf(AdminCreateUserCommand);
-    expect((sent[0] as AdminCreateUserCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'the-sub', MessageAction: 'RESEND' });
+    expect((sent[0] as AdminCreateUserCommand).input).toEqual({ UserPoolId: 'eu-west-1_TESTPOOL1', Username: 'a@example.org', MessageAction: 'RESEND', DesiredDeliveryMediums: ['EMAIL'] });
   });
   it('resetPassword: AdminUserGlobalSignOut first, then AdminResetUserPassword', async () => {
     const { p, sent } = stubbed(() => ({}));

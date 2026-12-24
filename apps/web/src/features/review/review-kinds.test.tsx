@@ -103,6 +103,20 @@ describe('outside aid review', () => {
   });
 });
 
+describe('family reply', () => {
+  it('someone who may only read can open the reply but not mark it handled', async () => {
+    mount({ kind: 'reply' }, ['beneficiaries', 'records']);
+    expect(await screen.findByRole('link', { name: en.review.readReply })).toBeTruthy();
+    none(en.review.markHandled);
+  });
+
+  it.each(['records_edit', 'messages'])('with %s it can be marked handled', async (p) => {
+    mount({ kind: 'reply' }, ['beneficiaries', 'records', p]);
+    fireEvent.click(await button(en.review.markHandled));
+    await waitFor(() => expect(posted().map((c) => c.path)).toEqual([`/api/review/${I}/reply/handled`]));
+  });
+});
+
 describe('program suggestion', () => {
   const sug = (o: object = {}) => ({ kind: 'program_suggestion', program: { id: 'p1', nameEn: 'Housing Support', nameAr: 'دعم السكن', extras: null, ready: false, ...o } });
   const APPROVER = ['beneficiaries', 'records', 'approve_applications'];

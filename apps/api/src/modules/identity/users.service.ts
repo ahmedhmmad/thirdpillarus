@@ -134,9 +134,22 @@ export class UsersService {
     });
   }
 
+  /**
+   * Invite: Cognito makes the temporary password and emails it, as the last step before the commit. If that mail cannot be
+   * sent, nobody is added and the refusal says so. The password never reaches this service.
+   */
   async invite(ctx: RequestCtx, input: InviteUserInput): Promise<UserRow> {
-    const row = await this.provision(ctx, input, undefined, async (tx, u) => {
-      // Same transaction as the users row: the invite email is queued iff the user is created.
+    const row = await this.provision(ctx, input, undefined, async (tx, u, ref) => {
+      try {
+        const st = await this.idp.getAccountState(ref);
+        if (!st || st.status === 'FORCE_CHANGE_PASSWORD') {
+          await this.idp.resendInvite(ref);
+          return;
+        }
+      } catch (e) {
+        throw this.inviteNotSent(e);
+      }
+      // A left-over identity that already has its own password: Cognito cannot resend, and the link is enough.
       await this.mailer.sendInvite(tx, { userId: u.id, email: input.email, locale: input.locale });
     });
     return toUser(row);
@@ -183,7 +196,7 @@ export class UsersService {
     ctx: RequestCtx,
     input: { email: string; nameEn: string; nameAr?: string; locale: 'ar' | 'en' },
     temporaryPassword: string | undefined,
-    afterInsert: (tx: Kysely<DB>, user: RawUser) => Promise<void>,
+    afterInsert: (tx: Kysely<DB>, user: RawUser, ref: IdentityRef) => Promise<void>,
   ): Promise<RawUser> {
     const redact = (m: string) => (temporaryPassword ? m.split(temporaryPassword).join('<redacted>') : m);
     // One transaction from the duplicate check to the insert, under a per-email lock held to commit (for create that
@@ -217,15 +230,14 @@ export class UsersService {
         }
       } catch (e) {
         if (e instanceof WeakPasswordError) throw new WeakPasswordException();
-        this.log.error(`identity provider failed: ${redact(String((e as Error).message))}`);
-        throw new BadGatewayException('could not create the login identity');
+        throw this.idpUnavailable(e);
       }
       try {
         const u = (await sql<RawUser>`
           insert into users (email, name_en, name_ar, locale, cognito_sub, created_by)
           values (${input.email}::citext, ${input.nameEn}, ${input.nameAr ?? null}, ${input.locale}, ${sub ?? null}, ${ctx.userId})
           returning id, email, name_en, name_ar, locale, deactivated_at, created_at`.execute(tx)).rows[0]!;
-        await afterInsert(tx, u);
+        await afterInsert(tx, u, { sub: sub ?? null, email: input.email });
         return u;
       } catch (e) {
         // Compensation, still under the lock. The transaction is rolled back when this rethrows.
@@ -559,10 +571,18 @@ export class UsersService {
 
   private idpUnavailable(e: unknown): BadGatewayException {
     // Name only: the SDK error carries request metadata that is not ours to log.
-    this.log.error(`identity provider call failed: ${(e as { name?: string }).name ?? 'error'}`);
+    this.log.error(`identity provider failed: ${(e as { name?: string }).name ?? 'error'}`);
     return new BadGatewayException({
       error: 'identity_provider_unavailable',
       message: 'The sign-in service did not answer. Please try again in a moment.',
+    });
+  }
+
+  private inviteNotSent(e: unknown): BadGatewayException {
+    this.log.error(`invitation email failed: ${(e as { name?: string }).name ?? 'error'}`); // name only, as above
+    return new BadGatewayException({
+      error: 'invite_not_sent',
+      message: 'The invitation email could not be sent, so the person was not added. Check the email address and try again, or use Create user and give them the temporary password yourself.',
     });
   }
 

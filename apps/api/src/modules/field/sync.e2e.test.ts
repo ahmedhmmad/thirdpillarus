@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SyncResultSchema } from '@bms/shared';
@@ -725,7 +725,56 @@ describe('field sync', () => {
     const d = await setup();
     await h.admin(`update devices set wipe_requested_at = now(), wipe_requested_by = $2, wipe_reason = 'x' where id = $1`, [p.device, issuer]);
     const item = await handover(p, d, 0);
-    expect((await send(p, [item])).status).toBe(201);
+    const sent = await send(p, [item]);
+    expect(sent.status).toBe(201);
+    expect(sent.body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+  });
+
+  describe('from a phone that was ordered to stop, with the sign-in the order ended', () => {
+    /** Through the API: only that ends the phone's sign-ins. */
+    const order = async (p: Phone, what: 'revoke' | 'wipe') => {
+      const lead = await h.login(await h.newUser([[gz, 'country_manager']]));
+      expect((await h.post(`/api/devices/${p.device}/${what}`, lead, { reason: 'lost' })).status).toBe(200);
+    };
+
+    it.each(['wipe', 'revoke'] as const)('an ordered phone hands in its queue with the old token (%s)', async (what) => {
+      const p = await phone([[gz, 'case_worker']]);
+      const d = await setup();
+      const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+      const file = { kind: 'signature', sha256: createHash('sha256').update(png).digest('hex'), size: png.length };
+      const item = await handover(p, d, 0, { files: [file] });
+      const id = item.collection.id;
+      await order(p, what);
+      expect((await send(p, [item])).body.items).toEqual([{ id, status: 'accepted', flags: ['needs_review'] }]);
+      expect((await p.post('/api/field/files/presign', { collectionId: id, ...file, contentType: 'image/png' })).status).toBe(201);
+      h.files.put(`collections/${gz}/${d.id}/${id}/signature`, png, 'image/png');
+      expect((await p.post('/api/field/files/complete', { collectionId: id, kind: 'signature' })).status).toBe(200);
+      expect((await h.admin<{ uploaded_at: Date | null }>(`select uploaded_at from collection_files where collection_id = $1`, [id]))[0]!.uploaded_at).not.toBeNull();
+    });
+
+    it.each([
+      ['had expired', `update sessions set created_at = created_at - interval '3 days', last_seen_at = last_seen_at - interval '3 days' where user_id = $1`],
+      ['belonged to a person since deactivated', `update users set deactivated_at = now() where id = $1`],
+    ])('also when that sign-in %s', async (_, change) => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = await handover(p, await setup(), 0);
+      await order(p, 'wipe');
+      await h.admin(change, [p.u.id]);
+      expect((await send(p, [item])).body.items).toEqual([{ id: item.collection.id, status: 'accepted', flags: ['needs_review'] }]);
+      expect((await p.post('/api/field/devices/wiped')).status).toBe(200);
+    });
+
+    it('a refusal to an ended sign-in carries no details', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = await handover(p, await setup(), 0);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'distributions','revoke')`, [p.u.id, gz]);
+      const refused = { id: item.collection.id, status: 'rejected', error: 'permission_denied' };
+      const live = (await send(p, [item])).body.items[0];
+      expect(live).toMatchObject(refused);
+      expect(Object.keys(live.params)).not.toHaveLength(0);
+      await order(p, 'wipe');
+      expect((await send(p, [item])).body.items).toEqual([{ ...refused, params: {} }]);
+    });
   });
 
   describe('aid recorded offline', () => {
@@ -843,6 +892,14 @@ describe('field sync', () => {
       const p = await phone([[gz, 'case_worker']]);
       const item = aid(await setup());
       await h.admin(`update devices set revoked_at = now(), revoked_by = $2, revoke_reason = 'lost' where id = $1`, [p.device, issuer]);
+      expect(await result(p, item)).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
+      expect((await saved(item.assistance.id))!.review_reasons).toEqual(['device_revoked']);
+    });
+
+    it('aid from a phone that was only ordered wiped is saved for review too', async () => {
+      const p = await phone([[gz, 'case_worker']]);
+      const item = aid(await setup());
+      await h.admin(`update devices set wipe_requested_at = now(), wipe_requested_by = $2, wipe_reason = 'lost' where id = $1`, [p.device, issuer]);
       expect(await result(p, item)).toMatchObject({ status: 'accepted', flags: ['needs_review'] });
       expect((await saved(item.assistance.id))!.review_reasons).toEqual(['device_revoked']);
     });

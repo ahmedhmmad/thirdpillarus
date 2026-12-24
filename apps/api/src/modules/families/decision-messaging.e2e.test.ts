@@ -24,6 +24,7 @@ describe('waiting list and not approved messages (4c task 3)', () => {
   const deny = (itemId: string) => inGz(h.post(`/api/review/${itemId}/decision`, mgr, { decision: 'deny', reason: 'criteria' }));
   const waitingList = (itemId: string) => inGz(h.post(`/api/review/${itemId}/decision`, mgr, { decision: 'waiting_list', programIds: [programId], meeting: MEETING }));
   const undo = (itemId: string) => inGz(h.post(`/api/review/${itemId}/undo`, mgr, {}));
+  const reopen = (householdId: string) => inGz(h.post(`/api/households/${householdId}/application/reopen`, mgr, {}));
   const outbox = (householdId: string) => h.admin<Row>(`select * from outbox_messages where household_id = $1 order by created_at, id`, [householdId]);
   const typeOn = (purpose: string, timing: string) =>
     h.admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,$2,true,$3) on conflict (country_id, purpose) do update set enabled = true, timing = excluded.timing`, [gz, purpose, timing]);
@@ -117,6 +118,28 @@ describe('waiting list and not approved messages (4c task 3)', () => {
     await h.admin(`update outbox_messages set status = 'sent' where household_id = $1`, [f.householdId]);
     expect((await undo(f.itemId).expect(201)).body.household.status).toBe('pending_review');
     expect(await outbox(f.householdId)).toMatchObject([{ status: 'sent' }]);
+  });
+
+  it('reviewing again cancels an unsent waiting-list message and leaves a sent one', async () => {
+    await typeOn('waiting_list', 'next_morning');
+    const [unsent, sent] = [await pending(), await pending()];
+    for (const f of [unsent, sent]) await waitingList(f.itemId).expect(201);
+    await h.admin(`update outbox_messages set status = 'sent' where household_id = $1`, [sent.householdId]);
+    for (const f of [unsent, sent]) await reopen(f.householdId).expect(201);
+    expect(await outbox(unsent.householdId)).toMatchObject([{ status: 'suppressed', suppress_reason: 'decision_undone' }]);
+    expect(await outbox(sent.householdId)).toMatchObject([{ status: 'sent', suppress_reason: null }]);
+  });
+
+  it('waitlisted a second time uses the new item in its key', async () => {
+    await typeOn('waiting_list', 'immediate');
+    const f = await pending();
+    await waitingList(f.itemId).expect(201);
+    const again = (await reopen(f.householdId).expect(201)).body.id as string;
+    await waitingList(again).expect(201);
+    expect((await outbox(f.householdId)).map((r) => [r.idempotency_key, r.status])).toEqual([
+      [`decision:${f.itemId}:1:waiting_list`, 'suppressed'],
+      [`decision:${again}:1:waiting_list`, 'queued'],
+    ]);
   });
 
   it('no living head -> no row, the decision succeeds, a message_problem opens when the purpose is on', async () => {
