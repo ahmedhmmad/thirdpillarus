@@ -520,8 +520,14 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "403": {
+            "description": "staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff"
+          },
+          "409": {
+            "description": "The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required"
+          },
+          "422": {
+            "description": "staff_role_required: someone who only registers staff must give a country and a role"
           }
         }
       }
@@ -551,8 +557,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "403": {
+            "description": "staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff"
+          },
+          "409": {
+            "description": "The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required"
           }
         }
       }
@@ -703,8 +712,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "403": {
+            "description": "own_permissions; staff_cannot_grant, staff_country_not_allowed or staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff"
           }
         }
       }
@@ -774,6 +783,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff"
           }
         }
       }
@@ -823,6 +835,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff"
           }
         }
       }
@@ -891,8 +906,59 @@
           }
         },
         "responses": {
+          "403": {
+            "description": "staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff"
+          },
           "409": {
             "description": "admin_floor, or holds_families (count, countries: [{countryId, families}]) without confirmFamilies"
+          }
+        }
+      }
+    },
+    "/api/users/{id}/reactivate": {
+      "post": {
+        "operationId": "UsersController_reactivate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactivateDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "permission_denied (System Admin only) or own_permissions"
+          },
+          "404": {
+            "description": "user_not_found"
+          },
+          "409": {
+            "description": "access_changed: the access changed after `opened` was read"
           }
         }
       }
@@ -16493,33 +16559,6 @@
           "date"
         ]
       },
-      "InviteDoc": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "format": "email"
-          },
-          "nameEn": {
-            "type": "string"
-          },
-          "nameAr": {
-            "type": "string"
-          },
-          "locale": {
-            "type": "string",
-            "enum": [
-              "ar",
-              "en"
-            ],
-            "default": "ar"
-          }
-        },
-        "required": [
-          "email",
-          "nameEn"
-        ]
-      },
       "RoleGrantDoc": {
         "type": "object",
         "properties": {
@@ -16543,6 +16582,44 @@
         "required": [
           "countryId",
           "role"
+        ]
+      },
+      "InviteDoc": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "ar",
+              "en"
+            ],
+            "default": "ar"
+          },
+          "roles": {
+            "description": "Given together with the invitation. Someone who only registers staff must send at least one (422 staff_role_required)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleGrantDoc"
+            }
+          },
+          "confirmDuties": {
+            "type": "boolean",
+            "description": "Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged"
+          }
+        },
+        "required": [
+          "email",
+          "nameEn"
         ]
       },
       "CreateUserDoc": {
@@ -16656,7 +16733,8 @@
                 "consent_migration",
                 "distributions_view",
                 "programs_view",
-                "country_lock"
+                "country_lock",
+                "staff_accounts"
               ]
             }
           }
@@ -16794,7 +16872,8 @@
               "consent_migration",
               "distributions_view",
               "programs_view",
-              "country_lock"
+              "country_lock",
+              "staff_accounts"
             ]
           },
           "effect": {
@@ -16830,6 +16909,25 @@
             "description": "Deactivate although they are still the case worker of families (409 holds_families says how many)"
           }
         }
+      },
+      "ReactivateDoc": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Optional; recorded in the business audit log"
+          },
+          "opened": {
+            "description": "The access the admin was shown and the person gets back; 409 access_changed when it is no longer that",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryAccessDoc"
+            }
+          }
+        },
+        "required": [
+          "opened"
+        ]
       },
       "SettingsDoc": {
         "type": "object",

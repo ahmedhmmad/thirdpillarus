@@ -2,14 +2,15 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
-type NotificationKind = 'zakat_changes' | 'override_added' | 'export_threshold' | 'schedule_created' | 'schedule_blocked';
+type NotificationKind = 'zakat_changes' | 'override_added' | 'export_threshold' | 'schedule_created' | 'schedule_blocked' | 'staff_account_created';
 
 export interface NotificationView {
   id: string;
   kind: NotificationKind;
   countryId: string;
   /** Ids only: never names or outcome values. */
-  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported, for export_threshold only (a display name, never the id). */ actorName?: string;
+  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported (export_threshold) or made the account (staff_account_created): a display name, never the id. */ actorName?: string;
+    /** Whose account was made, for staff_account_created: a display name, never the id. */ staffName?: string;
     /** A program schedule: the distribution's date, why nothing was created, families left out, and the program's name in the reader's language. */
     programId?: string; date?: string; reason?: 'program_inactive' | 'location_closed' | 'no_amount'; leftOut?: number; programName?: string };
   readAt: string | null;
@@ -27,7 +28,7 @@ export class NotificationsService {
       const rows = await sql<{ id: string; country_id: string; kind: NotificationKind; payload: NotificationView['payload']; read_at: Date | null; created_at: Date }>`
         select id, country_id, kind, payload, read_at, created_at from staff_notifications
         order by created_at desc, id desc limit 50`.execute(tx);
-      const actorIds = [...new Set(rows.rows.filter((r) => r.kind === 'export_threshold').map((r) => (r.payload as { userId?: string }).userId).filter((x): x is string => !!x))];
+      const actorIds = [...new Set(rows.rows.flatMap((r) => { const p = r.payload as StaffIds; return [p.userId, p.staffId]; }).filter((x): x is string => !!x))];
       const names = new Map<string, string>();
       if (actorIds.length) {
         const u = await sql<{ id: string; name_en: string; name_ar: string | null }>`select id, name_en, name_ar from users where id = any (${actorIds}::uuid[])`.execute(tx);
@@ -58,11 +59,15 @@ export class NotificationsService {
   }
 }
 
-/** The staff id an export alert carries is protected data: it stays in the table. The API gives the display name of who exported instead. */
-function publicPayload(p: NotificationView['payload'] & { userId?: string }, names: Map<string, string>, programs: Map<string, string>): NotificationView['payload'] {
+interface StaffIds { userId?: string; staffId?: string }
+
+/** The staff ids a notice carries are protected data: they stay in the table. The API gives the display names instead. */
+function publicPayload(p: NotificationView['payload'] & StaffIds, names: Map<string, string>, programs: Map<string, string>): NotificationView['payload'] {
   const programName = p.programId ? programs.get(p.programId) : undefined;
   const rest = { ...p, ...(programName ? { programName } : {}) };
   const actor = p.userId ? names.get(p.userId) : undefined;
+  const person = p.staffId ? names.get(p.staffId) : undefined;
   delete rest.userId;
-  return actor ? { ...rest, actorName: actor } : rest;
+  delete rest.staffId;
+  return { ...rest, ...(actor ? { actorName: actor } : {}), ...(person ? { staffName: person } : {}) };
 }

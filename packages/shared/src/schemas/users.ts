@@ -2,16 +2,21 @@ import { z } from 'zod';
 import { PERMISSIONS, ROLES } from '../permissions';
 import { optionalReasonSchema, uuidSchema } from './common';
 
+/** The admin has seen "This person could register, approve and pay a family alone." and saves anyway; it is logged. */
+const confirmDutiesSchema = z.boolean().optional();
+
+const roleGrantSchema = z.object({ countryId: uuidSchema, role: z.enum(ROLES) });
+
 export const InviteUserSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   nameEn: z.string().trim().min(1).max(200),
   nameAr: z.string().trim().min(1).max(200).optional(),
   locale: z.enum(['ar', 'en']).default('ar'),
+  /** Given together with the invitation. A holder of `staff_accounts` must send at least one (422 `staff_role_required`). */
+  roles: z.array(roleGrantSchema).max(50).optional(),
+  confirmDuties: confirmDutiesSchema,
 });
 export type InviteUserInput = z.output<typeof InviteUserSchema>;
-
-/** The admin has seen "This person could register, approve and pay a family alone." and saves anyway; it is logged. */
-const confirmDutiesSchema = z.boolean().optional();
 
 const countryAccessSchema = z.object({
   countryId: uuidSchema,
@@ -59,16 +64,19 @@ export type GrantSystemAdminInput = z.output<typeof GrantSystemAdminSchema>;
 export const DeactivateSchema = z.object({ reason: optionalReasonSchema, confirmFamilies: z.boolean().optional() });
 export type DeactivateInput = z.output<typeof DeactivateSchema>;
 
+/** `opened`: the access the admin was shown. The person gets back exactly that, or the request is refused (`access_changed`). */
+export const ReactivateSchema = z.object({ opened: z.array(countryAccessSchema).max(50), reason: optionalReasonSchema }).strict();
+export type ReactivateInput = z.output<typeof ReactivateSchema>;
+
 /**
  * Direct creation by an admin: the invite fields, the role grants, and a temporary password. The password is only
  * checked for type and length here; the pool policy (TemporaryPasswordSchema) is applied by the API so a weak one
  * answers 422 `weak_password`.
  */
 export const CreateUserSchema = InviteUserSchema.extend({
-  roles: z.array(z.object({ countryId: uuidSchema, role: z.enum(ROLES) })).min(0).max(50),
+  roles: z.array(roleGrantSchema).min(0).max(50),
   /** System Admin in every country, on top of any per-country roles. */
   systemAdmin: z.boolean().default(false),
-  confirmDuties: confirmDutiesSchema,
   temporaryPassword: z.string().max(1024),
 }).refine((v) => v.roles.length > 0 || v.systemAdmin, {
   path: ['roles'],

@@ -243,6 +243,19 @@ describe('field hub, supervisor PIN and relayed handovers', () => {
       expect((await download(scanner, d)).first.supervisors).toBeUndefined();
     });
 
+    it('stops counting while its owner is deactivated, and counts again once a System Admin reactivates them', async () => {
+      const [host, scanner] = [await lead(), await worker()];
+      const d = await setup([host, scanner]);
+      await enrolled(host, d, scanner);
+      const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+      const listed = async () => (await scanner.get(d.pin)).body.items.map((x: { id: string }) => x.id);
+      await h.post(`/api/users/${host.u.id}/deactivate`, admin, {}).expect(201);
+      expect(await listed()).toEqual([]);
+      const { access } = (await h.get('/api/users?limit=200', admin).expect(200)).body.items.find((u: { id: string }) => u.id === host.u.id);
+      await h.post(`/api/users/${host.u.id}/reactivate`, admin, { opened: access }).expect(200);
+      expect(await listed()).toEqual([host.u.id]);
+    });
+
     it('is replaced by its owner, after which every phone enrolls the new one', async () => {
       const [host, scanner] = [await lead(), await worker()];
       const d = await setup([host, scanner]);

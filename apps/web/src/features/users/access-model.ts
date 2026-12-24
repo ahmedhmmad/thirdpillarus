@@ -1,4 +1,4 @@
-import { combinesDuties, defaultPermissions, notGivableTo, ORG_WIDE, PERMISSIONS, VIEW_OF, withViews, type PermissionName, type Role } from '@bms/shared';
+import { combinesDuties, defaultPermissions, effectivePermissions, notGivableTo, ORG_WIDE, overridesFor, PERMISSIONS, VIEW_OF, withViews, type PermissionName, type Role } from '@bms/shared';
 
 /** What one person can do in one country, as GET /api/users answers it and PUT /api/users/:id/access takes it. */
 export interface CountryAccess { countryId: string; roles: Role[]; permissions: PermissionName[] }
@@ -139,3 +139,9 @@ export const shownPermissions = (perms: PermissionName[]): PermissionName[] => {
   const implied = new Set(perms.map((p) => VIEW_OF[p]));
   return perms.filter((p) => !implied.has(p));
 };
+
+/** What goes with `p` when it is taken away: the edit permission of a view, and a view that only came with its edit. */
+export function lostWith(a: Access, p: PermissionName): PermissionName[] {
+  const left = effectivePermissions(a.roles, [...overridesFor(a.roles, a.permissions).filter((o) => o.permission !== p), { permission: p, effect: 'revoke' }]);
+  return a.permissions.filter((x) => x !== p && !left.includes(x));
+}

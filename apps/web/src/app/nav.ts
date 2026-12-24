@@ -5,10 +5,13 @@ export type Section = 'admin' | 'beneficiaries';
 
 export interface Tab { to: string; labelKey: string }
 
+/** Either one opens the Users screen: a System Admin's, or a Country Manager's own staff. */
+export const USERS_PERMISSIONS = ['users', 'staff_accounts'] as const;
+
 /** Admin & settings tabs, in mockup order. Countries is ungated (as its route is); the others keep today's nav gates. */
 export function adminTabs(me: Me | undefined): Tab[] {
   const tabs: Tab[] = [];
-  if (hasPermission(me, 'users')) tabs.push({ to: '/users', labelKey: 'nav.users' });
+  if (USERS_PERMISSIONS.some((p) => hasPermission(me, p))) tabs.push({ to: '/users', labelKey: 'nav.users' });
   tabs.push({ to: '/countries', labelKey: 'nav.countries' });
   if (hasPermission(me, 'programs')) tabs.push({ to: '/program-settings', labelKey: 'nav.programSettings' });
   if (hasPermission(me, 'zakat_settings')) tabs.push({ to: '/zakat-settings', labelKey: 'nav.zakatSettings' });

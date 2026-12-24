@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { defaultPermissions } from '@bms/shared';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
-import { adminMe, GZ, mockApi } from '../helpers';
+import { adminMe, GZ, mockApi, staffManagerMe } from '../helpers';
 import { expectContrast, expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
@@ -136,4 +136,61 @@ forEachLook('users-holds-families', async ({ page, lang, vp }) => {
   await expectContrast(page, 'main.app-main *');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `users-holds-families-${lang}-${vp}`, { fullPage: true });
+});
+
+// Reactivating: the access that comes back, and what does not.
+const GONE = { items: [{ ...USERS.items[0]!, deactivatedAt: '2026-11-01T00:00:00Z' }], nextCursor: null };
+forEachLook('users-reactivate', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/users': GONE });
+  await page.goto('/users');
+  await page.getByRole('button', { name: T.users.manage, exact: true }).click();
+  await expect(page.getByRole('button', { name: T.users.deactivate, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: T.users.reactivate, exact: true }).click();
+  const block = page.getByRole('group', { name: T.users.reactivateConfirm.replace('{email}', GONE.items[0]!.email) });
+  await expect(block).toBeFocused();
+  await expect(block.getByRole('listitem')).toHaveText(`${T.users.roleCustomised.replace('{role}', T.roles.case_worker)}: ${lang === 'ar' ? 'غزة' : 'Gaza'}`);
+  await expectFocusVisible(page, block.getByRole('button', { name: T.users.reactivateYes }));
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.us-confirm *');
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-reactivate-${lang}-${vp}`, { fullPage: true });
+});
+
+// A Country Manager who may register staff: a role with the invitation, and their own staff's permissions to take away.
+const STAFF = { items: [{ ...USERS.items[0]!, access: [{ countryId: GZ, roles: ['case_worker'], permissions: defaultPermissions(['case_worker']) }] }], nextCursor: null };
+forEachLook('users-staff', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(staffManagerMe, lang), { 'GET /api/users': STAFF, 'GET /api/users/cccccccc-cccc-4ccc-8ccc-cccccccccccc/sign-in-status': { applicable: true, firstSignInPending: true } });
+  await page.goto('/users');
+  await page.getByRole('button', { name: T.users.addGrant, exact: true }).click();
+  await expect(page.locator('.us-add .chip')).toHaveCount(1);
+  await expect(page.getByText(T.users.staffListNote)).toBeVisible();
+  await expectNoClippedText(page, '.table td, .badge, .us-add button, .us-list-note');
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-staff-${lang}-${vp}`, { fullPage: true });
+
+  await page.getByRole('button', { name: T.users.manage, exact: true }).click();
+  const panel = page.getByRole('region', { name: STAFF.items[0]!.email });
+  await expect(panel.getByRole('button', { name: T.users.resendInvite })).toBeVisible();
+  const remove = (p: 'records') => panel.getByRole('button', { name: T.users.removePermAria.replace('{permission}', T.users.perms[p].label).replace('{country}', lang === 'ar' ? 'غزة' : 'Gaza') });
+  await remove('records').click();
+  await expect(panel.getByText(T.users.removePermAlso.replace('{permissions}', T.users.perms.records_edit.label))).toBeVisible();
+  await expectFocusVisible(page, remove('records'));
+  await expectNoClippedText(page, '.us-panel button, .us-panel .us-perm-name, .us-confirm *');
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-staff-remove-${lang}-${vp}`, { fullPage: true });
+
+  await panel.getByRole('button', { name: T.users.deactivate, exact: true }).click();
+  await expect(panel.getByText(T.users.deactivateUndo)).toBeVisible();
+  await expect(panel.getByRole('button', { name: T.users.removePermYes })).toHaveCount(0);
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `users-staff-deactivate-${lang}-${vp}`, { fullPage: true });
 });

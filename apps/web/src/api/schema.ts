@@ -356,6 +356,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UsersController_reactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/mfa": {
         parameters: {
             query?: never;
@@ -3637,6 +3653,12 @@ export interface components {
                 [key: string]: string;
             };
         };
+        RoleGrantDoc: {
+            /** Format: uuid */
+            countryId: string;
+            /** @enum {string} */
+            role: "system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer";
+        };
         InviteDoc: {
             /** Format: email */
             email: string;
@@ -3647,12 +3669,10 @@ export interface components {
              * @enum {string}
              */
             locale: "ar" | "en";
-        };
-        RoleGrantDoc: {
-            /** Format: uuid */
-            countryId: string;
-            /** @enum {string} */
-            role: "system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer";
+            /** @description Given together with the invitation. Someone who only registers staff must send at least one (422 staff_role_required) */
+            roles?: components["schemas"]["RoleGrantDoc"][];
+            /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
+            confirmDuties?: boolean;
         };
         CreateUserDoc: {
             /** Format: email */
@@ -3684,7 +3704,7 @@ export interface components {
             countryId: string;
             roles: ("system_admin" | "country_manager" | "finance" | "case_worker" | "intake_only" | "view_only" | "sharia_reviewer")[];
             /** @description Everything the person holds there; an edit permission brings its view one */
-            permissions: ("dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view" | "country_lock")[];
+            permissions: ("dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view" | "country_lock" | "staff_accounts")[];
         };
         UserAccessDoc: {
             /** @description Replaces what the person had; a country left out loses its roles */
@@ -3720,7 +3740,7 @@ export interface components {
             /** Format: uuid */
             countryId: string;
             /** @enum {string} */
-            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view" | "country_lock";
+            permission: "dashboard" | "intake" | "beneficiaries" | "records" | "records_edit" | "medical" | "distributions" | "locations" | "messages" | "zakat_assessment" | "export" | "audit" | "form_editor" | "country_settings" | "programs" | "tags" | "document_types" | "zakat_settings" | "approve_applications" | "approve_overrides" | "rates" | "ledger_record_spend" | "ledger_payout_revoke" | "users" | "zakat_review" | "assistance_log" | "partners" | "invitations" | "messaging_settings" | "consent_migration" | "distributions_view" | "programs_view" | "country_lock" | "staff_accounts";
             /** @enum {string} */
             effect: "grant" | "revoke";
             /** @description Needed when the person would newly combine intake, log assistance and approve, or distributions and approve (409 duties_confirmation_required otherwise); logged */
@@ -3732,6 +3752,12 @@ export interface components {
             reason?: string;
             /** @description Deactivate although they are still the case worker of families (409 holds_families says how many) */
             confirmFamilies?: boolean;
+        };
+        ReactivateDoc: {
+            /** @description Optional; recorded in the business audit log */
+            reason?: string;
+            /** @description The access the admin was shown and the person gets back; 409 access_changed when it is no longer that */
+            opened: components["schemas"]["CountryAccessDoc"][];
         };
         SettingsDoc: {
             /** @description Merged into the existing settings */
@@ -4268,7 +4294,22 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description staff_role_required: someone who only registers staff must give a country and a role */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4292,7 +4333,15 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description staff_role_not_allowed or staff_country_not_allowed for someone who only registers staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The email is taken (user_exists for someone who only registers staff), or duties_confirmation_required */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4422,7 +4471,8 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            /** @description own_permissions; staff_cannot_grant, staff_country_not_allowed or staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4476,6 +4526,13 @@ export interface operations {
                     };
                 };
             };
+            /** @description staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     UsersController_resendInvite: {
@@ -4504,6 +4561,13 @@ export interface operations {
                         ok: true;
                     };
                 };
+            };
+            /** @description staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4549,7 +4613,61 @@ export interface operations {
             };
         };
         responses: {
+            /** @description staff_out_of_reach (reason: other_role, other_country or self) for someone who only registers staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description admin_floor, or holds_families (count, countries: [{countryId, families}]) without confirmFamilies */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UsersController_reactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactivateDoc"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {boolean} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description permission_denied (System Admin only) or own_permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description user_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description access_changed: the access changed after `opened` was read */
             409: {
                 headers: {
                     [name: string]: unknown;
