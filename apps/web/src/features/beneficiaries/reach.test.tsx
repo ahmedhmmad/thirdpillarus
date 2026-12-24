@@ -87,7 +87,7 @@ describe('consent block', () => {
 
 describe('messaging block', () => {
   it('lists the thread: a reply as an incoming bubble, then the messages with their status and "Not sent: no consent"', () => {
-    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} canReply />);
     const history = screen.getByRole('list', { name: en.reach.messages.history });
     const rows = within(history).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
@@ -101,7 +101,7 @@ describe('messaging block', () => {
   });
 
   it('says it in Arabic too, with no raw code', () => {
-    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
+    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} canReply />);
     expect(screen.getByText(ar.reach.notSent.replace('{reason}', ar.reach.reason.no_consent))).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/no_consent|reach\./);
   });
@@ -112,7 +112,7 @@ describe('messaging block', () => {
     const open = vi.fn();
     vi.stubGlobal('open', open);
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ url: 'https://s3.example/inbound/7/0?sig', expiresInSeconds: 300 }), { status: 200 }));
-    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} canReply />);
     expect(fetch).not.toHaveBeenCalled(); // no extra call on load
     expect(screen.getByText(en.reach.messages.mediaRefused)).toBeTruthy();
     expect(screen.getByText(en.reach.messages.mediaTooLarge)).toBeTruthy();
@@ -122,7 +122,7 @@ describe('messaging block', () => {
     expect(String(url)).toContain('/api/inbound-media/41/url');
     expect(new Headers((init as RequestInit).headers).get('x-country-id')).toBe(GZ);
     cleanup();
-    mount('ar', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    mount('ar', <MessagingBlock reach={r} householdId={HH} countryId={GZ} canReply />);
     expect(screen.getByText(ar.reach.messages.mediaRefused)).toBeTruthy();
     expect(screen.getByText(ar.reach.messages.mediaTooLarge)).toBeTruthy();
     expect(screen.getByRole('button', { name: ar.reach.messages.mediaOpen })).toBeTruthy();
@@ -131,7 +131,7 @@ describe('messaging block', () => {
   it('loads the next page of the thread from the cursor', async () => {
     const more = { items: [{ id: 'o:m3', direction: 'out', at: '2026-12-01T09:00:00.000000Z', personId: HEAD, purpose: 'application_received', channel: 'sms', status: 'sent', suppressReason: null, digitalIdId: null, sentAt: null, body: null }], nextCursor: null };
     vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify(more), { status: 200 }));
-    mount('en', <MessagingBlock reach={reach({ thread: { ...reach().thread, nextCursor: 'CUR' } })} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={reach({ thread: { ...reach().thread, nextCursor: 'CUR' } })} householdId={HH} countryId={GZ} canReply />);
     fireEvent.click(screen.getByRole('button', { name: en.common.loadMore }));
     await waitFor(() => expect(within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem')).toHaveLength(4));
     const url = String(vi.mocked(fetch).mock.calls.at(-1)![0]);
@@ -148,7 +148,7 @@ describe('staff reply box (free text inside 24 hours)', () => {
   it('sits under the latest incoming bubble while the window is open, with the hours left; Send posts the reply', async () => {
     at('2026-12-12T14:00:00Z'); // 4 h after the family wrote
     answer = () => new Response(JSON.stringify({ outboxId: 'o1', quietHoursWarning: false, segments: 1 }), { status: 201 });
-    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} canReply />);
     const rows = within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem');
     expect(rows[0]!.contains(box())).toBe(true);
     expect(box()!.textContent).toContain(en.reach.messages.hoursLeft.replace('{hours}', '20'));
@@ -168,21 +168,28 @@ describe('staff reply box (free text inside 24 hours)', () => {
     at('2026-12-12T14:00:00Z');
     const r = reach();
     r.thread.items[0] = { ...r.thread.items[0]!, channel: 'sms' };
-    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} canReply />);
     fireEvent.change(screen.getByLabelText(en.reach.messages.replyLabel), { target: { value: 'ب'.repeat(700) } });
     expect(box()!.textContent).toContain(en.reach.messages.segments.replace('{count}', '11'));
   });
 
+  it('someone who may only read sees the thread without the box', () => {
+    at('2026-12-12T14:00:00Z');
+    mount('en', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} canReply={false} />);
+    expect(screen.getByText('شكرا، متى التوزيع؟')).toBeTruthy();
+    expect(box()).toBeNull();
+  });
+
   it('outside the window it shows the refusal text and no box, in Arabic too', () => {
     at('2026-12-13T10:01:00Z');
-    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} />);
+    mount('ar', <MessagingBlock reach={reach()} householdId={HH} countryId={GZ} canReply />);
     expect(box()!.textContent).toContain(ar.errors.reply_window_closed);
     expect(screen.queryByRole('button', { name: ar.reach.messages.send })).toBeNull();
   });
 
   it('in quiet hours a warning line shows above Send', () => {
     at('2026-12-12T14:00:00Z');
-    mount('en', <MessagingBlock reach={reach({ quietHoursNow: true })} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={reach({ quietHoursNow: true })} householdId={HH} countryId={GZ} canReply />);
     const warn = screen.getByText(en.reach.messages.quietWarning);
     const send = screen.getByRole('button', { name: en.reach.messages.send });
     expect(warn.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -192,7 +199,7 @@ describe('staff reply box (free text inside 24 hours)', () => {
     at('2026-12-20T10:00:00Z');
     const r = reach();
     r.thread.items.unshift({ id: 'o:r1', direction: 'out', at: '2026-12-13T10:00:00.000000Z', personId: HEAD, purpose: null, channel: 'whatsapp', status: 'failed', suppressReason: 'reply_window_closed', digitalIdId: null, sentAt: null, body: null, freeText: true });
-    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} />);
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} canReply />);
     const row = within(screen.getByRole('list', { name: en.reach.messages.history })).getAllByRole('listitem')[0]!;
     expect(row.textContent).toContain(en.reach.messages.staffReply);
     expect(row.textContent).toContain(en.reach.notSent.replace('{reason}', en.reach.reason.reply_window_closed));

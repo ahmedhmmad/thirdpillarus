@@ -6,7 +6,7 @@ import { expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
 
-const me = { ...caseWorkerMe, countries: caseWorkerMe.countries.map((c) => ({ ...c, permissions: ['dashboard', 'beneficiaries'] })) };
+const me = { ...caseWorkerMe, countries: caseWorkerMe.countries.map((c) => ({ ...c, permissions: ['dashboard', 'beneficiaries', 'records_edit'] })) };
 const fam = (n: string, nameEn: string, nameAr: string, details: string, at: string, sharesWith: string | null) => ({
   id: `a${n}000000-0000-4000-8000-000000000000`, refCode: `TP-GZ-00${n}`, headNameEn: nameEn, headNameAr: nameAr, address: { governorate: 'Gaza', area: 'Deir al-Balah', details },
   people: 5, registeredAt: at, sharesWith, caseWorker: 'Amal Haddad',

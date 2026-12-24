@@ -121,6 +121,24 @@ describe('family replies', () => {
     expect((await replyItems(f.hh)).map((i) => i.status)).toEqual(['done', 'open']);
   });
 
+  it('View Only may not mark a reply handled; the item stays open; a System Admin may', async () => {
+    const f = await household();
+    const ph = await phone();
+    await link(f.head, ph.id);
+    await reply(ph.e164);
+    const [item] = await replyItems(f.hh);
+    const post = (s: Session) => inGz(h.post(`/api/review/${item!.id}/reply/handled`, s, {})).set('Idempotency-Key', randomUUID());
+    const viewer = await h.login(await h.newUser([[gz, 'view_only']]));
+    expect((await post(viewer).expect(403)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'records_edit' });
+    // editing records is not enough without `beneficiaries`
+    const blind = await h.newUser([[gz, 'case_worker']]);
+    await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'beneficiaries','revoke')`, [blind.id, gz]);
+    expect((await post(await h.login(blind)).expect(403)).body).toMatchObject({ error: 'permission_denied', missingPermission: 'beneficiaries' });
+    expect((await replyItems(f.hh)).map((i) => i.status)).toEqual(['open']);
+    const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+    expect((await post(admin).expect(201)).body).toMatchObject({ id: item!.id, status: 'done' });
+  });
+
   it('the thread merges sent and received messages, newest first, in order across a page boundary', async () => {
     const f = await household();
     const ph = await phone();

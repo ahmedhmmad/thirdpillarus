@@ -2,7 +2,7 @@ import { Controller, Get, Headers, Inject, Param, Post, Req } from '@nestjs/comm
 import { ApiParam } from '@nestjs/swagger';
 import { uuidSchema } from '@bms/shared';
 import { z } from 'zod';
-import { Permission } from '../../platform/permission';
+import { AnyPermission, Permission, requireBeneficiaries } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { HOME_MATCH_ACTIONS, HomeMatchesService, type HomeMatchAction } from './home-matches.service';
@@ -10,7 +10,7 @@ import { HOME_MATCH_ACTIONS, HomeMatchesService, type HomeMatchAction } from './
 const uuidParam = new ZodPipe(uuidSchema);
 const actionParam = new ZodPipe(z.enum(HOME_MATCH_ACTIONS));
 
-/** Possible same home: country staff with `beneficiaries`, own country only (x-country-id; a pair of another country answers 404). */
+/** Possible same home: country staff with `beneficiaries` read the pairs; deciding one also needs `records_edit` or `approve_applications`. Own country only (x-country-id; a pair of another country answers 404). */
 @Controller('api')
 export class HomeMatchesController {
   constructor(@Inject(HomeMatchesService) private readonly homes: HomeMatchesService) {}
@@ -24,9 +24,10 @@ export class HomeMatchesController {
 
   /** link: one home (household_links same_home); visit: assigned to the newer family's case worker; dismiss: not the same home; undo: back to open. */
   @Post('home-matches/:id/:action')
-  @Permission('beneficiaries', 'country')
+  @AnyPermission(['records_edit', 'approve_applications'], 'country')
   @ApiParam({ name: 'action', enum: HOME_MATCH_ACTIONS })
   act(@Param('id', uuidParam) id: string, @Param('action', actionParam) action: HomeMatchAction, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    requireBeneficiaries(req.ctx, countryId.toLowerCase());
     return this.homes.act(req.ctx, countryId.toLowerCase(), id, action);
   }
 }
