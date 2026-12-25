@@ -1,5 +1,8 @@
 # First deploy of an environment (operator steps, not in the pipeline)
 
+> **Production:** follow `production-launch.md`. It has the order, the exact commands and an account of its own for production; it points
+> back here for the reasons. This page describes how staging was built.
+
 **Precondition: no AWS resource is created (no `cdk deploy`, no SSM parameter, no Organization, nothing else) until the
 user confirms that the nonprofit credit is redeemed and active on account 479323463192.**
 
@@ -13,7 +16,7 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
    for the grant: it exists once identity is deployed. On a first deploy the usual order is enough. For a release that
    changes the identity stack together with the API or web (for example optional two-step sign-in), follow the deploy
    order in "Optional two-step sign-in (2026-12-14)" below: identity first, then API, then web.
-   The host AMI is pinned in the committed `infra/cdk.context.json` (a new AMI would otherwise replace the host on any infra deploy). A new account (prod) gets its entry on its first `cdk synth`/`deploy`: commit that change. To move to a newer AMI deliberately (OS patches, about quarterly), `npx cdk context --reset <key>` and deploy: this replaces the host, so update the `INSTANCE_ID` environment variable afterwards.
+   The host AMI is pinned in the committed `infra/cdk.context.json` (a new AMI would otherwise replace the host on any infra deploy). That is staging. Production states its image in the operator's settings file (`hostAmiId`), because this repository is public and the entry would name the account. To move to a newer AMI deliberately (OS patches, about quarterly), `npx cdk context --reset <key>` and deploy: this replaces the host, so update the `INSTANCE_ID` environment variable afterwards.
 2. The `bms-<env>-deploy` stack creates the GitHub OIDC deploy role (`bms-<env>-github-deploy`) and prints the stack outputs the pipeline needs. Deploy it with `-c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273` (the SHA-1 repo; never the archived `thirdpillarus-sha256-old`). The repo uses GitHub immutable OIDC subjects (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix), so trust is `repo:<owner>@<owner id>/<repo>@<repo id>:environment:<env>` and a renamed or re-created repo cannot take the role over; if staging and prod share an account, pass `-c githubOidcProviderArn=<arn>` to the second one). In GitHub Settings > Environments create `staging` and `prod`, and **require reviewers on `prod`** (it is also the only gate on the role, since the trust condition is the environment name). Set environment variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (DeployRoleArn), `INSTANCE_ID`, `DB_INSTANCE_ID` (DbInstanceId; prod deploys snapshot this database before migrating), `WEB_BUCKET`, `DISTRIBUTION_ID`, and `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`, `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` (identity stack outputs). The role is scoped to this environment's ECR repos, `ssm:SendCommand` on this instance and AWS-RunShellScript, the web bucket and one distribution. Deploys run by hand only (no tag deploy). Prod can be dispatched only from `main`, and waits for the `prod` reviewer's approval.
 3. `infra/scripts/seed-params.sh`, then set `/bms/db/host`, `/bms/cognito/*`, `/bms/audit-bucket` (data stack output `AuditBucketName`), `/bms/app-base-url` (`https://` + the app or CloudFront domain), `/bms/email-from`, `/bms/origin-protocol` (`https`), `/bms/origin-domain`, `/bms/origin-tls/{cert,key}`.
    `/bms/id-number-key-id` and `/bms/files-bucket` (Phase 2) are **not** set by hand: the data stack creates them from
@@ -112,6 +115,8 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
 Migration rule (every release): migrations must be backward-compatible with the previous release, because old and new API containers run side by side during a deploy. Add, backfill, then remove in a later release.
 Edge note: when the CloudFront distribution changes, the OriginSecretSync resource re-sets the origin header, and `/api` may return 403 for a short window.
 
+Settings: a release of the commit that already runs applies changed values from Parameter Store (only the containers concerned restart).
+
 Rollback: there is one path. If the new tag is not healthy, deploy.sh restores the tag that was running before the release and the job fails. A failed migration never touches running containers. A migration that already ran stays applied, which is why it must be backward-compatible.
 
 ### Field app (Phase 3c) operator notes
@@ -135,10 +140,11 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
    `/bms/field-app-min-version` and redeploy the API (or re-run render-env); older apps are then refused with a clear message.
 5. **Build the APK** from `apps/field` with this environment's values: the `FieldClientId` output (identity stack), the Cognito
    domain (`VITE_COGNITO_DOMAIN` output, no `https://`), the API base URL and the public key from step 1, for example
-   `flutter build apk --dart-define=COGNITO_CLIENT_ID=<FieldClientId> --dart-define=COGNITO_DOMAIN=<domain> --dart-define=API_BASE_URL=<url> --dart-define=FIELD_SIGNING_PUBLIC_KEY=<public key>`
-   (settings are read in `apps/field/lib/env.dart`). The sign-in redirect is `us.thirdpillar.field://auth`.
+   `flutter build apk --debug --dart-define=COGNITO_CLIENT_ID=<FieldClientId> --dart-define=COGNITO_DOMAIN=<domain> --dart-define=API_BASE_URL=<url> --dart-define=FIELD_SIGNING_PUBLIC_KEY=<public key>`
+   (settings are read in `apps/field/lib/env.dart`). This is the test app; the production app is built with `scripts/field-release-apk.ps1`
+   (`field-app-release.md`). The sign-in redirect is `us.thirdpillar.field://auth` for the test app and `us.thirdpillar.field.prod://auth` for production.
 6. **The FieldClient app client.** The `FieldClient` user pool client (step 3) is a public client with no secret: Authorization Code with
-   PKCE, scopes openid, email and profile, and the single callback and sign-out URL `us.thirdpillar.field://auth`. It uses the
+   PKCE, scopes openid, email and profile, and one callback and sign-out URL: the one of step 5 for this environment. It uses the
    same identity providers as the web client, so staff sign in with the same accounts. A different callback scheme in the app
    build would fail at Cognito with `redirect_mismatch`. Staff must be users of the environment (created or invited in the
    web app); a user with no role in the country signs in but is refused by the API with the reason.
@@ -150,7 +156,7 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
    with "the package signature did not verify". The parameter names carry no environment segment (`/bms/...`) because each
    environment has its own account.
 8. **Smoke test.** `scripts/staging-smoke-3c.ts` (staging only: it refuses unless `APP_ENV=staging` and the host is
-   `app.thirdpillar.us`) creates a location and a scheduled distribution tagged `smoke-3c` with one test family on its list,
+   `staging.thirdpillar.us`: `production-launch.md`, part 2) creates a location and a scheduled distribution tagged `smoke-3c` with one test family on its list,
    signs in as the field client with an ID token, registers a test device, downloads one package, checks the Ed25519
    signature and every chunk hash, sends one sync batch with one test handover and sends it again (it must answer
    `replay`). It needs `SMOKE_API_URL`, `SMOKE_COUNTRY_ID`, `SMOKE_PROGRAM_ID`, `SMOKE_HOUSEHOLD_ID` (a test family you create by
@@ -233,9 +239,9 @@ Staging may deploy before the organization's domain exists. Production cannot: s
 
 `bms-account-monthly` (83 USD) covers the whole account and is measured **before credits and refunds**
 (`IncludeCredit=false`, `IncludeRefund=false`), so the nonprofit credit does not hide spend. Alerts at 50, 80 and 100%
-of actual cost and 100% of forecast go to the SNS alert topic. Only one env creates it: prod by default. While only
-staging exists in the account, deploy staging with `-c accountBudget=true`; before the first prod deploy, redeploy
-staging monitoring without the flag (removes it), then prod creates it.
+of actual cost and 100% of forecast go to the SNS alert topic. Production has an account of its own, so each account has its own budget:
+production creates it by default, staging keeps `-c accountBudget=true`. Staging's account is the management account, whose budget also
+counts the member accounts, so that alert covers both together.
 
 ## Stopping staging
 

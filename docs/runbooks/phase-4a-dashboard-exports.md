@@ -57,7 +57,7 @@ dialogs; the `exports/` lifecycle rule on the files bucket.
 
 1. Run the smoke script from a machine that can reach staging:
    `BMS_SESSION_FILE=<file with your staging cookies> npx tsx scripts/staging-smoke-4a.ts`
-   It refuses any host but `app.thirdpillar.us`, prints no cookie value, requests a `month` PDF in English, polls up to 3 minutes, fetches the download
+   It refuses any host but `staging.thirdpillar.us` (`production-launch.md`, part 2), prints no cookie value, requests a `month` PDF in English, polls up to 3 minutes, fetches the download
    link and checks the file starts with `%PDF-`. Sign in as a user who holds `export` (a Country Manager).
 2. During that export, on the host: `docker stats --no-stream` for the worker. Peak should stay well under 768m (expect about 350 MiB).
 3. Check the refresh: `select last_started_at, last_finished_at, last_error, dirty_at from report_refresh_state;`

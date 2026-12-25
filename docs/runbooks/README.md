@@ -2,6 +2,8 @@
 
 | Runbook | Use it when |
 |---|---|
+| `production-launch.md` | **Going live**: the ordered list from an empty account to the first office, with who, cost, check and undo |
+| `field-app-release.md` | Signing and building the phone app; the test app and the production app on one phone |
 | `first-deploy.md` | Setting up a new environment (includes the Phase 4b prerequisite: SSM `/bms/public-rate-key`; Turnstile keys are in `messaging-live-test.md`) |
 | `first-admin.md` | Creating the first System Admin of an environment |
 | `access.md` | Getting short-lived AWS credentials |

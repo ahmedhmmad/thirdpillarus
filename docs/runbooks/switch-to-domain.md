@@ -1,5 +1,7 @@
 # Switch staging from the no-domain mode to HTTPS on the real domain
 
+> Moving staging from `app.` to `staging.thirdpillar.us` is `production-launch.md`, part 2.
+
 > **Staging status:** switched on 2026-12-13 (`app.thirdpillar.us`, origin `origin.thirdpillar.us`). The current deploy
 > context is in `first-deploy.md`, "Staging deploy context". Sections 2 (renewal) and 3 (the security group note) apply
 > to every later run, including prod.
@@ -121,7 +123,8 @@ aws ssm put-parameter --region us-east-1 --type SecureString --overwrite --name 
 If the chain lego returns changes shape, check the subjects (`openssl x509 -noout -subject -issuer` on each) before
 trimming. After the switch, `/api/me` through CloudFront answering 401 (not 502) proves CloudFront accepts the chain.
 
-**Automatic renewal:** `.github/workflows/renew-origin-cert.yml` runs every Monday (staging) and on demand. It runs
+**Automatic renewal:** `.github/workflows/renew-origin-cert.yml` runs every Monday and on demand: staging, and production once the repository variable
+`PROD_CERT_RENEWAL` is `on` (production uses the GitHub environment `prod-cert`: `production-launch.md`, 3.6, 4.4 and 5.4). It runs
 `infra/scripts/renew-origin-cert.sh` with the deploy role. When 30 days or fewer are left it renews, trims the chain,
 stores both parameters, reloads only Caddy (`deploy.sh tls-reload`) and checks that `/api/me` through CloudFront answers
 401. If that check fails it puts the previous certificate back and the job fails (GitHub emails the repository admins).
