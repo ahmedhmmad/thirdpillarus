@@ -8,7 +8,7 @@ const offlineSessionLimit = Duration(hours: 72);
 /// The server's absolute session lifetime (as on the web), which a bearer token follows.
 const serverSessionLifetime = Duration(hours: 12);
 
-/// A country where the signed-in person may run distributions.
+/// A country where the signed-in person may run distributions or register families.
 class CountryOption {
   const CountryOption({required this.id, required this.code});
 
@@ -48,6 +48,8 @@ class Session {
     this.countryCode,
     this.leadCountryIds = const [],
     this.countries = const [],
+    this.intakeCountryIds = const [],
+    this.distributionCountryIds,
   });
 
   factory Session.fromRow(SessionRow r) => Session(
@@ -57,18 +59,24 @@ class Session {
     lastOnlineContact: r.lastOnlineContact,
     countryId: r.countryId,
     countryCode: r.countryCode,
-    leadCountryIds: r.leadCountryIds.isEmpty
-        ? const []
-        : r.leadCountryIds.split(','),
+    leadCountryIds: _ids(r.leadCountryIds),
     countries: CountryOption.listFromJson(r.countriesJson),
+    intakeCountryIds: _ids(r.intakeCountryIds),
+    distributionCountryIds: switch (r.distributionCountryIds) {
+      null => null,
+      final ids => _ids(ids),
+    },
   );
+
+  static List<String> _ids(String joined) =>
+      joined.isEmpty ? const [] : joined.split(',');
 
   final String userId;
   final String name;
   final String token;
   final DateTime? lastOnlineContact;
 
-  /// The country whose distributions are listed; null when this user may run none.
+  /// The country they work in; null when this user may neither run distributions nor register families anywhere.
   final String? countryId;
 
   /// The short code of [countryId] ("GZ"), when the server told it.
@@ -80,15 +88,30 @@ class Session {
   /// The countries this person may choose between (empty or one: no choice to make).
   final List<CountryOption> countries;
 
-  /// Call 13: the app opens offline (with the phone's own unlock) until [distributionEnd] (the end of the last
-  /// downloaded distribution's day plus its late window) and at most 72 hours after the last online contact. With no
-  /// downloaded distribution there is nothing to work on offline. A clock behind the last contact counts as too long.
-  bool canOpenOffline(DateTime now, {required DateTime? distributionEnd}) {
+  /// Where this person may register families.
+  final List<String> intakeCountryIds;
+
+  /// Where this person may run distributions; null when the sign-in was made by an earlier version, which did not say.
+  final List<String>? distributionCountryIds;
+
+  bool mayRegister(String countryId) => intakeCountryIds.contains(countryId);
+  bool mayDistribute(String countryId) =>
+      distributionCountryIds?.contains(countryId) ?? true;
+
+  /// Call 13: the app opens offline (with the phone's own unlock) at most 72 hours after the last online contact, and only
+  /// with something to work on: until [distributionEnd] (the end of the last downloaded distribution's day plus its late
+  /// window), or all of the 72 hours when the registration form is on the phone ([hasKit]). A clock behind the last contact
+  /// counts as too long.
+  bool canOpenOffline(
+    DateTime now, {
+    required DateTime? distributionEnd,
+    bool hasKit = false,
+  }) {
     final contact = lastOnlineContact;
-    if (contact == null || distributionEnd == null) return false;
+    if (contact == null) return false;
     final since = now.difference(contact);
     if (since.isNegative || since > offlineSessionLimit) return false;
-    return !now.isAfter(distributionEnd);
+    return hasKit || (distributionEnd != null && !now.isAfter(distributionEnd));
   }
 
   /// True while the server's own session can still be alive, so the app may go on online without signing in again.

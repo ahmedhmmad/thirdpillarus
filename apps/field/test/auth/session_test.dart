@@ -70,6 +70,91 @@ void main() {
     },
   );
 
+  test('with a kit and no distribution the phone opens offline for 72 hours and not after', () {
+    bool opens(Duration after, {DateTime? distributionEnd}) =>
+        at().canOpenOffline(
+          contact.add(after),
+          distributionEnd: distributionEnd,
+          hasKit: true,
+        );
+    expect(opens(const Duration(hours: 72)), isTrue);
+    expect(opens(const Duration(hours: 72, minutes: 1)), isFalse);
+    expect(opens(const Duration(hours: -1)), isFalse, reason: 'clock set back');
+    // A distribution that is over does not take the registrations away.
+    expect(opens(const Duration(hours: 40), distributionEnd: contact), isTrue);
+  });
+
+  test('without a kit the old rule holds', () {
+    expect(
+      at().canOpenOffline(contact, distributionEnd: null, hasKit: false),
+      isFalse,
+    );
+    expect(
+      at().canOpenOffline(
+        end.add(const Duration(minutes: 1)),
+        distributionEnd: end,
+      ),
+      isFalse,
+    );
+  });
+
+  test('hasIntakeKit: only a kit of the person signed in counts', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    expect(await db.hasIntakeKit('u1'), isFalse);
+    await db
+        .into(db.intakeKits)
+        .insert(
+          IntakeKitsCompanion.insert(
+            countryId: 'c1',
+            ownerUserId: 'u1',
+            kitJson: '{}',
+            issuedAt: contact,
+            fetchedAt: contact,
+          ),
+        );
+    expect(await db.hasIntakeKit('u1'), isTrue);
+    expect(await db.hasIntakeKit('u2'), isFalse);
+  });
+
+  test(
+    'which countries a person may register families and run distributions in',
+    () async {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 't',
+        intakeCountryIds: const ['c1', 'c2'],
+        distributionCountryIds: const ['c2'],
+      );
+      final s = Session.fromRow((await db.currentSession())!);
+      expect([s.mayRegister('c1'), s.mayDistribute('c1')], [true, false]);
+      expect([s.mayRegister('c2'), s.mayDistribute('c2')], [true, true]);
+      expect([s.mayRegister('c3'), s.mayDistribute('c3')], [false, false]);
+
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 't',
+        distributionCountryIds: const [],
+      );
+      final none = Session.fromRow((await db.currentSession())!);
+      expect(
+        [none.mayRegister('c1'), none.mayDistribute('c1')],
+        [false, false],
+      );
+
+      // A session of an earlier version of the app: the countries it lists are those with distributions.
+      await db.saveSession(userId: 'u1', name: 'Sami', token: 't');
+      final old = Session.fromRow((await db.currentSession())!);
+      expect([old.mayRegister('c1'), old.mayDistribute('c1')], [false, true]);
+    },
+  );
+
   test('false when the clock is behind the last contact (treated as too long, like the app lock)', () {
     expect(
       at().canOpenOffline(

@@ -204,6 +204,8 @@ void main() {
           'queue',
           'files',
           'session',
+          'intake_kits',
+          'intake_drafts',
         ]),
       );
     });

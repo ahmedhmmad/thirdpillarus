@@ -295,6 +295,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'with the registration form on the phone, and nothing else, the home opens for 72 hours',
+    (tester) async {
+      await db
+          .into(db.intakeKits)
+          .insert(
+            IntakeKitsCompanion.insert(
+              countryId: 'c1',
+              ownerUserId: 'u1',
+              kitJson: '{}',
+              issuedAt: now,
+              fetchedAt: now,
+            ),
+          );
+      respond = (_) => throw const SocketException('no signal');
+      await signedIn(age: const Duration(hours: 71));
+      await start(tester);
+      expect(find.text('Signed in as Sami'), findsOneWidget);
+
+      now = now.add(const Duration(hours: 2));
+      services.sessionChanged.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+    },
+  );
+
   testWidgets('a downloaded distribution still running keeps the home open', (
     tester,
   ) async {

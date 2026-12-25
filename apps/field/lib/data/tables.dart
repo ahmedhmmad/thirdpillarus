@@ -206,6 +206,58 @@ class Files extends Table {
   TextColumn get lastError => text().nullable()();
 }
 
+/// What the phone needs to register families in one country without internet (`GET /api/field/intake/kit`), one row per country.
+/// It belongs to the person signed in: another person's sign-in deletes it.
+@DataClassName('IntakeKitRow')
+class IntakeKits extends Table {
+  @override
+  String get tableName => 'intake_kits';
+
+  TextColumn get countryId => text()();
+  TextColumn get ownerUserId => text()();
+  TextColumn get kitJson => text()();
+
+  /// The server's clock when it gave the kit, and this phone's clock when it arrived (see `IntakeKitStore.usable`).
+  DateTimeColumn get issuedAt => dateTime()();
+  DateTimeColumn get fetchedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {countryId};
+}
+
+/// A family registration on this phone: unfinished ([finishedAt] null), or finished and waiting in the queue under the same
+/// [id]. Deleted when the server has accepted it. It holds full ID numbers and medical answers: never log a row.
+@DataClassName('IntakeDraftRow')
+class IntakeDrafts extends Table {
+  @override
+  String get tableName => 'intake_drafts';
+
+  /// A UUID: the id of the submission on the server too, so sending it twice never makes two families.
+  TextColumn get id => text()();
+  TextColumn get ownerUserId => text()();
+  TextColumn get ownerName => text()();
+  TextColumn get countryId => text()();
+  TextColumn get countryCode => text()();
+
+  /// The kit's `form` at the start: a registration keeps the questions it was started with.
+  TextColumn get formJson => text()();
+  TextColumn get answersJson => text()();
+  TextColumn get step => text()();
+
+  /// The name of the head, for the list of drafts.
+  TextColumn get label => text()();
+
+  /// The wakalah, privacy and messaging versions that were on the screen when consent was given.
+  TextColumn get consentJson => text().nullable()();
+  DateTimeColumn get signedAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get finishedAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// The one signed-in field user; the token and the last time the server was reached keep the offline session alive.
 @DataClassName('SessionRow')
 class Sessions extends Table {
@@ -217,7 +269,7 @@ class Sessions extends Table {
   TextColumn get token => text()();
   DateTimeColumn get lastOnlineContact => dateTime().nullable()();
 
-  /// The country whose distributions the app lists (the first one this user may run distributions in).
+  /// The country the person works in: they may run distributions or register families there.
   TextColumn get countryId => text().nullable()();
 
   /// The short code of that country ("GZ"), as `/api/me` names it; what the queue screen calls the country.
@@ -227,9 +279,16 @@ class Sessions extends Table {
   /// queue knows whose saved handovers this user may send (call 10).
   TextColumn get leadCountryIds => text().withDefault(const Constant(''))();
 
-  /// Every country where this user may run distributions, as JSON `[{"id":..,"code":..}]`, kept only when there is more than one
-  /// (the person chooses between them, and may switch without signing out). Empty otherwise.
+  /// Every country where this user may run distributions or register families, as JSON `[{"id":..,"code":..}]`, kept only when
+  /// there is more than one (the person chooses between them, and may switch without signing out). Empty otherwise.
   TextColumn get countriesJson => text().withDefault(const Constant(''))();
+
+  /// The countries (ids, comma separated) in which this user may register families.
+  TextColumn get intakeCountryIds => text().withDefault(const Constant(''))();
+
+  /// Those in which they may run distributions. Null on a session made before version 10: not known, so every country the
+  /// session lists counts, as it did then.
+  TextColumn get distributionCountryIds => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {userId};

@@ -852,6 +852,9 @@ class SessionRoot extends StatefulWidget {
 class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   Session? _session;
   DateTime? _distributionEnd;
+
+  /// The person signed in has the registration form on this phone.
+  bool _hasKit = false;
   bool _loaded = false;
 
   /// An update is required and the phone is sending what it holds before saying so (see [_signalled]).
@@ -901,14 +904,9 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     } on Object {
       // Not being able to delete now must not keep the app from opening; it is tried again at the next start or pull.
     }
-    final row = await _s.db.currentSession();
-    final end = await latestDistributionEnd(_s.db);
+    final row = await _readSession();
     if (!mounted) return;
-    setState(() {
-      _session = row == null ? null : Session.fromRow(row);
-      _distributionEnd = end;
-      _loaded = true;
-    });
+    setState(() => _loaded = true);
     if (row == null) unawaited(_s.checkOrder());
     if (row != null) await _s.noticeStoppedHub();
     // The server's settings are read again at every start and return, not only at sign-in.
@@ -927,6 +925,21 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
         unawaited(_s.checkOrder(signedIn: true));
       }
     }
+  }
+
+  /// The session, and what it may be opened offline for (see [_mayOpen]).
+  Future<SessionRow?> _readSession() async {
+    final row = await _s.db.currentSession();
+    final end = await latestDistributionEnd(_s.db);
+    final hasKit = row != null && await _s.db.hasIntakeKit(row.userId);
+    if (mounted) {
+      setState(() {
+        _session = row == null ? null : Session.fromRow(row);
+        _distributionEnd = end;
+        _hasKit = hasKit;
+      });
+    }
+    return row;
   }
 
   /// Whatever the root now shows (sign-in, Update required, Device blocked) must not sit under a screen that was pushed on
@@ -969,34 +982,28 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   }
 
   /// Plan call 13 when a distribution is downloaded: open only until its end and at most 72 hours after the last online
-  /// contact, whatever the server session says. With nothing downloaded there is no end to hold to, so a session the
-  /// server can still have alive (12 hours) opens.
+  /// contact, whatever the server session says. With the registration form on the phone: those 72 hours. With neither there
+  /// is no end to hold to, so a session the server can still have alive (12 hours) opens.
   bool _mayOpen(Session s) {
     final now = _s.clock();
     final end = _distributionEnd;
-    return end == null
+    return end == null && !_hasKit
         ? s.withinServerSession(now)
-        : s.canOpenOffline(now, distributionEnd: end);
+        : s.canOpenOffline(now, distributionEnd: end, hasKit: _hasKit);
   }
 
   /// The wipe after a sign-out is done: back to the sign-in screen with nothing of the last user.
   Future<void> _signedOut() async {
     _popToRoot();
-    final row = await _s.db.currentSession();
-    final end = await latestDistributionEnd(_s.db);
+    final row = await _readSession();
     if (!mounted) return;
-    setState(() {
-      _session = row == null ? null : Session.fromRow(row);
-      _distributionEnd = end;
-    });
     if (row != null && row.countryId != null) _s.startSync(row.countryId!);
   }
 
   /// The country was switched: the session is read again and the puller moves to the new country.
   Future<void> _sessionChanged() async {
-    final row = await _s.db.currentSession();
+    final row = await _readSession();
     if (!mounted) return;
-    setState(() => _session = row == null ? null : Session.fromRow(row));
     final country = row?.countryId;
     if (country != null) _s.startSync(country);
   }
@@ -1011,10 +1018,12 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     // What was saved offline can go now.
     unawaited(_s.flushQueue(retryBlocked: true));
     final end = await latestDistributionEnd(_s.db);
+    final hasKit = await _s.db.hasIntakeKit(result.session.userId);
     if (!mounted) return;
     setState(() {
       _session = result.session;
       _distributionEnd = end;
+      _hasKit = hasKit;
     });
     final country = result.session.countryId;
     if (country != null) _s.startSync(country);
