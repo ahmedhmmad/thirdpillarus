@@ -3,6 +3,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as guardduty from 'aws-cdk-lib/aws-guardduty';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
@@ -65,6 +66,8 @@ export class DataStack extends Stack {
       removalPolicy: removal,
       enablePerformanceInsights: false,
       cloudwatchLogsExports: ['postgresql'],
+      // a refused statement can carry a family's data into the log
+      cloudwatchLogsRetention: logs.RetentionDays.THREE_MONTHS,
       autoMinorVersionUpgrade: true,
     });
 
@@ -88,7 +91,11 @@ export class DataStack extends Stack {
       versioned: true,
       // PDF exports live under exports/ only for the download window: the object goes after 7 days, and the noncurrent
       // versions that versioning keeps behind it (a retried job rewrites the same key) after 1 day.
-      lifecycleRules: [{ id: 'exports-expiry', prefix: 'exports/', expiration: Duration.days(7), noncurrentVersionExpiration: Duration.days(1) }],
+      // Everywhere: a deleted file (a family's data deleted, a photo replaced) is gone for good after 35 days, like the backups.
+      lifecycleRules: [
+        { id: 'exports-expiry', prefix: 'exports/', expiration: Duration.days(7), noncurrentVersionExpiration: Duration.days(1) },
+        { id: 'deleted-files', noncurrentVersionExpiration: Duration.days(35), expiredObjectDeleteMarker: true },
+      ],
       cors: [{ allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET], allowedOrigins: webOrigins, allowedHeaders: ['content-type', 'content-length'], exposedHeaders: ['ETag'], maxAge: 300 }],
     });
     // Not secret: the API reads it into FILES_BUCKET (infra/scripts/render-env.sh) to presign document uploads and downloads.

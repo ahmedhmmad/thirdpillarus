@@ -33,9 +33,17 @@ describe('PDF export storage and worker sizing', () => {
       VersioningConfiguration: { Status: 'Enabled' },
       CorsConfiguration: Match.anyValue(),
       LifecycleConfiguration: {
-        Rules: [Match.objectLike({ Status: 'Enabled', Prefix: 'exports/', ExpirationInDays: 7, NoncurrentVersionExpiration: { NoncurrentDays: 1 } })],
+        Rules: [
+          Match.objectLike({ Status: 'Enabled', Prefix: 'exports/', ExpirationInDays: 7, NoncurrentVersionExpiration: { NoncurrentDays: 1 } }),
+          // every deleted file, 35 days later
+          { Id: 'deleted-files', Status: 'Enabled', NoncurrentVersionExpiration: { NoncurrentDays: 35 }, ExpiredObjectDeleteMarker: true },
+        ],
       },
     });
+  });
+
+  it('the database log is kept 3 months', () => {
+    t.data.hasResourceProperties('Custom::LogRetention', { RetentionInDays: 90 });
   });
 
   it('worker container has mem_limit 768m, shm_size 256m and an init process', () => {

@@ -18,6 +18,7 @@ import { runPendingRateSweep } from './jobs/pending-rate-sweep';
 import { runRatesFeed } from './jobs/rates-feed';
 import type { LinkResolver } from './messaging/link';
 import { runInvitationExpiry } from './jobs/invitation-expiry';
+import { ERASURE_NIGHTLY_QUEUE, runErasureNightly } from './jobs/erasure-nightly';
 import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
 import { HOME_MATCH_NIGHTLY_QUEUE, runHomeMatchNightly } from './jobs/home-match-nightly';
 import { runOutsideAidReviewNightly } from './jobs/outside-aid-review-nightly';
@@ -82,6 +83,8 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RETAG_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // no retry: what is left is taken up the next night, and a failure reaches the failed-job alert
+  await boss.createQueue(ERASURE_NIGHTLY_QUEUE, { retryLimit: 0, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(HOME_MATCH_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(SCHEDULE_NIGHTLY_QUEUE, { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(OUTSIDE_AID_REVIEW_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
@@ -270,6 +273,12 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(PUBLIC_DRAFT_EXPIRY_QUEUE, '15 3 * * *', null, { tz: 'UTC' });
   await boss.work(PUBLIC_DRAFT_EXPIRY_QUEUE, async () => {
     await runPublicDraftExpiry(deps.db, log);
+  });
+  // Daily at 22:00 UTC: families whose personal data is to be deleted, and what is too old to keep. Before the 00:15 audit export, so that
+  // the same night's file holds the entries a restore replays (infra/scripts/restore-drill.md).
+  await boss.schedule(ERASURE_NIGHTLY_QUEUE, '0 22 * * *', null, { tz: 'UTC' });
+  await boss.work(ERASURE_NIGHTLY_QUEUE, async () => {
+    await runErasureNightly({ db: deps.db, files: deps.files, messaging: deps.messaging, log });
   });
   // Daily at 03:25 UTC: possible same home, every household's address against the others of its country.
   await boss.schedule(HOME_MATCH_NIGHTLY_QUEUE, '25 3 * * *', null, { tz: 'UTC' });
