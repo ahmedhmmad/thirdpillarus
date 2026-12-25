@@ -271,7 +271,7 @@
       "kind": {}
     }
   },
-  "errors_file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+  "errors_file_not_expected": "This file was not declared by the handover or registration it belongs to, so it was not accepted. Send that record first, then its files.",
   "errors_files_pending": "Files still missing: {count} (signatures, thumbprints, family photos or documents of recorded handovers). They have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
   "@errors_files_pending": {
     "placeholders": {

@@ -2850,7 +2850,7 @@
     "package_expired": "The offline list on this phone is more than 24 hours old. Connect to the internet and download it again before handing out aid.",
     "package_not_found": "This download is not available to this phone. It may belong to another phone or user, or be a part that does not exist. Download the distribution again.",
     "files_pending": "Files still missing: {count} (signatures, thumbprints, family photos or documents of recorded handovers). They have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
-    "file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+    "file_not_expected": "This file was not declared by the handover or registration it belongs to, so it was not accepted. Send that record first, then its files.",
     "file_already_uploaded": "The {kind} file already reached the server, so nothing more needs to be sent for it.",
     "file_mismatch": "The uploaded {kind} file does not match what the phone declared, so it was not accepted. Send the file again from the phone.",
     "queue_owner_only": "These records belong to {ownerName}. Ask {ownerName} to sign in on the original phone to send them. For sign-in help, contact a {needsRole}.",
