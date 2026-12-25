@@ -32,6 +32,14 @@ New host (preferred; tests provisioning): deploy the compute stack with a new co
   ```
 - New host only: point the origin domain A record at the new Elastic IP, and make sure the origin TLS cert/key are in SSM (`render-env.sh` writes them).
 
+## 2b. Delete again what was deleted since the restore point
+The backup still holds the families whose personal data was deleted after it was taken. **Do this before any user is let back in.**
+1. Download the audit day files from the restore day until today: `aws s3 cp s3://<audit bucket>/audit/ ./audit-files/ --recursive --exclude '*' --include '2027-01-1*'`. Today's entries are exported at 00:15 UTC; if the source database still answers, export them from there first (`select * from audit_log where action = 'family_erased' and at >= '<restore point>'`) and compare the ids.
+2. List: `DATABASE_URL=<restored database> npx tsx scripts/replay-erasures.ts --since <restore point, UTC> --dir ./audit-files`. The output has ids only.
+3. Run the same command with `--apply`. Families marked `needs_a_person` have something unsettled in the restored state (the code says what): the Country Manager settles it, then run it again.
+4. The files and Twilio records of these families were already deleted; the worker's next nightly run checks them again.
+5. Delete the downloaded files.
+
 ## 3. Smoke test
 1. Host-local health: `docker compose exec -T api node -e "fetch('http://127.0.0.1:3000/health').then(r=>console.log(r.status))"` prints 200.
 2. Through CloudFront: open the staging web app, sign in as a test admin, open a list screen; data from before the restore point is present.
