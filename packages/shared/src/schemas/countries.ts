@@ -65,6 +65,40 @@ export type IdDisplay = z.output<typeof IdDisplaySchema>;
 /** The keys the Messaging & public section edits, each validated by its own schema in the settings route. */
 export const REACH_SETTING_KEYS = Object.keys(CountryReachSettingsSchema.shape) as ReadonlyArray<keyof typeof CountryReachSettingsSchema.shape>;
 
+/** The misuse alerts of a country: a System Admin is told when one person passes one of these. app.misuse_settings (0116) has the same defaults. */
+export const ALERT_LIMIT_MAX = 100_000;
+const alertLimit = z.number().int().min(1).max(ALERT_LIMIT_MAX);
+export const MisuseSettingsSchema = z.object({
+  /** More than this many different families opened in a clock hour. */
+  alertOpensPerHour: alertLimit.default(60),
+  /** More than this many exports, families in CSV files, or people whose ID number was shown, in 24 hours. */
+  alertExportsPerDay: alertLimit.default(20),
+  alertExportRowsPerDay: alertLimit.default(500),
+  alertIdsPerDay: alertLimit.default(10),
+  /** This many or more families, exports or ID numbers outside the working hours, in one night. */
+  alertOffHours: alertLimit.default(5),
+  workStart: hhmm.default('06:00'),
+  workEnd: hhmm.default('22:00'),
+});
+export type MisuseSettings = z.output<typeof MisuseSettingsSchema>;
+export const ALERT_LIMIT_KEYS = ['alertOpensPerHour', 'alertExportsPerDay', 'alertExportRowsPerDay', 'alertIdsPerDay', 'alertOffHours'] as const;
+
+/** Each value on its own: one that is missing or unusable is the default, as in app.misuse_settings. */
+export function misuseSettings(settings: Record<string, unknown>): MisuseSettings {
+  const usable = Object.entries(MisuseSettingsSchema.shape).filter(([k, s]) => s.safeParse(settings[k]).success).map(([k]) => [k, settings[k]]);
+  const out = MisuseSettingsSchema.parse(Object.fromEntries(usable));
+  return out.workStart === out.workEnd ? { ...out, workStart: '06:00', workEnd: '22:00' } : out;
+}
+
+export const MISUSE_SIGNALS = ['opens', 'exports', 'export_rows', 'ids', 'off_hours'] as const;
+export type MisuseSignal = (typeof MISUSE_SIGNALS)[number];
+/** What is behind an alert: a family opened, an ID number shown, or a file by its kind. */
+export const MISUSE_EVENT_KINDS = ['open', 'id', 'pdf_dashboard', 'pdf_statement', 'csv_families', 'csv_members', 'csv_statement'] as const;
+export type MisuseEventKind = (typeof MISUSE_EVENT_KINDS)[number];
+
+export const ReviewAlertSchema = z.object({ note: optionalReasonSchema }).strict();
+export type ReviewAlertInput = z.output<typeof ReviewAlertSchema>;
+
 /** A note returned with a saved settings patch: the save went through, and the Country Manager should know this. */
 export type CountrySettingsNotice =
   | { code: 'budget_below_spent'; params: { spentUsd: number; budgetUsd: number } }

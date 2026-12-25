@@ -25,6 +25,15 @@
   "common_signedOut": "You were signed out, so nothing was changed. Sign in again, then repeat the step.",
   "common_yes": "Yes",
   "errors_activation_failed": "The new secrets were stored but could not be switched on, so the current settings are still in use and nothing changed for sending. Try saving again; if it keeps failing, ask the system administrator.",
+  "errors_alert_about_you": "This alert is about you, so you cannot review it. Another System Admin must review it.",
+  "errors_alert_limit_invalid": "“{setting}” must be a whole number from 1 to {max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.",
+  "@errors_alert_limit_invalid": {
+    "placeholders": {
+      "setting": {},
+      "max": {}
+    }
+  },
+  "errors_alert_not_found": "This alert does not exist, or you cannot open its country. Go back to the list of alerts, or ask another System Admin.",
   "errors_already_closed": "This distribution is already closed.",
   "errors_already_collected": "Already collected at {at} at {stationName}, recorded by {staffName}. Only a Country Manager can override a second collection.",
   "@errors_already_collected": {
@@ -767,6 +776,7 @@
       "current": {}
     }
   },
+  "errors_work_hours_invalid": "The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.",
   "field_appName": "Third Pillar Field",
   "field_assistanceLog_amount": "Amount",
   "field_assistanceLog_bank_transfer": "Bank transfer",

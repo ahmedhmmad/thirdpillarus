@@ -332,6 +332,21 @@
     "lockActions": "Lock or unlock",
     "edit": "Edit",
     "noSettings": "No settings",
+    "alerts": {
+      "title": "Misuse alerts",
+      "intro": "System Admins are told when one person in this country passes one of these limits. An alert blocks nothing. A change applies within 15 minutes.",
+      "alertOpensPerHour": "Families opened in an hour: more than",
+      "alertExportsPerDay": "Exports in 24 hours: more than",
+      "alertExportRowsPerDay": "Families in exported lists in 24 hours: more than",
+      "alertIdsPerDay": "ID numbers shown in 24 hours: more than",
+      "alertOffHours": "Records outside working hours in one night: from",
+      "workStart": "Working hours start",
+      "workEnd": "Working hours end",
+      "hoursHint": "In this country’s local time. System Admins are left out of the working hours alert.",
+      "default": "Default: {value}",
+      "save": "Save alert settings",
+      "saved": "Alert settings saved."
+    },
     "reach": {
       "title": "Messaging & public",
       "intro": "How this country sends messages, takes applications from the public and issues digital IDs. Saved together, with the reason you give.",
@@ -649,7 +664,60 @@
     "details": "Details",
     "row": "Row change",
     "business": "Business action",
-    "system": "System"
+    "system": "System",
+    "tabs": {
+      "log": "Log",
+      "alerts": "Alerts"
+    },
+    "alerts": {
+      "intro": "An alert is a request to look. It blocks nothing. The limits are set per country, in Countries.",
+      "none": "No alerts.",
+      "about": "Person",
+      "what": "What happened",
+      "limit": "Limit",
+      "status": "Status",
+      "toReview": "To review",
+      "reviewed": "Reviewed",
+      "open": "Open",
+      "back": "All alerts",
+      "text": {
+        "opens": "{name} opened {count, plural, one {# family} other {# families}} between {from} and {to}.",
+        "exports": "{name} made {count, plural, one {# export} other {# exports}} between {from} and {to}.",
+        "export_rows": "{name} exported lists with {count, plural, one {# family} other {# families}} in total between {from} and {to}.",
+        "ids": "{name} showed the ID numbers of {count, plural, one {# person} other {# people}} between {from} and {to}.",
+        "off_hours": "{name} opened or exported {count, plural, one {# record} other {# records}} outside working hours, between {from} and {to}."
+      },
+      "normal": "This can be normal, for example before a distribution.",
+      "limitText": {
+        "opens": "More than {limit} in an hour",
+        "exports": "More than {limit} in 24 hours",
+        "export_rows": "More than {limit} in 24 hours",
+        "ids": "More than {limit} in 24 hours",
+        "off_hours": "{limit} or more in one night"
+      },
+      "behind": "What is behind it",
+      "when": "When",
+      "record": "Record",
+      "event": {
+        "open": "Family opened",
+        "id": "ID number shown",
+        "pdf_dashboard": "Report exported (PDF)",
+        "pdf_statement": "Statement exported (PDF)",
+        "csv_families": "Family list exported (CSV)",
+        "csv_members": "Program members exported (CSV)",
+        "csv_statement": "Statement exported (CSV)"
+      },
+      "rows": "{count, plural, one {# family} other {# families}}",
+      "noRef": "No reference code yet",
+      "notKept": "Openings are kept for 90 days. Those of this alert are no longer kept.",
+      "more": "Only the newest 500 are shown.",
+      "nothingLeft": "Nothing to show.",
+      "note": "Note (optional)",
+      "noteHint": "Do not write names of families here.",
+      "review": "Mark as reviewed",
+      "reviewedBy": "Reviewed by {name}, {at}.",
+      "aboutYou": "This alert is about you. Another System Admin must review it."
+    }
   },
   "intake": {
     "title": "New beneficiary intake",
@@ -1303,6 +1371,7 @@
     "override_added": "A family was added to a distribution at the table and needs your review",
     "export_threshold": "{name} requested {count} PDF exports in 24 hours",
     "staff_account_created": "{name} created an account for {person}",
+    "misuse_alert": "Unusual activity by {name}. Open the alert to check it.",
     "schedule_created": "The schedule created a distribution of {program} for {date}: {count, plural, =0 {no families added} one {# family added} other {# families added}}.",
     "schedule_left_out": "{count, plural, one {# enrolled family was left out fully or partly} other {# enrolled families were left out fully or partly}}: check zakat status, dates of birth and children now 18.",
     "schedule_blocked": {
@@ -2703,6 +2772,10 @@
     "exception_person_not_listed": "A decision names a person who is not on this follow-up item, or names the same person twice. Decide once for each person listed.",
     "exception_decision_missing": "Every person listed on this follow-up item needs a decision, grant or decline. Add the missing ones and try again.",
     "exception_not_holder": "A person you chose to grant did not hold this number when the batch was cut off, so the batch cannot cover it. Decline, or record consent on the person’s record.",
+    "alert_about_you": "This alert is about you, so you cannot review it. Another System Admin must review it.",
+    "alert_not_found": "This alert does not exist, or you cannot open its country. Go back to the list of alerts, or ask another System Admin.",
+    "alert_limit_invalid": "“{setting}” must be a whole number from 1 to {max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.",
+    "work_hours_invalid": "The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.",
     "quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
     "country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",
     "form_question_locked": "The question {question} cannot be optional: it is required by default and eligibility, duplicate checks, zakat, or a tag or program rule depend on it. Keep it required (in form settings, or remove it from the rule) and save again.",

@@ -144,6 +144,11 @@ describe('reporting.refresh queue', () => {
     expect(s).toMatchObject({ cron: '30 6 * * *', timezone: 'UTC' });
   });
 
+  it('schedules the misuse check every 15 minutes in UTC', async () => {
+    const s = (await admin<Record<string, unknown>>(`select cron, timezone from pgboss.schedule where name = 'audit.misuse-check'`))[0];
+    expect(s).toMatchObject({ cron: '*/15 * * * *', timezone: 'UTC' });
+  });
+
   it('schedules the field package purge hourly in UTC', async () => {
     const s = (await admin<Record<string, unknown>>(`select cron, timezone from pgboss.schedule where name = 'field.package-purge'`))[0];
     expect(s).toMatchObject({ cron: '10 * * * *', timezone: 'UTC' });
