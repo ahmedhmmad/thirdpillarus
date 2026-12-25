@@ -73,7 +73,8 @@ class ApiClient {
   static const backgroundTimeout = Duration(seconds: 30);
 
   /// Told after every HTTP exchange whether the server could be reached: false when there was no answer, true for any answer that
-  /// is not a 5xx (a proxy's or the server's own failure says nothing about the phone's connection being good).
+  /// is not a 5xx (a proxy's or the server's own failure says nothing about the phone's connection being good). A call with
+  /// `saysOffline: false` never tells a false: a large registration that times out must not put the handovers offline.
   void Function(bool reachable)? onReachable;
 
   /// How long an online call may take. 3000 ms until `GET /api/field/config` says otherwise (plan call 14).
@@ -96,6 +97,7 @@ class ApiClient {
     Duration? timeout,
     Map<String, String>? headers,
     bool quiet = false,
+    bool saysOffline = true,
   }) => _send(
     'GET',
     path,
@@ -104,6 +106,7 @@ class ApiClient {
     timeout: timeout,
     headers: headers,
     quiet: quiet,
+    saysOffline: saysOffline,
   );
 
   /// A GET whose body is returned exactly as the server sent it, never decoded: the package chunks are hashed over
@@ -132,6 +135,7 @@ class ApiClient {
     String? idempotencyKey,
     Duration? timeout,
     Map<String, String>? headers,
+    bool saysOffline = true,
   }) => _send(
     'POST',
     path,
@@ -141,6 +145,7 @@ class ApiClient {
     idempotencyKey: idempotencyKey ?? _newKey(),
     timeout: timeout,
     headers: headers,
+    saysOffline: saysOffline,
   );
 
   /// PUTs [bytes] to a presigned storage [url] (a receipt file, call 8). Nothing of the API is sent along: no token, no
@@ -185,7 +190,12 @@ class ApiClient {
     String? idempotencyKey,
     Duration? timeout,
     Map<String, String>? headers,
+    bool saysOffline = true,
   }) async {
+    void reachable(bool yes) {
+      if (yes || saysOffline) onReachable?.call(yes);
+    }
+
     // auth: false sends no Authorization at all, not even the stored token (sign-in exchange).
     final token = auth ? (bearer ?? await _token()) : null;
     final request = http.Request(method, Uri.parse('$baseUrl$path'))
@@ -208,20 +218,20 @@ class ApiClient {
         return http.Response.fromStream(await _http.send(request));
       })().timeout(timeout ?? this.timeout);
     } on TimeoutException {
-      onReachable?.call(false);
+      reachable(false);
       throw const ApiUnreachable('timeout');
     } on SocketException catch (e) {
-      onReachable?.call(false);
+      reachable(false);
       throw ApiUnreachable(e.message);
     } on http.ClientException catch (e) {
-      onReachable?.call(false);
+      reachable(false);
       throw ApiUnreachable(e.message);
     } on TlsException catch (e) {
       // Whoever answered is not the server (a login page on the Wi-Fi), or this phone's clock is far off: no answer.
-      onReachable?.call(false);
+      reachable(false);
       throw ApiUnreachable(e.message);
     }
-    onReachable?.call(response.statusCode < 500);
+    reachable(response.statusCode < 500);
     _noteServerDate(response, request.url.path);
     return response;
   }
@@ -275,6 +285,7 @@ class ApiClient {
     Duration? timeout,
     Map<String, String>? headers,
     bool quiet = false,
+    bool saysOffline = true,
   }) async {
     final response = await _perform(
       method,
@@ -285,6 +296,7 @@ class ApiClient {
       idempotencyKey: idempotencyKey,
       timeout: timeout,
       headers: headers,
+      saysOffline: saysOffline,
     );
     _throwIfRefused(response, quiet: quiet);
     Object? parsed;

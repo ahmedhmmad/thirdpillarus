@@ -820,6 +820,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/persons/{id}/wakalah/{wakalahId}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WakalahController_evidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/wakalah/wording": {
         parameters: {
             query?: never;
@@ -3070,6 +3086,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["FilesController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/intake/files/presign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntakeFilesController_presign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/intake/files/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntakeFilesController_complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/field/intake/kit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntakeKitController_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5719,6 +5783,46 @@ export interface operations {
                         }[];
                         /** @enum {string} */
                         requiredPermission?: "ledger_payout_revoke";
+                    };
+                };
+            };
+        };
+    };
+    WakalahController_evidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signature or thumbprint taken on a phone for this wakalah, with a five-minute link; waiting = still on that phone. Empty when only the method was recorded. Each call that returns a link writes a document_view audit entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        files: {
+                            /** @enum {string} */
+                            kind: "consent_signature" | "consent_thumbprint";
+                            /** @enum {string} */
+                            status: "waiting" | "received";
+                            url: string | null;
+                        }[];
+                    };
+                };
+            };
+            /** @description wakalah_not_found: this person has no such wakalah in the selected country */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
                     };
                 };
             };
@@ -12508,6 +12612,29 @@ export interface operations {
                                 duplicateReason?: string;
                             };
                         };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "intake";
+                        countryId: string;
+                        intake: {
+                            id: string;
+                            signedAt: string;
+                            formVersion: number | null;
+                            payload: {
+                                [key: string]: unknown;
+                            };
+                            files: {
+                                id: string;
+                                personKey: string;
+                                /** @enum {string} */
+                                kind: "consent_signature" | "consent_strokes" | "consent_thumbprint" | "document";
+                                documentTypeId?: string;
+                                sha256: string;
+                                size: number;
+                                /** @enum {string} */
+                                contentType: "image/png" | "image/jpeg" | "application/json";
+                            }[];
+                        };
                     })[];
                 };
             };
@@ -12527,12 +12654,12 @@ export interface operations {
                             params?: {
                                 [key: string]: unknown;
                             };
-                            flags?: ("needs_review" | "duplicate" | "clock_gap")[];
+                            flags?: ("needs_review" | "duplicate" | "clock_gap" | "medical_not_saved")[];
                         }[];
                     };
                 };
             };
-            /** @description device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again */
+            /** @description device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. A registration (intake) answers intake_answers_invalid, intake_evidence_missing, intake_kit_unknown, wakalah_wording_changed, form_version_unknown, consent_missing, invalid_id_number, invalid_document_type, permission_denied or sync_item_invalid. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12615,6 +12742,196 @@ export interface operations {
             };
             /** @description file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntakeFilesController_presign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fileId: string;
+                    sha256: string;
+                    size: number;
+                    contentType: string;
+                };
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                        expiresAt: string;
+                    };
+                };
+            };
+            /** @description queue_signin_denied (the sign-in does not cover this registration), device_not_registered */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_expected (no registration sent by this person from this phone declared the file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntakeFilesController_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    fileId: string;
+                };
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        ok: true;
+                    };
+                };
+            };
+            /** @description queue_signin_denied, device_not_registered */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntakeKitController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        wipe: "lockdown";
+                    } | {
+                        wipe: unknown;
+                        issuedAt: string;
+                        countryId: string;
+                        countryCode: string;
+                        phoneCode: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                        holdsMedical: boolean;
+                        form: {
+                            version: number | null;
+                            questions: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        wakalah: {
+                            label: string;
+                            textEn: {
+                                statement: string;
+                                introSelf: string;
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                other: string;
+                                outro: string;
+                            };
+                            textAr: {
+                                statement: string;
+                                introSelf: string;
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                other: string;
+                                outro: string;
+                            };
+                            approvedAt: string | null;
+                        };
+                        privacyNotice: {
+                            textEn: string;
+                            textAr: string;
+                            version: string;
+                        };
+                        messaging: {
+                            version: string;
+                            whatsapp: {
+                                textEn: string;
+                                textAr: string;
+                            };
+                            sms: {
+                                textEn: string;
+                                textAr: string;
+                            };
+                        };
+                        documentTypes: {
+                            id: string;
+                            nameEn: string;
+                            nameAr: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description permission_denied, device_not_registered, device_revoked */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
                 headers: {
                     [name: string]: unknown;
                 };

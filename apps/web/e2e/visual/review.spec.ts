@@ -3,7 +3,7 @@ import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { COL2, ITEM_DUP, ITEM_OVR, ITEM_SHEET, managerMe, PAIR } from '../distribution-review-fixtures';
 import { EG, mockApi } from '../helpers';
-import { expectFocusVisible } from './a11y';
+import { expectContrast, expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, FIXED_NOW, forEachLook, snap, withLang } from './visual';
 
@@ -90,6 +90,28 @@ forEachLook('review', async ({ page, lang, vp }) => {
   // The clock is fixed (forEachLook) and so is the decided date, so the meta line ("Today") is in the baseline, unmasked.
   await expect(page.getByTestId('review-item').first().locator('.rv-meta')).toContainText(lang === 'ar' ? 'اليوم' : 'Today');
   await snap(page, `review-done-${lang}-${vp}`, { fullPage: true });
+});
+
+// An application sent from a phone: what the reviewer has to know stands above the decision, and blocks nothing.
+forEachLook('review-phone', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const ID = 'b3333333-3333-4333-8333-333333333333';
+  await mockApi(page, withLang(me, lang), {
+    'GET /api/review': { items: [item(ID, { household: { ...item('x').household, source: 'staff', people: 3 }, flags: ['device_revoked', 'staff_deactivated', 'country_locked', 'clock_gap', 'medical_not_saved'], filesWaiting: 3 })], nextCursor: null },
+    [`GET /api/review/${ID}/duplicates`]: { items: [] },
+  });
+  await page.goto('/review');
+  await page.getByRole('button', { name: T.review.deny, exact: true }).click();
+  const notes = page.getByRole('region', { name: T.review.phone.title });
+  await expect(notes.getByRole('listitem')).toHaveCount(6);
+  await expect(notes).toContainText(T.review.phone.filesWaiting.replace('{n}', '3'));
+  await page.getByLabel(T.review.denyReason).selectOption('criteria');
+  await expect(page.getByRole('button', { name: T.review.confirmDeny })).toBeEnabled();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rv-dup *');
+  await expectContrast(page, '.rv-dup *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `review-phone-${lang}-${vp}`, { fullPage: true });
 });
 
 // The Money view (no mockup page: it reuses the Needs review card, chip, tile and pill classes; plan call 16).

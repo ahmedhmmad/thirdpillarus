@@ -22,7 +22,7 @@ export interface ConsentEventInput {
   batchId?: string | null;
   invitationId?: string | null;
   stopEventId?: string | null;
-  /** Only copyInvitationConsent sets it: an event carries the time the consent was first given. */
+  /** Set by copyInvitationConsent and for a registration signed earlier on a phone: an event carries the time the consent was first given. */
   recordedAt?: Date;
 }
 
@@ -84,6 +84,18 @@ export class ConsentService {
       select status from current_messaging_consent
       where person_id = ${t.personId}::uuid and contact_key = ${t.contactKey} and channel = ${t.channel} and purpose = ${t.purpose}`.execute(tx);
     return r.rows[0]?.status === 'granted';
+  }
+
+  /**
+   * Whether the number stopped this channel after `since` and has not restarted it. A STOP is written for the people on the number at that
+   * moment, so a person registered later has no event of it. One that only another country holds counts as later: its time is not visible here.
+   */
+  async stoppedSince(tx: Kysely<DB>, phoneNumberId: string, channel: Channel, since: Date): Promise<boolean> {
+    const r = await sql<{ s: boolean }>`
+      select app.messaging_number_stopped(${phoneNumberId}::uuid, ${channel})
+             and coalesce((select max(c.recorded_at) from messaging_consents c
+                           where c.phone_number_id = ${phoneNumberId}::uuid and ${channel} = any (c.channels) and c.source = 'stop_reply'), 'infinity') > ${since}::timestamptz as s`.execute(tx);
+    return r.rows[0]!.s;
   }
 
   // ---- STOP and START (design 12.6)

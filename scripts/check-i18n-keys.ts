@@ -18,17 +18,19 @@ export function checkKeys(ar: Tree, en: Tree) {
   return { ok: missingInAr.length + missingInEn.length === 0, missingInAr, missingInEn };
 }
 
-/** Literal keys used as t('a.b') or k="a.b" in source text. Dynamic keys (template strings) are not checked. */
-const FIELD_ROOTS = ['app', 'common', 'errors', 'field']; // as FIELD_NAMESPACES in export-arb.ts
+const FIELD_ROOTS = ['app', 'common', 'errors', 'field', 'intake']; // as FIELD_NAMESPACES in export-arb.ts
+/** Keys of those namespaces that the field app does not get: web-only texts with an ICU plural, which the exporter does not describe. */
+export const FIELD_LEFT_OUT: readonly string[] = ['intake.submitted'];
 /** Field-app keys whose ar and en texts use different {placeholders} (the field app needs one signature per key). */
 export function placeholderMismatches(ar: Tree, en: Tree): string[] {
   const names = (t: Tree, path: string): string => {
     const v = path.split('.').reduce<string | Tree | undefined>((n, k) => (typeof n === 'object' ? n[k] : undefined), t);
     return typeof v === 'string' ? [...new Set([...v.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]!))].sort().join(',') : '';
   };
-  return flattenKeys(en).filter((k) => FIELD_ROOTS.includes(k.split('.')[0]!) && names(ar, k) !== names(en, k)).sort();
+  return flattenKeys(en).filter((k) => FIELD_ROOTS.includes(k.split('.')[0]!) && !FIELD_LEFT_OUT.includes(k) && names(ar, k) !== names(en, k)).sort();
 }
 
+/** Literal keys used as t('a.b') or k="a.b" in source text. Dynamic keys (template strings) are not checked. */
 export function usedKeys(source: string): string[] {
   const out = new Set<string>();
   for (const m of source.matchAll(/\bt\(\s*['"]([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)['"]/g)) out.add(m[1]!);

@@ -166,7 +166,7 @@ Future<StoredFile> addFile(
     'signature_strokes' => 'json',
     _ => 'jpg',
   };
-  final rel = 'receipts/$collectionId/$kind.$ext';
+  final rel = 'receipts/$collectionId/${kind.replaceAll(':', '_')}.$ext';
   final file = File('${root.path}/$rel')..createSync(recursive: true);
   file.writeAsBytesSync(bytes);
   final id = await db
@@ -206,7 +206,8 @@ http.Response syncResponse(
           () {
             final m = i as Map;
             final id =
-                ((m['collection'] ?? m['denial']) as Map)['id'] as String;
+                ((m['collection'] ?? m['denial'] ?? m['intake']) as Map)['id']
+                    as String;
             return answer?.call(id) ?? {'id': id, 'status': 'accepted'};
           }(),
       ],

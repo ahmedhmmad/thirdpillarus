@@ -154,5 +154,35 @@ describe('the wakalah form of a person', () => {
     expect(accepted.textContent).toContain('the rent');
     expect(screen.getByTestId('wakalah-newer').textContent).toBe('A newer text (v1.0) is in use. This wakalah stays valid.');
     expect(calls.map((c) => c.key)).toEqual(['GET /api/persons/p1/wakalah']);
+    expect(screen.queryByTestId('wakalah-evidence')).toBeNull(); // recorded on the web: there is no picture to speak of
+  });
+
+  describe('the signature or thumbprint taken on a phone', () => {
+    const EVIDENCE = 'GET /api/persons/p1/wakalah/w1/evidence';
+    const show = (over: object, evidence?: () => Reply) =>
+      mount(<Wakalah member={member} minors={[]} countryId="c1" canEdit={false} onChanged={() => undefined} />, { 'GET /api/persons/p1/wakalah': () => ({ body: [{ ...record, ...over }] }), ...(evidence ? { [EVIDENCE]: evidence } : {}) });
+
+    it('says that it is still on the phone, and asks for nothing', async () => {
+      const calls = show({ evidence: 'waiting', consentMethod: 'thumbprint' });
+      expect((await screen.findByTestId('wakalah-evidence')).textContent).toBe('Thumbprint: still on the phone it was taken with.');
+      expect(calls.map((c) => c.key)).toEqual(['GET /api/persons/p1/wakalah']);
+    });
+
+    it('is asked for on the click only, because every opening is recorded', async () => {
+      const calls = show({ evidence: 'received' }, () => ({ body: { files: [{ kind: 'consent_signature', status: 'received', url: 'https://files.test/sig' }, { kind: 'consent_signature', status: 'waiting', url: null }] } }));
+      const button = await screen.findByRole('button', { name: 'Show the signature' });
+      expect(calls.map((c) => c.key)).not.toContain(EVIDENCE);
+      fireEvent.click(button);
+      expect((await screen.findByRole('img', { name: 'Signature given for this wakalah' })).getAttribute('src')).toBe('https://files.test/sig');
+      expect(screen.getByText('Signature: still on the phone it was taken with.')).toBeTruthy();
+      expect(calls.filter((c) => c.key === EVIDENCE)).toHaveLength(1);
+    });
+
+    it('a refusal is shown in words, and the button stays', async () => {
+      show({ evidence: 'received' }, () => ({ status: 403, body: { error: 'permission_denied', message: 'English for logs' } }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Show the signature' }));
+      expect((await screen.findByRole('alert')).textContent).not.toContain('English for logs');
+      expect(screen.getByRole('button', { name: 'Show the signature' })).toBeTruthy();
+    });
   });
 });

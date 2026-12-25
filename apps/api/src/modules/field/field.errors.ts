@@ -43,6 +43,9 @@ export const FIELD_ERRORS = {
   distribution_not_downloadable: { status: 409, params: ['status'] },
   receipt_required: { status: 422, params: [] },
   invalid_cursor: { status: 400, params: [] },
+  intake_answers_invalid: { status: 422, params: [] },
+  intake_evidence_missing: { status: 422, params: ['count'] },
+  intake_kit_unknown: { status: 403, params: [] },
   sync_item_invalid: { status: 422, params: ['problem'] },
   sync_item_failed: { status: 500, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;

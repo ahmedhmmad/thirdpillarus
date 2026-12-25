@@ -92,10 +92,9 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     _r.id,
     _req.collectedByPersonId,
   ].join('/');
-  static const _pendingShot = 'camera.pending';
   Future<void> _clearShot() => (_s.db.delete(
     _s.db.meta,
-  )..where((m) => m.key.equals(_pendingShot))).go().then((_) {});
+  )..where((m) => m.key.equals(pendingShotKey))).go().then((_) {});
 
   bool _photoBusy = true;
   String? _photoError;
@@ -137,7 +136,8 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
     try {
       final pending = await (_s.db.select(
         _s.db.meta,
-      )..where((m) => m.key.equals(_pendingShot))).getSingleOrNull();
+      )..where((m) => m.key.equals(pendingShotKey))).getSingleOrNull();
+      if (pending?.value.startsWith('intake/') == true) return;
       final raw = await _s.photoCamera.recoverLostPhoto();
       if (pending != null) await _clearShot();
       if (raw == null || pending == null) return;
@@ -215,7 +215,7 @@ class _ReceiptScreenState extends State<ReceiptScreen> {
       await _s.db
           .into(_s.db.meta)
           .insertOnConflictUpdate(
-            MetaCompanion.insert(key: _pendingShot, value: '$_scope/$kind'),
+            MetaCompanion.insert(key: pendingShotKey, value: '$_scope/$kind'),
           );
       final raw = await _s.photoCamera.takePhoto();
       await _clearShot();

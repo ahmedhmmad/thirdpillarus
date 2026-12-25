@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { sql, type Kysely } from 'kysely';
 import {
   asksCash, asksChildren, decisionKey, decisionPrefix, fitExtrasOf, suggestionFactsKey,
-  type ApplicationNeededInput, type CallLog, type CallLogInput, type NextDistribution, type OutsideAidReview, type Page, type PageQuery, type ProgramMatch, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
+  type ApplicationNeededInput, type CallLog, type CallLogInput, type IntakeFlag, type NextDistribution, type OutsideAidReview, type Page, type PageQuery, type ProgramMatch, type ReviewCounts, type ReviewDecisionInput, type ReviewDoneCounts, type ReviewKind, type ReviewListQuery, type SafeguardingInput, type SuggestedProgram, type SuggestionDecisionInput, type ZakatOutcome, type ZakatReviewInput,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -43,6 +43,10 @@ export interface ReviewItemDto {
   calls: CallLog[] | null;
   /** On message_problem items, for a viewer who holds `records`: null when nothing is scheduled. */
   nextDistribution: NextDistribution | null;
+  /** On an application that came from a phone: what the server noted when it arrived. Else empty. */
+  flags: IntakeFlag[];
+  /** On an application: photos and signatures its registration declared that are still on the phone. Never blocks a decision. */
+  filesWaiting: number;
   assignedTo: string | null;
   /** Who it waits for: the assignee, else the family's case worker. */
   assignee: { nameAr: string | null; nameEn: string | null } | null;
@@ -178,7 +182,7 @@ export class ReviewService {
         id: string; kind: ReviewKind; status: 'open' | 'done'; household_id: string; person_id: string | null; assigned_to: string | null; stamp: string; created_at: Date; decided_at: Date | null;
         decided_by: string | null; decision: unknown; ref_code: string | null; h_status: string; family_type: string | null; head_ar: string | null; head_en: string | null;
         p_ar: string | null; p_en: string | null; z_status: string | null; z_reason: string | null;
-        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; matches: ProgramMatch[] | null; note: string | null; calls: CallLog[] | null; next_dist: NextDistribution | null;
+        intake_source: string; people: number; missing: Array<{ nameAr: string; nameEn: string; people: number }> | null; aid: OutsideAidReview | null; matches: ProgramMatch[] | null; note: string | null; calls: CallLog[] | null; next_dist: NextDistribution | null; flags: IntakeFlag[]; files_waiting: number;
         pg_id: string | null; pg_ar: string; pg_en: string; pg_kids: boolean; pg_cash: boolean; pg_ready: boolean;
         a_id: string | null; a_ar: string | null; a_en: string | null; d_id: string | null; d_ar: string | null; d_en: string | null;
       }>`
@@ -212,6 +216,12 @@ export class ReviewService {
                   where dr.household_id = r.household_id and dr.status = 'waiting' and ds.status = 'scheduled'
                     and coalesce(ds.late_until, ds.date) >= (now() at time zone dc.time_zone)::date
                   order by ds.date, ds.start_time nulls last, ds.id limit 1) end as next_dist,
+               coalesce(case when r.kind = 'application' and h.intake_source = 'staff' then (
+                 select s.flags from intake_submissions s
+                  where s.country_id = h.country_id and s.created_by = h.created_by and s.status = 'submitted' and h.id = any (s.household_ids) limit 1) end, '{}'::text[]) as flags,
+               case when r.kind = 'application' then (
+                 select count(*)::int from intake_files f join persons fp on fp.id = f.person_id
+                  where fp.household_id = h.id and f.uploaded_at is null and f.kind <> 'consent_strokes') else 0 end as files_waiting,
                pg.id as pg_id, pg.name_ar as pg_ar, pg.name_en as pg_en, pg.choose_children as pg_kids, pg.extra_cash_details as pg_cash,
                exists (select 1 from program_fit_decisions f where f.household_id = r.household_id and f.program_id = r.program_id and f.decision = 'confirm') as pg_ready,
                au.id as a_id, au.name_ar as a_ar, au.name_en as a_en, du.id as d_id, du.name_ar as d_ar, du.name_en as d_en
@@ -249,6 +259,8 @@ export class ReviewService {
           note: r.note,
           calls: r.calls,
           nextDistribution: r.next_dist,
+          flags: r.flags,
+          filesWaiting: r.files_waiting,
           assignedTo: r.assigned_to,
           assignee: r.a_id ? { nameAr: r.a_ar, nameEn: r.a_en } : null,
           createdAt: r.created_at.toISOString(),

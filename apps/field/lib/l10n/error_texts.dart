@@ -43,6 +43,7 @@ String? errorTextFor(
       p('channels'),
     ),
     'consent_contact_not_on_person' => t.errors_consent_contact_not_on_person,
+    'consent_missing' => t.errors_consent_missing,
     'consent_person_not_found' => t.errors_consent_person_not_found,
     'countries_duplicate' => t.errors_countries_duplicate,
     'country_locked' => t.errors_country_locked(p('countryName')),
@@ -116,6 +117,7 @@ String? errorTextFor(
     'form_publish_conflict' => t.errors_form_publish_conflict,
     'form_question_locked' => t.errors_form_question_locked(p('question')),
     'form_version_not_found' => t.errors_form_version_not_found(p('version')),
+    'form_version_unknown' => t.errors_form_version_unknown(p('version')),
     'held_duplicate_blocked' => t.errors_held_duplicate_blocked,
     'held_handovers_waiting' => t.errors_held_handovers_waiting(
       p('names'),
@@ -156,7 +158,12 @@ String? errorTextFor(
     'inbound_media_not_found' => t.errors_inbound_media_not_found,
     'inbound_not_assignable' => t.errors_inbound_not_assignable,
     'insufficient_balance' => t.errors_insufficient_balance(p('names')),
+    'intake_answers_invalid' => t.errors_intake_answers_invalid,
+    'intake_evidence_missing' => t.errors_intake_evidence_missing(p('count')),
+    'intake_kit_unknown' => t.errors_intake_kit_unknown,
     'invalid_cursor' => t.errors_invalid_cursor,
+    'invalid_document_type' => t.errors_invalid_document_type,
+    'invalid_id_number' => t.errors_invalid_id_number,
     'invitation_already_registered' => t.errors_invitation_already_registered,
     'invitation_bad_email' => t.errors_invitation_bad_email,
     'invitation_bad_phone' => t.errors_invitation_bad_phone,
@@ -317,6 +324,10 @@ String? errorTextFor(
     'twilio_unreachable' => t.errors_twilio_unreachable,
     'user_not_found' => t.errors_user_not_found,
     'version_expired' => t.errors_version_expired(p('activatedAt')),
+    'wakalah_wording_changed' => t.errors_wakalah_wording_changed(
+      p('sent'),
+      p('current'),
+    ),
     _ => null,
   };
 }

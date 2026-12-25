@@ -266,6 +266,21 @@ void main() {
   }
 
   testWidgets(
+    'the photo of a registration is not asked for, and its note stays',
+    (tester) async {
+      await h.db.customStatement(
+        "insert into meta (key,value) values ('camera.pending',?)",
+        ['intake/x/a1/consent_thumbprint/'],
+      );
+      h.photoCamera.lost = tinyPng;
+      await show(tester);
+      expect(h.photoCamera.lost, isNotNull);
+      expect(await h.db.select(h.db.meta).get(), hasLength(1));
+      expect(find.byKey(const Key('photo-preview')), findsNothing);
+    },
+  );
+
+  testWidgets(
     'a photo whose result was lost when Android ended the app is picked up on return',
     (tester) async {
       await h.db.customStatement(

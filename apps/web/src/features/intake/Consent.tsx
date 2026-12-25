@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { CONSENT_METHODS, STAFF_INTAKE_SMS_WORDING, STAFF_INTAKE_WHATSAPP_WORDING, WAKALAH_SCOPES, type PlannedUnit } from '@bms/shared';
+import { CONSENT_METHODS, STAFF_INTAKE_PRIVACY_VERSION, STAFF_INTAKE_SMS_WORDING, STAFF_INTAKE_WHATSAPP_WORDING, WAKALAH_SCOPES, type PlannedUnit } from '@bms/shared';
 import { TextInput } from '../../ui/inputs';
-import { emptyWakalah, PRIVACY_VERSION, type FormPatch, type IntakeForm, type WakalahForm } from './model';
+import { emptyWakalah, type FormPatch, type IntakeForm, type WakalahForm } from './model';
 import type { PinnedWording } from '../zakat/useWakalahWording';
 import { Err, EField } from './PersonFields';
 
@@ -116,7 +116,7 @@ export function Consent({ form, wording, units, labelOf, indexOf, isMinor, hasPh
         </label>
         <Err id="wakalah-ack-err" k={errors['consent.wakalahAcknowledged']} />
         <p className="label">{t('intake.consent.privacyTitle')}</p>
-        <p>{t('intake.consent.privacyText')} ({t('intake.consent.noticeVersion', { version: PRIVACY_VERSION })})</p>
+        <p>{t('intake.consent.privacyText')} ({t('intake.consent.noticeVersion', { version: STAFF_INTAKE_PRIVACY_VERSION })})</p>
         <label className="in-check">
           <input type="checkbox" checked={form.privacyAck} {...bad(errors['consent.privacyAcknowledged'], 'privacy-ack-err')} onChange={(e) => onChange({ privacyAck: e.target.checked })} /> <span>{t('intake.consent.privacyAck')}</span>
         </label>

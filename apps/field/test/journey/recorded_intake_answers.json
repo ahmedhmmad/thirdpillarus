@@ -1,0 +1,313 @@
+{
+  "note": "Written by apps/api/src/modules/field/intake-journey.e2e.test.ts (RECORD_INTAKE_JOURNEY=1). Answers of the real API; no real data.",
+  "kit": {
+    "wipe": null,
+    "issuedAt": "2026-12-25T09:25:50.219Z",
+    "countryId": "da7a9691-9ffd-45e7-b0cc-a94548f5207b",
+    "countryCode": "GZ",
+    "phoneCode": "+970",
+    "currency": "ILS",
+    "holdsMedical": true,
+    "form": {
+      "version": null,
+      "questions": {
+        "familyType": {
+          "labelEn": "Which describes this family?",
+          "labelAr": "ما الذي يصف هذه الأسرة؟",
+          "required": true,
+          "locked": true
+        },
+        "governorate": {
+          "labelEn": "Governorate / city",
+          "labelAr": "المحافظة / المدينة",
+          "required": true,
+          "locked": true
+        },
+        "area": {
+          "labelEn": "Area / neighbourhood",
+          "labelAr": "المنطقة / الحي",
+          "required": true,
+          "locked": false
+        },
+        "details": {
+          "labelEn": "Street, building, floor, apartment",
+          "labelAr": "الشارع والمبنى والطابق والشقة",
+          "required": false,
+          "locked": true
+        },
+        "housing": {
+          "labelEn": "Current living situation",
+          "labelAr": "وضع السكن الحالي",
+          "required": true,
+          "locked": false
+        },
+        "member.name": {
+          "labelEn": "Full name",
+          "labelAr": "الاسم الكامل",
+          "required": true,
+          "locked": true
+        },
+        "member.dob": {
+          "labelEn": "Date of birth",
+          "labelAr": "تاريخ الميلاد",
+          "required": true,
+          "locked": true
+        },
+        "member.gender": {
+          "labelEn": "Sex",
+          "labelAr": "الجنس",
+          "required": true,
+          "locked": true
+        },
+        "member.idNumber": {
+          "labelEn": "National ID / passport no.",
+          "labelAr": "رقم الهوية / جواز السفر",
+          "required": false,
+          "locked": true
+        },
+        "member.role": {
+          "labelEn": "Relationship to the main applicant",
+          "labelAr": "الصلة بمقدّم الطلب الرئيسي",
+          "required": true,
+          "locked": false
+        },
+        "member.schooling": {
+          "labelEn": "Schooling",
+          "labelAr": "التعليم",
+          "required": false,
+          "locked": false
+        },
+        "member.maritalStatus": {
+          "labelEn": "Marital status",
+          "labelAr": "الحالة الاجتماعية",
+          "required": false,
+          "locked": false
+        },
+        "member.muslim": {
+          "labelEn": "Is this person Muslim?",
+          "labelAr": "هل هذا الشخص مسلم؟",
+          "required": true,
+          "locked": true
+        },
+        "member.sayyid": {
+          "labelEn": "Is this person Sayyid / Sharif (descendant of the Prophet)?",
+          "labelAr": "هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟",
+          "required": true,
+          "locked": true
+        },
+        "phone": {
+          "labelEn": "Phone number",
+          "labelAr": "رقم الهاتف",
+          "required": false,
+          "locked": true
+        },
+        "email": {
+          "labelEn": "Email (optional)",
+          "labelAr": "البريد الإلكتروني (اختياري)",
+          "required": false,
+          "locked": false
+        },
+        "member.hasWealth": {
+          "labelEn": "Does this person have any income or assets?",
+          "labelAr": "هل لدى هذا الشخص دخل أو أصول؟",
+          "required": false,
+          "locked": true
+        },
+        "wealth.monthlyIncome": {
+          "labelEn": "Monthly income",
+          "labelAr": "الدخل الشهري",
+          "required": false,
+          "locked": true,
+          "conditional": true,
+          "conditionalOn": "hasWealth"
+        },
+        "wealth.cash": {
+          "labelEn": "Cash on hand and in bank",
+          "labelAr": "النقد في اليد وفي البنك",
+          "required": true,
+          "locked": true
+        },
+        "wealth.gold": {
+          "labelEn": "Total value of gold",
+          "labelAr": "القيمة الإجمالية للذهب",
+          "required": true,
+          "locked": true
+        },
+        "wealth.silver": {
+          "labelEn": "Total value of silver",
+          "labelAr": "القيمة الإجمالية للفضة",
+          "required": true,
+          "locked": true
+        },
+        "wealth.otherAssets": {
+          "labelEn": "Other wealth and assets",
+          "labelAr": "ثروة وأصول أخرى",
+          "required": true,
+          "locked": true
+        },
+        "wealth.owedToThem": {
+          "labelEn": "Money owed to them",
+          "labelAr": "أموال مستحقة له",
+          "required": true,
+          "locked": true
+        },
+        "wealth.debts": {
+          "labelEn": "Debts they owe",
+          "labelAr": "ديون عليه",
+          "required": true,
+          "locked": true
+        },
+        "wealth.rent": {
+          "labelEn": "Monthly rent",
+          "labelAr": "الإيجار الشهري",
+          "required": true,
+          "locked": true
+        },
+        "medical.condition": {
+          "labelEn": "Condition / diagnosis",
+          "labelAr": "الحالة / التشخيص",
+          "required": false,
+          "locked": true
+        },
+        "medical.urgency": {
+          "labelEn": "Urgency",
+          "labelAr": "درجة الاستعجال",
+          "required": true,
+          "locked": false
+        },
+        "medical.evacuated": {
+          "labelEn": "Medically evacuated from Gaza?",
+          "labelAr": "هل تم إجلاؤه طبيًا من غزة؟",
+          "required": true,
+          "locked": true
+        },
+        "medical.evacuatedOn": {
+          "labelEn": "Date of evacuation",
+          "labelAr": "تاريخ الإجلاء",
+          "required": false,
+          "locked": true,
+          "conditional": true,
+          "conditionalOn": "evacuated"
+        },
+        "housing.sharesWith": {
+          "labelEn": "Shares the home with another family?",
+          "labelAr": "هل يشارك السكن مع أسرة أخرى؟",
+          "required": false,
+          "locked": false
+        }
+      }
+    },
+    "wakalah": {
+      "label": "v0.1",
+      "textEn": {
+        "rent": "rent paid directly to my landlord",
+        "other": "the project named in my file: {project}",
+        "outro": "I may cancel this authorization at any time and receive any balance held for me.",
+        "orphan": "a monthly sponsorship stipend for my children",
+        "school": "school fees and supplies for my children",
+        "introSelf": "I, {name}, for myself, appoint Third Pillar as my agent (wakil) to receive zakat given to me. Its receipt counts as my receipt, and the money becomes my property. I authorize Third Pillar to hold this money in trust (amanah) and spend it on my behalf on:",
+        "statement": "I appoint Third Pillar as my authorized agent (wakil) to take possession (qabd) of zakat funds on my behalf and on behalf of the minor children under my guardianship, across any eligible assistance programs. On receipt, ownership (tamlik) passes to me and my children. I authorize Third Pillar, as my agent, to hold these funds in trust (amanah) and spend them on my behalf on living, medical, housing and education needs, and I may ask for my unspent funds at any time.",
+        "introGuardian": "I, {name}, for myself and as guardian of my minor children named above, appoint Third Pillar as my agent (wakil) to receive zakat given to me and to my minor children. Its receipt counts as our receipt, and the money becomes our property. I authorize Third Pillar to hold this money in trust (amanah) and spend it on my behalf on:"
+      },
+      "textAr": {
+        "rent": "دفع أجرة السكن مباشرةً إلى المالك",
+        "other": "المشروع المحدّد في ملفّي: {project}",
+        "outro": "ولي الحقّ في إلغاء هذه الوكالة في أيّ وقت، واستلام ما تبقّى من رصيدي المحفوظ لديها.",
+        "orphan": "كفالة شهرية لأبنائي الأيتام",
+        "school": "الرسوم والمستلزمات الدراسية لأبنائي",
+        "introSelf": "أنا الموقّع أدناه، {name}، أصالةً عن نفسي، أوكّل مؤسسة الركيزة الثالثة وكالةً شرعيةً في قبض ما يُدفع إليّ من أموال الزكاة، ويكون قبضها قبضاً عنّي تتمّ به ملكيّتي لها. وأُفوّضها في حفظ هذه الأموال أمانةً لديها، وصرفها نيابةً عنّي فيما يلي:",
+        "statement": "أوكّل مؤسسة الركيزة الثالثة وكيلًا عني في قبض أموال الزكاة نيابةً عني وعن أطفالي القاصرين الذين تحت ولايتي، في أي برامج مساعدة نستحقها. وعند وصولها تنتقل ملكيتها (تمليك) إليّ وإلى أطفالي. وأفوّض المؤسسة بصفتها وكيلة عني أن تحفظ هذه الأموال أمانةً وتصرفها نيابةً عني في نفقات المعيشة والعلاج والسكن والتعليم، ولي أن أطلب أموالي غير المصروفة في أي وقت.",
+        "introGuardian": "أنا الموقّع أدناه، {name}، أصالةً عن نفسي ووليّاً على أبنائي القُصّر المذكورين، أوكّل مؤسسة الركيزة الثالثة وكالةً شرعيةً في قبض ما يُدفع إليّ وإلى أبنائي القُصّر من أموال الزكاة، ويكون قبضها قبضاً عنّي وعنهم تتمّ به ملكيّتنا لها. وأُفوّضها في حفظ هذه الأموال أمانةً لديها، وصرفها نيابةً عنّي فيما يلي:"
+      },
+      "approvedAt": null
+    },
+    "privacyNotice": {
+      "version": "v1.0",
+      "textEn": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
+      "textAr": "نجمع معلومات عن أسرتك لتقييم المساعدة وتقديمها. تُحفظ بأمان ولا يطّلع عليها إلا موظفو الركيزة الثالثة في بلدك ممن يحتاجون إليها."
+    },
+    "messaging": {
+      "version": "2026-12-v1",
+      "whatsapp": {
+        "textEn": "I confirm that this beneficiary has agreed to receive WhatsApp communications from Third Pillar regarding registration, application status, digital family ID, assistance notifications, and distribution reminders.",
+        "textAr": "أؤكد أن هذا المستفيد قد وافق على تلقي رسائل واتساب من ثيرد بيلر بخصوص التسجيل وحالة الطلب وبطاقة العائلة الرقمية وإشعارات المساعدة وتذكيرات التوزيع."
+      },
+      "sms": {
+        "textEn": "I confirm that this beneficiary has agreed to receive SMS communications from Third Pillar regarding registration, application status, digital family ID, assistance notifications, and distribution reminders.",
+        "textAr": "أؤكد أن هذا المستفيد قد وافق على تلقي رسائل نصية SMS من ثيرد بيلر بخصوص التسجيل وحالة الطلب وبطاقة العائلة الرقمية وإشعارات المساعدة وتذكيرات التوزيع."
+      }
+    },
+    "documentTypes": [
+      {
+        "id": "97a4d81f-d7c7-45e9-8f13-71da750de2db",
+        "nameEn": "Birth Certificate",
+        "nameAr": "شهادة الميلاد"
+      },
+      {
+        "id": "872522bc-1603-4dc6-8fed-4d40c4884c88",
+        "nameEn": "Death Certificate",
+        "nameAr": "شهادة الوفاة"
+      },
+      {
+        "id": "41ad5ab5-14de-494d-807b-bb60f0c6fa2d",
+        "nameEn": "Guardianship Document",
+        "nameAr": "وثيقة الوصاية"
+      },
+      {
+        "id": "d506bf70-0713-4b8a-8277-83b8e2720ca9",
+        "nameEn": "Lease Agreement",
+        "nameAr": "عقد الإيجار"
+      },
+      {
+        "id": "713e65ce-865a-4062-8c0c-27010be332bb",
+        "nameEn": "MOU",
+        "nameAr": "مذكرة تفاهم"
+      },
+      {
+        "id": "6bcfdc56-62b4-4371-bd43-31b5c2c26d8b",
+        "nameEn": "National ID/Passport",
+        "nameAr": "الهوية الوطنية / جواز السفر"
+      },
+      {
+        "id": "534df90d-dd11-43c7-937f-abe1cdd527aa",
+        "nameEn": "Other Document",
+        "nameAr": "وثيقة أخرى"
+      },
+      {
+        "id": "ee6f4c39-b046-4704-bf4f-ae1e2428c961",
+        "nameEn": "Partner Legal Document",
+        "nameAr": "وثيقة قانونية للشريك"
+      },
+      {
+        "id": "f03835f7-f63f-4093-bba5-0e903d111528",
+        "nameEn": "Photo for ID Card",
+        "nameAr": "صورة للبطاقة الشخصية"
+      },
+      {
+        "id": "164f234f-a871-42d0-a13d-d24ce3e36fb2",
+        "nameEn": "Project Proposal",
+        "nameAr": "مقترح مشروع"
+      },
+      {
+        "id": "21103671-0669-475c-8dfe-2c0419429f65",
+        "nameEn": "Visa Document",
+        "nameAr": "وثيقة التأشيرة"
+      }
+    ]
+  },
+  "sync": {
+    "items": [
+      {
+        "id": "27eb1e42-a024-4e19-8e0f-2f47c02baab2",
+        "status": "accepted"
+      }
+    ]
+  },
+  "presign": {
+    "url": "memory://put/intake%2Fbc9f88ce-39a1-4d49-b15e-e4ded6314cf7%2F27eb1e42-a024-4e19-8e0f-2f47c02baab2%2F68fd4e6f-6c98-47ff-a0cf-516fadcfe908?ct=image%2Fjpeg&size=71",
+    "expiresAt": "2026-12-25T09:32:55.904Z"
+  },
+  "complete": {
+    "ok": true
+  }
+}
