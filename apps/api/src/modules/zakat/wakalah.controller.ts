@@ -37,6 +37,12 @@ export class WakalahController {
   @Post('persons/:id/wakalah')
   @Permission('records_edit', 'country')
   @ApiBody({ schema: recordBody })
+  @ApiResponse({ status: 201, description: 'The recorded rows: the person first, then each covered minor' })
+  @ApiResponse({
+    status: 409,
+    description: 'wakalah_wording_changed (params.current, params.sent): wordingVersion is not the version in use. GET /api/wakalah/wording returns it.',
+    ...refusal({ params: { type: 'object', required: ['current', 'sent'], properties: { current: str, sent: str } } }),
+  })
   record(
     @Param('id', uuidParam) id: string,
     @Body(new ZodPipe(RecordWakalahSchema)) body: RecordWakalahInput,

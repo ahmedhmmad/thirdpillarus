@@ -9,6 +9,7 @@ export * from './documents';
 export * from './review';
 export * from './import';
 export * from './wakalah';
+export * from './wakalah-wording';
 export * from './money';
 export * from './distributions';
 export * from './reporting';

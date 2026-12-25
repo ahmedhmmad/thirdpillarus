@@ -118,7 +118,7 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     expect(late.body).toMatchObject({ error: 'no_wakalah', reason: 'revoked_since', wakalahId: w });
 
     // Ruling R21: a new wakalah (Phase 2 form) reopens the held accounts, and receipts work again.
-    await inGz(h.post(`/api/persons/${p}/wakalah`, caseWorker, { scopes: ['orphan'], consentMethod: 'signature', wordingVersion: 'v1', validFrom: '2026-01-01' })).expect(201);
+    await inGz(h.post(`/api/persons/${p}/wakalah`, caseWorker, { scopes: ['orphan'], consentMethod: 'signature', wordingVersion: 'v0.1', validFrom: '2026-01-01' })).expect(201);
     expect(await account(p, 'held')).toEqual({ b: '0', closed: false });
     await receipt(p, '10.00').expect(201);
     expect(await account(p, 'held')).toEqual({ b: '1000', closed: false });
@@ -259,7 +259,7 @@ describe('wakalah revocation with payout (plan call 11)', () => {
     });
     await revokedNow;
     let recorded = false;
-    const record = inGz(h.post(`/api/persons/${p}/wakalah`, caseWorker, { scopes: ['orphan'], consentMethod: 'signature', wordingVersion: 'v1', validFrom: '2026-01-01' }))
+    const record = inGz(h.post(`/api/persons/${p}/wakalah`, caseWorker, { scopes: ['orphan'], consentMethod: 'signature', wordingVersion: 'v0.1', validFrom: '2026-01-01' }))
       .then((r) => { recorded = true; return r; });
     await new Promise((r) => setTimeout(r, 500));
     expect(recorded).toBe(false); // waits on the locked wakalah rows

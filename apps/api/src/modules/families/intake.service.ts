@@ -18,6 +18,7 @@ import {
 import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { WakalahService } from '../zakat/wakalah.service';
+import { requireWordingInUse } from '../zakat/wakalah-wording.service';
 import { ConsentService } from '../messaging/consent.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
@@ -154,6 +155,8 @@ export class IntakeService {
 
       const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
       if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
+      // The public form asks no wakalah (wakalahDeferred); everyone else accepted a text, which must be the one in use. The draft stays.
+      if (!input.consent.wakalahDeferred) await requireWordingInUse(tx, input.consent.wakalahWordingVersion);
 
       const planned = splitFamilyUnits(input);
       if (!confirmDuplicates) {
