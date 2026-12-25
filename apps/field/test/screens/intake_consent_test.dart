@@ -99,6 +99,7 @@ void main() {
   }))!;
 
   Future<void> notice(WidgetTester tester, String part) async {
+    await until(tester, find.textContaining(part));
     expect(find.textContaining(part), findsWidgets);
     await tapKey(tester, 'notice-ok');
   }
@@ -281,7 +282,7 @@ void main() {
       );
       await tester.pump();
       await tapKey(tester, 'sign-save');
-      await real(tester, 20);
+      await until(tester, find.byKey(const Key('signed')));
       expect(find.byType(SignScreen), findsNothing);
       expect(find.byKey(const Key('signed')), findsOneWidget);
       final draft = await saved(tester, id);
@@ -653,7 +654,7 @@ void main() {
       await open(tester, id);
       expect(find.byKey(const Key('all-done')), findsOneWidget);
       await tapKey(tester, 'intake-finish');
-      await real(tester, 10);
+      await until(tester, find.byKey(const Key('finish-saved')));
       expect(find.byKey(const Key('finish-saved')), findsOneWidget);
       expect(find.textContaining('Saved.'), findsOneWidget);
     });
@@ -675,7 +676,7 @@ void main() {
       await open(tester, id);
       h.requests.clear();
       await tapKey(tester, 'intake-finish');
-      await real(tester, 30);
+      await until(tester, find.byKey(const Key('finish-sent')));
       expect(find.byKey(const Key('finish-sent')), findsOneWidget);
       expect(
         find.textContaining('Sent without the medical answers'),
@@ -707,11 +708,11 @@ void main() {
       h.services.connection.report(true);
       await open(tester, id);
       await tapKey(tester, 'intake-finish');
-      await real(tester, 30);
+      await until(tester, find.byKey(const Key('finish-refused')));
       expect(find.byKey(const Key('finish-refused')), findsOneWidget);
       expect(find.textContaining('intake_answers_invalid'), findsNothing);
       await tapKey(tester, 'finish-fix');
-      await real(tester, 10);
+      await until(tester, find.byKey(const Key('refusal')));
       expect(find.byKey(const Key('refusal')), findsOneWidget);
       expect(find.byKey(const Key('error-address.area')), findsOneWidget);
     });
@@ -744,7 +745,7 @@ void main() {
       h.now = start.add(const Duration(hours: 100));
       await open(tester, id);
       await tapKey(tester, 'intake-finish');
-      await real(tester, 10);
+      await until(tester, find.byKey(const Key('finish-saved')));
       expect(find.byKey(const Key('finish-saved')), findsOneWidget);
     });
   });

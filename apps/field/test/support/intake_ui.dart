@@ -12,6 +12,13 @@ Future<void> real(WidgetTester tester, [int rounds = 6]) async {
   }
 }
 
+/// Lets the work go on until [target] is on the screen, for at most ten seconds of a busy machine; the test then says that it is not.
+Future<void> until(WidgetTester tester, Finder target) async {
+  for (var i = 0; i < 100 && target.evaluate().isEmpty; i++) {
+    await real(tester);
+  }
+}
+
 /// A test that closes its screen before it ends: the queries it watches stop outside the fake clock.
 void screenTest(
   String description,
@@ -25,6 +32,7 @@ void screenTest(
 /// Taps the widget with [key], wherever it is on a page that scrolls.
 Future<void> tapKey(WidgetTester tester, String key) async {
   final target = find.byKey(Key(key)).last;
+  await until(tester, find.byKey(Key(key)));
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.tap(target);
@@ -44,6 +52,7 @@ Future<void> enter(
         matching: find.byType(TextField),
       )
       .first;
+  await until(tester, find.byKey(Key('answer-$path')));
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.enterText(target, text);
@@ -61,6 +70,7 @@ Future<void> enterDate(
   String month,
   String day,
 ) async {
+  await until(tester, find.byKey(Key('answer-$path')));
   for (final (part, text) in [('year', year), ('month', month), ('day', day)]) {
     final target = find.descendant(
       of: find.byKey(Key('answer-$path')),

@@ -156,6 +156,7 @@ void main() {
         of: find.byKey(Key('answer-$path')),
         matching: find.byKey(Key('pill-$id')),
       );
+      await until(tester, find.byKey(Key('answer-$path')));
       await tester.ensureVisible(target);
       await tester.pump();
       await tester.tap(target);
@@ -169,6 +170,7 @@ void main() {
             matching: find.byType(InkWell),
           )
           .first;
+      await until(tester, find.byKey(Key('answer-$path')));
       await tester.ensureVisible(target);
       await tester.pump();
       await tester.tap(target);
@@ -176,8 +178,11 @@ void main() {
       await tapKey(tester, 'option-$id');
     }
 
-    /// Whose page is open.
-    String person() {
+    var at = '';
+
+    /// Whose page is open: that of the person at [at].
+    Future<String> person() async {
+      await until(tester, find.byKey(Key('answer-$at.nameEn')));
       final card = find.byWidgetPredicate(
         (w) => switch (w.key) {
           ValueKey(value: final String key) => key.startsWith('person-'),
@@ -200,6 +205,7 @@ void main() {
     await tester.pumpWidget(BmsFieldApp(services: h.services));
     await real(tester, 10);
     await tapKey(tester, 'open-intake');
+    await until(tester, find.byKey(const Key('intake-new')));
     await real(tester, 10);
     expect(find.byType(IntakeHomeScreen), findsOneWidget);
 
@@ -218,8 +224,8 @@ void main() {
     await tapKey(tester, 'type-two_parents');
     await next();
 
-    var at = 'units.0.members.0';
-    final father = person();
+    at = 'units.0.members.0';
+    final father = await person();
     await enter(tester, '$at.nameAr', 'سامي تجربة');
     await enter(tester, '$at.nameEn', 'Sami Journeytest');
     await enterDate(tester, '$at.dob', '١٩٨٥', '٤', '٥');
@@ -233,7 +239,7 @@ void main() {
     await next();
 
     at = 'units.0.members.1';
-    final mother = person();
+    final mother = await person();
     expect(mother, isNot(father));
     await enter(tester, '$at.nameEn', 'Huda Journeytest');
     await enterDate(tester, '$at.dob', '1988', '9', '30');
@@ -252,7 +258,7 @@ void main() {
 
     await tapKey(tester, 'add-child');
     at = 'units.0.members.2';
-    final child = person();
+    final child = await person();
     await enter(tester, '$at.nameEn', 'Nour Journeytest');
     await enterDate(tester, '$at.dob', '2018', '2', '3');
     await choose('$at.gender', 'female');
@@ -315,7 +321,7 @@ void main() {
     );
     await tester.pump();
     await tapKey(tester, 'sign-save');
-    await real(tester, 20);
+    await until(tester, find.byKey(const Key('signed')));
     expect(find.byKey(const Key('signed')), findsOneWidget);
     await next();
 
@@ -325,9 +331,10 @@ void main() {
     await pill('consent.perPerson.1.wakalah.consentMethod', 'thumbprint');
     h.photoCamera.next = photo(9);
     await tapKey(tester, 'thumbprint');
-    await real(tester, 10);
+    await until(tester, find.byKey(const Key('signed')));
     expect(find.byKey(const Key('signed')), findsOneWidget);
     await next();
+    await until(tester, find.byKey(const Key('all-done')));
     expect(find.byKey(const Key('all-done')), findsOneWidget);
 
     // The app locks; behind it the registration is as it was.
@@ -342,11 +349,12 @@ void main() {
         _ => false,
       },
     );
+    await until(tester, open);
     await tester.tap(open);
-    await real(tester, 10);
+    await until(tester, find.byKey(const Key('all-done')));
     expect(find.byKey(const Key('all-done')), findsOneWidget);
     await tapKey(tester, 'intake-finish');
-    await real(tester, 10);
+    await until(tester, find.byKey(const Key('finish-saved')));
     expect(find.byKey(const Key('finish-saved')), findsOneWidget);
     final before = (await tester.runAsync(() => dumpDatabase(h.db)))!;
     const answers = [
@@ -367,7 +375,7 @@ void main() {
     h.requests.clear();
     h.offline = false;
     h.services.connection.report(true);
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < 100; i++) {
       await real(tester);
       final done = h.requests.where(
         (r) => r.url.path == '/api/field/intake/files/complete',
