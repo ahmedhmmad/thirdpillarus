@@ -72,6 +72,7 @@ main { padding-block: var(--sp-32) var(--sp-56); padding-inline: var(--sp-40); }
 /* Drawn by CSS so the label's text (what tests and getByLabelText match) stays exactly the label. */
 .required::before { content: ' *'; }
 .field-error { font-size: var(--fs-meta); color: var(--c-red); }
+.no-names { font-size: var(--fs-meta); font-weight: 400; color: var(--c-slate); }
 
 input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
 select,

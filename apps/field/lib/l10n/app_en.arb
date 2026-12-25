@@ -1734,7 +1734,7 @@
   "intake_consent_perPerson": "Consent for each person on this form",
   "intake_consent_perPersonHelp": "Every adult agrees for themselves. The head of each family unit agrees for the children of that unit, as their guardian.",
   "intake_consent_privacyAck": "I have read the privacy notice",
-  "intake_consent_privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
+  "intake_consent_privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it. You can ask us to delete it. We then keep only the records of payments, and it leaves our backups within 35 days.",
   "intake_consent_privacyTitle": "How we use your information",
   "intake_consent_wakalahAck": "I have read the wakalah and agree to it (wording {version})",
   "@intake_consent_wakalahAck": {

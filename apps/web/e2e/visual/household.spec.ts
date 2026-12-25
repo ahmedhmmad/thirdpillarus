@@ -219,3 +219,46 @@ forEachLook('household-case-worker', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `household-case-worker-${lang}-${vp}`);
 });
+
+// Deleting the family's personal data. No mockup page: the shared card, form and buttons.
+const ERASURE = { id: 'e1', status: 'waiting', requestedAt: '2026-12-25T08:00:00.000Z', requestedBy: { nameEn: 'Amina Rahman', nameAr: 'أمينة رحمن' }, runAfter: '2027-01-01T08:00:00.000Z', blockers: [], erasedAt: null };
+forEachLook('household-erasure', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const manager = { ...me, countries: [{ ...me.countries[0]!, permissions: [...STAFF, 'approve_applications'] }] };
+  const data: Record<string, unknown> = {
+    [`GET /api/households/${H1}`]: household, [`GET /api/persons/${P1}/wakalah`]: [], [`GET /api/persons/${P1}/money`]: money({}), [`GET /api/households/${H1}/assistance`]: history,
+  };
+  await mockApi(page, withLang(manager, lang), data);
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: T.erasure.title }) });
+  await card.getByRole('button', { name: T.erasure.start }).click();
+  await card.getByRole('button', { name: T.erasure.submit }).click();
+  await expect(card.getByText(T.erasure.err.refMismatch)).toBeVisible();
+  await expect(card.getByLabel(T.erasure.typeCode)).toHaveCSS('direction', 'ltr');
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.card p, .label, .field-error, button');
+  await expectFocusVisible(page, card.getByRole('button', { name: T.erasure.submit }));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `household-erasure-form-${lang}-${vp}`, { fullPage: true });
+
+  // While it waits, with something that came up meanwhile
+  data[`GET /api/households/${H1}`] = { ...household, erasure: { ...ERASURE, blockers: [{ code: 'open_distribution', clearsOn: null }, { code: 'recent_distribution', clearsOn: '2027-01-08' }] } };
+  await mockApi(page, withLang(manager, lang), data);
+  await page.reload();
+  await expect(page.getByRole('button', { name: T.erasure.cancel })).toBeVisible();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.card p, .card li, button');
+  await snap(page, `household-erasure-waiting-${lang}-${vp}`);
+
+  // Done: the notice, the code and the aid history
+  data[`GET /api/households/${H1}`] = {
+    ...household, status: 'inactive', familyType: null, links: [], notes: [], documents: [], erasure: { ...ERASURE, status: 'done', erasedAt: '2027-01-01T22:00:05.000Z' },
+    members: [person(P1, { roleInHousehold: 'head', nameAr: 'محذوف', nameEn: 'Removed', dob: null, gender: null })],
+  };
+  await mockApi(page, withLang(manager, lang), data);
+  await page.reload();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(page.locator('.hh-history')).toBeVisible();
+  await expectNoPageOverflow(page);
+  await snap(page, `household-erasure-done-${lang}-${vp}`);
+});

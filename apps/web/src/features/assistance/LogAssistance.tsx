@@ -13,6 +13,7 @@ import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { formatDay, formatMoney, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { DateText, Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { NumberInput, TextInput } from '../../ui/inputs';
@@ -471,7 +472,7 @@ function LogScreen({ countryId }: { countryId: string }) {
             )}
 
             <Field id="la-notes" label={t('assistance.notes')}>
-              {(id, a) => <textarea id={id} {...a} rows={3} dir="auto" placeholder={t('assistance.notesPlaceholder')} value={form.notes} onChange={(e) => set('notes', e.target.value)} />}
+              {(id, a) => <><textarea id={id} {...a} rows={3} dir="auto" placeholder={t('assistance.notesPlaceholder')} value={form.notes} onChange={(e) => set('notes', e.target.value)} /><NoNames /></>}
             </Field>
             <Field id="la-proof" label={t('assistance.proof')}>
               {(id, a) => <input id={id} {...a} ref={fileRef} type="file" className="la-file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
@@ -486,6 +487,7 @@ function LogScreen({ countryId }: { countryId: string }) {
                 <>
                   <TextInput id={id} {...a} value={form.duplicateReason ?? ''} onValueChange={(v) => { set('duplicateReason', v); if (v.trim()) setReasonErr(false); }} />
                   <span className="la-help la-small">{t('assistance.duplicateReasonHelp')}</span>
+                  <NoNames />
                 </>
               )}
             </Field>

@@ -62,6 +62,7 @@
     "count": "{count, plural, one {# beneficiary} other {# beneficiaries}}"
   },
   "common": {
+    "noNames": "Do not write names or phone numbers here: this record is never deleted.",
     "save": "Save",
     "cancel": "Cancel",
     "reason": "Reason",
@@ -867,7 +868,7 @@
       "wakalahFailed": "The wakalah text could not be loaded, so the form cannot be sent yet. Your answers are kept: retry.",
       "wakalahAck": "I have read the wakalah and agree to it (wording {version})",
       "privacyTitle": "How we use your information",
-      "privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
+      "privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it. You can ask us to delete it. We then keep only the records of payments, and it leaves our backups within 35 days.",
       "noticeVersion": "notice wording {version}",
       "privacyAck": "I have read the privacy notice",
       "perPerson": "Consent for each person on this form",
@@ -5471,6 +5472,43 @@
       },
       "doneOnline": "Saved to the family’s assistance history. The receipt files are uploaded when the phone is online.",
       "doneOffline": "Saved on this phone. The handover and its receipt files are sent when the phone is online."
+    }
+  },
+  "erasure": {
+    "title": "Delete this family’s personal data",
+    "intro": "For a family that asked for it or left the program. Only the Country Manager can do this.",
+    "start": "Delete the data…",
+    "goes": "Deleted for good: names, birth dates, ID numbers, phones, address, photos, documents, notes, medical information, answers and messages.",
+    "stays": "Kept: the money and aid records, the zakat result, the wakalah with its witnesses, the receipts, and who deleted the data and when. They stay under the family’s code, without its name.",
+    "when": "The deletion runs 7 days after you confirm. Until then you can cancel it on this page; afterwards nobody can bring the data back.",
+    "typeCode": "Type the family’s code to confirm",
+    "codeIs": "This family’s code:",
+    "submit": "Delete in 7 days",
+    "reasons": {
+      "request": "The family asked for it",
+      "left": "The family left the program"
+    },
+    "waitingTitle": "This family’s personal data will be deleted",
+    "waiting": "The deletion runs in the night after {date}.",
+    "askedBy": "Asked for by:",
+    "waitingBlocked": "It cannot run while these are open:",
+    "whoCancels": "If this is a mistake, ask the Country Manager to cancel it before that date.",
+    "cancel": "Cancel the deletion",
+    "done": "This family’s personal data was deleted on {date}. Only the money and aid records are left, and nothing can be added. If the family applies again, register it as a new family.",
+    "blockers": {
+      "held_balance": "Zakat money is still held for this family. Finance spends it or pays it out first.",
+      "held_journal": "Aid from held zakat waits for a decision. The Country Manager and Finance decide it first.",
+      "open_reversal": "A correction of this family’s money is open. Its approver decides it first.",
+      "event_review": "A recorded aid still needs review. The Country Manager settles it first.",
+      "open_distribution": "The family is on the list of a distribution that is not over. Take it off the list, or close the distribution.",
+      "recent_distribution": "The family was on the list of a recent distribution, and phones still hold its name. Nothing to do but wait: possible from {date}."
+    },
+    "err": {
+      "blocked": "This family’s data cannot be deleted yet:",
+      "refMismatch": "This is not the family’s code, so nothing was deleted. Copy the code from the top of the page.",
+      "alreadyOpen": "The deletion was already asked for. Reload the page to see its date; the Country Manager can cancel it there.",
+      "notWaiting": "This deletion can no longer be cancelled: it already ran, or somebody cancelled it. Reload the page to see which.",
+      "erased": "The personal data of this family was deleted, so nothing can be added or changed. If the family applies again, register it as a new family."
     }
   },
   "outsideAid": {

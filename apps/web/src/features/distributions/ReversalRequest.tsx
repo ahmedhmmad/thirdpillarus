@@ -4,6 +4,7 @@ import { errorText, isCountryLocked } from '../../api/locked';
 import { api } from '../../api/client';
 import { refusal } from '../../api/error-text';
 import { Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { newIdempotencyKey } from '../assistance/log-model';
 import { reasonTooShort, reversalErrorText } from '../assistance/money-model';
 
@@ -58,6 +59,7 @@ export function ReversalRequest({ eventIds, countryId, held, onClose, onDone }: 
             <span className="label">{t('reversal.reason')}</span>
             <textarea rows={3} dir="auto" value={reason} aria-invalid={short || undefined} onChange={(e) => setReason(e.target.value)} />
             <span className={short ? 'error' : 'dl-hint'} role={short ? 'alert' : undefined}>{t(short ? 'reversal.reasonShort' : 'reversal.reasonHelp')}</span>
+            <NoNames />
           </label>
           {eventIds.length > 1 && <p className="dl-hint">{t('distributions.detail.reversal.items', { done: done.filter(Boolean).length, total: eventIds.length })}</p>}
         </>

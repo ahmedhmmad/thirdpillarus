@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CURRENCY_CODES, type CurrencyCode } from '@bms/shared';
 import { Field } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { convertPayload, openBalances, validateConvert, type ConvertFormState as Form } from './ledger-model';
 import { currencyLabel, errorOf, hasErrors, Panel, type PanelProps } from './panel';
@@ -46,7 +47,7 @@ export function ConvertForm(p: PanelProps) {
         </Field>
         <div className="lg-wide">
           <Field id="cv-reason" label={t('ledger.f.reason')} required error={err('reason')}>
-            {(id, a) => <TextInput id={id} {...a} value={f.reason} onValueChange={(v) => set('reason', v)} />}
+            {(id, a) => <><TextInput id={id} {...a} value={f.reason} onValueChange={(v) => set('reason', v)} /><NoNames /></>}
           </Field>
         </div>
       </div>

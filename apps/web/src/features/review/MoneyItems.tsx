@@ -9,6 +9,7 @@ import { formatDay, formatMoney, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Field, Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { Ltr } from '../../ui/Ltr';
 import { newIdempotencyKey } from '../assistance/log-model';
 import { nameOf } from '../beneficiaries/types';
@@ -185,7 +186,7 @@ function ReasonPanel({ eventId, countryId, path, mode, body: toBody, title, help
       <h3>{title}</h3>
       {help && <p className="rv-help">{help}</p>}
       <Field id={id} label={label} error={short ? t('review.money.reasonShort') : undefined}>
-        {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={reason} maxLength={1000} onChange={(ev) => {key.current = newIdempotencyKey(); setReason(ev.target.value);}} {...a11y} />}
+        {(fid, a11y) => <><textarea id={fid} dir="auto" rows={3} value={reason} maxLength={1000} onChange={(ev) => {key.current = newIdempotencyKey(); setReason(ev.target.value);}} {...a11y} /><NoNames /></>}
       </Field>
       <p className="rv-help">{t('review.money.reasonHelp', { n: RESOLVE_REASON_MIN })}</p>
       {m.isError && <Notice kind="error">{failureText(m.error)}</Notice>}
@@ -281,7 +282,7 @@ function ReversalCard({ r, countryId, userId, perms, lang }: { r: ReversalItem; 
         <form className="tile rv-panel" data-mode="deny" noValidate aria-label={t('review.money.rejectTitle')} onSubmit={submitReject}>
           <h3>{t('review.money.rejectTitle')}</h3>
           <Field id={id} label={t('review.money.rejectComment')} error={shortComment ? t('review.money.rejectHelp') : undefined}>
-            {(fid, a11y) => <textarea id={fid} dir="auto" rows={3} value={comment} onChange={(ev) => setComment(ev.target.value)} {...a11y} />}
+            {(fid, a11y) => <><textarea id={fid} dir="auto" rows={3} value={comment} onChange={(ev) => setComment(ev.target.value)} {...a11y} /><NoNames /></>}
           </Field>
           <p className="rv-help">{t('review.money.rejectHelp')}</p>
           <div className="rv-panel-actions">

@@ -5,6 +5,7 @@ import { ASSISTANCE_METHODS, ASSISTANCE_TYPES, type AssistanceMethod, type Assis
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { currencyChoices, spendPayload, validateSpend, type SpendForm as Form } from './ledger-model';
 import { currencyLabel, errorOf, hasErrors, Panel, type PanelProps } from './panel';
@@ -103,13 +104,13 @@ export function SpendForm(p: PanelProps) {
         </Field>
         <div className="lg-wide">
           <Field id="sp-notes" label={t('assistance.notes')}>
-            {(id, a) => <textarea id={id} {...a} rows={2} dir="auto" value={f.notes} onChange={(e) => set('notes', e.target.value)} />}
+            {(id, a) => <><textarea id={id} {...a} rows={2} dir="auto" value={f.notes} onChange={(e) => set('notes', e.target.value)} /><NoNames /></>}
           </Field>
         </div>
         {asksReason && (
           <div className="lg-wide">
             <Field id="sp-dup" label={t('assistance.duplicateReason')} required error={tried && !f.duplicateReason.trim() ? t('assistance.err.required') : undefined}>
-              {(id, a) => <TextInput id={id} {...a} value={f.duplicateReason} onValueChange={(v) => set('duplicateReason', v)} />}
+              {(id, a) => <><TextInput id={id} {...a} value={f.duplicateReason} onValueChange={(v) => set('duplicateReason', v)} /><NoNames /></>}
             </Field>
           </div>
         )}

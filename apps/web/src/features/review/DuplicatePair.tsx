@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import { formatDate, formatMoney, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { nameOf } from '../beneficiaries/types';
 import { HandoverFiles } from '../distributions/HandoverFiles';
 import {
@@ -142,7 +143,7 @@ export function DecidePanel({ collectionId, countryId, seeFiles, tz, lang, onClo
             {reason === 'fraud' && <p className="rv-help">{t('review.distributions.reason.fraudNote')}</p>}
           </fieldset>
           <Field id={`note-${collectionId}`} label={t('review.distributions.note.label')} error={tried && noteMissing ? t('review.distributions.note.requiredHelp') : undefined}>
-            {(id, a11y) => <textarea id={id} dir="auto" rows={3} value={note} onChange={(e) => setNote(e.target.value)} {...a11y} />}
+            {(id, a11y) => <><textarea id={id} dir="auto" rows={3} value={note} onChange={(e) => setNote(e.target.value)} {...a11y} /><NoNames /></>}
           </Field>
           {tried && !body && !noteMissing && <p role="alert" className="field-error">{t('review.distributions.incomplete')}</p>}
         </>

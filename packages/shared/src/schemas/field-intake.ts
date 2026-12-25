@@ -20,7 +20,7 @@ export const INTAKE_FILE_CONTENT_TYPES = {
 } as const satisfies Record<IntakeFileKind, string>;
 
 /** The version of `intake.consent.privacyText`, the privacy notice of the staff form (web and phone). A new text needs a new version. */
-export const STAFF_INTAKE_PRIVACY_VERSION = 'v1.0';
+export const STAFF_INTAKE_PRIVACY_VERSION = 'v1.1';
 
 const dateTime = z.string().datetime({ offset: true });
 const label = z.string().trim().min(1).max(50);
