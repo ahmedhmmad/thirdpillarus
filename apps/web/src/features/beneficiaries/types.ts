@@ -1,3 +1,5 @@
+import type { WakalahText } from '@bms/shared';
+
 export interface HeadName { nameAr: string | null; nameEn: string | null }
 
 export interface CaseWorker { id: string; nameEn: string; nameAr: string | null }
@@ -97,10 +99,16 @@ export interface WakalahRow {
   personId: string;
   onBehalfOfMinor: boolean;
   scopes: string[];
+  otherProject: string | null;
+  wordingVersion: string;
   consentMethod: string;
   validFrom: string;
   validUntil: string | null;
   revokedAt: string | null;
+  signedByName: HeadName;
+  signedAsGuardian: boolean;
+  acceptedText: { textEn: WakalahText; textAr: WakalahText } | null;
+  newerWording: string | null;
 }
 
 export const nameOf = (p: { nameAr: string | null; nameEn: string | null } | null | undefined, lang: string): string =>

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { EG, mockApi } from './helpers';
+import { wordingDraft, wordingV01, wordingV1 } from './wakalah-fixture';
 
 const P1 = 'f1111111-1111-4111-8111-111111111111';
 const P2 = 'f2222222-2222-4222-8222-222222222222';
@@ -179,4 +180,45 @@ test('wakalah: verbal_witness requires two witness names; guardian mode shows th
   await expect.poll(() => seen.some((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)).toBe(true);
   const post = seen.find((r) => r.method === 'POST' && r.path === `/api/persons/${P1}/wakalah`)!;
   expect(post.body).toEqual({ scopes: ['orphan'], consentMethod: 'verbal_witness', wordingVersion: 'v0.1', onBehalfOf: [P2], witnessName: 'Khaled', witnessName2: 'Mona' });
+});
+
+test('wakalah wording: a tab beside the rules shows the text in use, saves a draft and approves it with a reference', async ({ page }) => {
+  let state: Record<string, unknown> = { current: wordingV01(), draft: null, versions: [wordingV01()] };
+  const seen = await mockApi(page, meWith(['zakat_settings']), {
+    'GET /api/zakat/settings': { current: settingsNow, versions: [settingsNow] },
+    'GET /api/wakalah/wording/versions': () => state,
+    'PUT /api/wakalah/wording/draft': () => { state = { ...state, draft: wordingDraft() }; return wordingDraft(); },
+    'POST /api/wakalah/wording/approve': () => { state = { current: wordingV1(), draft: null, versions: [wordingV1(), wordingV01()] }; return wordingV1(); },
+  });
+  await page.goto('/zakat-settings');
+  await page.getByRole('tab', { name: 'Wakalah wording' }).click();
+  const use = page.getByTestId('wording-in-use');
+  await expect(use).toContainText('v0.1');
+  await expect(use).toContainText('Not yet approved');
+  await expect(use).toContainText('I appoint Third Pillar as my authorized agent');
+  await expect(use).toContainText('أوكّل مؤسسة الركيزة الثالثة');
+
+  const statement = page.getByRole('group', { name: 'Statement on the registration form' });
+  await statement.getByLabel('English').fill('New statement for the form.');
+  await statement.getByLabel('Arabic').fill('إقرار جديد للاستمارة.');
+  // Typed text survives a look at the rules.
+  await page.getByRole('tab', { name: 'Zakat rules' }).click();
+  await expect(page.getByLabel('Gold nisab (grams)')).toBeVisible();
+  await page.getByRole('tab', { name: 'Zakat rules' }).press('ArrowRight');
+  await expect(statement.getByLabel('English')).toHaveValue('New statement for the form.');
+
+  const approval = page.getByRole('form', { name: 'Approve the draft' });
+  await expect(approval.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Draft saved. The forms keep the wording in use until it is approved.')).toBeVisible();
+  await expect(approval.getByRole('button', { name: 'Approve' })).toBeDisabled(); // no reference yet
+  await approval.getByLabel('Reference (scholar or fatwa)').fill('Fatwa 12');
+  await approval.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Approved. v1.0 is now the wording in use.')).toBeVisible();
+  await expect(use).toContainText('Fatwa 12');
+  await page.getByTestId('wording-v0.1').locator('summary').click();
+  await expect(page.getByTestId('wording-v0.1')).toContainText('I appoint Third Pillar as my authorized agent');
+
+  expect(seen.find((r) => r.method === 'PUT')!.body).toMatchObject({ textEn: { statement: 'New statement for the form.' }, textAr: { statement: 'إقرار جديد للاستمارة.' } });
+  expect(seen.find((r) => r.method === 'POST')!.body).toEqual({ reference: 'Fatwa 12', editedAt: wordingDraft().editedAt });
 });

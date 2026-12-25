@@ -820,6 +820,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/wakalah/wording": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WakalahWordingController_current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wakalah/wording/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WakalahWordingController_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wakalah/wording/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["WakalahWordingController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wakalah/wording/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["WakalahWordingController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake/drafts": {
         parameters: {
             query?: never;
@@ -5584,11 +5648,28 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The recorded rows: the person first, then each covered minor */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description wakalah_wording_changed (params.current, params.sent): wordingVersion is not the version in use. GET /api/wakalah/wording returns it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
+                        params?: {
+                            current: string;
+                            sent: string;
+                        };
+                    };
+                };
             };
         };
     };
@@ -5638,6 +5719,505 @@ export interface operations {
                         }[];
                         /** @enum {string} */
                         requiredPermission?: "ledger_payout_revoke";
+                    };
+                };
+            };
+        };
+    };
+    WakalahWordingController_current: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version in use: the forms show it and send its label as wordingVersion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * @description null on the draft
+                         * @example v1.0
+                         */
+                        label: string | null;
+                        textEn: {
+                            statement: string;
+                            /** @description Must contain {name} */
+                            introSelf: string;
+                            /** @description Must contain {name} */
+                            introGuardian: string;
+                            orphan: string;
+                            rent: string;
+                            school: string;
+                            /** @description Must contain {project} */
+                            other: string;
+                            outro: string;
+                        };
+                        textAr: {
+                            statement: string;
+                            /** @description Must contain {name} */
+                            introSelf: string;
+                            /** @description Must contain {name} */
+                            introGuardian: string;
+                            orphan: string;
+                            rent: string;
+                            school: string;
+                            /** @description Must contain {project} */
+                            other: string;
+                            outro: string;
+                        };
+                        /** Format: uuid */
+                        editedBy: string | null;
+                        editedByName: {
+                            nameEn: string | null;
+                            nameAr: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description null on the draft and on v0.1 (in use since the beginning)
+                         */
+                        inUseFrom: string | null;
+                        /** Format: uuid */
+                        approvedBy: string | null;
+                        approvedByName: {
+                            nameEn: string | null;
+                            nameAr: string | null;
+                        } | null;
+                        /**
+                         * Format: date-time
+                         * @description null = nobody approved this text yet
+                         */
+                        approvedAt: string | null;
+                        /** @description The scholar or the fatwa */
+                        reference: string | null;
+                    };
+                };
+            };
+        };
+    };
+    WakalahWordingController_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version in use, the draft (null when there is none) and every version that is or was in use, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        current: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * @description null on the draft
+                             * @example v1.0
+                             */
+                            label: string | null;
+                            textEn: {
+                                statement: string;
+                                /** @description Must contain {name} */
+                                introSelf: string;
+                                /** @description Must contain {name} */
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                /** @description Must contain {project} */
+                                other: string;
+                                outro: string;
+                            };
+                            textAr: {
+                                statement: string;
+                                /** @description Must contain {name} */
+                                introSelf: string;
+                                /** @description Must contain {name} */
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                /** @description Must contain {project} */
+                                other: string;
+                                outro: string;
+                            };
+                            /** Format: uuid */
+                            editedBy: string | null;
+                            editedByName: {
+                                nameEn: string | null;
+                                nameAr: string | null;
+                            } | null;
+                            /** Format: date-time */
+                            editedAt: string;
+                            /**
+                             * Format: date-time
+                             * @description null on the draft and on v0.1 (in use since the beginning)
+                             */
+                            inUseFrom: string | null;
+                            /** Format: uuid */
+                            approvedBy: string | null;
+                            approvedByName: {
+                                nameEn: string | null;
+                                nameAr: string | null;
+                            } | null;
+                            /**
+                             * Format: date-time
+                             * @description null = nobody approved this text yet
+                             */
+                            approvedAt: string | null;
+                            /** @description The scholar or the fatwa */
+                            reference: string | null;
+                        };
+                        draft: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * @description null on the draft
+                             * @example v1.0
+                             */
+                            label: string | null;
+                            textEn: {
+                                statement: string;
+                                /** @description Must contain {name} */
+                                introSelf: string;
+                                /** @description Must contain {name} */
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                /** @description Must contain {project} */
+                                other: string;
+                                outro: string;
+                            };
+                            textAr: {
+                                statement: string;
+                                /** @description Must contain {name} */
+                                introSelf: string;
+                                /** @description Must contain {name} */
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                /** @description Must contain {project} */
+                                other: string;
+                                outro: string;
+                            };
+                            /** Format: uuid */
+                            editedBy: string | null;
+                            editedByName: {
+                                nameEn: string | null;
+                                nameAr: string | null;
+                            } | null;
+                            /** Format: date-time */
+                            editedAt: string;
+                            /**
+                             * Format: date-time
+                             * @description null on the draft and on v0.1 (in use since the beginning)
+                             */
+                            inUseFrom: string | null;
+                            /** Format: uuid */
+                            approvedBy: string | null;
+                            approvedByName: {
+                                nameEn: string | null;
+                                nameAr: string | null;
+                            } | null;
+                            /**
+                             * Format: date-time
+                             * @description null = nobody approved this text yet
+                             */
+                            approvedAt: string | null;
+                            /** @description The scholar or the fatwa */
+                            reference: string | null;
+                        } | null;
+                        versions: {
+                            /** Format: uuid */
+                            id: string;
+                            /**
+                             * @description null on the draft
+                             * @example v1.0
+                             */
+                            label: string | null;
+                            textEn: {
+                                statement: string;
+                                /** @description Must contain {name} */
+                                introSelf: string;
+                                /** @description Must contain {name} */
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                /** @description Must contain {project} */
+                                other: string;
+                                outro: string;
+                            };
+                            textAr: {
+                                statement: string;
+                                /** @description Must contain {name} */
+                                introSelf: string;
+                                /** @description Must contain {name} */
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                /** @description Must contain {project} */
+                                other: string;
+                                outro: string;
+                            };
+                            /** Format: uuid */
+                            editedBy: string | null;
+                            editedByName: {
+                                nameEn: string | null;
+                                nameAr: string | null;
+                            } | null;
+                            /** Format: date-time */
+                            editedAt: string;
+                            /**
+                             * Format: date-time
+                             * @description null on the draft and on v0.1 (in use since the beginning)
+                             */
+                            inUseFrom: string | null;
+                            /** Format: uuid */
+                            approvedBy: string | null;
+                            approvedByName: {
+                                nameEn: string | null;
+                                nameAr: string | null;
+                            } | null;
+                            /**
+                             * Format: date-time
+                             * @description null = nobody approved this text yet
+                             */
+                            approvedAt: string | null;
+                            /** @description The scholar or the fatwa */
+                            reference: string | null;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    WakalahWordingController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    textEn: {
+                        statement: string;
+                        /** @description Must contain {name} */
+                        introSelf: string;
+                        /** @description Must contain {name} */
+                        introGuardian: string;
+                        orphan: string;
+                        rent: string;
+                        school: string;
+                        /** @description Must contain {project} */
+                        other: string;
+                        outro: string;
+                    };
+                    textAr: {
+                        statement: string;
+                        /** @description Must contain {name} */
+                        introSelf: string;
+                        /** @description Must contain {name} */
+                        introGuardian: string;
+                        orphan: string;
+                        rent: string;
+                        school: string;
+                        /** @description Must contain {project} */
+                        other: string;
+                        outro: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The saved draft. The forms keep the version in use until the draft is approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * @description null on the draft
+                         * @example v1.0
+                         */
+                        label: string | null;
+                        textEn: {
+                            statement: string;
+                            /** @description Must contain {name} */
+                            introSelf: string;
+                            /** @description Must contain {name} */
+                            introGuardian: string;
+                            orphan: string;
+                            rent: string;
+                            school: string;
+                            /** @description Must contain {project} */
+                            other: string;
+                            outro: string;
+                        };
+                        textAr: {
+                            statement: string;
+                            /** @description Must contain {name} */
+                            introSelf: string;
+                            /** @description Must contain {name} */
+                            introGuardian: string;
+                            orphan: string;
+                            rent: string;
+                            school: string;
+                            /** @description Must contain {project} */
+                            other: string;
+                            outro: string;
+                        };
+                        /** Format: uuid */
+                        editedBy: string | null;
+                        editedByName: {
+                            nameEn: string | null;
+                            nameAr: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description null on the draft and on v0.1 (in use since the beginning)
+                         */
+                        inUseFrom: string | null;
+                        /** Format: uuid */
+                        approvedBy: string | null;
+                        approvedByName: {
+                            nameEn: string | null;
+                            nameAr: string | null;
+                        } | null;
+                        /**
+                         * Format: date-time
+                         * @description null = nobody approved this text yet
+                         */
+                        approvedAt: string | null;
+                        /** @description The scholar or the fatwa */
+                        reference: string | null;
+                    };
+                };
+            };
+        };
+    };
+    WakalahWordingController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The scholar or the fatwa */
+                    reference: string;
+                    /**
+                     * Format: date-time
+                     * @description editedAt of the draft that was read
+                     */
+                    editedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The version now in use */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /**
+                         * @description null on the draft
+                         * @example v1.0
+                         */
+                        label: string | null;
+                        textEn: {
+                            statement: string;
+                            /** @description Must contain {name} */
+                            introSelf: string;
+                            /** @description Must contain {name} */
+                            introGuardian: string;
+                            orphan: string;
+                            rent: string;
+                            school: string;
+                            /** @description Must contain {project} */
+                            other: string;
+                            outro: string;
+                        };
+                        textAr: {
+                            statement: string;
+                            /** @description Must contain {name} */
+                            introSelf: string;
+                            /** @description Must contain {name} */
+                            introGuardian: string;
+                            orphan: string;
+                            rent: string;
+                            school: string;
+                            /** @description Must contain {project} */
+                            other: string;
+                            outro: string;
+                        };
+                        /** Format: uuid */
+                        editedBy: string | null;
+                        editedByName: {
+                            nameEn: string | null;
+                            nameAr: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        /**
+                         * Format: date-time
+                         * @description null on the draft and on v0.1 (in use since the beginning)
+                         */
+                        inUseFrom: string | null;
+                        /** Format: uuid */
+                        approvedBy: string | null;
+                        approvedByName: {
+                            nameEn: string | null;
+                            nameAr: string | null;
+                        } | null;
+                        /**
+                         * Format: date-time
+                         * @description null = nobody approved this text yet
+                         */
+                        approvedAt: string | null;
+                        /** @description The scholar or the fatwa */
+                        reference: string | null;
+                    };
+                };
+            };
+            /** @description wakalah_no_draft; wakalah_draft_changed (saved again since it was read) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        error: string;
+                        message: string;
                     };
                 };
             };

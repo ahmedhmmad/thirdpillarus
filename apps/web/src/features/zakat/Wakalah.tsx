@@ -7,10 +7,11 @@ import { api } from '../../api/client';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
-import { check, EField, errorKey, errorVars, Problem } from '../beneficiaries/errors';
+import { bodyOf, check, EField, errorKey, errorVars, Problem } from '../beneficiaries/errors';
 import { nameOf, type Member, type WakalahRow } from '../beneficiaries/types';
 import { PillGroup } from '../../ui/PillGroup';
-import { WAKALAH_VERSION } from '../intake/model';
+import { WakalahText } from './WakalahText';
+import { useWakalahWording } from './useWakalahWording';
 import './zakat.css';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -24,20 +25,28 @@ export function oneYearAfter(isoDate: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The authorization text in one language, as it is read aloud: the signer, who it covers, and the chosen scopes. */
-function Wording({ lang, member, guardian, scopes, project }: { lang: 'ar' | 'en'; member: Member; guardian: boolean; scopes: string[]; project: string }) {
+/** The exact text the person accepted, and whether a newer one is in use now. */
+function Accepted({ w }: { w: WakalahRow }) {
   const { t } = useTranslation();
-  const o = { lng: lang };
+  const text = w.acceptedText;
+  const args = { guardian: w.signedAsGuardian, scopes: w.scopes, project: w.otherProject ?? '' };
   return (
-    <div lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-testid={`wording-${lang}`} className="tile zk-wording">
-      <p>{t('zakat.wording.intro', { ...o, name: nameOf(member, lang), guardian: guardian ? 'yes' : 'no' })}</p>
-      {scopes.length === 0 ? (
-        <p>{t('zakat.wording.none', o)}</p>
-      ) : (
-        <ul>{scopes.map((s) => <li key={s}>{t(`zakat.wording.clause.${s}`, { ...o, project: project.trim() || '…' })}</li>)}</ul>
-      )}
-      <p>{t('zakat.wording.outro', o)}</p>
-    </div>
+    <>
+      <details className="zk-accepted" data-testid="wakalah-accepted">
+        <summary>{t('zakat.wakalah.accepted', { version: w.wordingVersion })}</summary>
+        {!text ? <p>{t('zakat.wakalah.acceptedMissing', { version: w.wordingVersion })}</p> : (
+          <WithLanguages langs={['ar', 'en']}>
+            <strong>{t('zakat.wakalah.statementTitle')}</strong>
+            <p className="tile zk-wording" lang="ar" dir="rtl">{text.textAr.statement}</p>
+            <p className="tile zk-wording" lang="en" dir="ltr">{text.textEn.statement}</p>
+            <strong>{t('zakat.wakalah.readTitle')}</strong>
+            <WakalahText lang="ar" text={text.textAr} name={nameOf(w.signedByName, 'ar')} {...args} />
+            <WakalahText lang="en" text={text.textEn} name={nameOf(w.signedByName, 'en')} {...args} />
+          </WithLanguages>
+        )}
+      </details>
+      {w.newerWording && <small data-testid="wakalah-newer">{t('zakat.wakalah.newer', { version: w.newerWording })}</small>}
+    </>
   );
 }
 
@@ -66,13 +75,18 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
   const [reason, setReason] = useState('');
   const [reasonErr, setReasonErr] = useState<string | undefined>();
   const adult = !member.dob || ageOn(member.dob, new Date()) >= 18;
+  const wording = useWakalahWording(canEdit && adult);
+  // After a new wording replaced the one shown, staff confirm they read it to the person before recording.
+  const [readNew, setReadNew] = useState(false);
+  const canRecord = wording.state === 'ready' && (!wording.changed || readNew);
   const pre = `wk-${member.id}`;
   const done = async () => { await qc.invalidateQueries({ queryKey: ['wakalah', member.id] }); onChanged(); };
   const guardian = signing === 'guardian' && minors.length > 0;
 
   const record = async () => {
+    if (!canRecord || !wording.shown?.label) return;
     setFailure(null);
-    const body: Record<string, unknown> = { scopes, consentMethod: method, wordingVersion: WAKALAH_VERSION, onBehalfOf: guardian ? kids : [] };
+    const body: Record<string, unknown> = { scopes, consentMethod: method, wordingVersion: wording.shown.label, onBehalfOf: guardian ? kids : [] };
     if (other.trim()) body.otherProject = other.trim();
     if (w1.trim()) body.witnessName = w1.trim();
     if (w2.trim()) body.witnessName2 = w2.trim();
@@ -89,7 +103,10 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
       await api(`/api/persons/${encodeURIComponent(member.id)}/wakalah`, { method: 'POST', headers: { 'x-country-id': countryId }, json: body });
       setSigning('self'); setScopes([]); setOther(''); setMethod(''); setW1(''); setW2(''); setFrom(''); setValidFor('revoked'); setUntil(''); setKids([]);
       await done();
-    } catch (e) { setFailure(errorKey(e)); }
+    } catch (e) {
+      if (bodyOf(e).error === 'wakalah_wording_changed') { setReadNew(false); wording.replace(); } // the form keeps its entries; the notice beside the text says why
+      else setFailure(errorKey(e));
+    }
   };
   const revoke = async (id: string) => {
     setFailure(null);
@@ -124,6 +141,7 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
             ) : (
               <>{' '}<button type="button" className="danger" onClick={() => { setRevoking(w.id); setReason(''); }}>{t('beneficiaries.wakalah.revoke')}</button></>
             ))}
+            <Accepted w={w} />
           </li>
         ))}
       </ul>
@@ -132,10 +150,12 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
         <form className="zk-form" noValidate aria-label={t('intake.wakalah.record')} onSubmit={(e) => { e.preventDefault(); void record(); }}>
           <fieldset className="zk-top">
             <legend>{t('intake.wakalah.record')}</legend>
-            <p className="zk-version">
-              <span className="badge tone-warn" data-testid="wakalah-version">{t('zakat.wakalah.version', { version: WAKALAH_VERSION })}</span>{' '}
-              <small>{t('zakat.wakalah.draft')}</small>
-            </p>
+            {wording.shown && (
+              <p className="zk-version">
+                <span className={`badge tone-${wording.shown.approvedAt ? 'success' : 'warn'}`} data-testid="wakalah-version">{t('zakat.wakalah.version', { version: wording.shown.label })}</span>{' '}
+                {!wording.shown.approvedAt && <small>{t('zakat.wakalah.notApproved')}</small>}
+              </p>
+            )}
 
             <fieldset className="card zk-sec">
               <legend>{t('zakat.wakalah.signingAs')}</legend>
@@ -185,10 +205,23 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
 
             <section className="card zk-sec">
               <h5>{t('zakat.wakalah.wordingTitle')}</h5>
-              <WithLanguages langs={['ar', 'en']}>
-              <Wording lang="ar" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
-              <Wording lang="en" member={member} guardian={guardian} scopes={WAKALAH_SCOPES.filter((s) => scopes.includes(s))} project={other} />
-              </WithLanguages>
+              {wording.state === 'loading' && <p aria-busy="true">{t('common.loading')}</p>}
+              {wording.state === 'failed' && (
+                <div role="alert" className="notice error">
+                  <p>{t('zakat.wakalah.loadFailed')}</p>
+                  <button type="button" onClick={wording.retry}>{t('intake.formVersion.retry')}</button>
+                </div>
+              )}
+              {wording.state === 'ready' && wording.shown && (
+                <>
+                  {wording.changed && <Notice kind="error">{t('zakat.wakalah.changed', { version: wording.shown.label })}</Notice>}
+                  <WithLanguages langs={['ar', 'en']}>
+                    <WakalahText lang="ar" testId="wording-ar" text={wording.shown.textAr} name={nameOf(member, 'ar')} guardian={guardian} scopes={scopes} project={other} />
+                    <WakalahText lang="en" testId="wording-en" text={wording.shown.textEn} name={nameOf(member, 'en')} guardian={guardian} scopes={scopes} project={other} />
+                  </WithLanguages>
+                  {wording.changed && <label className="zk-scope"><input type="checkbox" checked={readNew} onChange={(e) => setReadNew(e.target.checked)} /> <span>{t('zakat.wakalah.readNew')}</span></label>}
+                </>
+              )}
             </section>
 
             <section className="card zk-sec">
@@ -202,7 +235,7 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
                 </div>
               )}
             </section>
-            <button type="submit" className="primary">{t('beneficiaries.wakalah.record')}</button>
+            <button type="submit" className="primary" disabled={!canRecord}>{t('beneficiaries.wakalah.record')}</button>
           </fieldset>
         </form>
       )}

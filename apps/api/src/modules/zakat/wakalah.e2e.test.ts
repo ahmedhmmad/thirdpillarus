@@ -15,7 +15,7 @@ describe('wakalah authorizations', () => {
   let viewer: Session;
   let egWorker: Session;
   const inGz = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
-  const terms = { scopes: ['orphan', 'school'], consentMethod: 'signature', wordingVersion: 'v1' };
+  const terms = { scopes: ['orphan', 'school'], consentMethod: 'signature', wordingVersion: 'v0.1' };
 
   async function family(kids = 4) {
     const [hh] = await h.admin<{ id: string }>(`insert into households (country_id, status, family_type, intake_source, preferred_language) values ($1,'active','single_mother','staff','ar') returning id`, [gz]);
@@ -49,13 +49,17 @@ describe('wakalah authorizations', () => {
     const f = await family();
     const res = await post(worker, f.mother, { ...terms, onBehalfOf: f.children }).expect(201);
     expect(res.body).toHaveLength(5);
-    expect((await rows(f.mother))[0]).toMatchObject({ signed_by_person_id: f.mother, on_behalf_of_minor: false, scopes: ['orphan', 'school'], wording_version: 'v1' });
+    expect((await rows(f.mother))[0]).toMatchObject({ signed_by_person_id: f.mother, on_behalf_of_minor: false, scopes: ['orphan', 'school'], wording_version: 'v0.1' });
     for (const k of f.children) {
       expect((await rows(k))[0]).toMatchObject({ signed_by_person_id: f.mother, on_behalf_of_minor: true, scopes: ['orphan', 'school'] });
     }
     const list = await inGz(h.get(`/api/persons/${f.mother}/wakalah`, viewer)).expect(200);
     expect(list.body).toHaveLength(1);
     expect(list.body[0]).toMatchObject({ personId: f.mother, active: true, validUntil: null });
+    // The guardian text was read: the mother signed for her children in the same step.
+    expect(list.body[0]).toMatchObject({ signedAsGuardian: true, newerWording: null });
+    const kid = (await inGz(h.get(`/api/persons/${f.children[0]}/wakalah`, viewer)).expect(200)).body[0];
+    expect(kid).toMatchObject({ signedAsGuardian: true, signedByName: list.body[0].signedByName });
   });
 
   it('refuses a minor signer, an adult or a stranger as a covered minor', async () => {

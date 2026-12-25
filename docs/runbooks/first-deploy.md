@@ -49,7 +49,8 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
 - **Sharia review before real money is held.** The seeded `wakalah_scope_uses` mapping (`orphan` covers sponsorship
   stipend, monthly cash, education, food parcel and winter kit; `rent` covers rent; `school` covers education; `other`
   covers other; every payment method allowed, in-kind included) and the wakalah wording text need review by the Sharia
-  reviewer. Changing the mapping is a data migration, not a code change. Hold off on receipts and held spends in
+  reviewer. The reviewer (or a System Admin) approves the text in Zakat settings, Wakalah wording, with the reference; until
+  then v0.1 stays in use and is shown as not yet approved. Changing the mapping is a data migration, not a code change. Hold off on receipts and held spends in
   production until the review is done.
 - **Mark one-off programs.** Existing and new programs are monthly by default. A user with the `programs` permission
   (System Admin) opens Programs and ticks the one-off checkbox on each program that is a one-off (the same call is

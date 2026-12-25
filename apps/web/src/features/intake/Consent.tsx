@@ -1,11 +1,14 @@
 import { useTranslation } from 'react-i18next';
 import { CONSENT_METHODS, STAFF_INTAKE_SMS_WORDING, STAFF_INTAKE_WHATSAPP_WORDING, WAKALAH_SCOPES, type PlannedUnit } from '@bms/shared';
 import { TextInput } from '../../ui/inputs';
-import { emptyWakalah, PRIVACY_VERSION, WAKALAH_VERSION, type FormPatch, type IntakeForm, type WakalahForm } from './model';
+import { emptyWakalah, PRIVACY_VERSION, type FormPatch, type IntakeForm, type WakalahForm } from './model';
+import type { PinnedWording } from '../zakat/useWakalahWording';
 import { Err, EField } from './PersonFields';
 
 interface Props {
   form: IntakeForm;
+  /** The wakalah wording in use, as the server gives it. */
+  wording: PinnedWording;
   units: PlannedUnit[];
   /** Display name of a person on the form. */
   labelOf: (key: string) => string;
@@ -92,15 +95,24 @@ function MessagingBoxes({ k, form, onChange }: { k: string; form: IntakeForm; on
 }
 
 /** Section "Consent and wakalah": the wording, the privacy notice, one consent per person (by family unit) and each person's wakalah terms. */
-export function Consent({ form, units, labelOf, indexOf, isMinor, hasPhone, errors, onChange }: Props) {
-  const { t } = useTranslation();
+export function Consent({ form, wording, units, labelOf, indexOf, isMinor, hasPhone, errors, onChange }: Props) {
+  const { t, i18n } = useTranslation();
+  const shown = wording.state === 'ready' ? wording.shown : null;
   const toggle = (key: string, agreed: boolean) => onChange((f) => ({ unticked: agreed ? f.unticked.filter((k) => k !== key) : [...f.unticked.filter((k) => k !== key), key] }));
   return (
     <>
       <div className="tile in-terms">
-        <p>{t('intake.consent.wakalahText')}</p>
+        {wording.state === 'loading' && <p aria-busy="true">{t('common.loading')}</p>}
+        {wording.state === 'failed' && (
+          <div role="alert" className="notice error" data-testid="wakalah-wording-failed">
+            <p>{t('intake.consent.wakalahFailed')}</p>
+            <button type="button" onClick={wording.retry}>{t('intake.formVersion.retry')}</button>
+          </div>
+        )}
+        {shown && wording.changed && <p className="tile tone-warn" data-testid="wakalah-wording-new">{t('intake.consent.wakalahNew', { version: shown.label })}</p>}
+        {shown && <p data-testid="wakalah-wording">{(i18n.language === 'ar' ? shown.textAr : shown.textEn).statement}</p>}
         <label className="in-check">
-          <input type="checkbox" checked={form.wakalahAck} {...bad(errors['consent.wakalahAcknowledged'], 'wakalah-ack-err')} onChange={(e) => onChange({ wakalahAck: e.target.checked })} /> <span>{t('intake.consent.wakalahAck', { version: WAKALAH_VERSION })}</span>
+          <input type="checkbox" checked={form.wakalahAck} disabled={!shown} {...bad(errors['consent.wakalahAcknowledged'], 'wakalah-ack-err')} onChange={(e) => onChange({ wakalahAck: e.target.checked })} /> <span>{t('intake.consent.wakalahAck', { version: shown?.label ?? '…' })}</span>
         </label>
         <Err id="wakalah-ack-err" k={errors['consent.wakalahAcknowledged']} />
         <p className="label">{t('intake.consent.privacyTitle')}</p>

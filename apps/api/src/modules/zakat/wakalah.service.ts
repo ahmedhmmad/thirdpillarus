@@ -1,10 +1,11 @@
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
-import { Money, type CurrencyCode, type RecordWakalahInput, type WakalahScope, type WakalahTerms } from '@bms/shared';
+import { Money, type CurrencyCode, type RecordWakalahInput, type NamePair, type WakalahScope, type WakalahTerms, type WakalahText } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { waitingHandovers } from '../money/ledger.service';
 import { HeldHandoversWaiting } from '../money/money.errors';
+import { requireWordingInUse, wordingInUse } from './wakalah-wording.service';
 
 export interface WakalahRow {
   id: string;
@@ -24,6 +25,18 @@ export interface WakalahRow {
   revokedBy: string | null;
   revokeReason: string | null;
   createdAt: string;
+}
+/** A row with what the person's wakalah view shows beside it. */
+export interface WakalahView extends WakalahRow {
+  active: boolean;
+  /** Who signed: the person, or their guardian. */
+  signedByName: NamePair;
+  /** The signer signed for minor children too, so the guardian text was read. */
+  signedAsGuardian: boolean;
+  /** The text of `wordingVersion`; null for a label from before the wordings were kept, also when a later version got the same label. */
+  acceptedText: { textEn: WakalahText; textAr: WakalahText } | null;
+  /** The label in use now, when it is not the one accepted. The wakalah stays valid. */
+  newerWording: string | null;
 }
 type DbRow = {
   id: string; person_id: string; signed_by_person_id: string; on_behalf_of_minor: boolean; scopes: WakalahScope[]; other_project: string | null; wording_version: string;
@@ -118,6 +131,7 @@ export class WakalahService {
   /** POST /persons/:id/wakalah: the person's own row, plus one row per covered minor signed by this person as guardian. */
   async recordFor(ctx: RequestCtx, countryId: string, personId: string, input: RecordWakalahInput): Promise<WakalahRow[]> {
     return withTx(ctx, async (tx) => {
+      await requireWordingInUse(tx, input.wordingVersion);
       const p = await sql<{ id: string; household_id: string; role_in_household: string; is_minor: boolean }>`
         select id, household_id, role_in_household, (dob is not null and dob > current_date - interval '18 years') as is_minor
         from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid for share`.execute(tx);
@@ -204,13 +218,26 @@ export class WakalahService {
   }
 
   /** Every row of the person, newest first, with whether each is in force today. */
-  async list(ctx: RequestCtx, countryId: string, personId: string): Promise<Array<WakalahRow & { active: boolean }>> {
+  async list(ctx: RequestCtx, countryId: string, personId: string): Promise<WakalahView[]> {
     return withTx(ctx, async (tx) => {
       const p = await sql`select 1 from persons where id = ${personId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
       if (!p.rows[0]) throw new NotFoundException('person not found');
-      const r = await sql<DbRow & { active: boolean }>`
-        select ${COLS}, ${activeOn(day(new Date()))} as active from wakalah_authorizations where person_id = ${personId}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
-      return r.rows.map((row) => ({ ...toRow(row), active: row.active }));
+      const current = (await wordingInUse(tx)).label!;
+      // Rows recorded together share created_at (one transaction): a minor's row beside the signer's own means the guardian text was read.
+      const r = await sql<DbRow & { active: boolean; signed_by_name: NamePair; as_guardian: boolean; accepted: WakalahView['acceptedText'] }>`
+        select ${COLS}, ${activeOn(day(new Date()))} as active,
+          (select json_build_object('nameEn', s.name_en, 'nameAr', s.name_ar) from persons s where s.id = w.signed_by_person_id) as signed_by_name,
+          w.on_behalf_of_minor or exists (
+            select 1 from persons me join persons kid on kid.household_id = me.household_id and kid.country_id = me.country_id
+              join wakalah_authorizations g on g.person_id = kid.id and g.country_id = kid.country_id
+            where me.id = w.person_id and g.signed_by_person_id = w.person_id and g.on_behalf_of_minor and g.created_at = w.created_at) as as_guardian,
+          (select json_build_object('textEn', t.text_en, 'textAr', t.text_ar) from wakalah_wordings t
+            where t.label = w.wording_version and t.in_use_from <= w.created_at) as accepted
+        from wakalah_authorizations w where person_id = ${personId}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
+      return r.rows.map((row) => ({
+        ...toRow(row), active: row.active, signedByName: row.signed_by_name, signedAsGuardian: row.as_guardian, acceptedText: row.accepted,
+        newerWording: row.wording_version === current ? null : current,
+      }));
     });
   }
 }

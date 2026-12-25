@@ -1959,7 +1959,44 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "The recorded rows: the person first, then each covered minor"
+          },
+          "409": {
+            "description": "wakalah_wording_changed (params.current, params.sent): wordingVersion is not the version in use. GET /api/wakalah/wording returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "params": {
+                      "type": "object",
+                      "required": [
+                        "current",
+                        "sent"
+                      ],
+                      "properties": {
+                        "current": {
+                          "type": "string"
+                        },
+                        "sent": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -2069,6 +2106,1307 @@
                       "enum": [
                         "ledger_payout_revoke"
                       ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wakalah/wording": {
+      "get": {
+        "operationId": "WakalahWordingController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The version in use: the forms show it and send its label as wordingVersion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "label",
+                    "textEn",
+                    "textAr",
+                    "editedBy",
+                    "editedByName",
+                    "editedAt",
+                    "inUseFrom",
+                    "approvedBy",
+                    "approvedByName",
+                    "approvedAt",
+                    "reference"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "label": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "v1.0",
+                      "description": "null on the draft"
+                    },
+                    "textEn": {
+                      "type": "object",
+                      "required": [
+                        "statement",
+                        "introSelf",
+                        "introGuardian",
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other",
+                        "outro"
+                      ],
+                      "properties": {
+                        "statement": {
+                          "type": "string"
+                        },
+                        "introSelf": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "introGuardian": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "orphan": {
+                          "type": "string"
+                        },
+                        "rent": {
+                          "type": "string"
+                        },
+                        "school": {
+                          "type": "string"
+                        },
+                        "other": {
+                          "type": "string",
+                          "description": "Must contain {project}"
+                        },
+                        "outro": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "textAr": {
+                      "type": "object",
+                      "required": [
+                        "statement",
+                        "introSelf",
+                        "introGuardian",
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other",
+                        "outro"
+                      ],
+                      "properties": {
+                        "statement": {
+                          "type": "string"
+                        },
+                        "introSelf": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "introGuardian": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "orphan": {
+                          "type": "string"
+                        },
+                        "rent": {
+                          "type": "string"
+                        },
+                        "school": {
+                          "type": "string"
+                        },
+                        "other": {
+                          "type": "string",
+                          "description": "Must contain {project}"
+                        },
+                        "outro": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "editedBy": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "editedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "nameEn",
+                        "nameAr"
+                      ],
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "editedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "inUseFrom": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "null on the draft and on v0.1 (in use since the beginning)"
+                    },
+                    "approvedBy": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "approvedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "nameEn",
+                        "nameAr"
+                      ],
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "approvedAt": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "null = nobody approved this text yet"
+                    },
+                    "reference": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The scholar or the fatwa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wakalah/wording/versions": {
+      "get": {
+        "operationId": "WakalahWordingController_versions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The version in use, the draft (null when there is none) and every version that is or was in use, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "current",
+                    "draft",
+                    "versions"
+                  ],
+                  "properties": {
+                    "current": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "label",
+                        "textEn",
+                        "textAr",
+                        "editedBy",
+                        "editedByName",
+                        "editedAt",
+                        "inUseFrom",
+                        "approvedBy",
+                        "approvedByName",
+                        "approvedAt",
+                        "reference"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "label": {
+                          "type": "string",
+                          "nullable": true,
+                          "example": "v1.0",
+                          "description": "null on the draft"
+                        },
+                        "textEn": {
+                          "type": "object",
+                          "required": [
+                            "statement",
+                            "introSelf",
+                            "introGuardian",
+                            "orphan",
+                            "rent",
+                            "school",
+                            "other",
+                            "outro"
+                          ],
+                          "properties": {
+                            "statement": {
+                              "type": "string"
+                            },
+                            "introSelf": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "introGuardian": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "orphan": {
+                              "type": "string"
+                            },
+                            "rent": {
+                              "type": "string"
+                            },
+                            "school": {
+                              "type": "string"
+                            },
+                            "other": {
+                              "type": "string",
+                              "description": "Must contain {project}"
+                            },
+                            "outro": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "textAr": {
+                          "type": "object",
+                          "required": [
+                            "statement",
+                            "introSelf",
+                            "introGuardian",
+                            "orphan",
+                            "rent",
+                            "school",
+                            "other",
+                            "outro"
+                          ],
+                          "properties": {
+                            "statement": {
+                              "type": "string"
+                            },
+                            "introSelf": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "introGuardian": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "orphan": {
+                              "type": "string"
+                            },
+                            "rent": {
+                              "type": "string"
+                            },
+                            "school": {
+                              "type": "string"
+                            },
+                            "other": {
+                              "type": "string",
+                              "description": "Must contain {project}"
+                            },
+                            "outro": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "editedBy": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "uuid"
+                        },
+                        "editedByName": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "nameEn",
+                            "nameAr"
+                          ],
+                          "properties": {
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "editedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "inUseFrom": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time",
+                          "description": "null on the draft and on v0.1 (in use since the beginning)"
+                        },
+                        "approvedBy": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "uuid"
+                        },
+                        "approvedByName": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "nameEn",
+                            "nameAr"
+                          ],
+                          "properties": {
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "approvedAt": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time",
+                          "description": "null = nobody approved this text yet"
+                        },
+                        "reference": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The scholar or the fatwa"
+                        }
+                      }
+                    },
+                    "draft": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "label",
+                        "textEn",
+                        "textAr",
+                        "editedBy",
+                        "editedByName",
+                        "editedAt",
+                        "inUseFrom",
+                        "approvedBy",
+                        "approvedByName",
+                        "approvedAt",
+                        "reference"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "label": {
+                          "type": "string",
+                          "nullable": true,
+                          "example": "v1.0",
+                          "description": "null on the draft"
+                        },
+                        "textEn": {
+                          "type": "object",
+                          "required": [
+                            "statement",
+                            "introSelf",
+                            "introGuardian",
+                            "orphan",
+                            "rent",
+                            "school",
+                            "other",
+                            "outro"
+                          ],
+                          "properties": {
+                            "statement": {
+                              "type": "string"
+                            },
+                            "introSelf": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "introGuardian": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "orphan": {
+                              "type": "string"
+                            },
+                            "rent": {
+                              "type": "string"
+                            },
+                            "school": {
+                              "type": "string"
+                            },
+                            "other": {
+                              "type": "string",
+                              "description": "Must contain {project}"
+                            },
+                            "outro": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "textAr": {
+                          "type": "object",
+                          "required": [
+                            "statement",
+                            "introSelf",
+                            "introGuardian",
+                            "orphan",
+                            "rent",
+                            "school",
+                            "other",
+                            "outro"
+                          ],
+                          "properties": {
+                            "statement": {
+                              "type": "string"
+                            },
+                            "introSelf": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "introGuardian": {
+                              "type": "string",
+                              "description": "Must contain {name}"
+                            },
+                            "orphan": {
+                              "type": "string"
+                            },
+                            "rent": {
+                              "type": "string"
+                            },
+                            "school": {
+                              "type": "string"
+                            },
+                            "other": {
+                              "type": "string",
+                              "description": "Must contain {project}"
+                            },
+                            "outro": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "editedBy": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "uuid"
+                        },
+                        "editedByName": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "nameEn",
+                            "nameAr"
+                          ],
+                          "properties": {
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "editedAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "inUseFrom": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time",
+                          "description": "null on the draft and on v0.1 (in use since the beginning)"
+                        },
+                        "approvedBy": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "uuid"
+                        },
+                        "approvedByName": {
+                          "type": "object",
+                          "nullable": true,
+                          "required": [
+                            "nameEn",
+                            "nameAr"
+                          ],
+                          "properties": {
+                            "nameEn": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nameAr": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        },
+                        "approvedAt": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "date-time",
+                          "description": "null = nobody approved this text yet"
+                        },
+                        "reference": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The scholar or the fatwa"
+                        }
+                      },
+                      "nullable": true
+                    },
+                    "versions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "label",
+                          "textEn",
+                          "textAr",
+                          "editedBy",
+                          "editedByName",
+                          "editedAt",
+                          "inUseFrom",
+                          "approvedBy",
+                          "approvedByName",
+                          "approvedAt",
+                          "reference"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "label": {
+                            "type": "string",
+                            "nullable": true,
+                            "example": "v1.0",
+                            "description": "null on the draft"
+                          },
+                          "textEn": {
+                            "type": "object",
+                            "required": [
+                              "statement",
+                              "introSelf",
+                              "introGuardian",
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other",
+                              "outro"
+                            ],
+                            "properties": {
+                              "statement": {
+                                "type": "string"
+                              },
+                              "introSelf": {
+                                "type": "string",
+                                "description": "Must contain {name}"
+                              },
+                              "introGuardian": {
+                                "type": "string",
+                                "description": "Must contain {name}"
+                              },
+                              "orphan": {
+                                "type": "string"
+                              },
+                              "rent": {
+                                "type": "string"
+                              },
+                              "school": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string",
+                                "description": "Must contain {project}"
+                              },
+                              "outro": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "textAr": {
+                            "type": "object",
+                            "required": [
+                              "statement",
+                              "introSelf",
+                              "introGuardian",
+                              "orphan",
+                              "rent",
+                              "school",
+                              "other",
+                              "outro"
+                            ],
+                            "properties": {
+                              "statement": {
+                                "type": "string"
+                              },
+                              "introSelf": {
+                                "type": "string",
+                                "description": "Must contain {name}"
+                              },
+                              "introGuardian": {
+                                "type": "string",
+                                "description": "Must contain {name}"
+                              },
+                              "orphan": {
+                                "type": "string"
+                              },
+                              "rent": {
+                                "type": "string"
+                              },
+                              "school": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string",
+                                "description": "Must contain {project}"
+                              },
+                              "outro": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "editedBy": {
+                            "type": "string",
+                            "nullable": true,
+                            "format": "uuid"
+                          },
+                          "editedByName": {
+                            "type": "object",
+                            "nullable": true,
+                            "required": [
+                              "nameEn",
+                              "nameAr"
+                            ],
+                            "properties": {
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "editedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "inUseFrom": {
+                            "type": "string",
+                            "nullable": true,
+                            "format": "date-time",
+                            "description": "null on the draft and on v0.1 (in use since the beginning)"
+                          },
+                          "approvedBy": {
+                            "type": "string",
+                            "nullable": true,
+                            "format": "uuid"
+                          },
+                          "approvedByName": {
+                            "type": "object",
+                            "nullable": true,
+                            "required": [
+                              "nameEn",
+                              "nameAr"
+                            ],
+                            "properties": {
+                              "nameEn": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                              }
+                            }
+                          },
+                          "approvedAt": {
+                            "type": "string",
+                            "nullable": true,
+                            "format": "date-time",
+                            "description": "null = nobody approved this text yet"
+                          },
+                          "reference": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The scholar or the fatwa"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wakalah/wording/draft": {
+      "put": {
+        "operationId": "WakalahWordingController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "textEn",
+                  "textAr"
+                ],
+                "properties": {
+                  "textEn": {
+                    "type": "object",
+                    "required": [
+                      "statement",
+                      "introSelf",
+                      "introGuardian",
+                      "orphan",
+                      "rent",
+                      "school",
+                      "other",
+                      "outro"
+                    ],
+                    "properties": {
+                      "statement": {
+                        "type": "string"
+                      },
+                      "introSelf": {
+                        "type": "string",
+                        "description": "Must contain {name}"
+                      },
+                      "introGuardian": {
+                        "type": "string",
+                        "description": "Must contain {name}"
+                      },
+                      "orphan": {
+                        "type": "string"
+                      },
+                      "rent": {
+                        "type": "string"
+                      },
+                      "school": {
+                        "type": "string"
+                      },
+                      "other": {
+                        "type": "string",
+                        "description": "Must contain {project}"
+                      },
+                      "outro": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "textAr": {
+                    "type": "object",
+                    "required": [
+                      "statement",
+                      "introSelf",
+                      "introGuardian",
+                      "orphan",
+                      "rent",
+                      "school",
+                      "other",
+                      "outro"
+                    ],
+                    "properties": {
+                      "statement": {
+                        "type": "string"
+                      },
+                      "introSelf": {
+                        "type": "string",
+                        "description": "Must contain {name}"
+                      },
+                      "introGuardian": {
+                        "type": "string",
+                        "description": "Must contain {name}"
+                      },
+                      "orphan": {
+                        "type": "string"
+                      },
+                      "rent": {
+                        "type": "string"
+                      },
+                      "school": {
+                        "type": "string"
+                      },
+                      "other": {
+                        "type": "string",
+                        "description": "Must contain {project}"
+                      },
+                      "outro": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved draft. The forms keep the version in use until the draft is approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "label",
+                    "textEn",
+                    "textAr",
+                    "editedBy",
+                    "editedByName",
+                    "editedAt",
+                    "inUseFrom",
+                    "approvedBy",
+                    "approvedByName",
+                    "approvedAt",
+                    "reference"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "label": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "v1.0",
+                      "description": "null on the draft"
+                    },
+                    "textEn": {
+                      "type": "object",
+                      "required": [
+                        "statement",
+                        "introSelf",
+                        "introGuardian",
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other",
+                        "outro"
+                      ],
+                      "properties": {
+                        "statement": {
+                          "type": "string"
+                        },
+                        "introSelf": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "introGuardian": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "orphan": {
+                          "type": "string"
+                        },
+                        "rent": {
+                          "type": "string"
+                        },
+                        "school": {
+                          "type": "string"
+                        },
+                        "other": {
+                          "type": "string",
+                          "description": "Must contain {project}"
+                        },
+                        "outro": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "textAr": {
+                      "type": "object",
+                      "required": [
+                        "statement",
+                        "introSelf",
+                        "introGuardian",
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other",
+                        "outro"
+                      ],
+                      "properties": {
+                        "statement": {
+                          "type": "string"
+                        },
+                        "introSelf": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "introGuardian": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "orphan": {
+                          "type": "string"
+                        },
+                        "rent": {
+                          "type": "string"
+                        },
+                        "school": {
+                          "type": "string"
+                        },
+                        "other": {
+                          "type": "string",
+                          "description": "Must contain {project}"
+                        },
+                        "outro": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "editedBy": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "editedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "nameEn",
+                        "nameAr"
+                      ],
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "editedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "inUseFrom": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "null on the draft and on v0.1 (in use since the beginning)"
+                    },
+                    "approvedBy": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "approvedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "nameEn",
+                        "nameAr"
+                      ],
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "approvedAt": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "null = nobody approved this text yet"
+                    },
+                    "reference": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The scholar or the fatwa"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/wakalah/wording/approve": {
+      "post": {
+        "operationId": "WakalahWordingController_approve",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reference",
+                  "editedAt"
+                ],
+                "properties": {
+                  "reference": {
+                    "type": "string",
+                    "description": "The scholar or the fatwa"
+                  },
+                  "editedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "editedAt of the draft that was read"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The version now in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "label",
+                    "textEn",
+                    "textAr",
+                    "editedBy",
+                    "editedByName",
+                    "editedAt",
+                    "inUseFrom",
+                    "approvedBy",
+                    "approvedByName",
+                    "approvedAt",
+                    "reference"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "label": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "v1.0",
+                      "description": "null on the draft"
+                    },
+                    "textEn": {
+                      "type": "object",
+                      "required": [
+                        "statement",
+                        "introSelf",
+                        "introGuardian",
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other",
+                        "outro"
+                      ],
+                      "properties": {
+                        "statement": {
+                          "type": "string"
+                        },
+                        "introSelf": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "introGuardian": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "orphan": {
+                          "type": "string"
+                        },
+                        "rent": {
+                          "type": "string"
+                        },
+                        "school": {
+                          "type": "string"
+                        },
+                        "other": {
+                          "type": "string",
+                          "description": "Must contain {project}"
+                        },
+                        "outro": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "textAr": {
+                      "type": "object",
+                      "required": [
+                        "statement",
+                        "introSelf",
+                        "introGuardian",
+                        "orphan",
+                        "rent",
+                        "school",
+                        "other",
+                        "outro"
+                      ],
+                      "properties": {
+                        "statement": {
+                          "type": "string"
+                        },
+                        "introSelf": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "introGuardian": {
+                          "type": "string",
+                          "description": "Must contain {name}"
+                        },
+                        "orphan": {
+                          "type": "string"
+                        },
+                        "rent": {
+                          "type": "string"
+                        },
+                        "school": {
+                          "type": "string"
+                        },
+                        "other": {
+                          "type": "string",
+                          "description": "Must contain {project}"
+                        },
+                        "outro": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "editedBy": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "editedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "nameEn",
+                        "nameAr"
+                      ],
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "editedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "inUseFrom": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "null on the draft and on v0.1 (in use since the beginning)"
+                    },
+                    "approvedBy": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "uuid"
+                    },
+                    "approvedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "required": [
+                        "nameEn",
+                        "nameAr"
+                      ],
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "approvedAt": {
+                      "type": "string",
+                      "nullable": true,
+                      "format": "date-time",
+                      "description": "null = nobody approved this text yet"
+                    },
+                    "reference": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The scholar or the fatwa"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "wakalah_no_draft; wakalah_draft_changed (saved again since it was read)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
                     }
                   }
                 }

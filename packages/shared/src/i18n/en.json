@@ -863,7 +863,8 @@
       "label": "Case worker notes"
     },
     "consent": {
-      "wakalahText": "I appoint Third Pillar as my authorized agent (wakil) to take possession (qabd) of zakat funds on my behalf and on behalf of the minor children under my guardianship, across any eligible assistance programs. On receipt, ownership (tamlik) passes to me and my children. I authorize Third Pillar, as my agent, to hold these funds in trust (amanah) and spend them on my behalf on living, medical, housing and education needs, and I may ask for my unspent funds at any time.",
+      "wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to the person, then tick the box again.",
+      "wakalahFailed": "The wakalah text could not be loaded, so the form cannot be sent yet. Your answers are kept: retry.",
       "wakalahAck": "I have read the wakalah and agree to it (wording {version})",
       "privacyTitle": "How we use your information",
       "privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
@@ -935,7 +936,8 @@
       "draftNotFound": "The draft was not found. Reload the page.",
       "invalidDocumentType": "A document type is not valid.",
       "formVersionUnknown": "This form changed after the page was opened: the version it was filled in with does not exist for this location. Reload the page, check the answers, then submit again.",
-      "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again."
+      "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again.",
+      "wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to the person, tick it again, then submit."
     },
     "err": {
       "evacuatedRequired": "Answer Yes or No: was this person medically evacuated? Tags and program rules need the answer for every person with medical needs.",
@@ -1416,21 +1418,68 @@
       "twelve": "12 months, renewable",
       "untilDate": "Until a date",
       "version": "Wording {version}",
-      "draft": "Draft wording: the sharia reviewer must approve it before it is final.",
+      "notApproved": "Not yet approved by a reviewer. It stays in use until the first approval.",
+      "loadFailed": "The wakalah text could not be loaded, so a wakalah cannot be recorded yet. Your entries are kept: retry.",
+      "changed": "A new wakalah text ({version}) was approved while this form was open, so nothing was recorded. Your entries are kept: read the new text to the person, confirm below, then record.",
+      "readNew": "I read the new text to the person and they agree",
+      "accepted": "Text accepted: {version}",
+      "acceptedMissing": "The text of version {version} is not kept in the system.",
+      "newer": "A newer text ({version}) is in use. This wakalah stays valid.",
+      "statementTitle": "Statement on the registration form",
+      "readTitle": "Text of the wakalah form",
       "wordingTitle": "Authorization text (read aloud to the person)",
       "unlocks": "Scopes",
       "consentTitle": "Consent"
     },
     "wording": {
-      "intro": "I, {name}, {guardian, select, yes {for myself and as guardian of my minor children named above} other {for myself}}, appoint Third Pillar as my agent (wakil) to receive zakat given to me{guardian, select, yes { and to my minor children} other {}}. Its receipt counts as {guardian, select, yes {our receipt} other {my receipt}}, and the money becomes {guardian, select, yes {our property} other {my property}}. I authorize Third Pillar to hold this money in trust (amanah) and spend it on my behalf on:",
-      "clause": {
-        "orphan": "a monthly sponsorship stipend for my children",
-        "rent": "rent paid directly to my landlord",
-        "school": "school fees and supplies for my children",
-        "other": "the project named in my file: {project}"
-      },
       "none": "[no purposes selected]",
-      "outro": "I may cancel this authorization at any time and receive any balance held for me."
+      "tabs": "Zakat settings sections",
+      "tabRules": "Zakat rules",
+      "tab": "Wakalah wording",
+      "help": "This is the text a person accepts when they appoint Third Pillar as their agent (wakil). It is the same in every country. A change starts as a draft; the forms keep the text in use until the draft is approved. Wakalahs already given stay valid with the text the person accepted.",
+      "inUse": "Wording in use",
+      "notApproved": "Not yet approved by a reviewer",
+      "neverApproved": "Was used without an approval",
+      "approved": "Approved",
+      "since": "In use since",
+      "sinceStart": "the start of the system",
+      "approvedBy": "Approved by",
+      "approvedOn": "Approved on",
+      "reference": "Reference",
+      "editedBy": "Written by",
+      "nobody": "Nobody",
+      "draftTitle": "Edit the wording",
+      "noDraft": "There is no draft yet. The fields show the wording in use: change them, or save them as they are to approve this text.",
+      "draftSaved": "Draft saved by {name}, {date}. The forms do not use it yet.",
+      "both": "Both languages are required. Keep the parts in braces: the forms put the person's name in {name} and the project in {project}.",
+      "langEn": "English",
+      "langAr": "Arabic",
+      "save": "Save draft",
+      "saved": "Draft saved. The forms keep the wording in use until it is approved.",
+      "approveTitle": "Approve the draft",
+      "approveHelp": "Approval puts the draft in use for every new wakalah, in every country, from this moment. An approved version cannot be changed or deleted. A Sharia Reviewer or a System Admin approves.",
+      "approve": "Approve",
+      "saveFirst": "Save the draft first, then approve it.",
+      "approvedOk": "Approved. {version} is now the wording in use.",
+      "history": "All versions",
+      "err": {
+        "noDraft": "There is no saved draft to approve. Save the text first, then approve it.",
+        "draftChanged": "Somebody saved the draft again after you opened it. The new text is shown now: read it, then approve it.",
+        "required": "Fill in this part.",
+        "placeholder": "Keep {mark} in this part: the forms replace it.",
+        "stray": "Take {mark} out of this part: the forms do not replace it here, so the person would see it as it is.",
+        "long": "This part is too long: 5000 characters at most."
+      },
+      "f": {
+        "statement": "Statement on the registration form",
+        "introSelf": "Opening, signing for themselves",
+        "introGuardian": "Opening, signing for their minor children too",
+        "orphan": "Purpose: orphan sponsorship",
+        "rent": "Purpose: rent and housing",
+        "school": "Purpose: school and education",
+        "other": "Purpose: another project",
+        "outro": "Closing"
+      }
     }
   },
   "review": {

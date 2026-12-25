@@ -99,7 +99,6 @@ export interface IntakeForm {
 }
 
 export const PRIVACY_VERSION = 'v1.0';
-export const WAKALAH_VERSION = 'v0.1';
 
 let counter = 0;
 export const newKey = (prefix: string): string => `${prefix}${(counter += 1)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -187,6 +186,8 @@ export interface PayloadContext {
   includeMedical: boolean;
   /** For autosave: leave out an ID that is not yet valid (the server answers 422 for it). Submit validation keeps it out too. */
   withIds: boolean;
+  /** The wakalah wording the form shows (its label, from the server). Left out while it is not loaded; a submit needs it. */
+  wakalahVersion?: string | undefined;
 }
 
 /** The father's Sayyid answer a child inherits (hanafi: lineage follows the father). */
@@ -275,7 +276,7 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
     preferredLanguage: f.preferredLanguage,
     consent: {
       privacyNoticeVersion: PRIVACY_VERSION,
-      wakalahWordingVersion: WAKALAH_VERSION,
+      ...(ctx.wakalahVersion ? { wakalahWordingVersion: ctx.wakalahVersion } : {}),
       wakalahAcknowledged: f.wakalahAck,
       privacyAcknowledged: f.privacyAck,
       perPerson: allPeople(f).map((p) => {
