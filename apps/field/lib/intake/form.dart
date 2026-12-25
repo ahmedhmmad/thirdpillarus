@@ -294,6 +294,7 @@ class IntakeWakalah {
     this.witnessName = '',
     this.witnessName2 = '',
     this.validUntil = '',
+    this.signer = '',
   }) : scopes = scopes ?? [];
   factory IntakeWakalah.fromJson(Json j) => IntakeWakalah(
     on: _flag(j, 'on'),
@@ -303,6 +304,7 @@ class IntakeWakalah {
     witnessName: _text(j, 'witnessName'),
     witnessName2: _text(j, 'witnessName2'),
     validUntil: _text(j, 'validUntil'),
+    signer: _text(j, 'signer'),
   );
 
   bool on;
@@ -313,6 +315,9 @@ class IntakeWakalah {
   String witnessName2;
   String validUntil;
 
+  /// The key of the person who gave it. It stays on the phone: when somebody else has to sign for this person, it counts no more.
+  String signer;
+
   Json toJson() => {
     'on': on,
     'scopes': scopes,
@@ -321,6 +326,7 @@ class IntakeWakalah {
     'witnessName': witnessName,
     'witnessName2': witnessName2,
     'validUntil': validUntil,
+    if (signer.isNotEmpty) 'signer': signer,
   };
 }
 

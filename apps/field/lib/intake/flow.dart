@@ -41,8 +41,14 @@ enum IntakeNotice {
   /// The people in [IntakeFlow.takeNotices] sign again: what they agreed to has changed.
   signatureCleared,
 
+  /// The people in [IntakeFlow.takeNotices] agree again: the words said in front of witnesses were those of another signer.
+  verbalCleared,
+
   /// The wakalah text changed: every consent is taken again.
   textChanged,
+
+  /// The privacy notice or the text about messages did.
+  otherTextChanged,
 
   /// It changed, and this phone does not have the new one yet.
   newTextNeeded,
@@ -128,7 +134,9 @@ class IntakeFlow extends ChangeNotifier {
   bool saveFailed = false;
 
   bool _dirty = false;
-  bool _consentGiven = false;
+
+  /// The form whose texts were on the screen when somebody agreed to them, until that is saved. A newer one may arrive meanwhile.
+  IntakeKit? _agreedOn;
   bool _disposed = false;
   Timer? _timer;
   Future<void> _last = Future.value();
@@ -292,12 +300,22 @@ class IntakeFlow extends ChangeNotifier {
       _changed();
       return false;
     }
-    if (_otherText) {
-      await _retake(IntakeNotice.textChanged);
+    if (versions case final given? when !mapEquals(given, kit.versions)) {
+      await _retake(_changeFrom(given));
       return false;
     }
-    _consentGiven = true;
-    edit(change);
+    _agreedOn = kit;
+    edit((f) {
+      change(f);
+      final signers = signerOf;
+      for (final MapEntry(:key, value: w) in f.wakalah.entries) {
+        if (!w.on) {
+          w.signer = '';
+        } else if (w.signer.isEmpty) {
+          w.signer = signers[key] ?? '';
+        }
+      }
+    });
     if (!typed) await checkSignatures();
     return true;
   }
@@ -312,21 +330,27 @@ class IntakeFlow extends ChangeNotifier {
   }
 
   Future<void> _save() async {
-    if ((!_dirty && !_consentGiven) || finished || gone) return;
+    if ((!_dirty && _agreedOn == null) || finished || gone) return;
     _timer?.cancel();
     final hadMedical = form.medical.isNotEmpty;
-    final consented = _consentGiven;
-    _dirty = _consentGiven = false;
+    final agreedOn = _agreedOn;
+    _agreedOn = null;
+    _dirty = false;
     try {
       if (!await services.intakeDrafts.save(id, form, step: page)) {
         gone = true;
         return;
       }
+      // The files of whoever was taken off the form are gone with them.
+      files = [
+        for (final f in files)
+          if (personOf(f.personKey) != null) f,
+      ];
       if (hadMedical && form.medical.isEmpty) await _medicalNotice();
-      if (consented) {
-        await services.intakeDrafts.consented(id, kit);
+      if (agreedOn != null) {
+        await services.intakeDrafts.consented(id, agreedOn);
         signedAt = services.clock();
-        versions = kit.versions;
+        versions = agreedOn.versions;
       }
       saveFailed = false;
     } on IntakeKitTooOld {
@@ -338,7 +362,7 @@ class IntakeFlow extends ChangeNotifier {
     } on Object {
       // Storage is full, or the database cannot be written: everything stays on the screen and is tried again.
       _dirty = true;
-      _consentGiven = consented;
+      _agreedOn ??= agreedOn;
       saveFailed = true;
     } finally {
       _changed();
@@ -353,14 +377,29 @@ class IntakeFlow extends ChangeNotifier {
 
   // ---- photos and signatures
 
-  /// Keeps a signature: the picture and its strokes. False: consent cannot be taken now (see [consent]).
+  /// Keeps a signature: the picture and its strokes. False: consent cannot be taken now (see [consent]), or what [signer] signed was
+  /// replaced meanwhile and they were asked to agree again.
   Future<bool> sign(String signer, Uint8List png, Uint8List strokes) async {
+    const kind = 'consent_signature';
+    if (!_awaits(signer, kind)) return false;
     if (!await consent((_) {}, typed: true)) return false;
     await flush();
-    await services.intakeFiles.add(id, signer, 'consent_signature', png);
+    await services.intakeFiles.add(id, signer, kind, png);
     await services.intakeFiles.add(id, signer, 'consent_strokes', strokes);
+    final kept = await _stillAwaits(signer, kind);
     await reloadFiles();
-    return true;
+    return kept;
+  }
+
+  /// Whether [signer] gives a wakalah with evidence of this [kind]. A changed text takes that back (see [_retake]).
+  bool _awaits(String signer, String kind) =>
+      evidenceNeeded(form, signerOf).contains((signer, kind));
+
+  /// The text may have changed while the signature or thumbprint was being given: it was given for the old one, and goes.
+  Future<bool> _stillAwaits(String signer, String kind) async {
+    if (_awaits(signer, kind)) return true;
+    await services.intakeDrafts.clearConsent(id, signers: {signer});
+    return false;
   }
 
   /// Opens the camera, with everything saved before it: Android may end the app meanwhile. Null: the person backed out.
@@ -370,6 +409,7 @@ class IntakeFlow extends ChangeNotifier {
     String? documentTypeId,
   }) async {
     if (kind != 'document' && !await consent((_) {}, typed: true)) return null;
+    final readOn = kit;
     await flush();
     final ref = await services.intakeCamera.take(
       id,
@@ -378,7 +418,11 @@ class IntakeFlow extends ChangeNotifier {
       documentTypeId: documentTypeId,
     );
     if (ref != null && ref.isConsent) {
-      _consentGiven = true;
+      if (!await _stillAwaits(person, kind)) {
+        await reloadFiles();
+        return null;
+      }
+      _agreedOn = readOn;
       await flush();
     }
     await reloadFiles();
@@ -414,10 +458,18 @@ class IntakeFlow extends ChangeNotifier {
         .firstOrNull;
   }
 
-  /// Deletes the signatures that were given for something else than what is on the form now, and says whose they were.
+  /// Deletes the signatures that were given for something else than what is on the form now, and says whose they were. What was
+  /// said in front of witnesses for a person somebody else signs for now is taken back too.
   Future<void> checkSignatures() async {
     final signers = signerOf;
     if (signers.isEmpty || finished || gone) return;
+    final spoken = _moveWakalahs(signers);
+    if (spoken.isNotEmpty) {
+      _dirty = true;
+      _tell(IntakeNotice.verbalCleared, spoken);
+      _changed();
+      await flush();
+    }
     final terms = wakalahTerms(form, signers);
     final stale = {
       for (final f in files)
@@ -438,6 +490,38 @@ class IntakeFlow extends ChangeNotifier {
     await services.intakeDrafts.clearConsent(id, signers: stale);
   }
 
+  /// Each wakalah whose signer is another person now goes to that person, who has one way of agreeing to all they sign for. If
+  /// theirs differ then, or are words in front of witnesses, they say again how they agree. Returns the keys of those.
+  List<String> _moveWakalahs(Map<String, String> signers) {
+    final moved = <String>{};
+    for (final MapEntry(:key, value: w) in form.wakalah.entries) {
+      final now = signers[key];
+      if (!w.on || w.signer.isEmpty || now == null || w.signer == now) continue;
+      w.signer = now;
+      moved.add(now);
+    }
+    return [
+      for (final p in form.people)
+        if (moved.contains(p.key) && _askAgainHow(p.key, signers)) p.key,
+    ];
+  }
+
+  bool _askAgainHow(String signer, Map<String, String> signers) {
+    final given = [
+      for (final MapEntry(:key, value: w) in form.wakalah.entries)
+        if (w.on && signers[key] == signer) w,
+    ];
+    final ways = {for (final w in given) w.consentMethod};
+    if (ways.length < 2 && !ways.contains('verbal_witness')) return false;
+    given.forEach(_forgetHow);
+    return true;
+  }
+
+  static void _forgetHow(IntakeWakalah w) => w
+    ..consentMethod = ''
+    ..witnessName = ''
+    ..witnessName2 = '';
+
   // ---- the wakalah text
 
   /// Consent was given on another text than the one in use now.
@@ -457,16 +541,22 @@ class IntakeFlow extends ChangeNotifier {
   String? get standingVersion =>
       _otherText && !_mustRetake ? versions!['wakalah'] : null;
 
-  /// Everybody agrees again, on the text in use now. All other answers stay.
+  /// What to say when the texts of [before] are not those in use now.
+  IntakeNotice _changeFrom(Map<String, String> before) =>
+      before['wakalah'] == kit.versions['wakalah']
+      ? IntakeNotice.otherTextChanged
+      : IntakeNotice.textChanged;
+
+  /// Everybody agrees again, on the texts in use now. All other answers stay.
   Future<void> _retake(IntakeNotice why) async {
     form
       ..wakalahAck = false
       ..privacyAck = false;
-    for (final w in form.wakalah.values) {
-      w
-        ..consentMethod = ''
-        ..witnessName = ''
-        ..witnessName2 = '';
+    form.wakalah.values.forEach(_forgetHow);
+    // The boxes for messages were ticked for the words beside them.
+    if (versions case final given?
+        when given['messaging'] != kit.versions['messaging']) {
+      form.messaging = {};
     }
     files = [
       for (final f in files)
@@ -474,7 +564,7 @@ class IntakeFlow extends ChangeNotifier {
     ];
     signedAt = null;
     versions = null;
-    _consentGiven = false;
+    _agreedOn = null;
     _dirty = true;
     _tell(why);
     if (pages.indexOf(page) > pages.indexOf('consent')) page = 'consent';
@@ -482,7 +572,12 @@ class IntakeFlow extends ChangeNotifier {
     errors = const {};
     _changed();
     await flush();
-    await services.intakeDrafts.clearConsent(id);
+    await _inTurn(() async {
+      await services.intakeDrafts.clearConsent(id);
+      // A save that was under way may have brought them back.
+      signedAt = null;
+      versions = null;
+    });
   }
 
   /// The server refused the consent because the text had changed ([refused] is the version it was given on).
@@ -509,13 +604,22 @@ class IntakeFlow extends ChangeNotifier {
       _changed();
       return;
     }
+    final before = kit.versions;
     kit = now;
     if (!kit.holdsMedical) {
+      if (form.medical.isNotEmpty) _tell(IntakeNotice.medicalDeleted);
       form.medical = {};
       await _medicalNotice();
       if (!pages.contains(page)) page = 'documents';
     }
-    if (_mustRetake) await _retake(IntakeNotice.textChanged);
+    if (_mustRetake) {
+      await _retake(IntakeNotice.textChanged);
+    } else if (versions == null &&
+        step == IntakeStep.consent &&
+        !mapEquals(before, kit.versions)) {
+      // It changed on the screen, perhaps while it was being read aloud.
+      _tell(_changeFrom(before));
+    }
     _changed();
   }
 

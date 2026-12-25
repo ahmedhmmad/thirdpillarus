@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:path/path.dart' as p;
 
 import '../auth/session.dart';
@@ -225,7 +226,7 @@ class DraftStore {
           .map((rows) => [for (final r in rows) DraftSummary._(r)]);
 
   /// Somebody just gave their consent on the texts of [kit]. Throws [IntakeKitTooOld], and [DraftNotReady] when the others gave
-  /// theirs on another wakalah text (see [clearConsent]): one registration names one text.
+  /// theirs on other texts (see [clearConsent]): one registration names one version of each.
   Future<void> consented(String id, IntakeKit kit) async {
     final now = _clock();
     if (!kits.usable(kit, now)) throw const IntakeKitTooOld();
@@ -233,7 +234,7 @@ class DraftStore {
       final row = await _unfinished(id);
       if (row == null) throw const IntakeDraftClosed();
       final before = IntakeDraft._(row).consentVersions;
-      if (before != null && before['wakalah'] != kit.versions['wakalah']) {
+      if (before != null && !mapEquals(before, kit.versions)) {
         throw const DraftNotReady(textChanged: true);
       }
       await _write(

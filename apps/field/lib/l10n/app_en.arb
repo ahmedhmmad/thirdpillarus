@@ -1146,6 +1146,7 @@
   "field_intake_noName": "No name yet",
   "field_intake_notSigned": "Not signed yet",
   "field_intake_open": "Open",
+  "field_intake_otherTextChanged": "The privacy notice or the text about messages has changed. Read the new text to each person and take the consent again. Your other answers are kept.",
   "field_intake_others": "{n} unfinished registrations by {name} are on this phone. Only {name} can open them, after signing in here.",
   "@field_intake_others": {
     "placeholders": {
@@ -1266,6 +1267,12 @@
     }
   },
   "field_intake_unreadable": "The server could not read this registration, so it was not accepted. Update the app, open the registration and finish it again. If it keeps happening, ask a Country Manager to report it.",
+  "field_intake_verbalCleared": "Who signs for whom has changed, so the consent given in front of witnesses no longer counts: {names}. Take it again in the consent step.",
+  "@field_intake_verbalCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
   "field_intake_waiting": "Saved. It is sent when the phone is online.",
   "field_intake_wakalahDraft": "Draft wording {version}: a sharia reviewer has not approved it yet",
   "@field_intake_wakalahDraft": {

@@ -4962,6 +4962,8 @@
       "wakalahTitle": "Wakalah text (read it aloud)",
       "wakalahDraft": "Draft wording {version}: a sharia reviewer has not approved it yet",
       "wakalahStands": "The people on this form agreed to wakalah wording {version} while it was in use, so their consent stays valid. If anyone’s consent is changed now, everybody reads the new text and agrees again.",
+      "otherTextChanged": "The privacy notice or the text about messages has changed. Read the new text to each person and take the consent again. Your other answers are kept.",
+      "verbalCleared": "Who signs for whom has changed, so the consent given in front of witnesses no longer counts: {names}. Take it again in the consent step.",
       "newTextNeeded": "The wakalah text has changed, but this phone still has the old one. Connect to the internet to load the new text, then take the consent again. Your other answers are kept.",
       "signersUnknown": "Enter the date of birth of every person first: it decides who signs for whom.",
       "signerTitle": "Consent of {name}",

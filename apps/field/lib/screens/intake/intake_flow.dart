@@ -172,7 +172,9 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
           IntakeNotice.signatureCleared => t.field_intake_signatureCleared(
             names,
           ),
+          IntakeNotice.verbalCleared => t.field_intake_verbalCleared(names),
           IntakeNotice.textChanged => t.field_intake_textChanged,
+          IntakeNotice.otherTextChanged => t.field_intake_otherTextChanged,
           IntakeNotice.newTextNeeded => t.field_intake_newTextNeeded,
           IntakeNotice.medicalDeleted => t.field_intake_medicalDeleted,
           IntakeNotice.kitOld => t.field_intake_kitOld,

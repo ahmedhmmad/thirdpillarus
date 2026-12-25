@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:bms_field/auth/session.dart';
+import 'package:bms_field/data/db.dart';
 import 'package:bms_field/handover/photo.dart';
 import 'package:bms_field/intake/draft_store.dart';
 import 'package:bms_field/intake/form.dart';
 import 'package:bms_field/screens/intake/intake_flow.dart';
 import 'package:bms_field/screens/intake/steps/sign_screen.dart';
-import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -411,6 +412,177 @@ void main() {
       expect(draft.files.where((f) => f.isConsent), hasLength(2));
       expect(draft.consentVersions!['wakalah'], 'v1.0');
     });
+  });
+
+  group('a consent that no longer holds', () {
+    Future<void> newText(WidgetTester tester, String approvedAt) async {
+      await tester.runAsync(() async {
+        await putKit(h.db, wakalah: 'v2.0', approvedAt: approvedAt);
+        h.services.intakeKits.revision.value++;
+      });
+      await real(tester, 10);
+    }
+
+    screenTest('a name drawn under the old text is not kept for the new one', (
+      tester,
+    ) async {
+      final id = await ready(tester, 'signer:a1');
+      await open(tester, id);
+      await tapKey(tester, 'sign');
+      await tester.drag(
+        find.byKey(const Key('signature-pad')),
+        const Offset(80, 30),
+      );
+      await tester.pump();
+      await newText(tester, '2026-12-20T08:00:00.000Z');
+      await notice(tester, 'The wakalah text has changed');
+      await tapKey(tester, 'sign-save');
+      await real(tester, 20);
+      final draft = await saved(tester, id);
+      expect(draft.files.where((f) => f.isConsent), isEmpty);
+      expect((draft.signedAt, draft.consentVersions), (null, null));
+    });
+
+    screenTest('nor is a thumbprint', (tester) async {
+      final id = await ready(
+        tester,
+        'signer:a1',
+        change: (f) {
+          for (final w in f.wakalah.values) {
+            w.consentMethod = 'thumbprint';
+          }
+        },
+      );
+      await open(tester, id);
+      final camera = h.photoCamera.waiting = Completer();
+      await tapKey(tester, 'thumbprint');
+      await newText(tester, '2026-12-20T08:00:00.000Z');
+      await notice(tester, 'The wakalah text has changed');
+      camera.complete(tinyPng);
+      await real(tester, 20);
+      final draft = await saved(tester, id);
+      expect(draft.files.where((f) => f.isConsent), isEmpty);
+      expect((draft.signedAt, draft.consentVersions), (null, null));
+    });
+
+    screenTest(
+      'a box ticked just before a new text arrives counts for the old',
+      (tester) async {
+        final id = await ready(tester, 'consent');
+        await tester.runAsync(() => drafts.clearConsent(id));
+        await open(tester, id);
+        final box = find.byKey(const Key('privacy-ack'));
+        await tester.ensureVisible(box);
+        await tester.pump();
+        await tester.tap(box);
+        await newText(tester, '2026-12-20T10:00:00.000Z');
+        expect((await saved(tester, id)).consentVersions!['wakalah'], 'v1.0');
+      },
+    );
+
+    screenTest('a text that changes while it is being read is said', (
+      tester,
+    ) async {
+      final id = await ready(tester, 'consent');
+      await tester.runAsync(() => drafts.clearConsent(id));
+      await open(tester, id);
+      await newText(tester, '2026-12-20T08:00:00.000Z');
+      await notice(tester, 'The wakalah text has changed');
+    });
+
+    screenTest('one more consent after another privacy text: all agree again', (
+      tester,
+    ) async {
+      final id = await ready(
+        tester,
+        'signer:a2',
+        change: (f) => f.messaging['a1'] = IntakeMessaging(sms: true),
+      );
+      await open(tester, id);
+      await tester.runAsync(() async {
+        final kit = kitJson();
+        for (final part in ['privacyNotice', 'messaging']) {
+          kit[part] = {...kit[part]! as Map, 'version': 'later'};
+        }
+        await h.db
+            .update(h.db.intakeKits)
+            .write(IntakeKitsCompanion(kitJson: Value(jsonEncode(kit))));
+        h.services.intakeKits.revision.value++;
+      });
+      await real(tester, 10);
+      expect(find.byKey(const Key('notice-ok')), findsNothing);
+      await tapKey(tester, 'wakalah-a2');
+      await notice(tester, 'The privacy notice or the text about messages');
+      final draft = await saved(tester, id);
+      expect((draft.signedAt, draft.consentVersions), (null, null));
+      expect(draft.files.where((f) => f.isConsent), isEmpty);
+      expect(draft.form.privacyAck, isFalse);
+      expect(draft.form.messaging, isEmpty);
+    });
+
+    for (final (what, method) in [
+      ('no wakalah', ''),
+      ('a signature of her own', 'signature'),
+    ]) {
+      screenTest(
+        'what the father said in front of witnesses is not the word of an aunt with $what',
+        (tester) async {
+          final id = await ready(
+            tester,
+            'signer:a1',
+            change: (f) {
+              f.wakalah.remove('a1');
+              f.wakalah['c1'] = IntakeWakalah(on: true, scopes: ['rent']);
+              f.adults.add(
+                IntakePerson.fromJson({
+                  ...f.adults[1].toJson(),
+                  'key': 'a3',
+                  'relation': 'sister',
+                  'maritalStatus': 'single',
+                  'ownUnit': true,
+                  'ownUnitSet': true,
+                }, 'a'),
+              );
+              if (method.isNotEmpty) {
+                f.wakalah['a3'] = IntakeWakalah(
+                  on: true,
+                  scopes: ['rent'],
+                  consentMethod: method,
+                );
+              }
+            },
+          );
+          await open(tester, id);
+          await notice(tester, 'their signature or thumbprint was deleted');
+          await tapKey(tester, 'pill-verbal_witness');
+          for (final name in ['witnessName', 'witnessName2']) {
+            await enter(tester, 'consent.perPerson.3.wakalah.$name', 'W $name');
+          }
+          expect(
+            (await saved(tester, id)).form.wakalah['c1']!.witnessName2,
+            'W witnessName2',
+          );
+          await close(tester);
+
+          // The child now belongs to the family unit of the aunt.
+          await tester.runAsync(() async {
+            final form = (await drafts.open(id, 'u1'))!.form;
+            form.children.first.attachedTo = 'a3';
+            await drafts.save(id, form, step: 'signer:a3');
+          });
+          await open(tester, id);
+          await notice(tester, 'Who signs for whom has changed');
+          final w = (await saved(tester, id)).form.wakalah;
+          expect((w['c1']!.consentMethod, w['c1']!.witnessName), ('', ''));
+          expect(w['c1']!.scopes, ['rent']);
+          if (method.isNotEmpty) expect(w['a3']!.consentMethod, '');
+          // Not to be passed over: how she agrees is asked again.
+          await tapKey(tester, 'intake-next');
+          expect(find.byKey(const Key('consent-a3')), findsOneWidget);
+          expect(find.text('Required'), findsOneWidget);
+        },
+      );
+    }
   });
 
   group('finishing', () {

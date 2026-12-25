@@ -1146,6 +1146,7 @@
   "field_intake_noName": "بلا اسم بعد",
   "field_intake_notSigned": "لم يوقّع بعد",
   "field_intake_open": "فتح",
+  "field_intake_otherTextChanged": "تغيّر نص إشعار الخصوصية أو نص الرسائل. اقرأ النص الجديد على كل شخص وخذ الموافقة من جديد. بقية إجاباتك محفوظة.",
   "field_intake_others": "على هذا الهاتف تسجيلات غير مكتملة بدأها {name}، وعددها {n}. لا يفتحها إلا {name} بعد تسجيل الدخول هنا.",
   "@field_intake_others": {
     "placeholders": {
@@ -1266,6 +1267,12 @@
     }
   },
   "field_intake_unreadable": "تعذّرت على الخادم قراءة هذا التسجيل فلم يُقبل. حدّث التطبيق ثم افتح التسجيل وأنهِه من جديد. وإن تكرر ذلك فاطلب من مدير المكتب الإبلاغ عنه.",
+  "field_intake_verbalCleared": "تغيّر الشخص الذي يوقّع عن غيره، فلم تعد الموافقة أمام الشهود صالحة: {names}. خذها من جديد في خطوة الموافقة.",
+  "@field_intake_verbalCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
   "field_intake_waiting": "تم الحفظ. يُرسل عند اتصال الهاتف بالإنترنت.",
   "field_intake_wakalahDraft": "صياغة مسودة {version}: لم يعتمدها المراجع الشرعي بعد",
   "@field_intake_wakalahDraft": {
