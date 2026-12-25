@@ -876,6 +876,7 @@ As the user reported, its executive regulations were issued on 1 November 2025, 
 ### Audit log
 - **Two layers:**
   - A **generic trigger** on every business table records the table, row, action, before and after, user, and request id. The API passes the user and request id to the database for each transaction. **For sensitive columns (encrypted ID fields, medical free text, document contents) the trigger records only which fields changed, not their values.**
+    *(Amended 2026-12-25, owner's decision: the same now holds for every personal column, such as names, phones, addresses, notes and written reasons about a family (migration 0114). The log keeps who changed which column and when. The nightly copies are locked for years, so text stored there could never be deleted.)*
   - **Business entries** from the service functions record the reason, approval and context.
 - **Add-only for the app's database user.** Sensitive values are masked on display, depending on the reader's permissions.
 - **Tamper-evident:**
@@ -902,6 +903,7 @@ As the user reported, its executive regulations were issued on 1 November 2025, 
 - **Other personal data:**
   - Pseudonymized on request or when a family leaves: names, contacts, photos and documents are removed, while money records and reference codes remain.
   - **This waits until the household's held-zakat balance is zero**, because statements need the name.
+  - *(Amended 2026-12-25, owner's decision: the Country Manager deletes, without a second person. It runs after 7 days, during which it can be cancelled. The money, zakat and wakalah records stay, and so does the record of who deleted and when.)*
 - **Automatic purges:** rejected applications and expired drafts, after a period set in settings.
 - **The privacy notice states** that deleted data stays in database backups for the backup period (up to 35 days).
 

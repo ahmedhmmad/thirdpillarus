@@ -295,7 +295,8 @@ export class ConsentMigrationService {
         update consent_exceptions set status = 'resolved', resolved_by = ${ctx.userId}::uuid, resolved_at = now(),
           resolution = ${JSON.stringify({ arrangement: input.arrangement, note: input.note ?? null, decisions: input.decisions, granted })}::jsonb
         where id = ${e.id}::uuid`.execute(tx);
-      await sql`select app.audit_business('consent_exception_resolved', ${input.note ?? null}, ${JSON.stringify({ exceptionId: e.id, kind: e.kind, arrangement: input.arrangement, granted })}::jsonb)`.execute(tx);
+      // The note stays in consent_exceptions.resolution only (0114).
+      await sql`select app.audit_business('consent_exception_resolved', null, ${JSON.stringify({ exceptionId: e.id, kind: e.kind, arrangement: input.arrangement, granted })}::jsonb)`.execute(tx);
       const after = await sql<Row>`
         select e.id, e.country_id, e.kind, e.status, e.batch_id, e.person_id, ph.e164, e.household_ids, e.detail, e.resolution, e.created_at, e.resolved_at
         from consent_exceptions e left join phone_numbers ph on ph.id = e.phone_number_id where e.id = ${e.id}::uuid`.execute(tx);

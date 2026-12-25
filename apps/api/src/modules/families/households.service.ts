@@ -572,7 +572,11 @@ export class HouseholdsService {
       for (const o of olds) await sql`update persons set role_in_household = ${adultRole} where id = ${o.id}::uuid`.execute(tx);
       await sql`update persons set role_in_household = 'head' where id = ${next.id}::uuid`.execute(tx);
       await retagHousehold(tx, ctx, householdId);
-      await sql`select app.audit_business('head_change', ${body.reason}, ${JSON.stringify({ householdId, personId: next.id, previousHeadIds: olds.map((o) => o.id), countryId })}::jsonb)`.execute(tx);
+      // The reason is about the family, so it is kept with the family and not in the audit log (0114).
+      await sql`
+        insert into case_notes (country_id, household_id, person_id, body)
+        values (${countryId}::uuid, ${householdId}::uuid, ${next.id}::uuid, ${`تغيير رب الأسرة / Head of family changed: ${body.reason}`})`.execute(tx);
+      await sql`select app.audit_business('head_change', null, ${JSON.stringify({ householdId, personId: next.id, previousHeadIds: olds.map((o) => o.id), countryId })}::jsonb)`.execute(tx);
       return { headId: next.id };
     });
   }
