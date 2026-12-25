@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FamiliesModule } from '../families/families.module';
 import { MoneyModule } from '../money/money.module';
 import { DistributionsModule } from '../distributions/distributions.module';
 import { ChangesController } from './changes.controller';
@@ -10,6 +11,8 @@ import { FieldClientGuard } from './field-client.guard';
 import { fieldSettingsProvider } from './field.settings';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
+import { IntakeKitController } from './intake-kit.controller';
+import { IntakeKitService } from './intake-kit.service';
 import { PackageController } from './package.controller';
 import { PackageService } from './package.service';
 import { SyncController } from './sync.controller';
@@ -18,6 +21,6 @@ import { SupervisorPinController } from './supervisor-pin.controller';
 import { PermissionsService } from '../identity/permissions.service';
 
 /** Phase 3c: the field app's API. */
-@Module({ imports: [DistributionsModule, MoneyModule], controllers: [DevicesController, PackageController, ChangesController, FieldConfigController, SyncController, FilesController, SupervisorPinController],
-  providers: [ChangesService, DevicesService, FieldClientGuard, FilesService, PackageService, PermissionsService, SyncService, fieldSettingsProvider], exports: [DevicesService] })
+@Module({ imports: [DistributionsModule, FamiliesModule, MoneyModule], controllers: [DevicesController, PackageController, ChangesController, FieldConfigController, SyncController, FilesController, IntakeKitController, SupervisorPinController],
+  providers: [ChangesService, DevicesService, FieldClientGuard, FilesService, IntakeKitService, PackageService, PermissionsService, SyncService, fieldSettingsProvider], exports: [DevicesService] })
 export class FieldModule {}

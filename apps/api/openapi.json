@@ -15898,6 +15898,98 @@
                             "distributionId",
                             "assistance"
                           ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "intake"
+                              ]
+                            },
+                            "countryId": {
+                              "type": "string"
+                            },
+                            "intake": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "signedAt": {
+                                  "type": "string"
+                                },
+                                "formVersion": {
+                                  "type": "number",
+                                  "nullable": true
+                                },
+                                "payload": {
+                                  "type": "object",
+                                  "additionalProperties": true
+                                },
+                                "files": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "personKey": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "consent_signature",
+                                          "consent_strokes",
+                                          "consent_thumbprint",
+                                          "document"
+                                        ]
+                                      },
+                                      "documentTypeId": {
+                                        "type": "string"
+                                      },
+                                      "sha256": {
+                                        "type": "string"
+                                      },
+                                      "size": {
+                                        "type": "number"
+                                      },
+                                      "contentType": {
+                                        "type": "string",
+                                        "enum": [
+                                          "image/png",
+                                          "image/jpeg",
+                                          "application/json"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "personKey",
+                                      "kind",
+                                      "sha256",
+                                      "size",
+                                      "contentType"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "signedAt",
+                                "formVersion",
+                                "payload",
+                                "files"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "type",
+                            "countryId",
+                            "intake"
+                          ]
                         }
                       ]
                     }
@@ -15952,7 +16044,8 @@
                               "enum": [
                                 "needs_review",
                                 "duplicate",
-                                "clock_gap"
+                                "clock_gap",
+                                "medical_not_saved"
                               ]
                             }
                           }
@@ -16098,6 +16191,288 @@
           },
           "409": {
             "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"
+          }
+        }
+      }
+    },
+    "/api/field/intake/kit": {
+      "get": {
+        "operationId": "IntakeKitController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "wipe": {
+                          "enum": [
+                            "lockdown"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "wipe"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "wipe": {},
+                        "issuedAt": {
+                          "type": "string"
+                        },
+                        "countryId": {
+                          "type": "string"
+                        },
+                        "countryCode": {
+                          "type": "string"
+                        },
+                        "phoneCode": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "enum": [
+                            "USD",
+                            "EGP",
+                            "ILS",
+                            "JOD"
+                          ]
+                        },
+                        "holdsMedical": {
+                          "type": "boolean"
+                        },
+                        "form": {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "number",
+                              "nullable": true
+                            },
+                            "questions": {
+                              "type": "object",
+                              "additionalProperties": true
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "questions"
+                          ]
+                        },
+                        "wakalah": {
+                          "type": "object",
+                          "properties": {
+                            "label": {
+                              "type": "string"
+                            },
+                            "textEn": {
+                              "type": "object",
+                              "properties": {
+                                "statement": {
+                                  "type": "string"
+                                },
+                                "introSelf": {
+                                  "type": "string"
+                                },
+                                "introGuardian": {
+                                  "type": "string"
+                                },
+                                "orphan": {
+                                  "type": "string"
+                                },
+                                "rent": {
+                                  "type": "string"
+                                },
+                                "school": {
+                                  "type": "string"
+                                },
+                                "other": {
+                                  "type": "string"
+                                },
+                                "outro": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "statement",
+                                "introSelf",
+                                "introGuardian",
+                                "orphan",
+                                "rent",
+                                "school",
+                                "other",
+                                "outro"
+                              ]
+                            },
+                            "textAr": {
+                              "type": "object",
+                              "properties": {
+                                "statement": {
+                                  "type": "string"
+                                },
+                                "introSelf": {
+                                  "type": "string"
+                                },
+                                "introGuardian": {
+                                  "type": "string"
+                                },
+                                "orphan": {
+                                  "type": "string"
+                                },
+                                "rent": {
+                                  "type": "string"
+                                },
+                                "school": {
+                                  "type": "string"
+                                },
+                                "other": {
+                                  "type": "string"
+                                },
+                                "outro": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "statement",
+                                "introSelf",
+                                "introGuardian",
+                                "orphan",
+                                "rent",
+                                "school",
+                                "other",
+                                "outro"
+                              ]
+                            },
+                            "approvedAt": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          },
+                          "required": [
+                            "label",
+                            "textEn",
+                            "textAr",
+                            "approvedAt"
+                          ]
+                        },
+                        "privacyNotice": {
+                          "type": "object",
+                          "properties": {
+                            "textEn": {
+                              "type": "string"
+                            },
+                            "textAr": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "textEn",
+                            "textAr",
+                            "version"
+                          ]
+                        },
+                        "messaging": {
+                          "type": "object",
+                          "properties": {
+                            "version": {
+                              "type": "string"
+                            },
+                            "whatsapp": {
+                              "type": "object",
+                              "properties": {
+                                "textEn": {
+                                  "type": "string"
+                                },
+                                "textAr": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "textEn",
+                                "textAr"
+                              ]
+                            },
+                            "sms": {
+                              "type": "object",
+                              "properties": {
+                                "textEn": {
+                                  "type": "string"
+                                },
+                                "textAr": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "textEn",
+                                "textAr"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "version",
+                            "whatsapp",
+                            "sms"
+                          ]
+                        },
+                        "documentTypes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "nameEn": {
+                                "type": "string"
+                              },
+                              "nameAr": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "nameEn",
+                              "nameAr"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "wipe",
+                        "issuedAt",
+                        "countryId",
+                        "countryCode",
+                        "phoneCode",
+                        "currency",
+                        "holdsMedical",
+                        "form",
+                        "wakalah",
+                        "privacyNotice",
+                        "messaging",
+                        "documentTypes"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "permission_denied, device_not_registered, device_revoked"
+          },
+          "410": {
+            "description": "device_wipe"
+          },
+          "426": {
+            "description": "app_update_required"
           }
         }
       }

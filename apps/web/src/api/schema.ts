@@ -3076,6 +3076,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/field/intake/kit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["IntakeKitController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/field/distributions/{distributionId}/supervisor-pin": {
         parameters: {
             query?: never;
@@ -12508,6 +12524,29 @@ export interface operations {
                                 duplicateReason?: string;
                             };
                         };
+                    } | {
+                        /** @enum {unknown} */
+                        type: "intake";
+                        countryId: string;
+                        intake: {
+                            id: string;
+                            signedAt: string;
+                            formVersion: number | null;
+                            payload: {
+                                [key: string]: unknown;
+                            };
+                            files: {
+                                id: string;
+                                personKey: string;
+                                /** @enum {string} */
+                                kind: "consent_signature" | "consent_strokes" | "consent_thumbprint" | "document";
+                                documentTypeId?: string;
+                                sha256: string;
+                                size: number;
+                                /** @enum {string} */
+                                contentType: "image/png" | "image/jpeg" | "application/json";
+                            }[];
+                        };
                     })[];
                 };
             };
@@ -12527,7 +12566,7 @@ export interface operations {
                             params?: {
                                 [key: string]: unknown;
                             };
-                            flags?: ("needs_review" | "duplicate" | "clock_gap")[];
+                            flags?: ("needs_review" | "duplicate" | "clock_gap" | "medical_not_saved")[];
                         }[];
                     };
                 };
@@ -12615,6 +12654,109 @@ export interface operations {
             };
             /** @description file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntakeKitController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {unknown} */
+                        wipe: "lockdown";
+                    } | {
+                        wipe: unknown;
+                        issuedAt: string;
+                        countryId: string;
+                        countryCode: string;
+                        phoneCode: string;
+                        /** @enum {string} */
+                        currency: "USD" | "EGP" | "ILS" | "JOD";
+                        holdsMedical: boolean;
+                        form: {
+                            version: number | null;
+                            questions: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        wakalah: {
+                            label: string;
+                            textEn: {
+                                statement: string;
+                                introSelf: string;
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                other: string;
+                                outro: string;
+                            };
+                            textAr: {
+                                statement: string;
+                                introSelf: string;
+                                introGuardian: string;
+                                orphan: string;
+                                rent: string;
+                                school: string;
+                                other: string;
+                                outro: string;
+                            };
+                            approvedAt: string | null;
+                        };
+                        privacyNotice: {
+                            textEn: string;
+                            textAr: string;
+                            version: string;
+                        };
+                        messaging: {
+                            version: string;
+                            whatsapp: {
+                                textEn: string;
+                                textAr: string;
+                            };
+                            sms: {
+                                textEn: string;
+                                textAr: string;
+                            };
+                        };
+                        documentTypes: {
+                            id: string;
+                            nameEn: string;
+                            nameAr: string;
+                        }[];
+                    };
+                };
+            };
+            /** @description permission_denied, device_not_registered, device_revoked */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description device_wipe */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description app_update_required */
+            426: {
                 headers: {
                     [name: string]: unknown;
                 };

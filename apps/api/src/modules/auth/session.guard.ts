@@ -70,9 +70,10 @@ export class SessionGuard implements CanActivate {
   }
 
   /**
-   * A sign-in that is over, on a phone that holds a list of a locked country: it may hand in what it holds (the sync and the files check
-   * each item's country) and ask what changed, which answers "delete". Any other field route says that the country is locked (423, so an
-   * older app goes on asking, which a 401 would end); outside the field routes, and for another country, the sign-in is simply over.
+   * A sign-in that is over, on a phone that holds a list or the registration form of a locked country: it may hand in what it holds (the
+   * sync and the files check each item's country) and ask what changed, which answers "delete". Any other field route says that the
+   * country is locked (423, so an older app goes on asking, which a 401 would end); outside the field routes, and for another country,
+   * the sign-in is simply over.
    */
   private async lockedOnly(context: ExecutionContext, req: AuthedRequest, deviceId: string | null, locked: string[]): Promise<void> {
     if (!(req.url ?? '').startsWith('/api/field/') || req.headers['x-device-id'] !== deviceId) throw new UnauthorizedException();
