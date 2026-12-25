@@ -385,7 +385,11 @@ describe('beneficiaries list, search and household records', () => {
       expect(roles).toEqual([{ name_en: 'Dead', role_in_household: 'sibling' }, { name_en: 'Old Head', role_in_household: 'spouse' }, { name_en: 'Wife', role_in_household: 'head' }]);
       const audit = await h.admin<{ reason: string; context: { householdId: string; countryId: string } }>(`select reason, context from audit_log where action = 'head_change' and context->>'householdId' = $1`, [hh.householdId]);
       expect(audit).toHaveLength(1);
-      expect(audit[0]).toMatchObject({ reason: 'Husband travelled', context: { countryId: gz } });
+      expect(audit[0]).toMatchObject({ reason: null, context: { countryId: gz } });
+      // the reason lives in a case note of the family, and nowhere in the audit log
+      const notes = await h.admin<{ body: string }>(`select body from case_notes where household_id = $1`, [hh.householdId]);
+      expect(notes).toEqual([{ body: 'تغيير رب الأسرة / Head of family changed: Husband travelled' }]);
+      expect(await h.admin(`select 1 from audit_log where audit_log::text like '%Husband travelled%'`)).toEqual([]);
     });
 
     it('adds a case note and shows it on the record', async () => {

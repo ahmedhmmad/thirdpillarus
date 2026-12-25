@@ -1,6 +1,14 @@
 # Deleting personal data, and misuse alerts: plan
 
-Date: 2026-12-25. Status: **waiting for the owner's decisions; nothing is built.**
+Date: 2026-12-25. Status: **approved by the owner on 2026-12-25; being built.**
+
+> **The owner's decisions (2026-12-25). They replace anything below that says otherwise.**
+> 1. The audit log keeps who changed what and when, not the text. (As recommended.)
+> 2. **The Country Manager deletes a family's data, alone.** Nobody has to confirm. The records are kept: money, zakat result, wakalah, receipts, and who deleted and when.
+>    - What stays from the plan: the reference code is typed to confirm, the family waits 7 days, and it can be cancelled until then.
+>    - "Country Manager" in code: holds `approve_applications` **and** `records_edit` in the country. A System Admin has no `records_edit` and a Case Worker has no `approve_applications`, so neither can do it.
+>    - Gone: the status `requested`, `POST /api/erasures/:id/confirm`, the refusals `erasure_own_request` and `erasure_own_intake`.
+> 3. Production gets its own AWS account.
 
 Spec: `2026-12-07-third-pillar-bms-design.md` §9 ("Detecting insider abuse", "Audit log", "Retention and deletion") and §12. Written against migrations 0001 to 0111.
 
@@ -10,7 +18,7 @@ The two parts do not depend on each other. **Task A1 must be live before the fir
 
 **حذف بيانات أسرة**
 - **متى:** عندما تطلب الأسرة ذلك أو تغادر البرنامج. الطلبات المرفوضة القديمة والمسودات المتروكة تُحذف تلقائيًا.
-- **كيف:** شخص يطلب، وشخص آخر يؤكد، ثم ينتظر النظام 7 أيام يمكن فيها الإلغاء. بعدها لا رجوع.
+- **كيف:** يحذفها مدير المكتب وحده بعد كتابة الرمز المرجعي، ثم ينتظر النظام 7 أيام يمكن فيها الإلغاء. بعدها لا رجوع.
 - **ما يُحذف:** الأسماء وتواريخ الميلاد وأرقام الهويات والهواتف والعنوان والصور والوثائق والإجابات الطبية والملاحظات والرسائل، ومنها النسخ لدى Twilio (شركة إرسال رسائل واتساب والرسائل القصيرة).
 - **ما يبقى:** الرمز المرجعي، والمبالغ والتواريخ والبرامج، ونتيجة الزكاة، والوكالة وشهودها، وإثباتات الدفع، وتوقيعات الاستلام وبصماته. هذه هي السجل المالي.
 - **متى ينتظر الحذف:** ما دمنا نحتفظ بأموال زكاة للأسرة، أو لها مساعدة لم تكتمل. تعرض الشاشة ما يمنع الحذف ومن يستطيع حله.
@@ -22,25 +30,25 @@ The two parts do not depend on each other. **Task A1 must be live before the fir
 - التنبيه طلب للنظر فقط، ولا يوقف عمل أحد.
 - قراءة قائمة الأسر على الشاشة وطباعة كشوف التوقيع لا تطلقان تنبيهًا.
 
-**قراران نحتاجهما منك**
+**القراران (حُسما في 2026-12-25)**
 
-| # | القرار | التوصية |
+| # | القرار | الجواب |
 |---|---|---|
 | 1 | **ماذا يحفظ سجل التدقيق عند تغيير بيانات شخصية؟** اليوم ينسخ النص نفسه: الأسماء والهواتف والعناوين والملاحظات. وفي production تُقفل نسخة كل ليلة 7 سنوات ولا يستطيع أحد حذفها، فلا يمكن إزالة بيانات أسرة بالكامل. | **يحفظ من غيّر وماذا غيّر ومتى، دون النص.** الثمن: بعد تغيير رقم هاتف يُظهر السجل من غيّره، ولا يُظهر الرقم القديم. |
-| 2 | **من يستطيع حذف بيانات أسرة؟** | **يطلب الباحث أو مدير المكتب، ويؤكد مدير المكتب أو مدير النظام،** على ألا يكون هو من طلب ولا من سجّل الأسرة. |
+| 2 | **من يستطيع حذف بيانات أسرة؟** | **مدير المكتب وحده،** مع الاحتفاظ بالسجلات. |
 
 **قيم البداية** (لا تحتاج إلى جواب، ويستطيع مدير النظام تغييرها لكل دولة):
 - تُحذف الطلبات المرفوضة بعد 12 شهرًا من الرفض، والمسودات غير المكتملة بعد 90 يومًا من آخر حفظ.
 - يُرسل تنبيه عندما يقوم شخص واحد في دولة واحدة بأحد هذه الأمور: فتح أكثر من 60 أسرة في ساعة، أو أكثر من 20 تصديرًا في يوم أو قوائم مجموعها أكثر من 500 أسرة، أو كشف أكثر من 10 أرقام هوية في يوم، أو فتح 5 سجلات أو أكثر أو تصديرها بين 22:00 و06:00 بالتوقيت المحلي.
 - أرقام التنبيهات تقديرية، ونعدّلها بعد شهر من الاستخدام الفعلي.
 
-القرار 1 وحده يجب حسمه قبل إدخال بيانات حقيقية.
+يجب أن يعمل القرار 1 على الخادم قبل إدخال بيانات حقيقية.
 
 ## For the owner
 
 **Deleting a family's data**
 - **When:** the family asks, or it leaves. Old rejected applications and abandoned drafts are deleted automatically.
-- **How:** one person asks, a second person confirms, and the system waits 7 days. Until then it can be cancelled. After that it cannot be undone.
+- **How:** the Country Manager deletes it, after typing the reference code, and the system waits 7 days. Until then it can be cancelled. After that it cannot be undone.
 - **What goes:** names, birth dates, ID numbers, phones, address, photos, documents, medical answers, notes and messages, including the copies at Twilio (the WhatsApp and SMS company).
 - **What stays:** the reference code, amounts, dates and programs, the zakat result, the wakalah with its witnesses, proofs of payment, and signatures or thumbprints given for aid. They are the financial record.
 - **When it must wait:** while we still hold zakat money for the family, or while aid for it is unfinished. The screen says what is in the way and who can settle it.
@@ -52,12 +60,12 @@ The two parts do not depend on each other. **Task A1 must be live before the fir
 - An alert is a request to look. It never blocks anyone's work.
 - Reading the family list on screen and printing sign sheets do not raise an alert.
 
-**Two decisions we need from you**
+**Two decisions (settled on 2026-12-25)**
 
-| # | Decision | My recommendation |
+| # | Decision | Answer |
 |---|---|---|
 | 1 | **What the audit log keeps when personal data changes.** Today it copies the text itself: names, phones, addresses, notes. In production, each night's copy is locked for 7 years and nobody can delete it, so a family could never be fully removed. | **Keep who changed what and when, but not the text.** The cost: after a phone number is changed, the log shows who changed it but not the old number. |
-| 2 | **Who can remove a family's data** | **A Case Worker or Country Manager asks. A Country Manager or System Admin confirms:** never the person who asked, nor the one who registered the family. |
+| 2 | **Who can remove a family's data** | **The Country Manager, alone.** The records are kept. |
 
 **Starting values.** No answer is needed; a System Admin can change them per country at any time.
 - Rejected applications are deleted 12 months after the rejection, and unfinished drafts 90 days after the last save.
@@ -68,7 +76,7 @@ The two parts do not depend on each other. **Task A1 must be live before the fir
   - opens or exports 5 or more records between 22:00 and 06:00 local time.
 - The alert numbers are guesses. We adjust them after a month of real use.
 
-Counsel still confirms the 7 years, how fast a request must be answered, and the privacy notice text (§9 and §12). Only decision 1 has to be settled before real data is entered.
+Counsel still confirms the 7 years, how fast a request must be answered, and the privacy notice text (§9 and §12). Decision 1 must be live before real data is entered.
 
 ---
 

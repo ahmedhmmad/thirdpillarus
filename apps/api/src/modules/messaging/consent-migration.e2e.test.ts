@@ -246,6 +246,9 @@ describe('legacy consent migration', () => {
     }));
     expect(ok.status, JSON.stringify(ok.body)).toBe(200);
     expect(ok.body).toMatchObject({ status: 'resolved', resolution: { arrangement: 'shared_family_phone', granted: 1 } });
+    // the note stays with the item and does not reach the audit log (0114)
+    expect(ok.body.resolution.note).toBe('one family phone');
+    expect(await h.admin(`select 1 from audit_log where audit_log::text like '%one family phone%'`)).toEqual([]);
     const ev = await s.events(p1);
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ source: 'legacy_consent', batch_id: run.id, status: 'granted' });
