@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { flattenKeys } from './check-i18n-keys';
+import { fileURLToPath } from 'node:url';
+import { FIELD_LEFT_OUT, flattenKeys } from './check-i18n-keys';
 
 type Tree = { [k: string]: string | Tree };
 const src = new URL('../packages/shared/src/i18n/', import.meta.url);
@@ -8,7 +9,7 @@ const out = new URL('../dist/arb/', import.meta.url);
 const fieldOut = new URL('../apps/field/lib/l10n/', import.meta.url);
 
 /** Top-level namespaces the field app uses. The web catalogue has i18next-only syntax elsewhere ({{n}}, plurals) that gen-l10n cannot parse. */
-export const FIELD_NAMESPACES = ['app', 'common', 'errors', 'field'];
+export const FIELD_NAMESPACES = ['app', 'common', 'errors', 'field', 'intake'];
 
 export function flat(t: Tree, prefix = ''): Record<string, string> {
   const o: Record<string, string> = {};
@@ -24,7 +25,8 @@ export function flat(t: Tree, prefix = ''): Record<string, string> {
 export function fieldArb(lang: string, tree: Tree): Record<string, unknown> {
   const picked: Tree = {};
   for (const ns of FIELD_NAMESPACES) if (tree[ns] !== undefined) picked[ns] = tree[ns]!;
-  const entries = Object.entries(flat(picked)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const leftOut = FIELD_LEFT_OUT.map((k) => k.replace(/\./g, '_'));
+  const entries = Object.entries(flat(picked)).filter(([k]) => !leftOut.includes(k)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const arb: Record<string, unknown> = { '@@locale': lang };
   for (const [key, text] of entries) {
     arb[key] = text;
@@ -65,18 +67,21 @@ export function errorTextsDart(tree: Tree): string {
   ].join('\n');
 }
 
-mkdirSync(out, { recursive: true });
-mkdirSync(fieldOut, { recursive: true });
-for (const lang of ['ar', 'en']) {
-  const tree: Tree = JSON.parse(readFileSync(new URL(`${lang}.json`, src), 'utf8'));
-  writeFileSync(
-    new URL(`app_${lang}.arb`, out),
-    JSON.stringify({ '@@locale': lang, ...flat(tree) }, null, 2) + '\n',
-  );
-  writeFileSync(new URL(`app_${lang}.arb`, fieldOut), JSON.stringify(fieldArb(lang, tree), null, 2) + '\n');
+// Only when run as a script: the tests import the functions above.
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  mkdirSync(out, { recursive: true });
+  mkdirSync(fieldOut, { recursive: true });
+  for (const lang of ['ar', 'en']) {
+    const tree: Tree = JSON.parse(readFileSync(new URL(`${lang}.json`, src), 'utf8'));
+    writeFileSync(
+      new URL(`app_${lang}.arb`, out),
+      JSON.stringify({ '@@locale': lang, ...flat(tree) }, null, 2) + '\n',
+    );
+    writeFileSync(new URL(`app_${lang}.arb`, fieldOut), JSON.stringify(fieldArb(lang, tree), null, 2) + '\n');
+  }
+  const errorTexts = new URL('error_texts.dart', fieldOut);
+  writeFileSync(errorTexts, errorTextsDart(JSON.parse(readFileSync(new URL('en.json', src), 'utf8'))));
+  // Best effort: the committed file is formatted (the app's CI checks `dart format`); skipped where dart is not installed.
+  spawnSync('dart', ['format', errorTexts.pathname.replace(/^\/([A-Za-z]:)/, '$1')], { shell: true, stdio: 'ignore' });
+  console.log('wrote dist/arb/app_{ar,en}.arb and apps/field/lib/l10n/app_{ar,en}.arb');
 }
-const errorTexts = new URL('error_texts.dart', fieldOut);
-writeFileSync(errorTexts, errorTextsDart(JSON.parse(readFileSync(new URL('en.json', src), 'utf8'))));
-// Best effort: the committed file is formatted (the app's CI checks `dart format`); skipped where dart is not installed.
-spawnSync('dart', ['format', errorTexts.pathname.replace(/^\/([A-Za-z]:)/, '$1')], { shell: true, stdio: 'ignore' });
-console.log('wrote dist/arb/app_{ar,en}.arb and apps/field/lib/l10n/app_{ar,en}.arb');

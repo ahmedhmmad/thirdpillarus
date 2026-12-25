@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
-import { checkKeys, missingUsed, sourceFiles, usedKeys } from '../../../../scripts/check-i18n-keys';
+import { checkKeys, missingUsed, placeholderMismatches, sourceFiles, usedKeys } from '../../../../scripts/check-i18n-keys';
+import { fieldArb } from '../../../../scripts/export-arb';
 import ar from './ar.json';
 import en from './en.json';
 
@@ -28,5 +29,24 @@ describe('check-i18n-keys', () => {
   });
   it('a missing used key is reported', () => {
     expect(missingUsed({ a: { b: 'x' } }, [])).toEqual([]);
+  });
+});
+
+describe('strings of the phone app', () => {
+  it('include the registration form, except the one text whose plural the app cannot read', () => {
+    for (const [lang, cat] of [['ar', ar], ['en', en]] as const) {
+      const arb = fieldArb(lang, cat);
+      expect(arb['intake_person_dob'], lang).toBe(cat.intake.person.dob);
+      expect(arb['intake_err_phone'], lang).toBe(cat.intake.err.phone);
+      expect(arb['field_intake_title'], lang).toBe(cat.field.intake.title);
+      expect(arb['@field_intake_lost'], lang).toEqual({ placeholders: { date: {} } });
+      expect(arb, lang).not.toHaveProperty('intake_submitted');
+      expect(Object.entries(arb).filter(([, text]) => typeof text === 'string' && /, (plural|select)/.test(text)), lang).toEqual([]);
+    }
+  });
+  it('use the same placeholders in both languages, also in the registration form', () => {
+    expect(placeholderMismatches({ intake: { a: 'x' } }, { intake: { a: '{n}' } })).toEqual(['intake.a']);
+    expect(placeholderMismatches({ intake: { submitted: 'x' } }, { intake: { submitted: '{n}' } })).toEqual([]);
+    expect(placeholderMismatches(ar, en)).toEqual([]);
   });
 });
