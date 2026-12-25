@@ -225,12 +225,11 @@ class IntakeKitStore {
   }
 
   /// The kits of every country with something of a registration on this phone, and of the one the person works in. False when the
-  /// server could not be reached.
+  /// server could not be reached; an answer about one country that cannot be read does not hold back the others.
   Future<bool> refreshAll({bool force = false}) async {
     for (final country in await _countries()) {
-      if (await refresh(country, force: force) == KitRefresh.offline) {
-        return false;
-      }
+      final result = await refresh(country, force: force);
+      if (result == KitRefresh.offline && _unreachable) return false;
     }
     return true;
   }
@@ -244,6 +243,8 @@ class IntakeKitStore {
         if (body['wipe'] == 'lockdown') await _lockdown(country);
       } on ApiUnreachable {
         return;
+      } on ApiError catch (e) {
+        if (e.code == _locked) await _lockdown(country);
       } on Object {
         continue;
       }
@@ -296,11 +297,17 @@ class IntakeKitStore {
     if (!force && since != null && !since.isNegative && since < interval) {
       return KitRefresh.unchanged;
     }
+    _unreachable = false;
     try {
       final body = await _ask(countryId);
       _refusals.remove(countryId);
       if (body['wipe'] == 'lockdown') {
         _asked[countryId] = now;
+        _refusals[countryId] = ApiError(
+          code: _locked,
+          status: 423,
+          params: {'countryName': await _codeOf(countryId)},
+        );
         await _lockdown(countryId);
         return KitRefresh.lockdown;
       }
@@ -311,6 +318,7 @@ class IntakeKitStore {
       revision.value++;
       return KitRefresh.fresh;
     } on ApiUnreachable {
+      _unreachable = true;
       return KitRefresh.offline;
     } on ApiError catch (e) {
       if (e.status >= 500 || e.status == 408 || e.status == 429) {
@@ -318,6 +326,11 @@ class IntakeKitStore {
       }
       _asked[countryId] = now;
       _refusals[countryId] = e;
+      // Said to a person who has a role there but may not register: the country is as locked as for those who may.
+      if (e.code == _locked) {
+        await _lockdown(countryId);
+        return KitRefresh.lockdown;
+      }
       // The permission or the role is gone: without the form nothing can be registered, and the drafts stay closed until it is
       // given back or their 14 days end. Any other refusal is about the phone or the app and says nothing about the person.
       if (_notAllowed.contains(e.code)) {
@@ -337,11 +350,18 @@ class IntakeKitStore {
     }
   }
 
-  static const _notAllowed = {
-    'permission_denied',
-    'country_not_allowed',
-    'country_locked', // said to a person who has a role there but may not register
-  };
+  static const _notAllowed = {'permission_denied', 'country_not_allowed'};
+  static const _locked = 'country_locked';
+
+  /// The last request got no answer at all.
+  bool _unreachable = false;
+
+  /// The short code of a country, as far as this phone knows it.
+  Future<String> _codeOf(String countryId) async {
+    final session = await db.currentSession();
+    if (session?.countryId == countryId) return session?.countryCode ?? '';
+    return (await current(countryId))?.countryCode ?? '';
+  }
 
   Future<void> _store(
     IntakeKit kit,

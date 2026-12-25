@@ -236,7 +236,8 @@ class ChangesPuller {
         }
       }
       try {
-        if (await refreshKits?.call() == false) return false;
+        // The lists were pulled: what follows them does not wait for the registrations.
+        if (await refreshKits?.call() == false && rows.isEmpty) return false;
       } on Object {
         // Asked again with the next pull.
       }

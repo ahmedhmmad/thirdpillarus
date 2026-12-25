@@ -429,6 +429,38 @@ void main() {
       expect(await queue(), hasLength(4));
     });
 
+    test('also for somebody with a role there who may not register: the answer is another, the lock is the same', () async {
+      await fill();
+      pass(IntakeKitStore.interval);
+      server[gaza] = () => no(423, 'country_locked');
+      expect(await kits.refresh(gaza), KitRefresh.lockdown);
+      expect(order, ['send']);
+      expect((await h.db.select(h.db.intakeDrafts).get()).single.id, uuid(11));
+      expect(kits.refusal(gaza)!.code, 'country_locked');
+    });
+
+    test('says why there is no form, by the code of the country', () async {
+      await fill();
+      pass(IntakeKitStore.interval);
+      await kits.refresh(gaza);
+      final why = kits.refusal(gaza)!;
+      expect(why.code, 'country_locked');
+      expect(why.params, {'countryName': 'GZ'});
+    });
+
+    test(
+      'is noticed also when the answer about another country is broken',
+      () async {
+        await fill();
+        pass(IntakeKitStore.interval);
+        for (final broken in [gaza, egypt]) {
+          server[broken] = () => http.Response('busy', 503);
+        }
+        await kits.refreshAll(force: true);
+        expect(asked, unorderedEquals([gaza, egypt]));
+      },
+    );
+
     test('a failed last send still wipes', () async {
       await fill();
       pass(IntakeKitStore.interval);
