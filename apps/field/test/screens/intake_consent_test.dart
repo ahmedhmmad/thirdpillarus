@@ -6,6 +6,7 @@ import 'package:bms_field/auth/session.dart';
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/handover/photo.dart';
 import 'package:bms_field/intake/draft_store.dart';
+import 'package:bms_field/intake/flow.dart';
 import 'package:bms_field/intake/form.dart';
 import 'package:bms_field/screens/intake/intake_flow.dart';
 import 'package:bms_field/screens/intake/steps/sign_screen.dart';
@@ -61,6 +62,7 @@ void main() {
     WidgetTester tester,
     String id, {
     IntakeRefusal? refusal,
+    String lang = 'en',
   }) async {
     final s = (await tester.runAsync(session))!;
     await tester.pumpWidget(
@@ -72,6 +74,7 @@ void main() {
           draftId: id,
           refusal: refusal,
         ),
+        lang: lang,
       ),
     );
     await real(tester, 10);
@@ -118,9 +121,40 @@ void main() {
       expect(find.text('Documents'), findsOneWidget);
       expect((await saved(tester, id)).form.medical, isEmpty);
     });
+
+    screenTest('answers not saved yet are not deleted without a word', (
+      tester,
+    ) async {
+      final id = await ready(
+        tester,
+        'medical',
+        change: (f) => f.medical.clear(),
+      );
+      await open(tester, id);
+      final box = find.byKey(const Key('needs-a1'));
+      await tester.ensureVisible(box);
+      await tester.pump();
+      await tester.tap(box);
+      await tester.runAsync(() async {
+        await putKit(h.db, medical: false);
+        h.services.intakeKits.revision.value++;
+      });
+      await real(tester, 10);
+      await notice(tester, 'medical answers of this registration were deleted');
+    });
   });
 
   group('documents', () {
+    test('of a person taken off the form are gone from the open one', () async {
+      final id = await readyDraft(h.services);
+      final flow = (await IntakeFlow.open(h.services, await session(), id))!;
+      addTearDown(flow.dispose);
+      expect(flow.files.map((f) => f.personKey), contains('a2'));
+      flow.edit((f) => f.chooseFamilyType('elderly'));
+      await flow.flush();
+      expect(flow.files.map((f) => f.personKey), isNot(contains('a2')));
+    });
+
     screenTest('a photo is kept for the person and the type', (tester) async {
       final id = await ready(tester, 'documents');
       h.photoCamera.next = tinyPng;
@@ -749,30 +783,34 @@ void main() {
     });
   });
 
-  screenTest('fits a narrow phone with letters twice the size', (tester) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(() {
-      tester.view.reset();
-      tester.platformDispatcher.clearAllTestValues();
-    });
-    for (final step in [
-      'medical',
-      'documents',
-      'notes',
-      'consent',
-      'signer:a1',
-      'finish',
-    ]) {
-      final id = await ready(tester, step);
-      await open(tester, id);
-      expect(tester.takeException(), isNull, reason: step);
-      if (step == 'signer:a1') {
-        await tapKey(tester, 'sign');
-        expect(tester.takeException(), isNull, reason: 'the pad');
+  for (final lang in ['en', 'ar']) {
+    screenTest('fits a narrow phone with letters twice the size, $lang', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(() {
+        tester.view.reset();
+        tester.platformDispatcher.clearAllTestValues();
+      });
+      for (final step in [
+        'medical',
+        'documents',
+        'notes',
+        'consent',
+        'signer:a1',
+        'finish',
+      ]) {
+        final id = await ready(tester, step);
+        await open(tester, id, lang: lang);
+        expect(tester.takeException(), isNull, reason: '$lang $step');
+        if (step == 'signer:a1') {
+          await tapKey(tester, 'sign');
+          expect(tester.takeException(), isNull, reason: 'the pad');
+        }
+        await close(tester);
       }
-      await close(tester);
-    }
-  });
+    });
+  }
 }

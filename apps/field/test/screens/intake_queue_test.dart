@@ -584,17 +584,19 @@ void main() {
     });
   }
 
-  screenTest('fits 320 px at 200% text', (tester) async {
-    await tester.runAsync(() async {
-      await refused(1, 'consent_missing', {});
-      await refused(2, 'permission_denied', {
-        'missingPermission': 'intake',
-        'needsRole': 'case_worker',
+  for (final lang in ['en', 'ar']) {
+    screenTest('fits 320 px at 200% text, $lang', (tester) async {
+      await tester.runAsync(() async {
+        await refused(1, 'consent_missing', {});
+        await refused(2, 'permission_denied', {
+          'missingPermission': 'intake',
+          'needsRole': 'case_worker',
+        });
       });
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await show(tester, lang: lang, width: 320, height: 5000);
+      expect(tester.takeException(), isNull);
     });
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await show(tester, width: 320, height: 5000);
-    expect(tester.takeException(), isNull);
-  });
+  }
 }
