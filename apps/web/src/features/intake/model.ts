@@ -2,6 +2,7 @@ import {
   isValidIdNumber,
   normalizeDigits,
   splitFamilyUnits,
+  STAFF_INTAKE_PRIVACY_VERSION,
   STAFF_INTAKE_WHATSAPP_WORDING,
   type ConsentMethod,
   type FamilyType,
@@ -97,8 +98,6 @@ export interface IntakeForm {
   /** personKey -> the messaging boxes ticked for that person (staff confirm the person agreed; nothing ticked records nothing). */
   messaging: Record<string, { whatsapp: boolean; sms: boolean }>;
 }
-
-export const PRIVACY_VERSION = 'v1.0';
 
 let counter = 0;
 export const newKey = (prefix: string): string => `${prefix}${(counter += 1)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -275,7 +274,7 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
     missingDocuments: f.missing.filter((m) => m.documentTypeId && m.reason),
     preferredLanguage: f.preferredLanguage,
     consent: {
-      privacyNoticeVersion: PRIVACY_VERSION,
+      privacyNoticeVersion: STAFF_INTAKE_PRIVACY_VERSION,
       ...(ctx.wakalahVersion ? { wakalahWordingVersion: ctx.wakalahVersion } : {}),
       wakalahAcknowledged: f.wakalahAck,
       privacyAcknowledged: f.privacyAck,

@@ -69,12 +69,13 @@ export function refineWakalahTerms(v: z.output<typeof WakalahBaseSchema>, ctx: z
     if (!v.witnessName2) bad(['witnessName2'], 'verbal consent needs two witness names');
   }
 }
-/** Today as YYYY-MM-DD in UTC; the day a wakalah without a validFrom starts. */
-export const todayUtc = (): string => new Date().toISOString().slice(0, 10);
-/** Intake terms start today, so an end date before today could never be in force. */
-export const WakalahTermsSchema = WakalahBaseSchema.superRefine(refineWakalahTerms).superRefine((v, ctx) => {
-  if (v.validUntil && v.validUntil < todayUtc()) ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'validUntil is in the past' });
+/** Today (or `asOf`) as YYYY-MM-DD in UTC; the day a wakalah without a validFrom starts. */
+export const todayUtc = (asOf: Date = new Date()): string => asOf.toISOString().slice(0, 10);
+/** Intake terms start on the day of `asOf` (default today), so an end date before it could never be in force. */
+export const makeWakalahTermsSchema = (asOf?: Date) => WakalahBaseSchema.superRefine(refineWakalahTerms).superRefine((v, ctx) => {
+  if (v.validUntil && v.validUntil < todayUtc(asOf)) ctx.addIssue({ code: 'custom', path: ['validUntil'], message: 'validUntil is in the past' });
 });
+export const WakalahTermsSchema = makeWakalahTermsSchema();
 export type WakalahTerms = z.output<typeof WakalahTermsSchema>;
 
 /**
@@ -180,12 +181,12 @@ const keySchema = z.string().trim().min(1).max(64);
 export const EVACUATION_DATE_REQUIRED = 'the evacuation date is required when the person was evacuated';
 export const EVACUATION_DATE_NOT_EVACUATED = 'the evacuation date is only for a person who was evacuated';
 export const EVACUATION_DATE_FUTURE = 'the evacuation date cannot be in the future';
-/** The one evacuation rule, used by intake and by the profile's evacuation edit. */
-export function checkEvacuation(m: { evacuated?: boolean | undefined; evacuatedOn?: string | undefined }, at: (string | number)[], bad: (path: (string | number)[], message: string) => void): void {
+/** The one evacuation rule, used by intake and by the profile's evacuation edit. `asOf`: the day the answer was given, default today. */
+export function checkEvacuation(m: { evacuated?: boolean | undefined; evacuatedOn?: string | undefined }, at: (string | number)[], bad: (path: (string | number)[], message: string) => void, asOf?: Date): void {
   if (m.evacuated === undefined) bad([...at, 'evacuated'], 'required');
   else if (m.evacuated && !m.evacuatedOn) bad([...at, 'evacuatedOn'], EVACUATION_DATE_REQUIRED);
   else if (!m.evacuated && m.evacuatedOn) bad([...at, 'evacuatedOn'], EVACUATION_DATE_NOT_EVACUATED);
-  else if (m.evacuatedOn && m.evacuatedOn > new Date().toISOString().slice(0, 10)) bad([...at, 'evacuatedOn'], EVACUATION_DATE_FUTURE);
+  else if (m.evacuatedOn && m.evacuatedOn > todayUtc(asOf)) bad([...at, 'evacuatedOn'], EVACUATION_DATE_FUTURE);
 }
 export const INTAKE_MEDICAL_URGENCY = ['routine', 'urgent', 'critical'] as const;
 
@@ -209,7 +210,8 @@ export const ParentStatusSchema = z.object({
   explanation: z.string().trim().max(1000).optional(),
 });
 
-export function makeIntakeInputSchema(countryPhoneCode?: string) {
+/** `asOf`: the day the family signed (a registration sent later from a phone), default today. */
+export function makeIntakeInputSchema(countryPhoneCode?: string, asOf?: Date) {
   return z.object({
     familyType: z.enum(FAMILY_TYPES),
     units: z.array(makeFamilyUnitInputSchema(countryPhoneCode)).min(1),
@@ -260,7 +262,7 @@ export function makeIntakeInputSchema(countryPhoneCode?: string) {
           personKey: keySchema,
           agreed: z.boolean(),
           /** The wakalah this person gave (a minor's is signed by the unit head). Omitted = none recorded. */
-          wakalah: WakalahTermsSchema.optional(),
+          wakalah: makeWakalahTermsSchema(asOf).optional(),
           /** Messaging consent boxes (Phase 4b). Omitted = all unticked. */
           messaging: IntakeMessagingConsentSchema.default({ whatsapp: false, sms: false, email: false }),
         }),
@@ -277,7 +279,7 @@ const CHILD_ROLES: readonly string[] = ['child', 'other_child'];
  * Cross-field checks for an intake form (use with `.superRefine(refineIntake)` or makeValidatedIntakeSchema).
  * A person who exists but has `agreed: false` is NOT an issue here: the API answers that with 422 consent_missing.
  */
-export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaOptional?: boolean } = {}): void {
+export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaOptional?: boolean; asOf?: Date | undefined } = {}): void {
   const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
   const members = v.units.flatMap((u) => u.members);
   const keys = new Set<string>();
@@ -316,7 +318,7 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   (v.medical?.persons ?? []).forEach((m, i) => {
     if (!keys.has(m.personKey)) bad(['medical', 'persons', i, 'personKey'], 'unknown person');
     // Evacuation (tag and program rules read it): a missing date is never guessed.
-    checkEvacuation(m, ['medical', 'persons', i], bad);
+    checkEvacuation(m, ['medical', 'persons', i], bad, opts.asOf);
   });
 
   // consent: one entry per person, no unknown or repeated entries, both acknowledgements
@@ -385,10 +387,11 @@ const STAFF_DEFAULTS = resolveForm({}, 'staff');
  * With `resolved` (a form version's questions), only what differs from today's staff defaults changes: an optional area, housing or
  * relationship may be left empty (a missing relationship is stored as other_adult: the column has no empty value), and a question made
  * required must be answered. Wealth amounts stay required whenever a person has income or assets (the wealth object is sent only then).
+ * `asOf` is the day the "in the past" and "in the future" checks compare with: the day a phone registration was signed, default today.
  */
-export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>) {
-  const base = makeIntakeInputSchema(countryPhoneCode);
-  if (!resolved) return base.superRefine(refineIntake);
+export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>, asOf?: Date) {
+  const base = makeIntakeInputSchema(countryPhoneCode, asOf);
+  if (!resolved) return base.superRefine((v, ctx) => refineIntake(v, ctx, { asOf }));
   const optional = (id: string) => STAFF_DEFAULTS[id]!.required && resolved[id]?.required === false;
   const required = (id: string) => !STAFF_DEFAULTS[id]!.required && resolved[id]?.required === true;
   const relaxed = base.extend({ housing: optional('housing') ? z.enum(HOUSING).optional() : z.enum(HOUSING) }) as unknown as typeof base;
@@ -404,7 +407,7 @@ export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: 
     };
   };
   return z.preprocess(withRoles, relaxed.superRefine((v, ctx) => {
-    refineIntake(v, ctx, { areaOptional: optional('area') });
+    refineIntake(v, ctx, { areaOptional: optional('area'), asOf });
     const bad = (path: (string | number)[]) => ctx.addIssue({ code: 'custom', path, message: 'required' });
     if (required('details') && !v.address.details) bad(['address', 'details']);
     const schooling = new Map(v.children.map((c) => [c.personKey, c.schooling]));

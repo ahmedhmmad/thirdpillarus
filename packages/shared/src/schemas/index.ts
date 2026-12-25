@@ -24,3 +24,4 @@ export * from './tags';
 export * from './outside-aid';
 export * from './program-fit';
 export * from './program-settings';
+export * from './field-intake';

@@ -519,7 +519,7 @@ About 5,000 people and a few hundred thousand events over several years. A t4g.m
 | Scanning and marking, cash signatures, thumbprint photos | Yes |
 | Family lookup | Yes, for households in downloaded distributions |
 | Logging assistance | Yes, for those households. Queued, under the §5 rules |
-| Intake | Online only. Drafts survive a lost connection |
+| Intake | Offline-first. Drafts and finished registrations are kept encrypted and sent when online; the server decides everything again. See the [plan](2026-12-25-bms-field-intake.md) |
 | Approvals and settings | Never offline |
 
 ### Preparing a distribution for offline use

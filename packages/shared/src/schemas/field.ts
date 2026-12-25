@@ -7,6 +7,7 @@ import {
   HOLDER_ROLES,
 } from './distributions';
 import { IsoDateSchema } from './families';
+import { IntakeSyncItemSchema } from './field-intake';
 import { LogAssistanceSchema } from './money';
 
 /** Phase 3c: the contracts between the field app and the API. */
@@ -67,6 +68,7 @@ export const SyncItemSchema = z.discriminatedUnion('type', [
     /** `deviceTime`: the phone's clock when the aid was logged; the event date comes from the same clock. */
     assistance: z.object({ id: uuidSchema, recipientId: uuidSchema, deviceTime: dateTime.optional(), event: LogAssistanceSchema }),
   }),
+  IntakeSyncItemSchema,
 ]);
 export type SyncItem = z.output<typeof SyncItemSchema>;
 
@@ -75,7 +77,8 @@ export type SyncBatchInput = z.output<typeof SyncBatchSchema>;
 
 /** `retry`: the server failed on this item alone and saved nothing of it, or the item waits for a normal sign-in (`queue_signin_denied`). The phone keeps it waiting and sends it again. */
 export const SYNC_STATUSES = ['accepted', 'replay', 'duplicate', 'rejected', 'retry'] as const;
-export const SYNC_FLAGS = ['needs_review', 'duplicate', 'clock_gap'] as const;
+/** `medical_not_saved`: the sender no longer held `medical`, so a registration was saved without its medical answers. */
+export const SYNC_FLAGS = ['needs_review', 'duplicate', 'clock_gap', 'medical_not_saved'] as const;
 export const SyncResultSchema = z.object({
   items: z.array(z.object({
     id: uuidSchema,
