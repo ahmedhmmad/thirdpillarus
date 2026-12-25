@@ -250,4 +250,10 @@ export class FetchTwilio implements TwilioPort {
     if (r.status === 404 || (r.status >= 200 && r.status < 300)) return;
     throw new TwilioHttpError(r.status, 'media');
   }
+
+  async deleteMessage(c: TwilioCreds, sid: string): Promise<void> {
+    const r = await this.call(`${API}/Accounts/${encodeURIComponent(c.accountSid)}/Messages/${encodeURIComponent(sid)}.json`, c.apiKeySid, c.apiKeySecret, { method: 'DELETE' });
+    if (r.status === 404 || (r.status >= 200 && r.status < 300)) return;
+    throw new TwilioHttpError(r.status, 'message');
+  }
 }

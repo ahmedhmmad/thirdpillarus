@@ -28,8 +28,10 @@ export class FakeTwilio implements TwilioPort {
   /** Reply attachments Twilio holds, by media URL; a delete removes one and is recorded. */
   readonly media = new Map<string, { body: Buffer; contentType: string }>();
   readonly mediaDeleted: string[] = [];
+  readonly messagesDeleted: string[] = [];
   /** When set, deleting media fails with this error. */
   mediaDeleteError: Error | null = null;
+  messageDeleteError: Error | null = null;
 
   /** Make `endpoint` answer `status` (default 403) to every API key check. */
   refuse(endpoint: TwilioEndpoint, status = 403): this {
@@ -121,6 +123,13 @@ export class FakeTwilio implements TwilioPort {
     if (this.mediaDeleteError) return Promise.reject(this.mediaDeleteError);
     this.media.delete(url);
     this.mediaDeleted.push(url);
+    return Promise.resolve();
+  }
+
+  deleteMessage(_c: TwilioCreds, sid: string): Promise<void> {
+    if (this.messageDeleteError) return Promise.reject(this.messageDeleteError);
+    this.messages.delete(sid);
+    this.messagesDeleted.push(sid);
     return Promise.resolve();
   }
 }

@@ -50,6 +50,8 @@ export interface TwilioPort {
   fetchMedia(c: TwilioCreds, url: string, maxBytes: number): Promise<MediaFetch>;
   /** Deletes the attachment from Twilio once it is kept (or refused). Already gone (404) is done. */
   deleteMedia(c: TwilioCreds, url: string): Promise<void>;
+  /** Deletes the record of one message, sent or received, with its text and attachments. Unknown to Twilio (404) is done. */
+  deleteMessage(c: TwilioCreds, sid: string): Promise<void>;
 }
 
 /** An attachment, or `tooLarge` when it passed `maxBytes` (stopped there, never read whole). */
