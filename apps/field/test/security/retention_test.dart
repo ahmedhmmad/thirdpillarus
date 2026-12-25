@@ -7,6 +7,7 @@ import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import '../support/intake_support.dart';
 import '../support/queue_support.dart';
 import '../support/scan_harness.dart';
 
@@ -112,6 +113,35 @@ void main() {
       expect(await packages(), 1);
     },
   );
+
+  group('registrations, on a phone without any list', () {
+    setUp(() => h.db.delete(h.db.distributions).go());
+
+    Future<List<QueueStatus>> statuses() async => [
+      for (final r in await h.db.select(h.db.queueItems).get()) r.status,
+    ];
+
+    test(
+      'one 14 days after its last change is deleted after a send, and says so',
+      () async {
+        await putDraft(h.db, n: 1);
+        await queueHandover(h.db, n: 5);
+        await h.services.enforceRetention();
+        expect(order, ['sync']);
+        expect(await h.db.select(h.db.intakeDrafts).get(), isEmpty);
+        expect(await statuses(), contains(QueueStatus.lost));
+      },
+    );
+
+    test('a younger one is left alone and nothing is sent for it', () async {
+      await putDraft(h.db, n: 1, changed: DateTime.utc(2026, 12, 23, 9));
+      await queueHandover(h.db, n: 5);
+      await h.services.enforceRetention();
+      expect(order, isEmpty);
+      expect(await h.db.select(h.db.intakeDrafts).get(), hasLength(1));
+      expect(await statuses(), [QueueStatus.waiting]);
+    });
+  });
 
   test('a phone clock a year behind: the next contact\'s server date still deletes the 15-day-old distribution', () async {
     h.now = DateTime.utc(2025, 12, 21, 9); // wrong clock

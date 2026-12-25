@@ -94,7 +94,9 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     final lost = await (_s.db.select(
       _s.db.queueItems,
     )..where((t) => t.status.equalsValue(QueueStatus.lost))).get();
-    if (mounted) setState(() => _queued = unsent.total + lost.length);
+    // An unfinished registration is not in the queue.
+    final queued = unsent.total - unsent.drafts + lost.length;
+    if (mounted) setState(() => _queued = queued);
   }
 
   @override

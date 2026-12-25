@@ -166,7 +166,7 @@ Future<StoredFile> addFile(
     'signature_strokes' => 'json',
     _ => 'jpg',
   };
-  final rel = 'receipts/$collectionId/$kind.$ext';
+  final rel = 'receipts/$collectionId/${kind.replaceAll(':', '_')}.$ext';
   final file = File('${root.path}/$rel')..createSync(recursive: true);
   file.writeAsBytesSync(bytes);
   final id = await db

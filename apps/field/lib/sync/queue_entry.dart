@@ -30,6 +30,9 @@ class QueueEntry {
   bool get isCollection => type == 'collection';
   bool get isDenial => type == 'scan_denial';
   bool get isAssistance => type == 'assistance';
+
+  /// The registration of a family: it belongs to a country, not to a distribution.
+  bool get isIntake => type == 'intake';
   String? get distributionId => payload['distributionId'] as String?;
 
   Map<String, dynamic>? get _body {
@@ -38,6 +41,8 @@ class QueueEntry {
             ? 'collection'
             : isAssistance
             ? 'assistance'
+            : isIntake
+            ? 'intake'
             : 'denial'];
     return b is Map<String, dynamic> ? b : null;
   }
@@ -125,6 +130,11 @@ class QueueEntry {
   /// The server took it and a manager reversed it since: it no longer counts as collected on this phone.
   bool get reversed => _result['reversed'] == true;
   String get reversedResultJson => jsonEncode({..._result, 'reversed': true});
+
+  /// A registration: when the family signed, and when the server took it.
+  String? get signedAt => _body?['signedAt'] as String?;
+  DateTime? get acceptedAt =>
+      DateTime.tryParse(_result['acceptedAt'] as String? ?? '');
 
   List<String> get flags => [
     for (final f in (_result['flags'] as List? ?? const [])) '$f',

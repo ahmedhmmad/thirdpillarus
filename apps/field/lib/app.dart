@@ -17,6 +17,7 @@ import 'data/key_store.dart';
 import 'handover/confirm.dart';
 import 'handover/handover_request.dart';
 import 'handover/photo.dart';
+import 'intake/kit.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/country_picker.dart';
 import 'screens/device_blocked_screen.dart';
@@ -116,6 +117,9 @@ class AppServices {
     this.puller.beforePull ??= this.downloader.completePending;
     this.puller.afterPull ??= enforceRetention;
     this.puller.beforeLockdownWipe ??= _sendLast;
+    this.puller.refreshKits ??= () => intakeKits.refreshAll();
+    this.puller.refreshLockedKits ??= (token) =>
+        intakeKits.refreshLocked(token);
     this.puller.onReachable = connection.report;
     this.puller.onFeed = _feedSaid;
     // Every HTTP answer (or none) tells whether the server is reachable, so the offline flag is never stale for long.
@@ -350,6 +354,7 @@ class AppServices {
     _setSignInNeeded(false);
     // The phone is online (the sign-in just reached the server).
     connection.report(true);
+    unawaited(intakeKits.refreshAll(force: true));
   }
 
   /// The changes feed ends the hub of this phone: its distribution is over, or another phone is the hub now.
@@ -415,6 +420,15 @@ class AppServices {
   }
 
   late final ChangesPuller puller;
+
+  /// What the phone needs to register families without internet, per country.
+  late final intakeKits = IntakeKitStore(
+    db: db,
+    api: api,
+    wiper: wiper,
+    clock: clock,
+    beforeLockdownWipe: _sendLast,
+  );
 
   /// Deletes distributions and the whole phone (plan call 17).
   final Wiper wiper;
@@ -576,10 +590,11 @@ class AppServices {
   /// Plan call 17: a distribution is deleted 14 days after its date, synced or not, by the phone's clock and by the
   /// server's date at the next contact (the phone's clock may be wrong). What can be sent is sent first; what could not
   /// be is reported on the queue screen as deleted unsent. With nobody signed in, a revoke or a wipe order is asked about
-  /// first: that wipe still sends what waits, and would delete the report unseen.
+  /// first: that wipe still sends what waits, and would delete the report unseen. A registration goes the same way, 14 days
+  /// after its last change.
   Future<void> enforceRetention() async {
     final due = await wiper.expired(now: clock(), serverDate: api.serverDate);
-    if (due.isEmpty) return;
+    if (due.isEmpty && !await wiper.intakesExpired()) return;
     await checkOrder();
     if (const {
       ApiStatus.deviceRevoked,
@@ -589,6 +604,7 @@ class AppServices {
     }
     await flushQueue();
     await wiper.wipeExpired(now: clock(), serverDate: api.serverDate);
+    await wiper.intakes(expiredOnly: true);
   }
 
   /// Whether the server answered the last time the app asked (the mode banner on every field screen).
