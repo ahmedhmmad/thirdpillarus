@@ -29,7 +29,8 @@ enum WipeReason {
 class WipeReport {
   const WipeReport({this.lost = 0, this.confirmed = false});
 
-  /// Handovers and denials that were still unsent, or had no answer, and were deleted with everything else.
+  /// Handovers, denials and registrations that were still unsent, unfinished or had no answer, and were deleted with
+  /// everything else.
   final int lost;
 
   /// Whether the server has been told (`POST /api/field/devices/wiped`). Only asked for an order or a revoke.
@@ -43,6 +44,7 @@ class Unsent {
     this.rejected = 0,
     this.files = 0,
     this.open = 0,
+    this.drafts = 0,
   });
 
   /// Queue items still waiting to be sent.
@@ -51,13 +53,17 @@ class Unsent {
   /// Queue items the server refused.
   final int rejected;
 
-  /// Receipt files not uploaded (waiting for their handover, for their turn, or refused).
+  /// Files not uploaded (waiting for their handover or registration, for their turn, or refused). Those of an unfinished
+  /// registration are part of it and not counted here.
   final int files;
 
   /// Handovers without an answer: only the next Save for that family settles them, not a send.
   final int open;
 
-  int get total => waiting + rejected + files + open;
+  /// Unfinished registrations: only their owner can finish them.
+  final int drafts;
+
+  int get total => waiting + rejected + files + open + drafts;
 
   /// Something a send can still carry (not a refusal).
   bool get canSend => waiting + files > 0;
@@ -68,11 +74,15 @@ class Unsent {
       other.waiting == waiting &&
       other.rejected == rejected &&
       other.files == files &&
-      other.open == open;
+      other.open == open &&
+      other.drafts == drafts;
 
   @override
-  int get hashCode => Object.hash(waiting, rejected, files, open);
+  int get hashCode => Object.hash(waiting, rejected, files, open, drafts);
 }
+
+/// The note, in the phone's small facts, that the medical answers of this registration were deleted (see `IntakeKitStore`).
+String medicalNoticeKey(String draftId) => 'intake_medical_deleted_$draftId';
 
 /// Deletes what plan call 17 says is to be deleted: a distribution's rows and receipt files (closed and fully synced; 14
 /// days after its date; a lockdown), or everything (sign-out, a revoked phone, a wipe order).
@@ -313,6 +323,141 @@ class Wiper {
     return n;
   }
 
+  // ---- registrations
+
+  /// The day this phone deletes a registration that was last changed at [changed] (for one the server has: accepted at), on
+  /// the phone's calendar.
+  static DateTime intakeDeletedOn(DateTime changed) {
+    final d = changed.toLocal();
+    return DateTime(d.year, d.month, d.day + retentionDays);
+  }
+
+  /// By the phone's clock, which also wrote [changed]; if that clock has been set back since, by the server's date.
+  bool _overdue(DateTime changed) {
+    final phone = _clock();
+    final server = api?.serverDate;
+    final now = phone.isBefore(changed) && server != null ? server : phone;
+    return !now.toLocal().isBefore(intakeDeletedOn(changed));
+  }
+
+  /// Every registration on the phone, unfinished or in the queue, by its id. The notes about deleted ones are not listed.
+  Future<Map<String, ({String countryId, DateTime changed})>>
+  _registrations() async {
+    final out = <String, ({String countryId, DateTime changed})>{};
+    for (final d in await db.select(db.intakeDrafts).get()) {
+      out[d.id] = (countryId: d.countryId, changed: d.updatedAt);
+    }
+    for (final r in await db.select(db.queueItems).get()) {
+      final e = QueueEntry.fromRow(r);
+      final id = e.itemId;
+      if (!e.isIntake || id == null || e.status == QueueStatus.lost) continue;
+      final changed = e.acceptedAt ?? r.createdAt;
+      final draft = out[id]?.changed;
+      out[id] = (
+        countryId: e.countryId ?? '',
+        changed: draft != null && draft.isAfter(changed) ? draft : changed,
+      );
+    }
+    return out;
+  }
+
+  /// Whether a registration is 14 days past its last change (or past the day the server took it).
+  Future<bool> intakesExpired() async =>
+      (await _registrations()).values.any((r) => _overdue(r.changed));
+
+  /// Deletes the registrations of [countryId] (a locked country, with its kit) or of every country, whoever made them: answers,
+  /// photos and signatures. [expiredOnly]: only those [intakesExpired] speaks of. One the server never confirmed, and one whose
+  /// files did not all reach it, leave a `lost` note with the date, the owner and the country. Returns how many notes.
+  ///
+  /// A registration whose files cannot be deleted keeps its rows, so the next try finds it again; the others still go, and then
+  /// this throws.
+  Future<int> intakes({String? countryId, bool expiredOnly = false}) async {
+    var notes = 0;
+    Object? failure;
+    StackTrace? trace;
+    for (final MapEntry(key: id, value: r)
+        in (await _registrations()).entries) {
+      if (countryId != null && r.countryId != countryId) continue;
+      if (expiredOnly && !_overdue(r.changed)) continue;
+      try {
+        await _deleteReceipts(id);
+        if (await _deleteRegistration(id)) notes++;
+      } on FileSystemException catch (e, s) {
+        failure ??= e;
+        trace ??= s;
+      }
+    }
+    if (countryId != null && !expiredOnly) {
+      await (db.delete(
+        db.intakeKits,
+      )..where((t) => t.countryId.equals(countryId))).go();
+    }
+    onChanged?.call();
+    if (failure != null) Error.throwWithStackTrace(failure, trace!);
+    return notes;
+  }
+
+  /// Returns whether a note was left.
+  Future<bool> _deleteRegistration(String id) => db.transaction(() async {
+    final draft = await (db.select(
+      db.intakeDrafts,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+    // Read here, so what a send has just settled is seen.
+    final queued = [
+      for (final r in await db.select(db.queueItems).get())
+        if (QueueEntry.fromRow(r) case final e
+            when e.isIntake && e.itemId == id && e.status != QueueStatus.lost)
+          e,
+    ].firstOrNull;
+    final files = await (db.select(
+      db.files,
+    )..where((t) => t.collectionId.equals(id))).get();
+    await (db.delete(db.files)..where((t) => t.collectionId.equals(id))).go();
+    await (db.delete(db.intakeDrafts)..where((t) => t.id.equals(id))).go();
+    await (db.delete(
+      db.meta,
+    )..where((t) => t.key.equals(medicalNoticeKey(id)))).go();
+    if (queued != null) {
+      await (db.delete(
+        db.queueItems,
+      )..where((t) => t.id.equals(queued.id))).go();
+    }
+    if (draft == null && queued == null) return false; // gone meanwhile
+    final sent = queued?.status == QueueStatus.sent;
+    if (sent && files.every((f) => f.status == FileStatus.uploaded)) {
+      return false;
+    }
+    await db
+        .into(db.queueItems)
+        .insert(
+          QueueItemsCompanion.insert(
+            ownerUserId: queued?.ownerUserId ?? draft!.ownerUserId,
+            status: const Value(QueueStatus.lost),
+            payloadJson: jsonEncode({
+              'type': 'intake',
+              'countryId': queued?.countryId ?? draft?.countryId,
+              'countryCode': queued?.countryCode ?? draft?.countryCode,
+              'ownerName': queued?.ownerName ?? draft?.ownerName,
+              'intake': {
+                'id': id,
+                'signedAt':
+                    queued?.signedAt ??
+                    (draft?.signedAt ?? draft?.createdAt)
+                        ?.toUtc()
+                        .toIso8601String(),
+              },
+            }),
+            resultJson: Value(
+              jsonEncode({
+                'result': 'lost',
+                'error': sent ? 'intake_files_lost' : 'intake_lost',
+              }),
+            ),
+          ),
+        );
+    return true;
+  });
+
   // ---- 14 days
 
   /// The distributions whose last collection day is 14 or more days behind the phone's clock ([now]) or the server's date
@@ -353,11 +498,24 @@ class Wiper {
     final queue = await db.select(db.queueItems).get();
     final files = await db.select(db.files).get();
     final attempts = await db.select(db.attempts).get();
+    final drafts = {
+      for (final d in await (db.select(
+        db.intakeDrafts,
+      )..where((t) => t.finishedAt.isNull())).get())
+        d.id,
+    };
     return Unsent(
       waiting: queue.where((r) => r.status == QueueStatus.waiting).length,
       rejected: queue.where((r) => r.status == QueueStatus.rejected).length,
-      files: files.where((f) => f.status != FileStatus.uploaded).length,
+      files: files
+          .where(
+            (f) =>
+                f.status != FileStatus.uploaded &&
+                !drafts.contains(f.collectionId),
+          )
+          .length,
       open: attempts.where((a) => !a.answered).length,
+      drafts: drafts.length,
     );
   }
 
@@ -421,7 +579,7 @@ class Wiper {
     }
     if (failure != null) Error.throwWithStackTrace(failure, trace!);
     return WipeReport(
-      lost: unsent.waiting + unsent.rejected + unsent.open,
+      lost: unsent.waiting + unsent.rejected + unsent.open + unsent.drafts,
       confirmed: confirmed,
     );
   }

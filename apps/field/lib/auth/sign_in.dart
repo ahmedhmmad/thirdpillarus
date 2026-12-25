@@ -95,8 +95,11 @@ class SignIn {
   /// A slow connection must not fail the sign-in as an online scan would.
   static const _patience = Duration(seconds: 30);
 
-  /// Every country in which this user holds the `distributions` permission.
-  static List<CountryOption> _distributionCountries(Map<String, dynamic> me) {
+  /// Every country in which this user holds [permission].
+  static List<String> _countriesWith(
+    Map<String, dynamic> me,
+    String permission,
+  ) {
     final countries = me['countries'];
     if (countries is! List) return const [];
     return [
@@ -104,11 +107,8 @@ class SignIn {
         if (c is Map &&
             c['countryId'] is String &&
             c['permissions'] is List &&
-            (c['permissions'] as List).contains('distributions'))
-          CountryOption(
-            id: c['countryId'] as String,
-            code: c['code'] is String ? c['code'] as String : '',
-          ),
+            (c['permissions'] as List).contains(permission))
+          c['countryId'] as String,
     ];
   }
 
@@ -123,20 +123,6 @@ class SignIn {
       }
     }
     return null;
-  }
-
-  /// Countries where this user holds `approve_overrides` (a Country Manager): they may host a distribution hub.
-  static List<String> _leadCountries(Map<String, dynamic> me) {
-    final countries = me['countries'];
-    if (countries is! List) return const [];
-    return [
-      for (final c in countries)
-        if (c is Map &&
-            c['countryId'] is String &&
-            c['permissions'] is List &&
-            (c['permissions'] as List).contains('approve_overrides'))
-          c['countryId'] as String,
-    ];
   }
 
   /// [chooseCountry] is asked when more than one country qualifies; it returns the one to work in (null: the person gave up, which
@@ -183,7 +169,22 @@ class SignIn {
     final name = (me['locale'] == 'ar' && nameAr != null && nameAr.isNotEmpty)
         ? nameAr
         : me['name_en'] as String;
-    final options = _distributionCountries(me);
+    final distributing = _countriesWith(me, 'distributions');
+    final registering = _countriesWith(me, 'intake');
+    // In the order the server names them, a country with both once.
+    final options = [
+      for (final c in switch (me['countries']) {
+        final List countries => countries,
+        _ => const [],
+      })
+        if (c is Map &&
+            (distributing.contains(c['countryId']) ||
+                registering.contains(c['countryId'])))
+          CountryOption(
+            id: c['countryId'] as String,
+            code: c['code'] is String ? c['code'] as String : '',
+          ),
+    ];
     var countryId = options.isEmpty ? null : options.first.id;
     if (options.length > 1 && chooseCountry != null) {
       final chosen = await chooseCountry(options);
@@ -191,11 +192,16 @@ class SignIn {
       countryId = chosen.id;
     }
     final countryCode = _codeOf(me, countryId);
-    final leadCountryIds = _leadCountries(me);
+    // A Country Manager holds this one: they may host a distribution hub.
+    final leadCountryIds = _countriesWith(me, 'approve_overrides');
     final now = _clock();
-    // Another person's downloaded lists never stay on the phone for the next one: they are deleted before anything is shown.
-    // (The queue stays: it has owner rules of its own, and what is unsent still belongs to whoever saved it.)
-    if (await db.lastUserId() != userId) await deleteAllDistributionData(db);
+    // Another person's downloaded lists and registration form never stay on the phone for the next one: they are deleted
+    // before anything is shown. (The queue and the unfinished registrations stay: they have owner rules of their own, and
+    // what is unsent still belongs to whoever saved it.)
+    if (await db.lastUserId() != userId) {
+      await deleteAllDistributionData(db);
+      await db.delete(db.intakeKits).go();
+    }
     await db.setLastUserId(userId);
     await db.saveSession(
       userId: userId,
@@ -206,6 +212,8 @@ class SignIn {
       countryCode: countryCode,
       leadCountryIds: leadCountryIds,
       countriesJson: CountryOption.listToJson(options),
+      intakeCountryIds: registering,
+      distributionCountryIds: distributing,
     );
     api.timeout = config.onlineTimeout;
     return SignInResult(
@@ -218,6 +226,8 @@ class SignIn {
         countryCode: countryCode,
         leadCountryIds: leadCountryIds,
         countries: options.length > 1 ? options : const [],
+        intakeCountryIds: registering,
+        distributionCountryIds: distributing,
       ),
       config: config,
     );

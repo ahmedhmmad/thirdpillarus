@@ -1017,6 +1017,16 @@ void main() {
     expect(after, 1);
   });
 
+  test('registrations the server does not answer about do not hold back what follows the lists', () async {
+    var after = 0;
+    puller
+      ..afterPull = (() async => after++)
+      ..refreshKits = () async => false;
+    server.changes = (_) => feed();
+    expect(await puller.pullAll('c1'), isTrue);
+    expect(after, 1);
+  });
+
   test(
     'a pull sends the stored cursor, keeps the new one and applies what came',
     () async {

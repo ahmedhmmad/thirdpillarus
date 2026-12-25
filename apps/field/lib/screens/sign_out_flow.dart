@@ -12,7 +12,7 @@ import '../widgets/notice_dialog.dart';
 ///  - nothing unsent: one confirmation, then the wipe;
 ///  - items or files waiting: it offers to send them first (Send and sign out); the wipe follows only once nothing is
 ///    unsent;
-///  - something still unsent after that (no connection, a refusal, another user's handovers), or only refused items: a
+///  - something still unsent after that (no connection, a refusal, another user's records), or only refused items or unfinished registrations: a
 ///    second, plainly worded choice, "Delete them and sign out" or "Stay signed in". Deleting is only ever that explicit
 ///    choice; the default is to stay.
 ///
@@ -51,7 +51,10 @@ Future<void> _signOut(BuildContext context, AppServices s) async {
     final send = await _ask(
       context,
       title: (t) => t.field_signOut_waitingTitle,
-      body: (t) => t.field_signOut_waitingBody(unsent.waiting + unsent.files),
+      body: (t) => [
+        t.field_signOut_waitingBody(unsent.waiting + unsent.files),
+        if (unsent.drafts > 0) t.field_signOut_discardDrafts(unsent.drafts),
+      ].join('\n\n'),
       yesKey: 'sign-out-send',
       yes: (t) => t.field_signOut_sendAndSignOut,
       noKey: 'sign-out-cancel',
@@ -67,16 +70,21 @@ Future<void> _signOut(BuildContext context, AppServices s) async {
     }
   }
 
+  final onlyDrafts = unsent.total == unsent.drafts;
   final discard = await _ask(
     context,
-    title: (t) => t.field_signOut_discardTitle,
+    title: (t) => onlyDrafts
+        ? t.field_signOut_discardDraftsTitle
+        : t.field_signOut_discardTitle,
     body: (t) => [
-      t.field_signOut_discardBody(
-        unsent.waiting,
-        unsent.rejected,
-        unsent.files,
-      ),
+      if (!onlyDrafts)
+        t.field_signOut_discardBody(
+          unsent.waiting,
+          unsent.rejected,
+          unsent.files,
+        ),
       if (unsent.open > 0) t.field_signOut_discardOpen(unsent.open),
+      if (unsent.drafts > 0) t.field_signOut_discardDrafts(unsent.drafts),
     ].join('\n\n'),
     yesKey: 'sign-out-discard',
     yes: (t) => t.field_signOut_discard,

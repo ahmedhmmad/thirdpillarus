@@ -219,7 +219,7 @@ void main() {
       await show(tester, user: 'u9', name: 'Lena');
       expect(
         find.text(
-          '2 handovers by Sami K. are waiting. Sami K. must sign in on this phone to send them for GZ.',
+          '2 saved records by \u2068Sami K.\u2069 are waiting. \u2068Sami K.\u2069 must sign in on this phone to send them for GZ.',
         ),
         findsOneWidget,
       );
@@ -270,7 +270,7 @@ void main() {
       });
       await show(tester);
       expect(
-        find.text('Receipt files waiting to be uploaded: 1.'),
+        find.text('Photos and signatures waiting to be uploaded: 1.'),
         findsOneWidget,
       );
       expect(find.textContaining('could not be uploaded'), findsOneWidget);

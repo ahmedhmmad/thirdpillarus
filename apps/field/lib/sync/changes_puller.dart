@@ -171,6 +171,12 @@ class ChangesPuller {
   /// Runs once before a lockdown wipe, to send what the phone still holds if it can (set by the app to the queue flush).
   Future<void> Function()? beforeLockdownWipe;
 
+  /// Asks for the registration kits, whether or not a list is on the phone; false when the server could not be reached.
+  Future<bool> Function()? refreshKits;
+
+  /// The same with the token of a sign-in that is over (see [pullLocked]).
+  Future<void> Function(String token)? refreshLockedKits;
+
   /// Runs after each round that reached the server, so the answer's `Date` (the server's clock) can be used (the 14-day wipe).
   Future<void> Function()? afterPull;
 
@@ -230,6 +236,12 @@ class ChangesPuller {
         }
       }
       try {
+        // The lists were pulled: what follows them does not wait for the registrations.
+        if (await refreshKits?.call() == false && rows.isEmpty) return false;
+      } on Object {
+        // Asked again with the next pull.
+      }
+      try {
         await afterPull?.call();
       } on Object {
         // The retention check must never stop the timer; it runs again with the next pull.
@@ -241,8 +253,9 @@ class ChangesPuller {
   }
 
   /// The sign-in of [token] is over and a country of this person is locked: asks about every list with a known country,
-  /// downloads cut short included, and deletes what the server says to delete. Nothing is recorded as a pull for such a
-  /// token, and only an answer that names a wipe deletes anything. Not a pull round: it may run during one.
+  /// downloads cut short included, and about the registrations, and deletes what the server says to delete. Nothing is
+  /// recorded as a pull for such a token, and only an answer that names a wipe deletes anything. Not a pull round: it may
+  /// run during one.
   Future<void> pullLocked(String token) async {
     final rows = await (db.select(
       db.distributions,
@@ -258,6 +271,7 @@ class ChangesPuller {
         continue;
       }
     }
+    await refreshLockedKits?.call(token);
   }
 
   /// One distribution: ask since its cursor, apply, remember the new cursor. [bearer]: ask with this token, quietly.
@@ -335,7 +349,14 @@ class ChangesPuller {
     }
     await wiper.distribution(manifest.distributionId);
     final country = row.countryId;
-    if (lockdown && country != null) await _deleteCutShort(country);
+    if (lockdown && country != null) {
+      await _deleteCutShort(country);
+      try {
+        await wiper.intakes(countryId: country);
+      } on FileSystemException {
+        // The answer about the registration kit says locked too: what is left is tried again there.
+      }
+    }
     return true;
   }
 

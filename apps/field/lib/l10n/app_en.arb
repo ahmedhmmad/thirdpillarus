@@ -271,7 +271,7 @@
       "kind": {}
     }
   },
-  "errors_file_not_expected": "This file was not declared by the handover or registration it belongs to, so it was not accepted. Send that record first, then its files.",
+  "errors_file_not_expected": "This file was not declared by the saved record it belongs to, so it was not accepted. Send the record first, then its files.",
   "errors_files_pending": "Files still missing: {count} (signatures, thumbprints, family photos or documents of recorded handovers). They have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
   "@errors_files_pending": {
     "placeholders": {
@@ -813,13 +813,13 @@
   "field_deny_photo_mismatch": "ID photo does not match the person",
   "field_deny_similar_aid_this_month": "Already received similar aid this month",
   "field_deviceBlocked_failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin.",
-  "field_deviceBlocked_lost": "{n} saved handovers could not be sent before their list was deleted from this phone, so they were deleted too and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+  "field_deviceBlocked_lost": "{n} saved records were deleted from this phone before they were completely sent. The server may not have them. Tell a Country Manager or System Admin so they can check them and have them recorded again if needed.",
   "@field_deviceBlocked_lost": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_deviceBlocked_lostOne": "1 saved handover could not be sent before its list was deleted from this phone, so it was deleted too and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+  "field_deviceBlocked_lostOne": "1 saved record was deleted from this phone before it was completely sent. The server may not have it. Tell a Country Manager or System Admin so they can check it and have it recorded again if needed.",
   "field_deviceBlocked_notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
   "field_deviceBlocked_startAgain": "Start again",
   "field_deviceBlocked_title": "This phone cannot be used",
@@ -1027,11 +1027,74 @@
   "field_hub_transfer": "Transfer hub",
   "field_hub_transferFailed": "Transfer could not be confirmed. Check the internet connection of this phone and try again. If it fails again, ask a Country Manager to check which phone is the hub.",
   "field_hub_transferred": "The transfer to this phone is approved. When this phone says it is the hub, download the distribution again on every scanning phone and connect them to its hotspot.",
+  "field_intake_allDone": "Everything needed is filled in. After you finish, the answers can no longer be changed on this phone.",
+  "field_intake_applicant": "Main applicant",
+  "field_intake_back": "Back",
+  "field_intake_backToList": "Back to the list",
+  "field_intake_cannotOpen": "This registration cannot be opened: the phone has no form for {country} now. Connect to the internet and open this page again. If you may no longer register families there, ask a System Admin. What you entered is kept until {date}.",
+  "@field_intake_cannotOpen": {
+    "placeholders": {
+      "country": {},
+      "date": {}
+    }
+  },
+  "field_intake_changed": "Last change: {date}",
+  "@field_intake_changed": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_check": "Check and finish",
+  "field_intake_checking": "Checking whether the wakalah text changed…",
+  "field_intake_close": "Save and close",
+  "field_intake_day": "Day",
+  "field_intake_delete": "Delete",
+  "field_intake_deleteBody": "The answers, photos and signatures are deleted from this phone for good. The family is not registered.",
+  "field_intake_deleteFailed": "The registration could not be deleted. Close the app, open it again and try once more. If it keeps failing, ask a System Admin.",
+  "field_intake_deleteTitle": "Delete this registration?",
+  "field_intake_deletedOn": "This phone deletes it on {date} if it has not been sent by then.",
+  "@field_intake_deletedOn": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_docAdd": "Take a document photo",
+  "field_intake_docMissing": "Missing: {reason}",
+  "@field_intake_docMissing": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_intake_docNoTypes": "No document types are set up for this country, so no document can be added. Ask a System Admin to add them.",
+  "field_intake_docOldType": "Document type no longer in use",
+  "field_intake_docRemove": "Delete the photo of {document}",
+  "@field_intake_docRemove": {
+    "placeholders": {
+      "document": {}
+    }
+  },
+  "field_intake_docSaved": "Photo saved",
+  "field_intake_docWhich": "Which document is it?",
+  "field_intake_docsHelp": "Take a photo of the papers the family shows you. If a required paper is not here now, mark it as missing.",
+  "field_intake_documentPhotos": "Document photos: {n}",
+  "@field_intake_documentPhotos": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_documents": "Documents",
   "field_intake_drafts": "Not finished",
   "field_intake_expires": "This phone deletes it on {date}. Finish and send it before then.",
   "@field_intake_expires": {
     "placeholders": {
       "date": {}
+    }
+  },
+  "field_intake_expiring": "Some unfinished registrations will soon be deleted from this phone. Open them and finish them.",
+  "field_intake_filesFull": "This registration already holds {n} photos and signatures, the most it can hold. Delete one first.",
+  "@field_intake_filesFull": {
+    "placeholders": {
+      "n": {}
     }
   },
   "field_intake_filesLost": "The registration of {date} was sent, but some of its photos or signatures were deleted from this phone before they were sent. Tell a Country Manager.",
@@ -1042,21 +1105,189 @@
   },
   "field_intake_finish": "Finish and send",
   "field_intake_fix": "Open and correct",
+  "field_intake_gone": "This registration is no longer open on this phone. It was finished or deleted.",
+  "field_intake_help": "Works without internet. Every family you register waits for review.",
   "field_intake_kitNone": "Connect to the internet once to load the form. After that you can register families offline.",
   "field_intake_kitOld": "The form on this phone is more than 72 hours old. Connect to the internet to load it again, then continue. What you entered is kept.",
+  "field_intake_loadingKit": "Loading the form…",
   "field_intake_lost": "A registration from {date} was deleted from this phone before the server confirmed it. Ask a Country Manager to check whether it arrived. If it did not, register the family again.",
   "@field_intake_lost": {
     "placeholders": {
       "date": {}
     }
   },
+  "field_intake_medicalDeleted": "You no longer hold the medical permission, so the medical answers of this registration were deleted from this phone. If you need the permission, ask a System Admin.",
   "field_intake_medicalNotSaved": "Sent without the medical answers: you no longer hold the medical permission. Tell a Country Manager so they can be added.",
+  "field_intake_missingAgree": "{name} has not agreed",
+  "@field_intake_missingAgree": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_missingDocuments": "Documents marked as missing: {n}",
+  "@field_intake_missingDocuments": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_missingEvidence": "{name}: signature or thumbprint is missing",
+  "@field_intake_missingEvidence": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_missingRead": "The wakalah text and the privacy notice are not both confirmed as read",
+  "field_intake_missingTitle": "Complete these first:",
+  "field_intake_month": "Month",
   "field_intake_new": "Start a new registration",
+  "field_intake_newTextNeeded": "The wakalah text has changed, but this phone still has the old one. Connect to the internet to load the new text, then take the consent again. Your other answers are kept.",
+  "field_intake_next": "Continue",
+  "field_intake_noDrafts": "No unfinished registrations.",
+  "field_intake_noName": "No name yet",
+  "field_intake_notSigned": "Not signed yet",
+  "field_intake_open": "Open",
+  "field_intake_otherTextChanged": "The privacy notice or the text about messages has changed. Read the new text to each person and take the consent again. Your other answers are kept.",
+  "field_intake_others": "{n} unfinished registrations by {name} are on this phone. Only {name} can open them, after signing in here.",
+  "@field_intake_others": {
+    "placeholders": {
+      "n": {},
+      "name": {}
+    }
+  },
+  "field_intake_othersOne": "1 unfinished registration by {name} is on this phone. Only {name} can open it, after signing in here.",
+  "@field_intake_othersOne": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_ownerFixes": "Only the person who made it can correct or send it. {name} must sign in on this phone.",
+  "@field_intake_ownerFixes": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_people": "People on the form: {n}",
+  "@field_intake_people": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_photoFailed": "The photo could not be taken or prepared. Check in the phone settings that this app may use the camera, then try again.",
+  "field_intake_photoPreview": "Preview of the saved photo",
+  "field_intake_photoTooLarge": "The photo is still larger than 2 MB after shrinking it, so it was not saved. Take it again, closer to the paper.",
+  "field_intake_removeBody": "Their answers, photos and signatures are deleted from this phone.",
+  "field_intake_removePhotoBody": "The photo is deleted from this phone.",
+  "field_intake_removeTitle": "Take {name} off the form?",
+  "@field_intake_removeTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_requiredNote": "Fields marked * are required.",
+  "field_intake_resendHelp": "When this is resolved, send it again.",
+  "field_intake_saveFailed": "Could not save on this phone. Free some storage space, then try again. If it keeps failing, ask a System Admin.",
   "field_intake_saved": "Saved on this phone",
   "field_intake_sent": "Sent. It is waiting for review.",
+  "field_intake_showArabic": "Show in Arabic",
+  "field_intake_showEnglish": "Show in English",
+  "field_intake_signAgain": "Sign again",
+  "field_intake_signFor": "This signature is for:",
+  "field_intake_signHere": "{name} signs here with a finger or a stylus",
+  "@field_intake_signHere": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signNoEnd": "valid until it is cancelled",
+  "field_intake_signOpen": "Give the phone to {name} to sign",
+  "@field_intake_signOpen": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signSave": "Save signature",
+  "field_intake_signUntil": "valid until {date}",
+  "@field_intake_signUntil": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_signatureCleared": "Something in the wakalah of these people changed after they agreed, so their signature or thumbprint was deleted: {names}. Take it again in the consent step.",
+  "@field_intake_signatureCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_signed": "Signature saved",
+  "field_intake_signerTitle": "Consent of {name}",
+  "@field_intake_signerTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signersUnknown": "Enter the date of birth of every person first: it decides who signs for whom.",
+  "field_intake_signsFor": "{name} also signs for these children:",
+  "@field_intake_signsFor": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_statusLost": "Deleted from this phone",
+  "field_intake_step": "Step {n} of {total}",
+  "@field_intake_step": {
+    "placeholders": {
+      "n": {},
+      "total": {}
+    }
+  },
+  "field_intake_stoppedAt": "Stopped at: {step}",
+  "@field_intake_stoppedAt": {
+    "placeholders": {
+      "step": {}
+    }
+  },
+  "field_intake_summary": "What will be sent",
   "field_intake_textChanged": "The wakalah text has changed. Read the new text to each person and take the consent again. Your other answers are kept.",
+  "field_intake_thumbLabel": "Photo of the inked thumbprint",
+  "field_intake_thumbNone": "No thumbprint photo yet",
+  "field_intake_thumbSaved": "Thumbprint photo saved",
   "field_intake_title": "Register a family",
+  "field_intake_typeBody": "This takes these people off the form, with their answers, photos and signatures: {names}.",
+  "@field_intake_typeBody": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_typeTitle": "Change the family type?",
+  "field_intake_typeYes": "Change it",
+  "field_intake_unfinished": "Registrations not finished: {n}. Open Register a family to finish them.",
+  "@field_intake_unfinished": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_unreadable": "The server could not read this registration, so it was not accepted. Update the app, open the registration and finish it again. If it keeps happening, ask a Country Manager to report it.",
+  "field_intake_verbalCleared": "Who signs for whom has changed, so the consent given in front of witnesses no longer counts: {names}. Take it again in the consent step.",
+  "@field_intake_verbalCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
   "field_intake_waiting": "Saved. It is sent when the phone is online.",
+  "field_intake_wakalahDraft": "Draft wording {version}: a sharia reviewer has not approved it yet",
+  "@field_intake_wakalahDraft": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "field_intake_wakalahStands": "The people on this form agreed to wakalah wording {version} while it was in use, so their consent stays valid. If anyone’s consent is changed now, everybody reads the new text and agrees again.",
+  "@field_intake_wakalahStands": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "field_intake_wakalahTitle": "Wakalah text (read it aloud)",
+  "field_intake_year": "Year",
   "field_lock_failed": "Could not unlock. Use the phone screen lock (PIN, pattern, fingerprint or face) and try again.",
   "field_lock_prompt": "Unlock to continue handing out aid.",
   "field_lock_title": "Locked",
@@ -1112,28 +1343,30 @@
   "field_queue_empty": "Nothing is waiting. Everything saved on this phone has been sent.",
   "field_queue_fileKindDocument": "document photo",
   "field_queue_fileKindFamilyPhoto": "family photo",
+  "field_queue_fileKindIntake": "photo or signature",
   "field_queue_fileKindSignature": "signature",
   "field_queue_fileKindThumbprint": "thumbprint photo",
   "field_queue_fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager.",
-  "field_queue_filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
+  "field_queue_filesRefused": "Photos and signatures that could not be uploaded: {n}. {reason}",
   "@field_queue_filesRefused": {
     "placeholders": {
       "n": {},
       "reason": {}
     }
   },
-  "field_queue_filesWaiting": "Receipt files waiting to be uploaded: {n}.",
+  "field_queue_filesWaiting": "Photos and signatures waiting to be uploaded: {n}.",
   "@field_queue_filesWaiting": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_queue_intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+  "field_queue_intro": "Records saved on this phone are sent to the server whenever the phone is online.",
   "field_queue_itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
   "field_queue_kindCollection": "Handover",
   "field_queue_kindDenial": "Denied scan",
+  "field_queue_kindIntake": "Registration",
   "field_queue_lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
-  "field_queue_lostTitle": "Deleted before they were sent",
+  "field_queue_lostTitle": "Deleted from this phone",
   "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
   "field_queue_openHelp": "The phone got no answer to this save. Open the family and press Save confirmation to finish it. Hand over nothing until it is saved.",
   "field_queue_openHelpOther": "The phone got no answer to this save. {name} must sign in on this phone, open the family and press Save confirmation to finish it.",
@@ -1143,7 +1376,7 @@
     }
   },
   "field_queue_openTitle": "No answer yet",
-  "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} must sign in on this phone to send them for {country}.",
+  "field_queue_ownerWaiting": "{n} saved records by {name} are waiting. {name} must sign in on this phone to send them for {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
       "n": {},
@@ -1151,7 +1384,7 @@
       "country": {}
     }
   },
-  "field_queue_ownerWaitingOne": "1 handover by {name} is waiting. {name} must sign in on this phone to send it for {country}.",
+  "field_queue_ownerWaitingOne": "1 saved record by {name} is waiting. {name} must sign in on this phone to send it for {country}.",
   "@field_queue_ownerWaitingOne": {
     "placeholders": {
       "name": {},
@@ -1244,7 +1477,9 @@
   "field_role_caseWorker": "Case Worker",
   "field_role_countryManager": "Country Manager",
   "field_role_editDistributions": "Edit distributions",
+  "field_role_intakeOnly": "Intake only",
   "field_role_logAssistance": "Log assistance",
+  "field_role_registerFamilies": "Register families",
   "field_scan_backToScanner": "Back to scanner",
   "field_scan_cameraDenied": "The camera could not be opened. Allow camera access for this app in the phone settings, or type the code from the card below.",
   "field_scan_cancel": "Cancel – wrong person",
@@ -1383,7 +1618,7 @@
   "field_signOut_confirmBody": "Everything saved on this phone has been sent. Signing out deletes the downloaded lists and saved data from this phone. You will need a connection to sign in again.",
   "field_signOut_confirmTitle": "Sign out?",
   "field_signOut_discard": "Delete them and sign out",
-  "field_signOut_discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} receipt files. Signing out now deletes them for good and the server will not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
+  "field_signOut_discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} photo and signature files. Signing out now deletes them for good, and the server may not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
   "@field_signOut_discardBody": {
     "placeholders": {
       "waiting": {},
@@ -1391,6 +1626,13 @@
       "files": {}
     }
   },
+  "field_signOut_discardDrafts": "Registrations not finished: {n}. Signing out deletes them for good. To keep them, stay signed in. The person who started a registration can open Register a family and finish it.",
+  "@field_signOut_discardDrafts": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_discardDraftsTitle": "Some registrations are not finished",
   "field_signOut_discardOpen": "Saves without an answer yet: {n}. To keep them, stay signed in, open each family and press Save confirmation.",
   "@field_signOut_discardOpen": {
     "placeholders": {
