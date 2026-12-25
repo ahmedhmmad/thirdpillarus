@@ -271,7 +271,7 @@
       "kind": {}
     }
   },
-  "errors_file_not_expected": "This file was not declared by the handover it is for, so it was not accepted. Send the handover first, then its files.",
+  "errors_file_not_expected": "This file was not declared by the saved record it belongs to, so it was not accepted. Send the record first, then its files.",
   "errors_files_pending": "Files still missing: {count} (signatures, thumbprints, family photos or documents of recorded handovers). They have not reached the server yet, so the distribution was not closed. Ask the staff to connect their phones to the internet and let them send. A Country Manager can close it anyway and give a reason.",
   "@errors_files_pending": {
     "placeholders": {
@@ -813,13 +813,13 @@
   "field_deny_photo_mismatch": "ID photo does not match the person",
   "field_deny_similar_aid_this_month": "Already received similar aid this month",
   "field_deviceBlocked_failed": "The saved data on this phone could not be deleted completely. Close the app and open it again to try once more. If it keeps happening, tell a Country Manager or System Admin.",
-  "field_deviceBlocked_lost": "{n} saved handovers could not be sent before their list was deleted from this phone, so they were deleted too and the server does not have them. Tell a Country Manager or System Admin so they can be recorded again.",
+  "field_deviceBlocked_lost": "{n} saved records were deleted from this phone before they were completely sent. The server may not have them. Tell a Country Manager or System Admin so they can check them and have them recorded again if needed.",
   "@field_deviceBlocked_lost": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_deviceBlocked_lostOne": "1 saved handover could not be sent before its list was deleted from this phone, so it was deleted too and the server does not have it. Tell a Country Manager or System Admin so it can be recorded again.",
+  "field_deviceBlocked_lostOne": "1 saved record was deleted from this phone before it was completely sent. The server may not have it. Tell a Country Manager or System Admin so they can check it and have it recorded again if needed.",
   "field_deviceBlocked_notConfirmed": "The server has not been told yet that this phone was cleared. That happens by itself the next time you sign in while the phone is online.",
   "field_deviceBlocked_startAgain": "Start again",
   "field_deviceBlocked_title": "This phone cannot be used",
@@ -1052,6 +1052,12 @@
   "field_intake_deleteBody": "The answers, photos and signatures are deleted from this phone for good. The family is not registered.",
   "field_intake_deleteFailed": "The registration could not be deleted. Close the app, open it again and try once more. If it keeps failing, ask a System Admin.",
   "field_intake_deleteTitle": "Delete this registration?",
+  "field_intake_deletedOn": "This phone deletes it on {date} if it has not been sent by then.",
+  "@field_intake_deletedOn": {
+    "placeholders": {
+      "date": {}
+    }
+  },
   "field_intake_docAdd": "Take a document photo",
   "field_intake_docMissing": "Missing: {reason}",
   "@field_intake_docMissing": {
@@ -1153,6 +1159,12 @@
       "name": {}
     }
   },
+  "field_intake_ownerFixes": "Only the person who made it can correct or send it. {name} must sign in on this phone.",
+  "@field_intake_ownerFixes": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "field_intake_people": "People on the form: {n}",
   "@field_intake_people": {
     "placeholders": {
@@ -1171,6 +1183,7 @@
     }
   },
   "field_intake_requiredNote": "Fields marked * are required.",
+  "field_intake_resendHelp": "When this is resolved, send it again.",
   "field_intake_saveFailed": "Could not save on this phone. Free some storage space, then try again. If it keeps failing, ask a System Admin.",
   "field_intake_saved": "Saved on this phone",
   "field_intake_sent": "Sent. It is waiting for review.",
@@ -1218,6 +1231,7 @@
       "name": {}
     }
   },
+  "field_intake_statusLost": "Deleted from this phone",
   "field_intake_step": "Step {n} of {total}",
   "@field_intake_step": {
     "placeholders": {
@@ -1245,6 +1259,13 @@
   },
   "field_intake_typeTitle": "Change the family type?",
   "field_intake_typeYes": "Change it",
+  "field_intake_unfinished": "Registrations not finished: {n}. Open Register a family to finish them.",
+  "@field_intake_unfinished": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_unreadable": "The server could not read this registration, so it was not accepted. Update the app, open the registration and finish it again. If it keeps happening, ask a Country Manager to report it.",
   "field_intake_waiting": "Saved. It is sent when the phone is online.",
   "field_intake_wakalahDraft": "Draft wording {version}: a sharia reviewer has not approved it yet",
   "@field_intake_wakalahDraft": {
@@ -1315,28 +1336,30 @@
   "field_queue_empty": "Nothing is waiting. Everything saved on this phone has been sent.",
   "field_queue_fileKindDocument": "document photo",
   "field_queue_fileKindFamilyPhoto": "family photo",
+  "field_queue_fileKindIntake": "photo or signature",
   "field_queue_fileKindSignature": "signature",
   "field_queue_fileKindThumbprint": "thumbprint photo",
   "field_queue_fileLost": "The file is no longer on this phone, so it cannot be sent. Ask a Country Manager.",
-  "field_queue_filesRefused": "Receipt files that could not be uploaded: {n}. {reason}",
+  "field_queue_filesRefused": "Photos and signatures that could not be uploaded: {n}. {reason}",
   "@field_queue_filesRefused": {
     "placeholders": {
       "n": {},
       "reason": {}
     }
   },
-  "field_queue_filesWaiting": "Receipt files waiting to be uploaded: {n}.",
+  "field_queue_filesWaiting": "Photos and signatures waiting to be uploaded: {n}.",
   "@field_queue_filesWaiting": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_queue_intro": "Handovers and denied scans saved on this phone are sent to the server whenever the phone is online.",
+  "field_queue_intro": "Records saved on this phone are sent to the server whenever the phone is online.",
   "field_queue_itemUnreadable": "This saved item cannot be read, so it can never be sent. Tell a Country Manager or System Admin.",
   "field_queue_kindCollection": "Handover",
   "field_queue_kindDenial": "Denied scan",
+  "field_queue_kindIntake": "Registration",
   "field_queue_lostHelp": "This phone deleted the distribution’s data before this could be sent, because the distribution is more than 14 days old or its country was locked. The server never received it. Tell a Country Manager so the handover can be recorded again.",
-  "field_queue_lostTitle": "Deleted before they were sent",
+  "field_queue_lostTitle": "Deleted from this phone",
   "field_queue_offlineNote": "The phone could not reach the server. It tries again by itself, or press Send now.",
   "field_queue_openHelp": "The phone got no answer to this save. Open the family and press Save confirmation to finish it. Hand over nothing until it is saved.",
   "field_queue_openHelpOther": "The phone got no answer to this save. {name} must sign in on this phone, open the family and press Save confirmation to finish it.",
@@ -1346,7 +1369,7 @@
     }
   },
   "field_queue_openTitle": "No answer yet",
-  "field_queue_ownerWaiting": "{n} handovers by {name} are waiting. {name} must sign in on this phone to send them for {country}.",
+  "field_queue_ownerWaiting": "{n} saved records by {name} are waiting. {name} must sign in on this phone to send them for {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
       "n": {},
@@ -1354,7 +1377,7 @@
       "country": {}
     }
   },
-  "field_queue_ownerWaitingOne": "1 handover by {name} is waiting. {name} must sign in on this phone to send it for {country}.",
+  "field_queue_ownerWaitingOne": "1 saved record by {name} is waiting. {name} must sign in on this phone to send it for {country}.",
   "@field_queue_ownerWaitingOne": {
     "placeholders": {
       "name": {},
@@ -1447,6 +1470,7 @@
   "field_role_caseWorker": "Case Worker",
   "field_role_countryManager": "Country Manager",
   "field_role_editDistributions": "Edit distributions",
+  "field_role_intakeOnly": "Intake only",
   "field_role_logAssistance": "Log assistance",
   "field_role_registerFamilies": "Register families",
   "field_scan_backToScanner": "Back to scanner",
@@ -1587,7 +1611,7 @@
   "field_signOut_confirmBody": "Everything saved on this phone has been sent. Signing out deletes the downloaded lists and saved data from this phone. You will need a connection to sign in again.",
   "field_signOut_confirmTitle": "Sign out?",
   "field_signOut_discard": "Delete them and sign out",
-  "field_signOut_discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} receipt files. Signing out now deletes them for good and the server will not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
+  "field_signOut_discardBody": "Not sent: {waiting} waiting, {refused} not accepted by the server, {files} photo and signature files. Signing out now deletes them for good, and the server may not have them. To keep them, stay signed in, connect to the internet and press Send now in the queue. If the server keeps refusing them, ask a Country Manager.",
   "@field_signOut_discardBody": {
     "placeholders": {
       "waiting": {},
@@ -1595,6 +1619,13 @@
       "files": {}
     }
   },
+  "field_signOut_discardDrafts": "Registrations not finished: {n}. Signing out deletes them for good. To keep them, stay signed in. The person who started a registration can open Register a family and finish it.",
+  "@field_signOut_discardDrafts": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_discardDraftsTitle": "Some registrations are not finished",
   "field_signOut_discardOpen": "Saves without an answer yet: {n}. To keep them, stay signed in, open each family and press Save confirmation.",
   "@field_signOut_discardOpen": {
     "placeholders": {

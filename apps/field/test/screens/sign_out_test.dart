@@ -227,7 +227,7 @@ void main() {
       expect(find.text('Some items could not be sent'), findsOneWidget);
       expect(
         find.textContaining(
-          'Not sent: 3 waiting, 0 not accepted by the server, 0 receipt files',
+          'Not sent: 3 waiting, 0 not accepted by the server, 0 photo and signature files',
         ),
         findsOneWidget,
       );

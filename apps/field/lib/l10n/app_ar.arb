@@ -271,7 +271,7 @@
       "kind": {}
     }
   },
-  "errors_file_not_expected": "لم يُصرَّح بهذا الملف في التسليم الذي يخصه فلم يُقبل. أرسل التسليم أولاً ثم ملفاته.",
+  "errors_file_not_expected": "لم يُصرَّح بهذا الملف في السجل الذي يخصه فلم يُقبل. أرسل السجل أولاً ثم ملفاته.",
   "errors_files_pending": "ملفات ناقصة: {count} (تواقيع أو بصمات إبهام أو صور أسر أو مستندات لعمليات تسليم مسجّلة). لم تصل إلى الخادم بعد، فلم يُغلق التوزيع. اطلب من الموظفين توصيل هواتفهم بالإنترنت وإرسالها. يمكن لمدير المكتب إغلاقه رغم ذلك مع ذكر السبب.",
   "@errors_files_pending": {
     "placeholders": {
@@ -617,7 +617,7 @@
   "errors_program_fit_program_unavailable": "هذا البرنامج غير مفعّل في هذه الدولة ولذلك لا يمكن اختياره. أعد تحميل الصفحة؛ يمكن لمسؤول النظام تفعيل البرنامج لهذه الدولة.",
   "errors_program_not_found": "هذا البرنامج غير موجود. أعد تحميل قائمة البرامج؛ واطلب من مسؤول النظام التحقق إن كان يجب أن يظهر.",
   "errors_program_not_offered": "هذا البرنامج غير متاح في هذه الدولة، لذلك لا إعدادات له فيها. يمكن لمدير النظام إتاحته من إعدادات البرامج.",
-  "errors_queue_owner_only": "هذه التسليمات تخص {ownerName}. يجب أن يسجّل {ownerName} الدخول على الهاتف الأصلي لإرسالها. عند تعذّر الدخول اطلب المساعدة من {needsRole}.",
+  "errors_queue_owner_only": "هذه السجلات تخص {ownerName}. يجب أن يسجّل {ownerName} الدخول على الهاتف الأصلي لإرسالها. عند تعذّر الدخول اطلب المساعدة من {needsRole}.",
   "@errors_queue_owner_only": {
     "placeholders": {
       "ownerName": {},
@@ -813,13 +813,13 @@
   "field_deny_photo_mismatch": "صورة الهوية لا تطابق الشخص",
   "field_deny_similar_aid_this_month": "سبق أن استلمت مساعدة مماثلة هذا الشهر",
   "field_deviceBlocked_failed": "تعذّر حذف البيانات المحفوظة على هذا الهاتف بالكامل. أغلق التطبيق وافتحه من جديد للمحاولة مرة أخرى. وإن تكرر ذلك فأبلغ مدير المكتب أو مدير النظام.",
-  "field_deviceBlocked_lost": "تعذّر إرسال {n} من عمليات التسليم المحفوظة قبل حذف قوائمها من هذا الهاتف، فحُذفت معها ولا يملكها الخادم. أبلغ مدير المكتب أو مدير النظام لتُسجَّل من جديد.",
+  "field_deviceBlocked_lost": "حُذفت من هذا الهاتف سجلات محفوظة قبل اكتمال إرسالها، وعددها {n}. قد لا تكون لدى الخادم. أبلغ مدير المكتب أو مدير النظام للتحقق منها وتسجيلها من جديد عند الحاجة.",
   "@field_deviceBlocked_lost": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_deviceBlocked_lostOne": "تعذّر إرسال تسليم واحد محفوظ قبل حذف قائمته من هذا الهاتف، فحُذف معها ولا يملكه الخادم. أبلغ مدير المكتب أو مدير النظام ليُسجَّل من جديد.",
+  "field_deviceBlocked_lostOne": "حُذف من هذا الهاتف سجل محفوظ واحد قبل اكتمال إرساله، وقد لا يكون لدى الخادم. أبلغ مدير المكتب أو مدير النظام للتحقق منه وتسجيله من جديد عند الحاجة.",
   "field_deviceBlocked_notConfirmed": "لم يُبلَّغ الخادم بعد بأن الهاتف قد مُسح. سيحدث ذلك تلقائيًا عند تسجيل دخولك التالي والهاتف متصل بالإنترنت.",
   "field_deviceBlocked_startAgain": "البدء من جديد",
   "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
@@ -1052,6 +1052,12 @@
   "field_intake_deleteBody": "تُحذف الإجابات والصور والتوقيعات من هذا الهاتف نهائيًا، ولا تُسجَّل الأسرة.",
   "field_intake_deleteFailed": "تعذّر حذف التسجيل. أغلق التطبيق وافتحه من جديد ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
   "field_intake_deleteTitle": "حذف هذا التسجيل؟",
+  "field_intake_deletedOn": "يحذفه هذا الهاتف في {date} إن لم يُرسَل قبل ذلك.",
+  "@field_intake_deletedOn": {
+    "placeholders": {
+      "date": {}
+    }
+  },
   "field_intake_docAdd": "تصوير مستند",
   "field_intake_docMissing": "ناقص: {reason}",
   "@field_intake_docMissing": {
@@ -1153,6 +1159,12 @@
       "name": {}
     }
   },
+  "field_intake_ownerFixes": "لا يصحّحه أو يرسله إلا من سجّله. على {name} تسجيل الدخول على هذا الهاتف.",
+  "@field_intake_ownerFixes": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "field_intake_people": "عدد الأشخاص في الاستمارة: {n}",
   "@field_intake_people": {
     "placeholders": {
@@ -1171,6 +1183,7 @@
     }
   },
   "field_intake_requiredNote": "الحقول المعلّمة بـ * مطلوبة.",
+  "field_intake_resendHelp": "عند معالجة السبب، أرسله مرة أخرى.",
   "field_intake_saveFailed": "تعذّر الحفظ في هذا الهاتف. أفرغ بعض مساحة التخزين ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
   "field_intake_saved": "حُفظ في هذا الهاتف",
   "field_intake_sent": "أُرسل، وهو بانتظار المراجعة.",
@@ -1218,6 +1231,7 @@
       "name": {}
     }
   },
+  "field_intake_statusLost": "حُذف من هذا الهاتف",
   "field_intake_step": "الخطوة {n} من {total}",
   "@field_intake_step": {
     "placeholders": {
@@ -1245,6 +1259,13 @@
   },
   "field_intake_typeTitle": "تغيير نوع الأسرة؟",
   "field_intake_typeYes": "تغيير",
+  "field_intake_unfinished": "تسجيلات غير مكتملة: {n}. افتح «تسجيل أسرة» لإكمالها.",
+  "@field_intake_unfinished": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_unreadable": "تعذّرت على الخادم قراءة هذا التسجيل فلم يُقبل. حدّث التطبيق ثم افتح التسجيل وأنهِه من جديد. وإن تكرر ذلك فاطلب من مدير المكتب الإبلاغ عنه.",
   "field_intake_waiting": "تم الحفظ. يُرسل عند اتصال الهاتف بالإنترنت.",
   "field_intake_wakalahDraft": "صياغة مسودة {version}: لم يعتمدها المراجع الشرعي بعد",
   "@field_intake_wakalahDraft": {
@@ -1315,28 +1336,30 @@
   "field_queue_empty": "لا شيء بانتظار الإرسال. كل ما حُفظ على هذا الهاتف قد أُرسل.",
   "field_queue_fileKindDocument": "صورة المستند",
   "field_queue_fileKindFamilyPhoto": "صورة الأسرة",
+  "field_queue_fileKindIntake": "الصورة أو التوقيع",
   "field_queue_fileKindSignature": "التوقيع",
   "field_queue_fileKindThumbprint": "صورة البصمة",
   "field_queue_fileLost": "الملف لم يعد موجودًا على هذا الهاتف، لذا لا يمكن إرساله. اطلب المساعدة من مدير المكتب.",
-  "field_queue_filesRefused": "ملفات إيصال تعذّر رفعها: {n}. {reason}",
+  "field_queue_filesRefused": "صور وتواقيع تعذّر رفعها: {n}. {reason}",
   "@field_queue_filesRefused": {
     "placeholders": {
       "n": {},
       "reason": {}
     }
   },
-  "field_queue_filesWaiting": "ملفات الإيصال بانتظار الرفع: {n}.",
+  "field_queue_filesWaiting": "صور وتواقيع بانتظار الرفع: {n}.",
   "@field_queue_filesWaiting": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_queue_intro": "تُرسَل عمليات التسليم وعمليات المسح المرفوضة المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
+  "field_queue_intro": "تُرسَل السجلات المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
   "field_queue_itemUnreadable": "تعذّرت قراءة هذا العنصر المحفوظ، فلا يمكن إرساله أبدًا. أبلغ مدير المكتب أو مدير النظام.",
   "field_queue_kindCollection": "تسليم",
   "field_queue_kindDenial": "مسح مرفوض",
+  "field_queue_kindIntake": "تسجيل",
   "field_queue_lostHelp": "حذف هذا الهاتف بيانات التوزيع قبل إرسال هذا العنصر، لأن التوزيع مضى عليه أكثر من 14 يومًا أو أُغلقت دولته. لم يستلمه الخادم قط. أبلغ مدير المكتب ليُسجَّل التسليم من جديد.",
-  "field_queue_lostTitle": "حُذفت قبل إرسالها",
+  "field_queue_lostTitle": "حُذفت من هذا الهاتف",
   "field_queue_offlineNote": "تعذّر على الهاتف الوصول إلى الخادم. سيعيد المحاولة تلقائيًا، أو اضغط أرسل الآن.",
   "field_queue_openHelp": "لم يصل ردّ على هذا الحفظ بعد. افتح صفحة الأسرة واضغط «حفظ التأكيد» لإكماله. لا تسلّم شيئًا قبل اكتمال الحفظ.",
   "field_queue_openHelpOther": "لم يصل ردّ على هذا الحفظ بعد. على {name} تسجيل الدخول على هذا الهاتف، ثم فتح صفحة الأسرة والضغط على «حفظ التأكيد» لإكماله.",
@@ -1346,15 +1369,15 @@
     }
   },
   "field_queue_openTitle": "بلا ردّ بعد",
-  "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
+  "field_queue_ownerWaiting": "عدد السجلات المحفوظة لدى {name} بانتظار الإرسال: {n}. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
-      "n": {},
       "name": {},
+      "n": {},
       "country": {}
     }
   },
-  "field_queue_ownerWaitingOne": "هناك تسليم واحد لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
+  "field_queue_ownerWaitingOne": "هناك سجل واحد محفوظ لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
   "@field_queue_ownerWaitingOne": {
     "placeholders": {
       "name": {},
@@ -1447,6 +1470,7 @@
   "field_role_caseWorker": "أخصائي الحالات",
   "field_role_countryManager": "مدير المكتب",
   "field_role_editDistributions": "تعديل التوزيعات",
+  "field_role_intakeOnly": "استقبال فقط",
   "field_role_logAssistance": "تسجيل المساعدات",
   "field_role_registerFamilies": "تسجيل الأسر",
   "field_scan_backToScanner": "العودة إلى الماسح",
@@ -1587,7 +1611,7 @@
   "field_signOut_confirmBody": "أُرسل كل ما هو محفوظ على هذا الهاتف. يؤدي تسجيل الخروج إلى حذف القوائم المنزَّلة والبيانات المحفوظة من هذا الهاتف. ستحتاج إلى اتصال بالإنترنت لتسجيل الدخول مجددًا.",
   "field_signOut_confirmTitle": "تسجيل الخروج؟",
   "field_signOut_discard": "احذفها وسجّل الخروج",
-  "field_signOut_discardBody": "لم يُرسَل: {waiting} بانتظار الإرسال، و{refused} لم يقبلها الخادم، و{files} من ملفات الإيصال. تسجيل الخروج الآن يحذفها نهائيًا ولن تكون لدى الخادم. للاحتفاظ بها ابقَ مسجّلًا، واتصل بالإنترنت، ثم اضغط أرسل الآن في قائمة الإرسال. وإن واصل الخادم رفضها فاطلب المساعدة من مدير المكتب.",
+  "field_signOut_discardBody": "لم يُرسَل: {waiting} بانتظار الإرسال، و{refused} لم يقبلها الخادم، و{files} من ملفات الصور والتواقيع. تسجيل الخروج الآن يحذفها نهائيًا، وقد لا تكون لدى الخادم. للاحتفاظ بها ابقَ مسجّلًا، واتصل بالإنترنت، ثم اضغط أرسل الآن في قائمة الإرسال. وإن واصل الخادم رفضها فاطلب المساعدة من مدير المكتب.",
   "@field_signOut_discardBody": {
     "placeholders": {
       "waiting": {},
@@ -1595,6 +1619,13 @@
       "files": {}
     }
   },
+  "field_signOut_discardDrafts": "تسجيلات غير مكتملة: {n}. تسجيل الخروج يحذفها نهائيًا. للاحتفاظ بها ابقَ مسجّلًا. يستطيع من بدأ التسجيل أن يفتح «تسجيل أسرة» ويكمله.",
+  "@field_signOut_discardDrafts": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_discardDraftsTitle": "تسجيلات غير مكتملة",
   "field_signOut_discardOpen": "عمليات حفظ لم يصل ردّ عليها بعد: {n}. للاحتفاظ بها ابقَ مسجّلًا، وافتح صفحة كل أسرة واضغط «حفظ التأكيد».",
   "@field_signOut_discardOpen": {
     "placeholders": {

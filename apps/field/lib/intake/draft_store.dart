@@ -78,9 +78,13 @@ class DraftSummary {
   DateTime get deletedOn => Wiper.intakeDeletedOn(updatedAt);
 
   /// From the tenth day after the last change on, the owner is reminded.
-  bool expiring(DateTime now) => !now.toLocal().isBefore(
-    DateTime(deletedOn.year, deletedOn.month, deletedOn.day - 4),
-  );
+  bool expiring(DateTime now) => intakeExpiring(updatedAt, now);
+}
+
+/// Whether a registration last [changed] then has been on the phone for ten days or more, four before it is deleted.
+bool intakeExpiring(DateTime changed, DateTime now) {
+  final day = Wiper.intakeDeletedOn(changed);
+  return !now.toLocal().isBefore(DateTime(day.year, day.month, day.day - 4));
 }
 
 /// An unfinished registration, opened by its owner.

@@ -208,10 +208,19 @@ String personPlace(AppLocalizations t, IntakeForm form, IntakePerson p) {
   return adult == 0 ? t.field_intake_applicant : t.intake_adult_n(adult + 1);
 }
 
-/// Why the server refused a registration, in the language of the app. Never the raw code.
-String intakeRefusalText(AppLocalizations t, QueueEntry entry) =>
-    knownErrorText(
-      t,
-      ApiError(code: entry.error ?? '', status: 0, params: entry.params),
-    ) ??
-    t.common_error;
+/// Why the server refused a registration, in the language of the app. The code itself is shown only when this app does not
+/// know it: a manager needs it then.
+String intakeRefusalText(AppLocalizations t, QueueEntry entry) {
+  final code = entry.error ?? 'rejected';
+  return switch (code) {
+    // Its general text names the place in the data, which says nothing to the person.
+    'sync_item_invalid' => t.field_intake_unreadable,
+    'item_unreadable' => t.field_queue_itemUnreadable,
+    _ =>
+      knownErrorText(
+            t,
+            ApiError(code: code, status: 0, params: entry.params),
+          ) ??
+          t.field_queue_reasonUnknown(code),
+  };
+}

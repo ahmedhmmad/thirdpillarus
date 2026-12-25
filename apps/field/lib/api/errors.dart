@@ -61,6 +61,7 @@ String _param(AppLocalizations t, ApiError e, String name) {
           (role) => switch (role) {
             'country_manager' => t.field_role_countryManager,
             'case_worker' => t.field_role_caseWorker,
+            'intake_only' => t.field_role_intakeOnly,
             _ => role,
           },
         )

@@ -7,8 +7,8 @@ import '../security/wiper.dart';
 import '../theme.dart';
 
 /// A revoked phone (403 `device_revoked`) or one ordered wiped (410 `device_wipe`), plan calls 11 and 17. On opening it
-/// sends what the phone can still send (the server takes a revoked phone's waiting handovers as `needs_review`), then
-/// deletes everything and tells the server, and says why, who to ask and how many handovers could not be sent. (Mockup
+/// sends what the phone can still send (the server takes a revoked phone's waiting records as `needs_review`), then
+/// deletes everything and tells the server, and says why, who to ask and how many saved records could not be sent. (Mockup
 /// gap: built from the app's own parts, like the Update required screen.)
 class DeviceBlockedScreen extends StatefulWidget {
   const DeviceBlockedScreen({
