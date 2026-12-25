@@ -34,10 +34,11 @@ bool validOrigin(String value, {bool allowHost = false}) {
           'invalid',
           'test',
           'example',
-          'staging',
           'demo',
         }.contains,
-      );
+      ) &&
+      // Also as a part of a name: a release is the production app and must never talk to the test system.
+      !uri.host.contains('staging');
 }
 
 bool validSettings(Object? data) {

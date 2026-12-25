@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_appauth/flutter_appauth.dart';
 
 import '../api/client.dart';
@@ -30,7 +31,17 @@ class AppAuthFlow implements OAuthFlow {
     this.clientId = Env.cognitoClientId,
   }) : _appAuth = appAuth ?? const FlutterAppAuth();
 
-  static const redirectUrl = 'us.thirdpillar.field://auth';
+  /// The Android release is another app than the test build (android/app/build.gradle.kts), so the browser can only
+  /// return to the one that asked. iOS has one identity.
+  static String redirectFor({
+    required bool release,
+    required TargetPlatform platform,
+  }) => release && platform == TargetPlatform.android
+      ? 'us.thirdpillar.field.prod://auth'
+      : 'us.thirdpillar.field://auth';
+
+  static String get redirectUrl =>
+      redirectFor(release: kReleaseMode, platform: defaultTargetPlatform);
 
   final FlutterAppAuth _appAuth;
   final String domain;

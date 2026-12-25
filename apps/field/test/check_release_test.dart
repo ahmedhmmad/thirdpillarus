@@ -29,6 +29,8 @@ void main() {
       'https://localhost',
       'https://127.0.0.1',
       'https://staging.a.org',
+      'https://origin-staging.a.org',
+      'https://bms-staging-1.auth.us-east-1.amazoncognito.com',
       'https://user@a.org',
       'https://a.org?param',
       'https://a.org/login',

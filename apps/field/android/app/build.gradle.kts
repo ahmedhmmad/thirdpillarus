@@ -6,9 +6,19 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The upload key of a release: from the environment (scripts/field-release-apk.ps1 asks for the password and never writes it to
+// disk), or from the ignored file android/key.properties. The environment is used only when it names all four values.
+val uploadEnvironment = mapOf(
+    "storeFile" to "BMS_UPLOAD_STORE_FILE",
+    "storePassword" to "BMS_UPLOAD_STORE_PASSWORD",
+    "keyAlias" to "BMS_UPLOAD_KEY_ALIAS",
+    "keyPassword" to "BMS_UPLOAD_KEY_PASSWORD",
+).mapValues { providers.environmentVariable(it.value).orNull }
 val uploadProperties = Properties()
 val uploadPropertiesFile = rootProject.file("key.properties")
-if (uploadPropertiesFile.isFile) {
+if (uploadEnvironment.values.none { it.isNullOrBlank() }) {
+    uploadEnvironment.forEach { (name, value) -> uploadProperties.setProperty(name, value) }
+} else if (uploadPropertiesFile.isFile) {
     uploadPropertiesFile.inputStream().use { uploadProperties.load(it) }
 }
 val signingReady = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
@@ -18,7 +28,8 @@ val signingReady = listOf("storeFile", "storePassword", "keyAlias", "keyPassword
 val validateFieldReleaseSigning = tasks.register("validateFieldReleaseSigning") {
     doLast {
         check(signingReady) {
-            "Release signing requires storeFile, storePassword, keyAlias and keyPassword in android/key.properties."
+            "This release has no signing key, so it was not built. The holder of the upload key builds it with " +
+                "scripts/field-release-apk.ps1 (docs/runbooks/field-app-release.md). For testing, build with --debug."
         }
     }
 }
@@ -37,11 +48,15 @@ android {
     }
 
     defaultConfig {
+        // Debug builds are the test app (staging); release builds are the production app and add ".prod" below. Two packages, so
+        // both fit on one phone, and a production install never has to replace a test app that still holds unsent handovers.
+        // The production id is permanent once an APK has been handed out. Keep both equal to FIELD_APP_ID in infra/lib/config.ts
+        // and to AppAuthFlow.redirectUrl.
         applicationId = "us.thirdpillar.field"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26
-        // flutter_appauth (Task 11) catches the sign-in redirect us.thirdpillar.field://auth.
+        // flutter_appauth (Task 11) catches the sign-in redirect <application id>://auth.
         manifestPlaceholders["appAuthRedirectScheme"] = "us.thirdpillar.field"
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -64,6 +79,8 @@ android {
     }
     buildTypes {
         release {
+            applicationIdSuffix = ".prod"
+            manifestPlaceholders["appAuthRedirectScheme"] = "us.thirdpillar.field.prod"
             signingConfig = signingConfigs.findByName("release")
         }
     }

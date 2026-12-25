@@ -1,0 +1,4 @@
+<!-- The name of the test app (debug builds), so it cannot be mistaken for the production app next to it. -->
+<resources>
+    <string name="field_app_name">تجربة الركيزة الثالثة</string>
+</resources>
