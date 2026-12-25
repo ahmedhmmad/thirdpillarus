@@ -40,6 +40,10 @@
 .zk-top > legend { padding: 0; margin-block-end: var(--sp-8); font-size: var(--fs-large); font-weight: 700; color: var(--c-navy); }
 .zk-version { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 
+/* The signature or thumbprint taken on a phone: ink on white paper, whatever the theme. */
+.zk-evidence { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-block: var(--sp-6); }
+.zk-evidence-img { max-inline-size: 100%; max-block-size: 8rem; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface); object-fit: contain; }
+
 /* Numbered sections, as cards. A fieldset legend is floated so it sits inside the card instead of on its border. */
 .zk-sec { display: block; counter-increment: zk; min-inline-size: 0; padding: var(--sp-16); margin: 0; }
 .zk-sec > legend, .zk-sec > h5 { float: inline-start; inline-size: 100%; box-sizing: border-box; margin: 0 0 var(--sp-12); padding: 0; font-family: var(--font-latin-head); font-size: var(--fs-large); font-weight: 700; color: var(--c-navy); }

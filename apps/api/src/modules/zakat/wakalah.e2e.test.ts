@@ -148,7 +148,6 @@ describe('wakalah authorizations', () => {
   });
 
   describe('activeFor', () => {
-    const svc = new WakalahService();
     const ins = (personId: string, from: string, until: string | null, revoked = false) =>
       h.admin(
         `insert into wakalah_authorizations (country_id, person_id, signed_by_person_id, scopes, wording_version, consent_method, staff_user_id, valid_from, valid_until, revoked_at, revoked_by, revoke_reason)
@@ -158,7 +157,7 @@ describe('wakalah authorizations', () => {
       );
     const active = async (personId: string) => {
       const ctx = { userId: '00000000-0000-0000-0000-000000000001', countryIds: [gz], requestId: 'r' };
-      return withTx(ctx, (tx) => svc.activeFor(tx, personId, new Date()));
+      return withTx(ctx, (tx) => new WakalahService(h.files).activeFor(tx, personId, new Date()));
     };
 
     it('valid_until yesterday is inactive, today is active (inclusive), open-ended is active', async () => {

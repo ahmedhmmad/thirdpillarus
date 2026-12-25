@@ -2115,6 +2115,82 @@
         }
       }
     },
+    "/api/persons/{id}/wakalah/{wakalahId}/evidence": {
+      "get": {
+        "operationId": "WakalahController_evidence",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The signature or thumbprint taken on a phone for this wakalah, with a five-minute link; waiting = still on that phone. Empty when only the method was recorded. Each call that returns a link writes a document_view audit entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "files"
+                  ],
+                  "properties": {
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "status",
+                          "url"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "consent_signature",
+                              "consent_thumbprint"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "waiting",
+                              "received"
+                            ]
+                          },
+                          "url": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "wakalah_not_found: this person has no such wakalah in the selected country",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "message"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/wakalah/wording": {
       "get": {
         "operationId": "WakalahWordingController_current",
@@ -16065,7 +16141,7 @@
             }
           },
           "403": {
-            "description": "device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again"
+            "description": "device_not_registered (the phone of the batch is unknown), queue_signin_denied; hub_not_registered, relay_not_verified, held_trust_online_only and the 3b refusals per item, in the result. A registration (intake) answers intake_answers_invalid, intake_evidence_missing, intake_kit_unknown, wakalah_wording_changed, form_version_unknown, consent_missing, invalid_id_number, invalid_document_type, permission_denied or sync_item_invalid. An item the server failed on answers retry (sync_item_failed): nothing of it was saved, and it is sent again"
           }
         }
       }
@@ -16188,6 +16264,124 @@
         "responses": {
           "403": {
             "description": "queue_owner_only, queue_signin_denied, device_not_registered"
+          },
+          "409": {
+            "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"
+          }
+        }
+      }
+    },
+    "/api/field/intake/files/presign": {
+      "post": {
+        "operationId": "IntakeFilesController_presign",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fileId": {
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "number"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fileId",
+                  "sha256",
+                  "size",
+                  "contentType"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "expiresAt"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "queue_signin_denied (the sign-in does not cover this registration), device_not_registered"
+          },
+          "409": {
+            "description": "file_not_expected (no registration sent by this person from this phone declared the file), file_mismatch (the hash, size or type differs from the declaration), file_already_uploaded (the file is final; nothing more to send)"
+          }
+        }
+      }
+    },
+    "/api/field/intake/files/complete": {
+      "post": {
+        "operationId": "IntakeFilesController_complete",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fileId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fileId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "queue_signin_denied, device_not_registered"
           },
           "409": {
             "description": "file_not_expected, file_mismatch (kind): the stored file is missing or differs from the declaration; send it again from the start"

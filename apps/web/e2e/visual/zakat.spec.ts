@@ -221,3 +221,34 @@ forEachLook('wakalah-accepted', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `wakalah-accepted-${lang}-${vp}`, { fullPage: true });
 });
+
+/** A scribble that stands for a signature. */
+const SCRIBBLE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><rect width="320" height="120" fill="#fff"/><path d="M20 80 C60 10 90 110 130 60 S200 20 230 70 290 50 300 40" fill="none" stroke="#111" stroke-width="4"/></svg>')}`;
+
+forEachLook('wakalah-evidence', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const { textEn, textAr } = wordingV01();
+  const row = (id: string, over: object) => ({
+    id, personId: P1, onBehalfOfMinor: false, scopes: ['rent'], otherProject: null, wordingVersion: 'v0.1', consentMethod: 'signature', validFrom: '2026-12-01', validUntil: null, revokedAt: null,
+    signedByName: { nameEn: null, nameAr: LONG_AR_NAME }, signedAsGuardian: false, acceptedText: { textEn, textAr }, newerWording: null, evidence: null, ...over,
+  });
+  await mockApi(page, withLang(meWith(['dashboard', 'beneficiaries', 'records']), lang), {
+    [`GET /api/households/${H1}`]: household,
+    [`GET /api/persons/${P1}/wakalah`]: [row('w1', { evidence: 'received' }), row('w2', { scopes: ['orphan'], consentMethod: 'thumbprint', evidence: 'waiting' }), row('w3', { scopes: ['school'] })],
+    [`GET /api/persons/${P1}/wakalah/w1/evidence`]: { files: [{ kind: 'consent_signature', status: 'received', url: SCRIBBLE }] },
+  });
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  await page.getByRole('row').nth(1).getByRole('button', { name: T.beneficiaries.person.open }).click();
+  const evidence = page.getByTestId('wakalah-evidence');
+  await expect(evidence).toHaveCount(2);
+  await expect(evidence.nth(1)).toHaveText(T.zakat.wakalah.evidence.waiting.thumbprint);
+  const show = evidence.first().getByRole('button', { name: T.zakat.wakalah.evidence.show.signature });
+  await expectFocusVisible(page, show);
+  await show.click();
+  await expect(evidence.first().getByRole('img', { name: T.zakat.wakalah.evidence.alt.signature })).toBeVisible();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '[data-testid="wakalah"] *');
+  await expectContrast(page, '[data-testid="wakalah"] *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `wakalah-evidence-${lang}-${vp}`, { fullPage: true });
+});

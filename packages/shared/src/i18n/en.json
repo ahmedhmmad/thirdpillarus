@@ -1425,6 +1425,20 @@
       "accepted": "Text accepted: {version}",
       "acceptedMissing": "The text of version {version} is not kept in the system.",
       "newer": "A newer text ({version}) is in use. This wakalah stays valid.",
+      "evidence": {
+        "show": {
+          "signature": "Show the signature",
+          "thumbprint": "Show the thumbprint"
+        },
+        "waiting": {
+          "signature": "Signature: still on the phone it was taken with.",
+          "thumbprint": "Thumbprint: still on the phone it was taken with."
+        },
+        "alt": {
+          "signature": "Signature given for this wakalah",
+          "thumbprint": "Thumbprint photo given for this wakalah"
+        }
+      },
       "statementTitle": "Statement on the registration form",
       "readTitle": "Text of the wakalah form",
       "wordingTitle": "Authorization text (read aloud to the person)",
@@ -1545,6 +1559,17 @@
       "failed": "We could not check whether this family is already registered. Close this panel and open it again, or search for the family in All beneficiaries before you decide.",
       "checking": "Checking whether this family is already registered…",
       "newTab": "opens in a new tab"
+    },
+    "phone": {
+      "title": "This registration came from a phone",
+      "flag": {
+        "device_revoked": "The phone had been removed from field work before this registration arrived.",
+        "staff_deactivated": "The account of the staff member who registered the family was closed before this registration arrived.",
+        "country_locked": "The country was locked when this registration arrived.",
+        "clock_gap": "The clock of the phone was wrong, so the signing date may not be exact.",
+        "medical_not_saved": "The medical answers were not saved, because the staff member no longer had the medical permission. Someone who has it can ask the family again and add them to the record."
+      },
+      "filesWaiting": "Photos and signatures still on the phone: {n}. They are added to the record when the phone sends them."
     },
     "programsUnavailable": "The program list is not available to your role, so approval cannot be completed here. Ask a system administrator.",
     "meetingTitle": "Assessment Meeting",

@@ -1,14 +1,14 @@
 import { WithLanguages } from '../../i18n/WithLanguages';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ageOn, CONSENT_METHODS, RecordWakalahSchema, RevokeWakalahSchema, WAKALAH_SCOPES } from '@bms/shared';
 import { api } from '../../api/client';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
 import { bodyOf, check, EField, errorKey, errorVars, Problem } from '../beneficiaries/errors';
-import { nameOf, type Member, type WakalahRow } from '../beneficiaries/types';
+import { nameOf, type Member, type WakalahEvidenceFile, type WakalahRow } from '../beneficiaries/types';
 import { PillGroup } from '../../ui/PillGroup';
 import { WakalahText } from './WakalahText';
 import { useWakalahWording } from './useWakalahWording';
@@ -47,6 +47,24 @@ function Accepted({ w }: { w: WakalahRow }) {
       </details>
       {w.newerWording && <small data-testid="wakalah-newer">{t('zakat.wakalah.newer', { version: w.newerWording })}</small>}
     </>
+  );
+}
+
+/** The signature or thumbprint taken on a phone. The picture is asked for on the click only, because the API records every opening. */
+function Evidence({ w, countryId }: { w: WakalahRow; countryId: string }) {
+  const { t } = useTranslation();
+  const view = useMutation({
+    mutationFn: () => api<{ files: WakalahEvidenceFile[] }>(`/api/persons/${encodeURIComponent(w.personId)}/wakalah/${encodeURIComponent(w.id)}/evidence`, { headers: { 'x-country-id': countryId }, cache: 'no-store' }),
+  });
+  if (!w.evidence) return null;
+  const waiting = <small>{t(`zakat.wakalah.evidence.waiting.${w.consentMethod}`)}</small>;
+  return (
+    <div className="zk-evidence" data-testid="wakalah-evidence">
+      {w.evidence === 'waiting' ? waiting
+        : !view.data ? <button type="button" className="neutral compact" disabled={view.isPending} onClick={() => view.mutate()}>{t(`zakat.wakalah.evidence.show.${w.consentMethod}`)}</button>
+        : view.data.files.map((f, i) => <div key={i}>{f.url ? <img className="zk-evidence-img" src={f.url} alt={t(`zakat.wakalah.evidence.alt.${w.consentMethod}`)} /> : waiting}</div>)}
+      {view.isError && <Notice kind="error">{t(errorKey(view.error))}</Notice>}
+    </div>
   );
 }
 
@@ -141,6 +159,7 @@ export function Wakalah({ member, minors, countryId, canEdit, onChanged }: { mem
             ) : (
               <>{' '}<button type="button" className="danger" onClick={() => { setRevoking(w.id); setReason(''); }}>{t('beneficiaries.wakalah.revoke')}</button></>
             ))}
+            <Evidence w={w} countryId={countryId} />
             <Accepted w={w} />
           </li>
         ))}

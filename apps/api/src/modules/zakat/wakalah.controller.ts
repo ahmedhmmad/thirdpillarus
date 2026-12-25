@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, Inject, Param, Post, Req } from '@nestjs/common';
 import { ApiBody, ApiResponse } from '@nestjs/swagger';
 import { CURRENCY_CODES, RecordWakalahSchema, RevokeWakalahSchema, uuidSchema, type RecordWakalahInput, type RevokeWakalahInput } from '@bms/shared';
 import { Permission } from '../../platform/permission';
@@ -83,5 +83,35 @@ export class WakalahController {
   @Permission('records', 'country')
   list(@Param('id', uuidParam) id: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.wakalah.list(req.ctx, countryId.toLowerCase(), id);
+  }
+
+  @Get('persons/:id/wakalah/:wakalahId/evidence')
+  @Permission('records', 'country')
+  @Header('Cache-Control', 'no-store')
+  @ApiResponse({
+    status: 200,
+    description: 'The signature or thumbprint taken on a phone for this wakalah, with a five-minute link; waiting = still on that phone. Empty when only the method was recorded. '
+      + 'Each call that returns a link writes a document_view audit entry.',
+    schema: {
+      type: 'object', required: ['files'],
+      properties: {
+        files: {
+          type: 'array',
+          items: {
+            type: 'object', required: ['kind', 'status', 'url'],
+            properties: { kind: { type: 'string', enum: ['consent_signature', 'consent_thumbprint'] }, status: { type: 'string', enum: ['waiting', 'received'] }, url: { ...str, nullable: true } },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({ status: 404, description: 'wakalah_not_found: this person has no such wakalah in the selected country', ...refusal() })
+  evidence(
+    @Param('id', uuidParam) id: string,
+    @Param('wakalahId', uuidParam) wakalahId: string,
+    @Headers('x-country-id') countryId: string,
+    @Req() req: { ctx: RequestCtx },
+  ) {
+    return this.wakalah.evidence(req.ctx, countryId.toLowerCase(), id, wakalahId);
   }
 }

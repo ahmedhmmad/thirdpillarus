@@ -1,8 +1,9 @@
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
-import { Money, type CurrencyCode, type RecordWakalahInput, type NamePair, type WakalahScope, type WakalahTerms, type WakalahText } from '@bms/shared';
+import { Money, type CurrencyCode, type RecordWakalahInput, type IntakeFileKind, type NamePair, type WakalahScope, type WakalahTerms, type WakalahText } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { FILE_STORE, type FileStore } from '../families/file-store';
 import { waitingHandovers } from '../money/ledger.service';
 import { HeldHandoversWaiting } from '../money/money.errors';
 import { requireWordingInUse, wordingInUse } from './wakalah-wording.service';
@@ -37,7 +38,14 @@ export interface WakalahView extends WakalahRow {
   acceptedText: { textEn: WakalahText; textAr: WakalahText } | null;
   /** The label in use now, when it is not the one accepted. The wakalah stays valid. */
   newerWording: string | null;
+  /** The signature or thumbprint taken on a phone: `waiting` while the picture is still there. Null when only the method was recorded. */
+  evidence: EvidenceStatus | null;
 }
+export type EvidenceStatus = 'waiting' | 'received';
+/** One picture behind a wakalah. `url`: a five-minute link, null while it is waiting. */
+export interface WakalahEvidenceFile { kind: Exclude<IntakeFileKind, 'consent_strokes' | 'document'>; status: EvidenceStatus; url: string | null }
+/** The pictures of the wakalah row `w`. The strokes of a signature are kept with it and never shown. */
+const evidenceOf = (w: RawBuilder<unknown>) => sql`intake_files f where ${w} = any (f.wakalah_ids) and f.kind in ('consent_signature', 'consent_thumbprint')`;
 type DbRow = {
   id: string; person_id: string; signed_by_person_id: string; on_behalf_of_minor: boolean; scopes: WakalahScope[]; other_project: string | null; wording_version: string;
   consent_method: string; witness_name: string | null; witness_name_2: string | null; staff_user_id: string; valid_from: string; valid_until: string | null;
@@ -87,6 +95,8 @@ export interface WakalahWrite extends WakalahTerms {
 
 @Injectable()
 export class WakalahService {
+  constructor(@Inject(FILE_STORE) private readonly files: FileStore) {}
+
   /**
    * Inserts one row. Used by intake submit and by `recordFor`. Locks the person's existing wakalah rows first (FOR
    * UPDATE, ordered by id: the one order every path uses), so a revocation that closes the held accounts either
@@ -224,7 +234,7 @@ export class WakalahService {
       if (!p.rows[0]) throw new NotFoundException('person not found');
       const current = (await wordingInUse(tx)).label!;
       // Rows recorded together share created_at (one transaction): a minor's row beside the signer's own means the guardian text was read.
-      const r = await sql<DbRow & { active: boolean; signed_by_name: NamePair; as_guardian: boolean; accepted: WakalahView['acceptedText'] }>`
+      const r = await sql<DbRow & { active: boolean; signed_by_name: NamePair; as_guardian: boolean; accepted: WakalahView['acceptedText']; evidence: EvidenceStatus | null }>`
         select ${COLS}, ${activeOn(day(new Date()))} as active,
           (select json_build_object('nameEn', s.name_en, 'nameAr', s.name_ar) from persons s where s.id = w.signed_by_person_id) as signed_by_name,
           w.on_behalf_of_minor or exists (
@@ -232,12 +242,38 @@ export class WakalahService {
               join wakalah_authorizations g on g.person_id = kid.id and g.country_id = kid.country_id
             where me.id = w.person_id and g.signed_by_person_id = w.person_id and g.on_behalf_of_minor and g.created_at = w.created_at) as as_guardian,
           (select json_build_object('textEn', t.text_en, 'textAr', t.text_ar) from wakalah_wordings t
-            where t.label = w.wording_version and t.in_use_from <= w.created_at) as accepted
+            where t.label = w.wording_version and t.in_use_from <= w.created_at) as accepted,
+          (select case when count(f.uploaded_at) > 0 then 'received' when count(*) > 0 then 'waiting' end
+            from ${evidenceOf(sql`w.id`)} and f.person_id = w.signed_by_person_id) as evidence
         from wakalah_authorizations w where person_id = ${personId}::uuid and country_id = ${countryId}::uuid order by created_at desc, id desc`.execute(tx);
       return r.rows.map((row) => ({
         ...toRow(row), active: row.active, signedByName: row.signed_by_name, signedAsGuardian: row.as_guardian, acceptedText: row.accepted,
-        newerWording: row.wording_version === current ? null : current,
+        newerWording: row.wording_version === current ? null : current, evidence: row.evidence,
       }));
+    });
+  }
+
+  /**
+   * The signature or thumbprint behind one wakalah of the person, also one a guardian gave for them. As for a document, an opened picture
+   * writes a `document_view` audit row; a picture that is still on the phone shows nothing, so nothing is written.
+   */
+  async evidence(ctx: RequestCtx, countryId: string, personId: string, wakalahId: string): Promise<{ files: WakalahEvidenceFile[] }> {
+    return withTx(ctx, async (tx) => {
+      const w = (await sql<{ signer: string; household_id: string }>`
+        select w.signed_by_person_id as signer, p.household_id from wakalah_authorizations w join persons p on p.id = w.person_id and p.country_id = w.country_id
+        where w.id = ${wakalahId}::uuid and w.person_id = ${personId}::uuid and w.country_id = ${countryId}::uuid`.execute(tx)).rows[0];
+      if (!w) throw wakalahNotFound();
+      const found = (await sql<{ id: string; kind: WakalahEvidenceFile['kind']; s3_key: string; uploaded: boolean }>`
+        select f.id, f.kind, f.s3_key, f.uploaded_at is not null as uploaded
+        from ${evidenceOf(sql`${wakalahId}::uuid`)} and f.person_id = ${w.signer}::uuid and f.country_id = ${countryId}::uuid order by f.created_at, f.id`.execute(tx)).rows;
+      if (found.some((f) => f.uploaded)) {
+        await sql`select app.audit_business('document_view', null, ${JSON.stringify({ wakalahId, personId, householdId: w.household_id, countryId, area: 'wakalah' })}::jsonb)`.execute(tx);
+      }
+      return { files: await Promise.all(found.map(async (f) => ({
+        kind: f.kind,
+        status: f.uploaded ? 'received' as const : 'waiting' as const,
+        url: f.uploaded ? await this.files.presignGet(f.s3_key, `${f.id}.${f.kind === 'consent_signature' ? 'png' : 'jpg'}`) : null,
+      }))) };
     });
   }
 }
