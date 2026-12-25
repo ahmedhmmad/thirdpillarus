@@ -216,7 +216,7 @@ export class ReviewService {
                   where dr.household_id = r.household_id and dr.status = 'waiting' and ds.status = 'scheduled'
                     and coalesce(ds.late_until, ds.date) >= (now() at time zone dc.time_zone)::date
                   order by ds.date, ds.start_time nulls last, ds.id limit 1) end as next_dist,
-               coalesce(case when r.kind = 'application' then (
+               coalesce(case when r.kind = 'application' and h.intake_source = 'staff' then (
                  select s.flags from intake_submissions s
                   where s.country_id = h.country_id and s.created_by = h.created_by and s.status = 'submitted' and h.id = any (s.household_ids) limit 1) end, '{}'::text[]) as flags,
                case when r.kind = 'application' then (

@@ -167,7 +167,7 @@ describe('field sync of registrations', () => {
     expect((await stored(x))!.flags).toEqual(['device_revoked']);
   });
 
-  it('a locked country: what the phone holds is accepted and flagged, also after the sender lost their role there', async () => {
+  it('a locked country: what the phone holds is accepted and flagged, with the medical answers of a sender who holds medical', async () => {
     const p = await phone([[gz, 'case_worker'], [wb, 'intake_only']]);
     await p.override(gz, 'medical', 'grant');
     const x = intakeItem(gz, { ...motherForm(idNo()), medical: { persons: [{ personKey: 'elder', condition: 'Locked probe', urgency: 'urgent', evacuated: false }] } });
