@@ -17,6 +17,8 @@ import 'data/key_store.dart';
 import 'handover/confirm.dart';
 import 'handover/handover_request.dart';
 import 'handover/photo.dart';
+import 'intake/draft_store.dart';
+import 'intake/intake_files.dart';
 import 'intake/kit.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/country_picker.dart';
@@ -430,6 +432,34 @@ class AppServices {
     beforeLockdownWipe: _sendLast,
   );
 
+  /// The registrations of families made on this phone, with their photos and signatures.
+  late final intakeFiles = IntakeFileStore(
+    db: db,
+    filesDir: filesDir,
+    clock: clock,
+  );
+  late final intakeDrafts = DraftStore(
+    db: db,
+    kits: intakeKits,
+    files: intakeFiles,
+    clock: clock,
+    onFinished: () {
+      queue.revision.value++;
+      unawaited(flushQueue());
+    },
+  );
+  late final intakeCamera = IntakeCamera(
+    db: db,
+    files: intakeFiles,
+    camera: photoCamera,
+    resizer: resizer,
+    cacheDir: wiper.cacheDir,
+  );
+
+  /// A photo the camera was taking when Android ended the app, once per start (see [IntakeCamera.recover]).
+  Future<void> recoverPhoto() => _photoRecovery ??= intakeCamera.recover();
+  Future<void>? _photoRecovery;
+
   /// Deletes distributions and the whole phone (plan call 17).
   final Wiper wiper;
 
@@ -623,7 +653,7 @@ class AppServices {
     onReachable: connection.report,
   );
 
-  /// Sends the queue of handovers and denials, then their files, with backoff on network trouble. Triggers: after every
+  /// Sends the queue: handovers and denials, their files, then registrations, with backoff on network trouble. Triggers: after every
   /// confirm, on regaining a connection, after sign-in and at start, and before an update (see [flushQueue]).
   late final QueueSender queue = QueueSender(
     db: db,
@@ -913,6 +943,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    await _s.recoverPhoto();
     // Plan call 17: a distribution 14 days past its date is deleted at start and whenever the app comes back, by the
     // phone's clock (the server's date is used at each contact, see [AppServices.enforceRetention]).
     try {

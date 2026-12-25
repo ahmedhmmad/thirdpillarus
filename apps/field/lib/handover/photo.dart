@@ -12,6 +12,11 @@ const maxReceiptFileBytes = 2097152;
 const receiptPhotoLongestSide = 1600;
 const receiptPhotoQuality = 80;
 
+/// The small fact on the phone that says whose photo the open camera is taking, in case Android ends the app meanwhile. The camera
+/// gives a lost photo back only once, so whoever recovers one reads only its own note: a registration's starts with `intake/`
+/// (`IntakeCamera`), any other is a handover's.
+const pendingShotKey = 'camera.pending';
+
 /// The phone's camera for the thumbprint photo, behind an interface so tests never touch a platform plugin.
 abstract class PhotoCamera {
   /// Opens the camera and returns the picture's bytes, or null when the person backed out. The picture must not end up

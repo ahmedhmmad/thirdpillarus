@@ -284,6 +284,7 @@ class IntakeKitStore {
         headers: {'x-country-id': countryId},
         timeout: ApiClient.backgroundTimeout,
         quiet: bearer != null,
+        saysOffline: false,
       ) as Map<String, dynamic>;
 
   Future<KitRefresh> _refresh(String countryId, {required bool force}) async {

@@ -206,7 +206,8 @@ http.Response syncResponse(
           () {
             final m = i as Map;
             final id =
-                ((m['collection'] ?? m['denial']) as Map)['id'] as String;
+                ((m['collection'] ?? m['denial'] ?? m['intake']) as Map)['id']
+                    as String;
             return answer?.call(id) ?? {'id': id, 'status': 'accepted'};
           }(),
       ],

@@ -181,7 +181,8 @@ class Files extends Table {
   /// The handover's UUID (`collection.id`).
   TextColumn get collectionId => text()();
 
-  /// `signature` (PNG), `signature_strokes` (JSON) or `thumbprint` (JPEG); the content type follows from it.
+  /// `signature` (PNG), `signature_strokes` (JSON) or `thumbprint` (JPEG); the content type follows from it. A file of a
+  /// registration: `intake:<file id>`, with the registration's id as [collectionId] (see `IntakeFileStore`).
   TextColumn get kind => text()();
 
   /// Relative to the app's private files directory (`receipts/<collectionId>/<kind>.<ext>.sealed`), never an absolute path.
