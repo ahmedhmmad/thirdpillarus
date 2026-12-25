@@ -168,7 +168,7 @@ export class IntakeService {
       select overrides from form_versions where country_id = ${countryId}::uuid and version = ${version} and status in ('published', 'archived')`.execute(tx);
     if (!r.rows[0]) {
       throw new BadRequestException({
-        error: 'form_version_unknown', version,
+        error: 'form_version_unknown', version, params: { version },
         message: `Form version ${version} does not exist for this location. Reload the page to load the current form, then submit again.`,
       });
     }
