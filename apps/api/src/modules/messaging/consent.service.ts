@@ -86,6 +86,18 @@ export class ConsentService {
     return r.rows[0]?.status === 'granted';
   }
 
+  /**
+   * Whether the number stopped this channel after `since` and has not restarted it. A STOP is written for the people on the number at that
+   * moment, so a person registered later has no event of it. One that only another country holds counts as later: its time is not visible here.
+   */
+  async stoppedSince(tx: Kysely<DB>, phoneNumberId: string, channel: Channel, since: Date): Promise<boolean> {
+    const r = await sql<{ s: boolean }>`
+      select app.messaging_number_stopped(${phoneNumberId}::uuid, ${channel})
+             and coalesce((select max(c.recorded_at) from messaging_consents c
+                           where c.phone_number_id = ${phoneNumberId}::uuid and ${channel} = any (c.channels) and c.source = 'stop_reply'), 'infinity') > ${since}::timestamptz as s`.execute(tx);
+    return r.rows[0]!.s;
+  }
+
   // ---- STOP and START (design 12.6)
   // A webhook has no staff session, and row-level security is country-scoped: a number shared by persons of two countries would be partly
   // invisible. The rules therefore run in the database (migration 0059, definer functions app.messaging_stop / app.messaging_start), which see

@@ -605,9 +605,26 @@ describe('staff intake API', () => {
         { who: 'Husband', signer: 'Husband', minor: false, valid_from: '2026-03-01', valid_until: '2026-03-01', wording: 'v0.1' },
         { who: 'kid', signer: 'Husband', minor: true, valid_from: '2026-03-01', valid_until: null, wording: 'v0.1' },
       ]);
-      // a STOP sent between the signature and the receipt is newer than this consent
       expect(await h.admin(`select c.consented_on::text, c.recorded_at, c.source from messaging_consents c join persons p on p.id = c.person_id where p.household_id = any($1)`, [r.householdIds]))
         .toEqual([{ consented_on: '2026-03-01', recorded_at: signedAt, source: 'staff_intake' }]);
+    });
+
+    it('a STOP from the number after the signature wins, whoever was on the number then; one before it does not', async () => {
+      const messaging = { whatsapp: true, sms: true, email: false, wordingVersion: '2026-12-v1' };
+      const sent = async (idNo: string, signedAt: Date) => {
+        const f = form({ husbandId: idNo, husbandPhone: '0598 410 030' });
+        Object.assign(f.consent.perPerson[0]!, { messaging });
+        const { householdIds } = await phone.receive({ signedAt, payload: f });
+        const granted = await h.admin<{ channels: string[] }>(`select c.channels from messaging_consents c join persons p on p.id = c.person_id where p.household_id = any($1) and c.status = 'granted' and c.source = 'staff_intake'`, [householdIds]);
+        const queued = await h.admin<{ channel: string }>(`select channel from outbox_messages where household_id = any($1)`, [householdIds]);
+        return [granted.map((r) => r.channels), queued.map((r) => r.channel)];
+      };
+      // somebody registered earlier shares the number, and is the only one the STOP can be written for
+      expect(await sent('410000030', new Date(Date.now() - 2 * HOUR))).toEqual([[['whatsapp', 'sms']], ['whatsapp']]);
+      await h.admin(`select * from app.messaging_stop('+970598410030', 'whatsapp')`);
+      expect(await sent('410000031', new Date(Date.now() - HOUR))).toEqual([[['sms']], ['sms']]);
+      // signed after the STOP: a new consent, as on the web
+      expect(await sent('410000032', new Date())).toEqual([[['whatsapp', 'sms']], ['whatsapp']]);
     });
 
     it('a messaging consent is never recorded ahead of the server clock', async () => {

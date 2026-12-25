@@ -566,12 +566,16 @@ export class IntakeService {
    * withdrawal). The email box has no contact point to attach to at intake (members have a phone only), so it records nothing here.
    */
   private async recordMessagingConsent(tx: Kysely<DB>, userId: string, personId: string, phoneId: string, m: IntakeMessagingConsent | undefined, opts: RegisterOptions): Promise<void> {
-    const channels = (['whatsapp', 'sms'] as const).filter((c) => m?.[c]);
+    const channels: Array<'whatsapp' | 'sms'> = [];
+    for (const c of ['whatsapp', 'sms'] as const) {
+      // a STOP sent after the signature, before the phone came online, must win
+      if (m?.[c] && !(opts.received && await this.consent.stoppedSince(tx, phoneId, c, opts.at))) channels.push(c);
+    }
     if (channels.length === 0) return;
     await this.consent.record(tx, {
       personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: [...INTAKE_CONSENT_PURPOSES], channels, source: opts.consentSource ?? 'staff_intake',
       wordingVersion: m?.wordingVersion ?? null, recordedBy: userId, consentedOn: todayUtc(opts.at),
-      // the newest event decides: a STOP sent after the signature, before the phone came online, must win; a time ahead of ours would beat a later STOP
+      // the newest event decides: a time ahead of ours would beat a later STOP
       ...(opts.received ? { recordedAt: new Date(Math.min(opts.at.getTime(), Date.now())) } : {}),
     });
   }
