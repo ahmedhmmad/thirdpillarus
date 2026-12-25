@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:bms_field/auth/session.dart';
 import 'package:bms_field/intake/form.dart';
 import 'package:bms_field/screens/intake/intake_flow.dart';
@@ -8,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/intake_support.dart';
 import '../support/intake_ui.dart';
+import '../support/queue_support.dart' show uuid;
 import '../support/scan_harness.dart';
 
 void main() {
@@ -72,21 +76,62 @@ void main() {
     await real(tester);
   }
 
-  Future<void> page(
+  Future<void> opened(
     WidgetTester tester,
     String lang,
     double height,
-    IntakeForm form,
-    String step,
+    String id,
   ) async {
-    final id = await draft(tester, form, step);
     await show(
       tester,
       lang,
       height,
       (s) => IntakeFlowScreen(services: h.services, session: s, draftId: id),
     );
+    // The saved pictures decode outside the fake clock.
+    await ScanHarness.settleImages(tester);
   }
+
+  /// A drawn stand-in for a photo of a paper: no real document is in the tests.
+  Future<Uint8List> paper() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..drawColor(const Color(0xFFE9EEF5), BlendMode.src);
+    final ink = Paint()..color = const Color(0xFF7D8CA3);
+    canvas.drawRect(const Rect.fromLTWH(16, 20, 60, 76), ink);
+    for (var y = 24.0; y < 100; y += 18) {
+      canvas.drawRect(Rect.fromLTWH(92, y, 90, 7), ink);
+    }
+    final image = await recorder.endRecording().toImage(200, 120);
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    return png!.buffer.asUint8List();
+  }
+
+  /// A few strokes on the pad.
+  Future<void> sketch(WidgetTester tester) async {
+    final box = tester.getRect(find.byKey(const Key('signature-pad')));
+    final pen = await tester.startGesture(box.topLeft + const Offset(60, 120));
+    for (final step in const [
+      Offset(20, -60),
+      Offset(20, 70),
+      Offset(25, -50),
+      Offset(20, 45),
+      Offset(30, -30),
+      Offset(60, 10),
+    ]) {
+      await pen.moveBy(step);
+    }
+    await pen.up();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> page(
+    WidgetTester tester,
+    String lang,
+    double height,
+    IntakeForm form,
+    String step,
+  ) async => opened(tester, lang, height, await draft(tester, form, step));
 
   Future<void> golden(String name, String lang) => expectLater(
     find.byType(MaterialApp),
@@ -140,6 +185,96 @@ void main() {
       final form = family()..chooseFamilyType('single_mother');
       await page(tester, lang, 900, form, 'children');
       await golden('children', lang);
+    });
+
+    screenTest('the documents ($lang)', (tester) async {
+      final form = family()
+        ..missing = [
+          MissingDocument(
+            personKey: 'c1',
+            documentTypeId: uuid(900),
+            reason: 'being_issued',
+          ),
+        ];
+      final id = await draft(tester, form, 'documents');
+      await tester.runAsync(() async {
+        await h.services.intakeFiles.add(
+          id,
+          'a1',
+          'document',
+          await paper(),
+          documentTypeId: uuid(900),
+        );
+      });
+      await opened(tester, lang, 1250, id);
+      await golden('documents', lang);
+    });
+
+    screenTest('the wakalah text ($lang)', (tester) async {
+      await tester.runAsync(() => putKit(h.db, approvedAt: null));
+      await page(tester, lang, 1100, family(), 'consent');
+      await golden('consent', lang);
+    });
+
+    screenTest('a signature ($lang)', (tester) async {
+      await page(tester, lang, 780, family(), 'signer:a1');
+      await tapKey(tester, 'sign');
+      await sketch(tester);
+      await golden('sign', lang);
+      await tapKey(tester, 'sign-save');
+      await real(tester, 20);
+      tester.view.physicalSize = const Size(360, 2180);
+      await real(tester);
+      await golden('signature', lang);
+    });
+
+    screenTest('a thumbprint ($lang)', (tester) async {
+      final form = family();
+      form.wakalah
+        ..remove('c1')
+        ..['a1']!.consentMethod = 'thumbprint';
+      await page(tester, lang, 1560, form, 'signer:a1');
+      await golden('thumbprint', lang);
+    });
+
+    screenTest('words in front of witnesses ($lang)', (tester) async {
+      final form = family()..children.first.attachedTo = '';
+      form.wakalah.remove('c1');
+      form.adults.first.phone = '';
+      form.wakalah['a1']!
+        ..scopes = ['rent', 'other']
+        ..otherProject = lang == 'ar' ? 'سقيا الماء' : 'Water project'
+        ..consentMethod = 'verbal_witness'
+        ..witnessName = lang == 'ar' ? 'خالد سعيد' : 'Khaled Saeed';
+      await page(tester, lang, 1600, form, 'signer:a1');
+      await tapKey(tester, 'intake-next');
+      await golden('verbal', lang);
+    });
+
+    screenTest('the last check ($lang)', (tester) async {
+      final form = family()..housing = '';
+      await page(tester, lang, 780, form, 'finish');
+      await golden('finish', lang);
+    });
+
+    screenTest('finished without internet ($lang)', (tester) async {
+      final id = await draft(tester, family(), 'finish');
+      await tester.runAsync(() async {
+        await h.services.intakeFiles.add(
+          id,
+          'a1',
+          'consent_signature',
+          await paper(),
+        );
+        await h.services.intakeDrafts.consented(
+          id,
+          (await currentKit(h.services))!,
+        );
+      });
+      await opened(tester, lang, 640, id);
+      await tapKey(tester, 'intake-finish');
+      await real(tester, 10);
+      await golden('saved', lang);
     });
   }
 }

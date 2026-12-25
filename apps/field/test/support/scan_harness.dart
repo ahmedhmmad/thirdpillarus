@@ -150,6 +150,9 @@ class FakePhotoCamera implements PhotoCamera {
   Uint8List? next;
   Uint8List? lost;
   Object? failure;
+
+  /// The camera stays open until the test completes this.
+  Completer<Uint8List?>? waiting;
   int opened = 0;
 
   @override
@@ -163,6 +166,7 @@ class FakePhotoCamera implements PhotoCamera {
   Future<Uint8List?> takePhoto() async {
     opened++;
     if (failure != null) throw failure!;
+    if (waiting != null) return waiting!.future;
     return next;
   }
 }

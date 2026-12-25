@@ -349,6 +349,30 @@ void main() {
       },
     );
 
+    test('a signature given for other terms is none, and what it was given for stays on the phone', () async {
+      for (final change in <void Function(IntakeForm f)>[
+        (f) => f.wakalah['c1']!.scopes = ['rent', 'school'],
+        (f) => f.wakalah['a1']!.validUntil = '2027-01-01',
+        (f) => f.wakalah['c1']!.on = false,
+      ]) {
+        final id = await readyDraft(h.services);
+        final form = (await drafts.open(id, 'u1'))!.form;
+        change(form);
+        await drafts.save(id, form, step: 'finish');
+        expect((await notReady(id)).unsigned, {'a1'});
+      }
+      final id = await readyDraft(h.services);
+      final form = (await drafts.open(id, 'u1'))!.form
+        // The order of the same scopes is no change.
+        ..wakalah['a1']!.scopes = ['rent'];
+      await drafts.save(id, form, step: 'finish');
+      await drafts.finish(id, (await currentKit(h.services))!);
+      expect(
+        jsonEncode((await queue()).single.payload),
+        isNot(contains('terms')),
+      );
+    });
+
     test('consent in front of witnesses needs no image', () async {
       final form = familyForm();
       for (final w in form.wakalah.values) {

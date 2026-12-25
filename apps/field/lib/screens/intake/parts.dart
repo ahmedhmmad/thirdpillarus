@@ -537,26 +537,28 @@ class _IntakeAnswerState extends State<IntakeAnswer> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ExcludeSemantics(
-          child: Text.rich(
-            TextSpan(
-              text: widget.label,
-              children: [
-                if (widget.required)
-                  const TextSpan(
-                    text: ' *',
-                    style: TextStyle(color: AppColors.red),
-                  ),
-              ],
-            ),
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              color: AppColors.ink2,
+        if (widget.label.isNotEmpty) ...[
+          ExcludeSemantics(
+            child: Text.rich(
+              TextSpan(
+                text: widget.label,
+                children: [
+                  if (widget.required)
+                    const TextSpan(
+                      text: ' *',
+                      style: TextStyle(color: AppColors.red),
+                    ),
+                ],
+              ),
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink2,
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 6),
+          const SizedBox(height: 6),
+        ],
         widget.builder(context, _node, error != null),
         if (error != null) ...[
           const SizedBox(height: 4),

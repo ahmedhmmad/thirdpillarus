@@ -8,6 +8,7 @@ import '../../intake/flow.dart';
 import '../../intake/form.dart';
 import '../../l10n/app_localizations.dart';
 import '../../security/wiper.dart';
+import '../../sync/queue_entry.dart';
 import '../../theme.dart';
 import '../../widgets/latin_digits.dart';
 import '../../widgets/notice_banner.dart';
@@ -16,7 +17,12 @@ import 'ask.dart';
 import 'parts.dart';
 import 'steps/address_step.dart';
 import 'steps/children_step.dart';
+import 'steps/consent_step.dart';
+import 'steps/documents_step.dart';
 import 'steps/family_type_step.dart';
+import 'steps/finish_step.dart';
+import 'steps/medical_step.dart';
+import 'steps/notes_step.dart';
 import 'steps/person_step.dart';
 import 'words.dart';
 
@@ -219,7 +225,12 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
     IntakeStep.address => AddressStep(ask),
     IntakeStep.children =>
       flow.person == null ? ChildrenStep(ask) : PersonStep(ask, flow.person!),
-    _ => const SizedBox.shrink(),
+    IntakeStep.medical => MedicalStep(ask),
+    IntakeStep.documents => DocumentsStep(ask),
+    IntakeStep.notes => NotesStep(ask),
+    IntakeStep.consent =>
+      flow.person == null ? ConsentStep(ask) : SignerStep(ask, flow.person!),
+    IntakeStep.finish => FinishStep(ask),
   };
 
   @override
@@ -240,6 +251,8 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
                   listenable: flow,
                   builder: (context, _) => flow.gone
                       ? _message(t, _notOpened ?? t.field_intake_gone)
+                      : flow.finished
+                      ? _finished(t, flow)
                       : _form(t, flow),
                 ),
         ),
@@ -263,6 +276,55 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
       ),
     ],
   );
+
+  Widget _finished(AppLocalizations t, IntakeFlow flow) => Column(
+    children: [
+      IntakeHeader(
+        title: t.field_intake_title,
+        over: t.field_intake_check,
+        onBack: _close,
+        backLabel: t.field_intake_backToList,
+      ),
+      Expanded(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: FinishedView(flow: flow, onFix: _fix),
+        ),
+      ),
+      Container(
+        color: AppColors.surface,
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: IntakePrimary(
+          key: const Key('finish-close'),
+          label: t.field_intake_backToList,
+          onPressed: _busy ? null : _close,
+        ),
+      ),
+    ],
+  );
+
+  /// The server refused it while this page was still open: it is opened again to correct it.
+  Future<void> _fix(QueueEntry refused) => _once(() async {
+    final t = AppLocalizations.of(context);
+    if (!await widget.services.intakeDrafts.reopen(widget.draftId)) return;
+    widget.services.queue.revision.value++;
+    if (!mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => IntakeFlowScreen(
+          services: widget.services,
+          session: widget.session,
+          draftId: widget.draftId,
+          refusal: IntakeRefusal(
+            refused.error,
+            refused.params,
+            intakeRefusalText(t, refused),
+          ),
+        ),
+      ),
+    );
+  });
 
   Widget _form(AppLocalizations t, IntakeFlow flow) {
     final steps = flow.steps;
@@ -364,11 +426,19 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
         const SizedBox(width: 10),
         Expanded(
           flex: 3,
-          child: IntakePrimary(
-            key: const Key('intake-next'),
-            label: t.field_intake_next,
-            onPressed: _busy ? null : () => _once(flow.next),
-          ),
+          child: flow.step == IntakeStep.finish
+              ? IntakePrimary(
+                  key: const Key('intake-finish'),
+                  label: _busy
+                      ? t.field_intake_checking
+                      : t.field_intake_finish,
+                  onPressed: _busy ? null : () => _once(flow.finish),
+                )
+              : IntakePrimary(
+                  key: const Key('intake-next'),
+                  label: t.field_intake_next,
+                  onPressed: _busy ? null : () => _once(flow.next),
+                ),
         ),
       ],
     ),
