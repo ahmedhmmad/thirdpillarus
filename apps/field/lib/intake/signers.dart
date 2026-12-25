@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'form.dart';
 import 'payload.dart';
 
@@ -36,6 +38,43 @@ Map<String, String> signersOf(IntakeForm f, DateTime today) {
   }
   return signers;
 }
+
+/// What each signer agrees to with a wakalah: signer key -> the people, scopes, project and end dates, as one text to compare. A
+/// signature counts only for the terms it was given for. [signers] is what [signersOf] gave.
+Map<String, String> wakalahTerms(IntakeForm f, Map<String, String> signers) {
+  final out = <String, List<Object>>{};
+  for (final p in f.people) {
+    final w = f.wakalah[p.key];
+    final signer = signers[p.key];
+    if (w == null || !w.on || signer == null) continue;
+    (out[signer] ??= []).add([
+      p.key,
+      [...w.scopes]..sort(),
+      if (w.scopes.contains('other')) w.otherProject.trim(),
+      w.validUntil,
+    ]);
+  }
+  return {
+    for (final MapEntry(:key, :value) in out.entries) key: jsonEncode(value),
+  };
+}
+
+/// Whose signature or thumbprint is needed, as (signer, kind of file): the signer of each wakalah that is not agreed in front of
+/// witnesses.
+Set<(String, String)> evidenceNeeded(
+  IntakeForm f,
+  Map<String, String> signers,
+) => {
+  for (final person in f.people)
+    if (f.wakalah[person.key] case final w? when w.on)
+      if (switch (w.consentMethod) {
+            'signature' => 'consent_signature',
+            'thumbprint' => 'consent_thumbprint',
+            _ => null,
+          }
+          case final kind?)
+        (signers[person.key] ?? person.key, kind),
+};
 
 const _main = 'main';
 

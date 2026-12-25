@@ -11,6 +11,8 @@ import '../handover/attachments.dart';
 import '../handover/photo.dart';
 import '../handover/receipt.dart' show intakeFilePrefix;
 import '../util/uuid.dart';
+import 'form.dart';
+import 'signers.dart';
 
 /// `MAX_INTAKE_FILES` of the shared code.
 const maxIntakeFiles = 60;
@@ -45,6 +47,7 @@ class IntakeFileRef {
     required this.personKey,
     required this.kind,
     this.documentTypeId,
+    this.terms,
   });
 
   final String id;
@@ -56,15 +59,21 @@ class IntakeFileRef {
   /// Only for a `document`.
   final String? documentTypeId;
 
+  /// Of a signature or thumbprint: what it was given for (`wakalahTerms`). It stays on the phone.
+  final String? terms;
+
   /// Given for a wakalah, not a document of the person.
   bool get isConsent => kind != 'document';
 
-  Map<String, Object?> toJson() => {
+  /// As the server is told about it.
+  Map<String, Object?> toDeclaration() => {
     'id': id,
     'personKey': personKey,
     'kind': kind,
     'documentTypeId': ?documentTypeId,
   };
+
+  Map<String, Object?> toJson() => {...toDeclaration(), 'terms': ?terms};
 
   /// Those in the saved [answers] of a draft.
   static List<IntakeFileRef> of(Map<String, dynamic> answers) => [
@@ -74,6 +83,7 @@ class IntakeFileRef {
         personKey: f['personKey'] as String,
         kind: f['kind'] as String,
         documentTypeId: f['documentTypeId'] as String?,
+        terms: f['terms'] as String?,
       ),
   ];
 }
@@ -111,25 +121,22 @@ class IntakeFileStore {
       throw ArgumentError('not a file of a registration');
     }
     if (bytes.length > maxReceiptFileBytes) throw const ReceiptPhotoTooLarge();
-    final ref = IntakeFileRef(
-      id: uuidV4(),
-      personKey: personKey,
-      kind: kind,
-      documentTypeId: documentTypeId,
-    );
+    final id = uuidV4();
     final path = p.posix.join(
       'receipts',
       intakeId,
-      '${ref.id}.$extension$sealedSuffix',
+      '$id.$extension$sealedSuffix',
     );
     final file = File(p.join((await filesDir()).path, path));
+    final IntakeFileRef ref;
     try {
       await file.parent.create(recursive: true);
       await file.writeAsBytes(
         await sealAttachment(db, path, bytes),
         flush: true,
       );
-      final replaced = await db.transaction(() async {
+      final replaced = <String>[];
+      ref = await db.transaction(() async {
         final draft = await _unfinished(intakeId);
         final answers = draft == null
             ? const <String, dynamic>{}
@@ -142,6 +149,13 @@ class IntakeFileStore {
         if (draft == null || !people.contains(personKey)) {
           throw const IntakeDraftClosed();
         }
+        final ref = IntakeFileRef(
+          id: id,
+          personKey: personKey,
+          kind: kind,
+          documentTypeId: documentTypeId,
+          terms: kind == 'document' ? null : _terms(answers, personKey),
+        );
         final refs = IntakeFileRef.of(answers);
         final old = [
           for (final r in refs)
@@ -173,7 +187,8 @@ class IntakeFileStore {
             if (!old.contains(r)) r,
           ref,
         ]);
-        return forget(old);
+        replaced.addAll(await forget(old));
+        return ref;
       });
       await erase(replaced);
     } on Object {
@@ -182,6 +197,12 @@ class IntakeFileStore {
     }
     revision.value++;
     return ref;
+  }
+
+  /// What [signer] agrees to in the saved [answers].
+  String? _terms(Map<String, dynamic> answers, String signer) {
+    final form = IntakeForm.fromJson(answers);
+    return wakalahTerms(form, signersOf(form, _clock()))[signer];
   }
 
   /// Takes a file off its unfinished registration. Nothing happens once that is finished: the server expects what it declared.
@@ -203,6 +224,21 @@ class IntakeFileStore {
     });
     await erase(paths);
     revision.value++;
+  }
+
+  /// The bytes of a file as they were captured, to show them again; null when it is gone or cannot be opened.
+  Future<Uint8List?> read(String fileId) async {
+    try {
+      final row =
+          await (db.select(db.files)
+                ..where((t) => t.kind.equals('$intakeFilePrefix$fileId')))
+              .getSingleOrNull();
+      if (row == null) return null;
+      final file = File(p.join((await filesDir()).path, row.path));
+      return await openAttachment(db, row.path, await file.readAsBytes());
+    } on Object {
+      return null;
+    }
   }
 
   Future<IntakeDraftRow?> _unfinished(String id) => (db.select(

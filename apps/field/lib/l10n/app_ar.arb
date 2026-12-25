@@ -1027,11 +1027,68 @@
   "field_hub_transfer": "نقل الهاتف الرئيسي",
   "field_hub_transferFailed": "تعذّر تأكيد النقل. تحقق من اتصال هذا الهاتف بالإنترنت وأعد المحاولة. إن تكرر ذلك فاطلب من مدير المكتب التحقق من الهاتف الرئيسي الحالي.",
   "field_hub_transferred": "تمت الموافقة على النقل إلى هذا الهاتف. عندما تظهر عليه رسالة بأنه الهاتف الرئيسي، نزّل التوزيع من جديد على كل هواتف المسح وصِلها بنقطة اتصاله.",
+  "field_intake_allDone": "كل المطلوب مكتمل. بعد الإنهاء لا يمكن تغيير الإجابات على هذا الهاتف.",
+  "field_intake_applicant": "مقدّم الطلب الرئيسي",
+  "field_intake_back": "رجوع",
+  "field_intake_backToList": "العودة إلى القائمة",
+  "field_intake_cannotOpen": "لا يمكن فتح هذا التسجيل: لا توجد على الهاتف الآن استمارة لـ {country}. اتصل بالإنترنت وافتح هذه الصفحة من جديد. إن لم تعد لديك صلاحية تسجيل الأسر هناك فاطلبها من مدير النظام. ما أدخلته محفوظ حتى {date}.",
+  "@field_intake_cannotOpen": {
+    "placeholders": {
+      "country": {},
+      "date": {}
+    }
+  },
+  "field_intake_changed": "آخر تغيير: {date}",
+  "@field_intake_changed": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_check": "المراجعة والإنهاء",
+  "field_intake_checking": "جارٍ التحقق من تغيّر نص الوكالة…",
+  "field_intake_close": "حفظ وإغلاق",
+  "field_intake_day": "اليوم",
+  "field_intake_delete": "حذف",
+  "field_intake_deleteBody": "تُحذف الإجابات والصور والتوقيعات من هذا الهاتف نهائيًا، ولا تُسجَّل الأسرة.",
+  "field_intake_deleteFailed": "تعذّر حذف التسجيل. أغلق التطبيق وافتحه من جديد ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
+  "field_intake_deleteTitle": "حذف هذا التسجيل؟",
+  "field_intake_docAdd": "تصوير مستند",
+  "field_intake_docMissing": "ناقص: {reason}",
+  "@field_intake_docMissing": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_intake_docNoTypes": "لا توجد أنواع مستندات لهذا البلد، فلا يمكن إضافة مستند. اطلب من مدير النظام إضافتها.",
+  "field_intake_docOldType": "نوع مستند لم يعد مستخدمًا",
+  "field_intake_docRemove": "حذف صورة {document}",
+  "@field_intake_docRemove": {
+    "placeholders": {
+      "document": {}
+    }
+  },
+  "field_intake_docSaved": "حُفظت الصورة",
+  "field_intake_docWhich": "ما هو المستند؟",
+  "field_intake_docsHelp": "صوّر المستندات التي تعرضها الأسرة عليك. إن لم يكن مستند مطلوب متوفرًا الآن فحدّده كناقص.",
+  "field_intake_documentPhotos": "صور المستندات: {n}",
+  "@field_intake_documentPhotos": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_documents": "المستندات",
   "field_intake_drafts": "غير مكتملة",
   "field_intake_expires": "يحذفه هذا الهاتف في {date}. أكمله وأرسله قبل ذلك.",
   "@field_intake_expires": {
     "placeholders": {
       "date": {}
+    }
+  },
+  "field_intake_expiring": "ستُحذف قريبًا من هذا الهاتف تسجيلات غير مكتملة. افتحها وأكملها.",
+  "field_intake_filesFull": "يضم هذا التسجيل {n} من الصور والتوقيعات، وهو الحد الأقصى. احذف واحدة أولًا.",
+  "@field_intake_filesFull": {
+    "placeholders": {
+      "n": {}
     }
   },
   "field_intake_filesLost": "أُرسل التسجيل بتاريخ {date}، لكن بعض صوره أو توقيعاته حُذفت من هذا الهاتف قبل إرسالها. أبلغ مدير المكتب.",
@@ -1042,21 +1099,167 @@
   },
   "field_intake_finish": "إنهاء وإرسال",
   "field_intake_fix": "فتح وتصحيح",
+  "field_intake_gone": "لم يعد هذا التسجيل مفتوحًا على هذا الهاتف. لقد اكتمل أو حُذف.",
+  "field_intake_help": "تعمل دون إنترنت. كل أسرة تسجّلها تنتظر المراجعة.",
   "field_intake_kitNone": "اتصل بالإنترنت مرة واحدة لتحميل الاستمارة. بعدها يمكنك تسجيل الأسر دون اتصال.",
   "field_intake_kitOld": "مضى على الاستمارة في هذا الهاتف أكثر من 72 ساعة. اتصل بالإنترنت لتحميلها من جديد ثم تابع. ما أدخلته محفوظ.",
+  "field_intake_loadingKit": "جارٍ تحميل الاستمارة…",
   "field_intake_lost": "حُذف من هذا الهاتف تسجيل بتاريخ {date} قبل أن يؤكد الخادم استلامه. اطلب من مدير المكتب التحقق من وصوله. إن لم يصل، سجّل الأسرة من جديد.",
   "@field_intake_lost": {
     "placeholders": {
       "date": {}
     }
   },
+  "field_intake_medicalDeleted": "لم تعد تملك الصلاحية الطبية، فحُذفت الإجابات الطبية لهذا التسجيل من هذا الهاتف. إن كنت تحتاج الصلاحية فاطلبها من مدير النظام.",
   "field_intake_medicalNotSaved": "أُرسل دون الإجابات الطبية لأنك لم تعد تملك الصلاحية الطبية. أبلغ مدير المكتب لإضافتها.",
+  "field_intake_missingAgree": "{name}: لم تُسجَّل موافقته",
+  "@field_intake_missingAgree": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_missingDocuments": "المستندات المحددة كناقصة: {n}",
+  "@field_intake_missingDocuments": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_missingEvidence": "{name}: التوقيع أو البصمة ناقصة",
+  "@field_intake_missingEvidence": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_missingRead": "لم يُؤكَّد بعد أن نص الوكالة وإشعار الخصوصية قد قُرئا",
+  "field_intake_missingTitle": "أكمل ما يلي أولًا:",
+  "field_intake_month": "الشهر",
   "field_intake_new": "بدء تسجيل جديد",
+  "field_intake_newTextNeeded": "تغيّر نص الوكالة، لكن هذا الهاتف ما زال يحمل النص القديم. اتصل بالإنترنت لتحميل النص الجديد ثم خذ الموافقة من جديد. بقية إجاباتك محفوظة.",
+  "field_intake_next": "متابعة",
+  "field_intake_noDrafts": "لا توجد تسجيلات غير مكتملة.",
+  "field_intake_noName": "بلا اسم بعد",
+  "field_intake_notSigned": "لم يوقّع بعد",
+  "field_intake_open": "فتح",
+  "field_intake_others": "على هذا الهاتف تسجيلات غير مكتملة بدأها {name}، وعددها {n}. لا يفتحها إلا {name} بعد تسجيل الدخول هنا.",
+  "@field_intake_others": {
+    "placeholders": {
+      "name": {},
+      "n": {}
+    }
+  },
+  "field_intake_othersOne": "على هذا الهاتف تسجيل واحد غير مكتمل بدأه {name}. لا يفتحه إلا {name} بعد تسجيل الدخول هنا.",
+  "@field_intake_othersOne": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_people": "عدد الأشخاص في الاستمارة: {n}",
+  "@field_intake_people": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_photoFailed": "تعذّر التقاط الصورة أو تجهيزها. تحقق في إعدادات الهاتف من السماح لهذا التطبيق باستخدام الكاميرا ثم حاول مرة أخرى.",
+  "field_intake_photoPreview": "معاينة الصورة المحفوظة",
+  "field_intake_photoTooLarge": "ما زالت الصورة أكبر من 2 ميغابايت بعد تصغيرها، فلم تُحفظ. التقطها من جديد من مسافة أقرب إلى المستند.",
+  "field_intake_removeBody": "تُحذف إجاباته وصوره وتوقيعاته من هذا الهاتف.",
+  "field_intake_removePhotoBody": "تُحذف الصورة من هذا الهاتف.",
+  "field_intake_removeTitle": "حذف {name} من الاستمارة؟",
+  "@field_intake_removeTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_requiredNote": "الحقول المعلّمة بـ * مطلوبة.",
+  "field_intake_saveFailed": "تعذّر الحفظ في هذا الهاتف. أفرغ بعض مساحة التخزين ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
   "field_intake_saved": "حُفظ في هذا الهاتف",
   "field_intake_sent": "أُرسل، وهو بانتظار المراجعة.",
+  "field_intake_showArabic": "عرض بالعربية",
+  "field_intake_showEnglish": "عرض بالإنجليزية",
+  "field_intake_signAgain": "التوقيع من جديد",
+  "field_intake_signFor": "هذا التوقيع عن:",
+  "field_intake_signHere": "يوقّع {name} هنا بإصبعه أو بقلم اللمس",
+  "@field_intake_signHere": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signNoEnd": "سارية حتى إلغائها",
+  "field_intake_signOpen": "أعطِ الهاتف إلى {name} للتوقيع",
+  "@field_intake_signOpen": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signSave": "حفظ التوقيع",
+  "field_intake_signUntil": "سارية حتى {date}",
+  "@field_intake_signUntil": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_signatureCleared": "تغيّر شيء في وكالة هؤلاء الأشخاص بعد موافقتهم، فحُذف التوقيع أو البصمة: {names}. خذ التوقيع أو البصمة من جديد في خطوة الموافقة.",
+  "@field_intake_signatureCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_signed": "حُفظ التوقيع",
+  "field_intake_signerTitle": "موافقة {name}",
+  "@field_intake_signerTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signersUnknown": "أدخل أولًا تاريخ ميلاد كل شخص: فهو يحدد من يوقّع عن من.",
+  "field_intake_signsFor": "يوقّع {name} أيضًا عن هؤلاء الأطفال:",
+  "@field_intake_signsFor": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_step": "الخطوة {n} من {total}",
+  "@field_intake_step": {
+    "placeholders": {
+      "n": {},
+      "total": {}
+    }
+  },
+  "field_intake_stoppedAt": "توقفت عند: {step}",
+  "@field_intake_stoppedAt": {
+    "placeholders": {
+      "step": {}
+    }
+  },
+  "field_intake_summary": "ما سيُرسَل",
   "field_intake_textChanged": "تغيّر نص الوكالة. اقرأ النص الجديد على كل شخص وخذ الموافقة من جديد. بقية إجاباتك محفوظة.",
+  "field_intake_thumbLabel": "صورة بصمة الإبهام بالحبر",
+  "field_intake_thumbNone": "لا توجد صورة بصمة بعد",
+  "field_intake_thumbSaved": "حُفظت صورة البصمة",
   "field_intake_title": "تسجيل أسرة",
+  "field_intake_typeBody": "يؤدي هذا إلى حذف هؤلاء الأشخاص من الاستمارة مع إجاباتهم وصورهم وتوقيعاتهم: {names}.",
+  "@field_intake_typeBody": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_typeTitle": "تغيير نوع الأسرة؟",
+  "field_intake_typeYes": "تغيير",
   "field_intake_waiting": "تم الحفظ. يُرسل عند اتصال الهاتف بالإنترنت.",
+  "field_intake_wakalahDraft": "صياغة مسودة {version}: لم يعتمدها المراجع الشرعي بعد",
+  "@field_intake_wakalahDraft": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "field_intake_wakalahStands": "وافق الأشخاص في هذه الاستمارة على صياغة الوكالة {version} وهي مستخدمة، فتبقى موافقتهم صالحة. إن تغيّرت موافقة أي شخص الآن فسيقرأ الجميع النص الجديد ويوافقون من جديد.",
+  "@field_intake_wakalahStands": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "field_intake_wakalahTitle": "نص الوكالة (اقرأه بصوت مسموع)",
+  "field_intake_year": "السنة",
   "field_lock_failed": "تعذّر فتح القفل. استخدم قفل شاشة الهاتف (رمز PIN أو النمط أو البصمة أو الوجه) ثم حاول مرة أخرى.",
   "field_lock_prompt": "افتح القفل لمتابعة توزيع المساعدات.",
   "field_lock_title": "التطبيق مقفل",
@@ -1245,6 +1448,7 @@
   "field_role_countryManager": "مدير المكتب",
   "field_role_editDistributions": "تعديل التوزيعات",
   "field_role_logAssistance": "تسجيل المساعدات",
+  "field_role_registerFamilies": "تسجيل الأسر",
   "field_scan_backToScanner": "العودة إلى الماسح",
   "field_scan_cameraDenied": "تعذّر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، أو اكتب الرمز الموجود على البطاقة في الحقل أدناه.",
   "field_scan_cancel": "إلغاء – شخص آخر",

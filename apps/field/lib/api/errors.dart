@@ -76,6 +76,10 @@ String _param(AppLocalizations t, ApiError e, String name) {
       v == 'assistance_log') {
     return t.field_role_logAssistance;
   }
+  if ((name == 'missingPermission' || name == 'needsPermission') &&
+      v == 'intake') {
+    return t.field_role_registerFamilies;
+  }
   final text = '$v';
   return t.localeName.startsWith('ar') && _date.hasMatch(text)
       ? isolatedDate(text)

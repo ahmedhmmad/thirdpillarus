@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import '../auth/session.dart';
 import '../data/db.dart';
 import '../handover/receipt.dart';
-import '../security/wiper.dart' show medicalNoticeKey;
+import '../security/wiper.dart' show Wiper, medicalNoticeKey;
 import '../sync/queue_entry.dart';
 import '../util/uuid.dart';
 import 'checks.dart';
@@ -73,6 +73,14 @@ class DraftSummary {
 
   /// The last change; the phone deletes it on `Wiper.intakeDeletedOn` of this.
   final DateTime updatedAt;
+
+  /// The day the phone deletes it.
+  DateTime get deletedOn => Wiper.intakeDeletedOn(updatedAt);
+
+  /// From the tenth day after the last change on, the owner is reminded.
+  bool expiring(DateTime now) => !now.toLocal().isBefore(
+    DateTime(deletedOn.year, deletedOn.month, deletedOn.day - 4),
+  );
 }
 
 /// An unfinished registration, opened by its owner.
@@ -286,8 +294,14 @@ class DraftStore {
         questions: draft.questions,
         versions: versions ?? kit.versions,
       );
-      final needed = _evidence(form, context.today);
-      final has = {for (final r in draft.files) (r.personKey, r.kind)};
+      final signers = signersOf(form, context.today);
+      final needed = evidenceNeeded(form, signers);
+      // A signature given for other scopes, another end date or other people is none for these.
+      final terms = wakalahTerms(form, signers);
+      final has = {
+        for (final r in draft.files)
+          if (r.terms == terms[r.personKey]) (r.personKey, r.kind),
+      };
       final approvedAt = kit.wakalahApprovedAt;
       final blocked = DraftNotReady(
         problems: intakeProblems(form, context),
@@ -341,7 +355,7 @@ class DraftStore {
                     for (final r in kept)
                       if (stored['$intakeFilePrefix${r.id}'] case final f?)
                         {
-                          ...r.toJson(),
+                          ...r.toDeclaration(),
                           'sha256': f.sha256,
                           'size': f.size,
                           'contentType': ReceiptFile.contentTypeOf(
@@ -367,22 +381,6 @@ class DraftStore {
     if (left == null) return;
     await files.erase(left);
     onFinished?.call();
-  }
-
-  /// Whose signature or thumbprint is needed: the signer of each wakalah that is not agreed in front of witnesses.
-  Set<(String, String)> _evidence(IntakeForm form, DateTime day) {
-    final signers = signersOf(form, day);
-    return {
-      for (final person in form.people)
-        if (form.wakalah[person.key] case final w? when w.on)
-          if (switch (w.consentMethod) {
-                'signature' => 'consent_signature',
-                'thumbprint' => 'consent_thumbprint',
-                _ => null,
-              }
-              case final kind?)
-            (signers[person.key] ?? person.key, kind),
-    };
   }
 
   /// Opens a registration the server refused, with every answer, file and consent it had. False: it is not refused (any more).

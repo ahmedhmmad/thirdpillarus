@@ -1,0 +1,217 @@
+import '../../api/errors.dart';
+import '../../intake/flow.dart';
+import '../../intake/form.dart';
+import '../../l10n/app_localizations.dart';
+import '../../sync/queue_entry.dart';
+import '../../widgets/latin_digits.dart';
+
+/// The words of the answers and problems of a registration. What is stored is on the left, as the shared schema has it.
+typedef Choices = List<(String, String)>;
+
+Choices familyTypes(AppLocalizations t) => [
+  ('two_parents', t.intake_familyType_two_parents),
+  ('single_mother', t.intake_familyType_single_mother),
+  ('single_father', t.intake_familyType_single_father),
+  ('kin', t.intake_familyType_kin),
+  ('nonkin', t.intake_familyType_nonkin),
+  ('no_children', t.intake_familyType_no_children),
+  ('elderly', t.intake_familyType_elderly),
+];
+
+String relationWord(AppLocalizations t, String relation) => switch (relation) {
+  'wife' => t.intake_relation_wife,
+  'co_wife' => t.intake_relation_co_wife,
+  'father' => t.intake_relation_father,
+  'mother' => t.intake_relation_mother,
+  'brother' => t.intake_relation_brother,
+  'sister' => t.intake_relation_sister,
+  'father_in_law' => t.intake_relation_father_in_law,
+  'mother_in_law' => t.intake_relation_mother_in_law,
+  'other_male_relative' => t.intake_relation_other_male_relative,
+  'other_female_relative' => t.intake_relation_other_female_relative,
+  _ => '',
+};
+
+Choices genders(AppLocalizations t) => [
+  ('female', t.intake_gender_female),
+  ('male', t.intake_gender_male),
+];
+
+Choices maritalStatuses(AppLocalizations t) => [
+  ('single', t.intake_marital_single),
+  ('married', t.intake_marital_married),
+  ('divorced', t.intake_marital_divorced),
+  ('widowed', t.intake_marital_widowed),
+];
+
+Choices yesNo(AppLocalizations t) => [
+  ('yes', t.intake_tri_yes),
+  ('no', t.intake_tri_no),
+];
+
+Choices yesNoUnsure(AppLocalizations t) => [
+  ...yesNo(t),
+  ('unsure', t.intake_tri_unsure),
+];
+
+Choices childKinds(AppLocalizations t) => [
+  ('own', t.intake_child_own),
+  ('other', t.intake_child_other),
+];
+
+Choices schoolings(AppLocalizations t) => [
+  ('in_school', t.intake_schooling_in_school),
+  ('not_in_school', t.intake_schooling_not_in_school),
+  ('too_young', t.intake_schooling_too_young),
+  ('university', t.intake_schooling_university),
+];
+
+Choices housings(AppLocalizations t) => [
+  ('renting', t.intake_housing_renting),
+  ('sharing', t.intake_housing_sharing),
+  ('homeless', t.intake_housing_homeless),
+  ('hospital', t.intake_housing_hospital),
+  ('owned', t.intake_housing_owned),
+  ('damaged', t.intake_housing_damaged),
+  ('displaced', t.intake_housing_displaced),
+  ('other', t.intake_housing_other),
+];
+
+Choices parentStatuses(AppLocalizations t) => [
+  ('deceased', t.intake_parentStatus_deceased),
+  ('missing', t.intake_parentStatus_missing),
+  ('detention', t.intake_parentStatus_detention),
+  ('separated_here', t.intake_parentStatus_separated_here),
+  ('separated_elsewhere', t.intake_parentStatus_separated_elsewhere),
+  ('unable', t.intake_parentStatus_unable),
+  ('remarried', t.intake_parentStatus_remarried),
+  ('abandoned', t.intake_parentStatus_abandoned),
+  ('unknown', t.intake_parentStatus_unknown),
+  ('other', t.intake_parentStatus_other),
+];
+
+Choices careLengths(AppLocalizations t) => [
+  ('temporary', t.intake_caretaker_temporary),
+  ('long_term', t.intake_caretaker_longTerm),
+];
+
+Choices urgencies(AppLocalizations t) => [
+  ('routine', t.intake_medical_urgencies_routine),
+  ('urgent', t.intake_medical_urgencies_urgent),
+  ('critical', t.intake_medical_urgencies_critical),
+];
+
+Choices missingReasons(AppLocalizations t) => [
+  ('lost', t.intake_docs_reasons_lost),
+  ('elsewhere', t.intake_docs_reasons_elsewhere),
+  ('being_issued', t.intake_docs_reasons_being_issued),
+  ('never_had', t.intake_docs_reasons_never_had),
+  ('other', t.intake_docs_reasons_other),
+];
+
+Choices wakalahScopes(AppLocalizations t) => [
+  ('orphan', t.intake_wakalah_scope_orphan),
+  ('rent', t.intake_wakalah_scope_rent),
+  ('school', t.intake_wakalah_scope_school),
+  ('other', t.intake_wakalah_scope_other),
+];
+
+Choices consentMethods(AppLocalizations t) => [
+  ('signature', t.intake_wakalah_methods_signature),
+  ('thumbprint', t.intake_wakalah_methods_thumbprint),
+  ('verbal_witness', t.intake_wakalah_methods_verbal_witness),
+];
+
+String wealthWord(AppLocalizations t, String field) => switch (field) {
+  'monthlyIncome' => t.intake_wealth_monthlyIncome,
+  'cash' => t.intake_wealth_cash,
+  'gold' => t.intake_wealth_gold,
+  'silver' => t.intake_wealth_silver,
+  'otherAssets' => t.intake_wealth_otherAssets,
+  'owedToThem' => t.intake_wealth_owedToThem,
+  _ => t.intake_wealth_debts,
+};
+
+/// The word for [id] among [choices], or empty.
+String wordOf(Choices choices, String id) =>
+    choices.where((c) => c.$1 == id).firstOrNull?.$2 ?? '';
+
+/// The text of a problem (`intake.err.<code>`).
+String problemText(AppLocalizations t, String key) =>
+    switch (key.split('.').last) {
+      'amount' => t.intake_err_amount,
+      'childRequired' => t.intake_err_childRequired,
+      'date' => t.intake_err_date,
+      'elderlyAlone' => t.intake_err_elderlyAlone,
+      'evacuatedOnFuture' => t.intake_err_evacuatedOnFuture,
+      'evacuatedOnRequired' => t.intake_err_evacuatedOnRequired,
+      'evacuatedRequired' => t.intake_err_evacuatedRequired,
+      'explain' => t.intake_err_explain,
+      'fatherHead' => t.intake_err_fatherHead,
+      'idRange' => t.intake_err_idRange,
+      'incomeRequired' => t.intake_err_incomeRequired,
+      'motherHead' => t.intake_err_motherHead,
+      'name' => t.intake_err_name,
+      'needWife' => t.intake_err_needWife,
+      'noChildren' => t.intake_err_noChildren,
+      'oneHead' => t.intake_err_oneHead,
+      'otherProject' => t.intake_err_otherProject,
+      'parentStatus' => t.intake_err_parentStatus,
+      'phone' => t.intake_err_phone,
+      'privacyAck' => t.intake_err_privacyAck,
+      'required' => t.intake_err_required,
+      'scopes' => t.intake_err_scopes,
+      'twoParentHead' => t.intake_err_twoParentHead,
+      'validUntilPast' => t.intake_err_validUntilPast,
+      'wakalahAck' => t.intake_err_wakalahAck,
+      'witnesses' => t.intake_err_witnesses,
+      _ => t.intake_err_invalid,
+    };
+
+/// The heading of a group of questions.
+String stepTitle(
+  AppLocalizations t,
+  IntakeStep step, [
+  String familyType = '',
+]) => switch (step) {
+  IntakeStep.familyType => t.intake_s_familyType,
+  IntakeStep.adults => t.intake_s_adults,
+  IntakeStep.address => t.intake_s_address,
+  IntakeStep.children =>
+    familyType == 'kin' || familyType == 'nonkin'
+        ? t.intake_s_childrenCare
+        : t.intake_s_children,
+  IntakeStep.medical => t.intake_s_medical,
+  IntakeStep.documents => t.field_intake_documents,
+  IntakeStep.notes => t.intake_s_notes,
+  IntakeStep.consent => t.intake_s_consent,
+  IntakeStep.finish => t.field_intake_check,
+};
+
+/// What a person on the form is called: the name in the language of the app if there is one, or their place on the form.
+String personName(AppLocalizations t, IntakeForm form, IntakePerson p) {
+  final (ar, en) = (p.nameAr.trim(), p.nameEn.trim());
+  final name = t.localeName.startsWith('ar')
+      ? (ar.isEmpty ? en : ar)
+      : (en.isEmpty ? ar : en);
+  return name.isEmpty ? personPlace(t, form, p) : name;
+}
+
+/// [personName] for the middle of a sentence.
+String nameInText(AppLocalizations t, IntakeForm form, IntakePerson p) =>
+    isolatedName(personName(t, form, p));
+
+String personPlace(AppLocalizations t, IntakeForm form, IntakePerson p) {
+  final child = form.children.indexWhere((c) => c.key == p.key);
+  if (child >= 0) return t.intake_child_n(child + 1);
+  final adult = form.adults.indexWhere((a) => a.key == p.key);
+  return adult == 0 ? t.field_intake_applicant : t.intake_adult_n(adult + 1);
+}
+
+/// Why the server refused a registration, in the language of the app. Never the raw code.
+String intakeRefusalText(AppLocalizations t, QueueEntry entry) =>
+    knownErrorText(
+      t,
+      ApiError(code: entry.error ?? '', status: 0, params: entry.params),
+    ) ??
+    t.common_error;

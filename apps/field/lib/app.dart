@@ -456,6 +456,9 @@ class AppServices {
     cacheDir: wiper.cacheDir,
   );
 
+  /// Who has the registrations open. The app lock takes every screen away; after it the home opens them again for the same person.
+  String? registeringFor;
+
   /// A photo the camera was taking when Android ended the app, once per start (see [IntakeCamera.recover]).
   Future<void> recoverPhoto() => _photoRecovery ??= intakeCamera.recover();
   Future<void>? _photoRecovery;
