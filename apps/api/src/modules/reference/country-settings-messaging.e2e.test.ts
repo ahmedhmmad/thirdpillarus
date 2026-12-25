@@ -119,3 +119,20 @@ describe('misuse alert limits of a country', () => {
     await save(admin, { workStart: '20:00', workEnd: '04:00' }).expect(200);
   });
 });
+
+describe('how long a country keeps data', () => {
+  let h: H;
+  beforeAll(async () => { h = await startHarness(); });
+  afterAll(() => h?.stop());
+
+  it('saves the periods; one out of range is refused with its range, and only a System Admin changes them', async () => {
+    const gz = h.country('GZ');
+    const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+    const save = (s: Session, settings: Record<string, unknown>) => h.patch(`/api/countries/${gz}/settings`, s, { settings });
+    expect((await save(admin, { purgeDeniedMonths: 24, purgeDraftDays: 30 }).expect(200)).body.settings).toMatchObject({ purgeDeniedMonths: 24, purgeDraftDays: 30 });
+    for (const [key, value, min, max] of [['purgeDeniedMonths', 0, 1, 120], ['purgeDraftDays', 6, 7, 365], ['purgeDraftDays', '30', 7, 365], ['purgeDeniedMonths', 1.5, 1, 120]] as const) {
+      expect((await save(admin, { [key]: value }).expect(422)).body).toMatchObject({ error: 'retention_setting_invalid', params: { setting: key, min, max } });
+    }
+    await save(await h.login(await h.newUser([[gz, 'country_manager']])), { purgeDraftDays: 7 }).expect(403);
+  });
+});

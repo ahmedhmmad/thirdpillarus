@@ -1,6 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import { ALERT_LIMIT_KEYS, ALERT_LIMIT_MAX, CountryReachSettingsSchema, MisuseSettingsSchema, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
+import { ALERT_LIMIT_KEYS, ALERT_LIMIT_MAX, CountryReachSettingsSchema, MisuseSettingsSchema, RETENTION_KEYS, RETENTION_LIMITS, isRetentionPeriod, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { SessionService } from '../auth/session.service';
 import { lockAdminSet } from '../identity/admin-floor';
@@ -51,6 +51,11 @@ export class CountriesService {
           }
           throw new MessagingError('country_setting_invalid', `The setting ${key} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.`, { setting: key });
         }
+      }
+      for (const key of RETENTION_KEYS) {
+        if (patch.settings[key] === undefined || isRetentionPeriod(key, patch.settings[key])) continue;
+        const { min, max } = RETENTION_LIMITS[key];
+        throw new MessagingError('retention_setting_invalid', `The period ${key} must be a whole number from ${min} to ${max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.`, { setting: key, min, max });
       }
       const merged = { ...cur.settings, ...patch.settings };
       const reach = CountryReachSettingsSchema.safeParse(merged);

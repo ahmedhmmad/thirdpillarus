@@ -52,6 +52,7 @@ export const MESSAGING_ERRORS = {
   quiet_hours_invalid: { status: 422, params: [] },
   country_setting_invalid: { status: 422, params: ['setting'] },
   alert_limit_invalid: { status: 422, params: ['setting', 'max'] },
+  retention_setting_invalid: { status: 422, params: ['setting', 'min', 'max'] },
   work_hours_invalid: { status: 422, params: [] },
   message_problem_not_open: { status: 409, params: [] },
   reply_not_open: { status: 409, params: [] },

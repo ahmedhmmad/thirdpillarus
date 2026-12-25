@@ -348,6 +348,14 @@
       "save": "Save alert settings",
       "saved": "Alert settings saved."
     },
+    "retention": {
+      "title": "Data deleted by age",
+      "intro": "Every night, data older than these periods is deleted. It cannot be brought back. For rejected families, the decision and any payment records are kept.",
+      "purgeDeniedMonths": "Rejected applications: delete after (months)",
+      "purgeDraftDays": "Unfinished applications: delete after (days)",
+      "save": "Save deletion periods",
+      "saved": "Deletion periods saved."
+    },
     "reach": {
       "title": "Messaging & public",
       "intro": "How this country sends messages, takes applications from the public and issues digital IDs. Saved together, with the reason you give.",
@@ -2776,6 +2784,7 @@
     "alert_about_you": "This alert is about you, so you cannot review it. Another System Admin must review it.",
     "alert_not_found": "This alert does not exist, or you cannot open its country. Go back to the list of alerts, or ask another System Admin.",
     "alert_limit_invalid": "“{setting}” must be a whole number from 1 to {max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.",
+    "retention_setting_invalid": "“{setting}” must be a whole number from {min} to {max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.",
     "work_hours_invalid": "The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.",
     "quiet_hours_invalid": "The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.",
     "country_setting_invalid": "The setting {setting} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.",

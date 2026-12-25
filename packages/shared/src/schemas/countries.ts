@@ -90,6 +90,22 @@ export function misuseSettings(settings: Record<string, unknown>): MisuseSetting
   return out.workStart === out.workEnd ? { ...out, workStart: '06:00', workEnd: '22:00' } : out;
 }
 
+/** How long a country keeps the data of rejected applications and of drafts nobody finished; the nightly job deletes what is older. app.retention_purge (0119) has the same numbers. */
+export const RETENTION_LIMITS = {
+  purgeDeniedMonths: { default: 12, min: 1, max: 120 },
+  purgeDraftDays: { default: 90, min: 7, max: 365 },
+} as const;
+export type RetentionKey = keyof typeof RETENTION_LIMITS;
+export const RETENTION_KEYS = ['purgeDeniedMonths', 'purgeDraftDays'] as const satisfies readonly RetentionKey[];
+export const isRetentionPeriod = (key: RetentionKey, value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= RETENTION_LIMITS[key].min && (value as number) <= RETENTION_LIMITS[key].max;
+
+/** A value that is missing or unusable is the default, as in the database. */
+export function retentionSettings(settings: Record<string, unknown>): Record<RetentionKey, number> {
+  const at = (k: RetentionKey): number => { const v = settings[k]; return isRetentionPeriod(k, v) ? v : RETENTION_LIMITS[k].default; };
+  return { purgeDeniedMonths: at('purgeDeniedMonths'), purgeDraftDays: at('purgeDraftDays') };
+}
+
 export const MISUSE_SIGNALS = ['opens', 'exports', 'export_rows', 'ids', 'off_hours'] as const;
 export type MisuseSignal = (typeof MISUSE_SIGNALS)[number];
 /** What is behind an alert: a family opened, an ID number shown, or a file by its kind. */

@@ -14,6 +14,7 @@ import { AlertSettings } from './AlertSettings';
 import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
 import { FieldSettings } from './FieldSettings';
+import { RetentionSettings } from './RetentionSettings';
 
 /** `settings` and `lock`: what the person may do here; a Country Manager can hold the lock without the settings. */
 function Editor({ country, settings, lock }: { country: CountryRow; settings: boolean; lock: boolean }) {
@@ -59,6 +60,7 @@ function Editor({ country, settings, lock }: { country: CountryRow; settings: bo
       {msg && <Notice kind="ok">{msg}</Notice>}
       {settings && <CountryMessagingSettings country={country} />}
       {settings && <AlertSettings country={country} />}
+      {settings && <RetentionSettings country={country} />}
     </div>
   );
 }
