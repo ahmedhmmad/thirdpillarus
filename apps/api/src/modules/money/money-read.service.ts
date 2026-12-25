@@ -326,7 +326,8 @@ export class MoneyReadService {
     const after = cursorValue(q.cursor, (v) => v !== null);
     return withTx(ctx, async (tx) => {
       const search = q.q ? sql`and p.id = any (array(select app.person_ids_by_name(${countryId}::uuid, ${q.q}::text)))` : sql``;
-      const only = q.personId ? sql`and p.id = ${q.personId}::uuid` : sql``;
+      // a family whose data was deleted is not listed; its person's own page still opens
+      const only = q.personId ? sql`and p.id = ${q.personId}::uuid` : sql`and h.erased_at is null`;
       const keyset = after
         ? sql`and (coalesce(p.name_ar, p.name_en) collate "ar-x-icu", p.id) > (${after.value}::text collate "ar-x-icu", ${after.id}::uuid)`
         : sql``;

@@ -25,6 +25,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { retagHousehold } from './tagging';
 import { WakalahService } from '../zakat/wakalah.service';
 import { DocumentsService, holdsMedical } from './documents.service';
+import { ErasureService } from './erasure.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
@@ -141,7 +142,8 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
 /** What the filter keeps, for the list and its total: the CTE of the search matches (or nothing) and the conditions on `h`, its country aside. */
 function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phones' | 'idHmac'>): { matches: RawBuilder<unknown>; where: RawBuilder<unknown>[] } {
   const f = a.filter;
-  const where: RawBuilder<unknown>[] = [sql`true`];
+  // a family whose data was deleted is found by its reference code only
+  const where: RawBuilder<unknown>[] = [f.q ? sql`(h.erased_at is null or h.ref_code = upper(${f.q}::text))` : sql`h.erased_at is null`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
   if (f.source) where.push(sql`h.intake_source = ${f.source}`);
   if (f.worker) where.push(f.worker === 'nobody' ? sql`h.case_worker_id is null` : sql`h.case_worker_id = ${f.worker}::uuid`); // `me` is a user id by now (byWorker)
@@ -250,6 +252,7 @@ export class HouseholdsService {
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
     @Inject(DocumentsService) private readonly documents: DocumentsService,
+    @Inject(ErasureService) private readonly erasures: ErasureService,
   ) {}
 
   async list(ctx: RequestCtx, countryIds: string[], asked: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
@@ -418,6 +421,7 @@ export class HouseholdsService {
         approvedAt: hh.approved_at ? hh.approved_at.toISOString() : null,
         createdAt: hh.created_at.toISOString(),
         tagsChangedSinceEnrolment: changed.rows[0]?.changed === true,
+        erasure: await this.erasures.current(tx, id),
         members: members.rows.map((m) => ({
           id: m.id,
           roleInHousehold: m.role_in_household,

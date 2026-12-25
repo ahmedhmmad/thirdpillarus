@@ -5489,6 +5489,38 @@
         }
       }
     },
+    "/api/households/{id}/erasure": {
+      "post": {
+        "operationId": "ErasureController_request",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestErasureDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/erasures/{id}/cancel": {
+      "post": {
+        "operationId": "ErasureController_cancel",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/ledger/holders": {
       "get": {
         "operationId": "LedgerController_holders",
@@ -19400,6 +19432,26 @@
         },
         "required": [
           "decisions"
+        ]
+      },
+      "RequestErasureDoc": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "request",
+              "left"
+            ],
+            "description": "request: the family asked for it; left: it left the program"
+          },
+          "refCode": {
+            "type": "string",
+            "description": "The family's reference code, typed by hand. Required when it has one; a wrong one: 422 erasure_ref_mismatch"
+          }
+        },
+        "required": [
+          "reason"
         ]
       }
     }
