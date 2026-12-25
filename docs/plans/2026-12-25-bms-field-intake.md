@@ -2,7 +2,7 @@
 
 > **For agentic workers:** work task by task, test first, one commit per task. Steps use checkbox (`- [ ]`) syntax. This plan holds contracts, files, tests and assertions. It holds no function bodies on purpose.
 
-Date: 2026-12-25. Branch: `feat/field-intake`. Status: **design only; nothing is built.**
+Date: 2026-12-25. Branch: `feat/field-intake`. Status: **built; the hand test on a real phone (Task 15) is open.**
 Spec: `2026-12-07-third-pillar-bms-design.md` §4 (families), §6 (field app), §9 (security).
 Depends on: the wakalah wording branch (migration `0112`, `GET /api/wakalah/wording`, `requireWordingInUse`). Merge it first.
 

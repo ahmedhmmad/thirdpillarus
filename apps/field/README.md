@@ -1,7 +1,8 @@
 # Third Pillar Field app
 
-Flutter app for distribution staff: sign in, download a distribution, scan family cards and tokens,
-confirm handovers online or fully offline. Android remains supported (`minSdk 26`); iOS integration targets iOS 15+
+Flutter app for field staff: sign in, download a distribution, scan family cards and tokens,
+confirm handovers online or fully offline, and register families online or offline (`lib/intake/`,
+`lib/screens/intake/`; plan: `docs/plans/2026-12-25-bms-field-intake.md`). Android remains supported (`minSdk 26`); iOS integration targets iOS 15+
 and needs a macOS build and simulator/device validation before field use. The generated `ios/` folder
 is not built or tested yet.
 
@@ -61,6 +62,18 @@ The APK is at `build/app/outputs/flutter-apk/app-debug.apk`; use it for local te
 flutter analyze
 flutter test
 ```
+
+The journeys in `test/journey/` hold the app and the API to one contract. For registering a family:
+
+- `recorded_intake_answers.json`: what the real API answered. The app's test replays it.
+- `recorded_intake_sent.json`: what the app sent. The API's test (`apps/api/src/modules/field/intake-journey.e2e.test.ts`)
+  sends it to the real API.
+
+After a change of what the phone sends or reads, set `RECORD_INTAKE_JOURNEY=1` and run the API test, `flutter test
+test/journey/intake_journey_test.dart`, and the API test again, then commit both files.
+
+The checks and the payload of the form are a Dart copy of the shared rules, kept equal by
+`packages/shared/src/intake-vectors.json`: change a rule there first.
 
 Golden tests (`test/goldens/`) are made on Windows and checked on Linux CI; `test/flutter_test_config.dart`
 loads the real fonts and accepts up to 0.5% differing pixels (`goldenTolerance`). Update them with
