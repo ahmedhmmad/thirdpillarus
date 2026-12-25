@@ -389,9 +389,11 @@ export class MoneyReadService {
    * Every entry of journal() as table cells: the CSV's columns and order, plain text (no quoting). The CSV and the PDF statement
    * export both use this, so they cannot disagree. The person must be in `countryId` (else person_not_found).
    */
-  async statementRows(ctx: RequestCtx, countryId: string, personId: string, lang: StatementLang): Promise<{ columns: string[]; rows: string[][] }> {
+  async statementRows(ctx: RequestCtx, countryId: string, personId: string, lang: StatementLang, asCsv = false): Promise<{ columns: string[]; rows: string[][] }> {
     return withTx(ctx, async (tx) => {
       await this.requirePerson(tx, countryId, personId);
+      // the PDF has its own entry (export_requested)
+      if (asCsv) await sql`select app.audit_business('statement_exported', null, ${JSON.stringify({ personId, countryId })}::jsonb)`.execute(tx);
       const rows = (await this.journalRows(tx, countryId, personId, sql``, sql``)).map(toJournalEntry);
       return {
         columns: CSV_HEADERS[lang],
@@ -403,9 +405,9 @@ export class MoneyReadService {
     });
   }
 
-  /** Every entry of journal(), as CSV text: UTF-8 with a BOM (Excel opens Arabic correctly), CRLF lines, en or ar headers. */
+  /** Every entry of journal(), as CSV text: UTF-8 with a BOM (Excel opens Arabic correctly), CRLF lines, en or ar headers. Audited. */
   async statementCsv(ctx: RequestCtx, countryId: string, personId: string, lang: StatementLang): Promise<string> {
-    const { columns, rows } = await this.statementRows(ctx, countryId, personId, lang);
+    const { columns, rows } = await this.statementRows(ctx, countryId, personId, lang, true);
     const lines = [columns.map((x) => csvCell(x)).join(',')];
     // the last three columns are free text: csvCell neutralises a leading = + - @
     for (const r of rows) lines.push(r.map((x, i) => csvCell(x, i >= 7)).join(','));
