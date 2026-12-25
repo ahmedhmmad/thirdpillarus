@@ -3,17 +3,23 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { sql, type Kysely } from 'kysely';
 import {
   ageOn,
+  INTAKE_FLAGS,
   makeValidatedIntakeSchema,
   resolveForm,
   roleInUnit,
   splitFamilyUnits,
+  todayUtc,
   unitFamilyType,
   type IntakeInput,
   type ConsentSource,
   type FormOverrides,
+  type IntakeFileDecl,
+  type IntakeFileKind,
+  type IntakeFlag,
   type IntakeMessagingConsent,
   type PlannedUnit,
   type UnitMember,
+  type WakalahTerms,
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
@@ -23,6 +29,7 @@ import { ConsentService } from '../messaging/consent.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ZakatService } from '../zakat/zakat.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
+import { FieldError } from '../field/field.errors';
 import { retagHousehold } from './tagging';
 import { findDuplicates, type DuplicateHit } from './duplicates';
 import { HomeMatchesService } from './home-matches.service';
@@ -51,6 +58,44 @@ export interface SubmitOptions {
   /** The form version the answers were given in (null or omitted: none, today's form). Its required flags apply, and each household records it. */
   formVersion?: number | null;
 }
+
+/** `submit` and `receive` meet here. */
+interface RegisterOptions extends SubmitOptions {
+  /** When the family gave the answers and the consent: ages, the start of the wakalah and the consent day follow it. */
+  at: Date;
+  /** Signed earlier on a phone, which could not know what changed here since. */
+  received?: true;
+}
+
+/** A finished registration of the phone app. The caller has checked the permission and bounded `signedAt`. */
+export interface ReceivedIntake {
+  id: string;
+  deviceId: string;
+  signedAt: Date;
+  formVersion: number | null;
+  payload: Record<string, unknown>;
+  files: IntakeFileDecl[];
+  flags: IntakeFlag[];
+}
+export interface ReceivedResult { replay: boolean; flags: IntakeFlag[]; householdIds: string[] }
+
+/** A wakalah of the form, by form key: the unit head signs for the minors of the unit. */
+interface GivenWakalah { personKey: string; signerKey: string; terms: WakalahTerms }
+/** The consent method each kind of evidence belongs to; verbal consent has witnesses instead. */
+const EVIDENCE_FOR: Partial<Record<IntakeFileKind, WakalahTerms['consentMethod']>> = { consent_signature: 'signature', consent_strokes: 'signature', consent_thumbprint: 'thumbprint' };
+const EVIDENCE_NEEDED = { signature: 'consent_signature', thumbprint: 'consent_thumbprint', verbal_witness: null } as const satisfies Record<WakalahTerms['consentMethod'], IntakeFileKind | null>;
+
+function wakalahsGiven(input: IntakeInput, planned: PlannedUnit[], at: Date): GivenWakalah[] {
+  const terms = new Map(input.consent.perPerson.flatMap((c) => (c.agreed && c.wakalah ? [[c.personKey, c.wakalah] as const] : [])));
+  return planned.flatMap((u) => u.members.flatMap((m) => {
+    const t = terms.get(m.key);
+    return t ? [{ personKey: m.key, signerKey: ageOn(m.dob, at) < 18 ? u.headKey : m.key, terms: t }] : [];
+  }));
+}
+
+/** The app built the item wrongly: nothing the worker can correct on the form. `problem` never holds a value. */
+const invalidItem = (problem: string) =>
+  new FieldError('sync_item_invalid', `The server could not read this saved registration (${problem}), so it was not saved. Update the app and send again.`, { problem });
 
 export type DuplicateMatch = Pick<DuplicateHit, 'householdId' | 'refCode' | 'personName' | 'matchedOn'>;
 
@@ -147,39 +192,135 @@ export class IntakeService {
       if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
       const { _ids, ...rest } = draft.payload;
       const sealed = (_ids ?? {}) as SealedIds;
-
-      const phone = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
-      const formVersion = opts.formVersion ?? null;
-      const resolved = formVersion === null ? undefined : resolveForm(await this.formOverrides(tx, countryId, formVersion), opts.intakeSource ? 'public' : 'staff');
-      const input = makeValidatedIntakeSchema(phone.rows[0]?.phone_code, resolved, new Set(Object.keys(sealed))).parse(rest);
-
-      const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
-      if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
+      const at = new Date();
+      const input = await this.validated(tx, countryId, rest, sealed, { ...opts, at });
       // The public form asks no wakalah (wakalahDeferred); everyone else accepted a text, which must be the one in use. The draft stays.
       if (!input.consent.wakalahDeferred) await requireWordingInUse(tx, input.consent.wakalahWordingVersion);
 
-      const planned = splitFamilyUnits(input);
+      const planned = splitFamilyUnits(input, at);
       if (!confirmDuplicates) {
         const matches = await this.findDuplicates(tx, countryId, input, sealed);
         if (matches.length > 0) throw new PossibleDuplicateError(matches);
       }
 
-      const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
-      await this.afterUnitsCreated(tx, ctx, countryId, created);
-      await this.recordMedical(tx, ctx, countryId, created);
-      // possible same home: the new households against the others of the country (Phase 5b Task 7)
-      await this.homeMatches.checkHouseholds(tx, countryId, created.units.map((u) => u.householdId));
-
-      const householdIds = created.units.map((u) => u.householdId);
-      for (const h of householdIds) await retagHousehold(tx, ctx, h);
-      if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);
-      // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
-      await sql`
-        update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[],
-               payload = payload - 'medical'
-        where id = ${id}::uuid`.execute(tx);
+      const { householdIds } = await this.register(tx, ctx, countryId, id, input, planned, sealed, { ...opts, at });
       return { householdIds };
     });
+  }
+
+  /**
+   * What this person already registered under this id, if anything. It comes before every check that can refuse (permission, answers,
+   * wording): otherwise a phone whose first answer was lost would be told to correct a registration the server already has.
+   */
+  async received(ctx: RequestCtx, id: string): Promise<ReceivedResult | null> {
+    return withTx(ctx, async (tx) => (await this.submission(tx, id)) ? this.replay(tx, ctx, id) : null);
+  }
+
+  /**
+   * A registration finished in the phone app: checked and saved in one transaction, so a refusal leaves nothing behind. Sent again it
+   * answers what the first one saved. It is judged by the day it was signed. A family that looks registered already is accepted: the
+   * reviewer sees the likely matches, the phone is told nothing about them.
+   */
+  async receive(ctx: RequestCtx, countryId: string, r: ReceivedIntake): Promise<ReceivedResult> {
+    const earlier = await this.received(ctx, r.id);
+    if (earlier) return earlier;
+    const { medical } = r.payload;
+    const savesMedical = holdsMedical(ctx, countryId);
+    const people = (medical as { persons?: unknown } | null | undefined)?.persons;
+    const lost = !savesMedical && Array.isArray(people) && people.length > 0;
+    const flags = INTAKE_FLAGS.filter((f) => r.flags.includes(f) || (f === 'medical_not_saved' && lost));
+    const stored = await this.storable(r.payload); // without the medical answers, so the submission never holds them
+    const { _ids, ...rest } = stored;
+    const sealed = _ids as SealedIds;
+
+    return withTx(ctx, async (tx) => {
+      const first = await sql`
+        insert into intake_submissions (id, country_id, status, payload, device_id, signed_at, flags)
+        values (${r.id}::uuid, ${countryId}::uuid, 'draft', ${JSON.stringify(stored)}::jsonb, ${r.deviceId}::uuid, ${r.signedAt}::timestamptz, ${flags}::text[])
+        on conflict (id) do nothing returning id`.execute(tx);
+      // the same registration was saved a moment ago by another request, or the id is somebody else's
+      if (first.rows.length === 0) return this.replay(tx, ctx, r.id);
+
+      const opts: RegisterOptions = { formVersion: r.formVersion, at: r.signedAt, received: true };
+      const input = await this.validated(tx, countryId, savesMedical && medical !== undefined ? { ...rest, medical } : rest, sealed, opts);
+      await requireWordingInUse(tx, input.consent.wakalahWordingVersion, r.signedAt);
+      const planned = splitFamilyUnits(input, r.signedAt);
+      await this.checkFiles(tx, r.files, input, wakalahsGiven(input, planned, r.signedAt));
+
+      const { householdIds, created, wakalahs } = await this.register(tx, ctx, countryId, r.id, input, planned, sealed, opts);
+      for (const f of r.files) {
+        const personId = created.personIds.get(f.personKey)!;
+        const method = EVIDENCE_FOR[f.kind];
+        const signed = wakalahs.filter((w) => w.signerKey === f.personKey && w.terms.consentMethod === method).map((w) => w.id);
+        await sql`
+          insert into intake_files (id, country_id, submission_id, person_id, kind, document_type_id, wakalah_ids, sha256, size, content_type, s3_key)
+          values (${f.id}::uuid, ${countryId}::uuid, ${r.id}::uuid, ${personId}::uuid, ${f.kind}, ${f.documentTypeId ?? null}::uuid, ${signed}::uuid[], ${f.sha256}, ${f.size}::int, ${f.contentType},
+                  ${f.kind === 'document' ? `docs/${countryId}/${personId}/${f.id}` : `intake/${countryId}/${r.id}/${f.id}`})`.execute(tx);
+      }
+      return { replay: false, flags, householdIds };
+    });
+  }
+
+  private async submission(tx: Kysely<DB>, id: string) {
+    return (await sql<{ created_by: string | null; status: string; flags: IntakeFlag[]; household_ids: string[] | null }>`
+      select created_by, status, flags, household_ids from intake_submissions where id = ${id}::uuid`.execute(tx)).rows[0];
+  }
+
+  /** The stored answer, for the person who sent the registration only; anybody else learns nothing but that the id cannot be used. */
+  private async replay(tx: Kysely<DB>, ctx: RequestCtx, id: string): Promise<ReceivedResult> {
+    const s = await this.submission(tx, id);
+    if (s?.created_by !== ctx.userId || s.status !== 'submitted') throw invalidItem('intake.id: not_usable');
+    return { replay: true, flags: s.flags, householdIds: s.household_ids ?? [] };
+  }
+
+  /** Every file belongs to a person of the form, and every wakalah signed or stamped has the image, taken from whoever signed. */
+  private async checkFiles(tx: Kysely<DB>, files: IntakeFileDecl[], input: IntakeInput, wakalahs: GivenWakalah[]): Promise<void> {
+    const keys = new Set(input.units.flatMap((u) => u.members.map((m) => m.key)));
+    files.forEach((f, i) => {
+      if (!keys.has(f.personKey)) throw invalidItem(`intake.files.${i}.personKey: unknown_person`);
+      if (files.findIndex((x) => x.id === f.id) !== i) throw invalidItem(`intake.files.${i}.id: duplicate`);
+    });
+    const has = (key: string, kind: IntakeFileKind) => files.some((f) => f.personKey === key && f.kind === kind);
+    const missing = new Set(wakalahs.flatMap((w) => {
+      const kind = EVIDENCE_NEEDED[w.terms.consentMethod];
+      return kind && !has(w.signerKey, kind) ? [`${kind}:${w.signerKey}`] : [];
+    }));
+    if (missing.size > 0) {
+      throw new FieldError('intake_evidence_missing', `The registration was not accepted because signatures or thumbprints are missing from it (${missing.size}). Open it, take the consent again from the people who sign, then send it.`, { count: missing.size });
+    }
+    for (const f of files) if (f.documentTypeId) await this.generalType(tx, f.documentTypeId, f.personKey, true);
+  }
+
+  /** Reads the answers against the form they were given in, on the day they were given; somebody without a consent tick is refused. */
+  private async validated(tx: Kysely<DB>, countryId: string, answers: Record<string, unknown>, sealed: SealedIds, opts: RegisterOptions): Promise<IntakeInput> {
+    const phone = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
+    const formVersion = opts.formVersion ?? null;
+    const resolved = formVersion === null ? undefined : resolveForm(await this.formOverrides(tx, countryId, formVersion), opts.intakeSource ? 'public' : 'staff');
+    const input = makeValidatedIntakeSchema(phone.rows[0]?.phone_code, resolved, new Set(Object.keys(sealed)), opts.at).parse(answers);
+    const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
+    if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
+    return input;
+  }
+
+  /** Creates the households of a checked form, with everything that hangs on them, and marks the submission submitted. In the caller's transaction. */
+  private async register(
+    tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, input: IntakeInput, planned: PlannedUnit[], sealed: SealedIds, opts: RegisterOptions,
+  ): Promise<{ householdIds: string[]; created: CreatedIntake; wakalahs: Array<GivenWakalah & { id: string }> }> {
+    const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
+    const wakalahs = await this.afterUnitsCreated(tx, ctx, countryId, created, opts);
+    await this.recordMedical(tx, ctx, countryId, created);
+    // possible same home: the new households against the others of the country (Phase 5b Task 7)
+    await this.homeMatches.checkHouseholds(tx, countryId, created.units.map((u) => u.householdId));
+
+    const householdIds = created.units.map((u) => u.householdId);
+    for (const h of householdIds) await retagHousehold(tx, ctx, h);
+    if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);
+    // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
+    await sql`
+      update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[],
+             payload = payload - 'medical'
+      where id = ${id}::uuid`.execute(tx);
+    return { householdIds, created, wakalahs };
   }
 
   /**
@@ -207,23 +348,29 @@ export class IntakeService {
    *  - Task 10 (done below): the wakalah each person gave, per person; a minor's is signed by the unit head with on_behalf_of_minor
    *  - Task 13 (done below): review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents` when a required document is marked missing)
    */
-  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
-    await this.assessEveryone(tx, ctx, created);
-    await this.recordWakalah(tx, ctx, countryId, created);
-    await this.openReviews(tx, countryId, created);
+  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake, opts: RegisterOptions): Promise<Array<GivenWakalah & { id: string }>> {
+    await this.assessEveryone(tx, ctx, created, opts.at);
+    const wakalahs = await this.recordWakalah(tx, ctx, countryId, created, opts.at);
+    await this.openReviews(tx, countryId, created, opts.received === true);
+    return wakalahs;
+  }
+
+  /** Refuses a document type that is unknown or medical, and one switched off unless the phone could not know it. */
+  private async generalType(tx: Kysely<DB>, typeId: string, personKey: string, alsoInactive: boolean): Promise<void> {
+    const type = await sql<{ area: string }>`select area from document_types where id = ${typeId}::uuid and (active or ${alsoInactive}::boolean)`.execute(tx);
+    if (type.rows[0]?.area !== 'general') throw new UnprocessableEntityException({ error: 'invalid_document_type', personKey });
   }
 
   /**
    * One `application` item per unit, a `safeguarding_visit` item for a non-related caretaker unit, and a `missing_documents` item for each unit
    * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only).
    */
-  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake): Promise<void> {
+  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake, inactiveTypes: boolean): Promise<void> {
     const missing = created.input.missingDocuments;
     const unitOf = new Map(created.units.flatMap((u) => u.planned.members.map((m) => [m.key, u.householdId] as const)));
     const withMissing = new Set<string>();
     for (const d of missing) {
-      const type = await sql<{ id: string; area: string }>`select id, area from document_types where id = ${d.documentTypeId}::uuid and active`.execute(tx);
-      if (type.rows[0]?.area !== 'general') throw new UnprocessableEntityException({ error: 'invalid_document_type', personKey: d.personKey });
+      await this.generalType(tx, d.documentTypeId, d.personKey, inactiveTypes);
       const householdId = unitOf.get(d.personKey)!;
       await sql`
         insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
@@ -256,35 +403,29 @@ export class IntakeService {
   }
 
   /** One row per person whose consent entry carries a wakalah; the unit head signs for the minors of the unit. */
-  private async recordWakalah(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake): Promise<void> {
-    const today = new Date();
-    const given = new Map(created.input.consent.perPerson.flatMap((c) => (c.agreed && c.wakalah ? [[c.personKey, c.wakalah] as const] : [])));
-    for (const u of created.units) {
-      const headId = created.personIds.get(u.planned.headKey)!;
-      for (const m of u.planned.members) {
-        const terms = given.get(m.key);
-        if (!terms) continue;
-        const personId = created.personIds.get(m.key)!;
-        const minor = ageOn(m.dob, today) < 18 && m.key !== u.planned.headKey;
-        await this.wakalah.record(tx, ctx, {
-          ...terms,
-          countryId,
-          personId,
-          signedByPersonId: minor ? headId : personId,
-          onBehalfOfMinor: minor,
-          wordingVersion: created.input.consent.wakalahWordingVersion,
-        });
-      }
+  private async recordWakalah(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake, at: Date): Promise<Array<GivenWakalah & { id: string }>> {
+    const recorded: Array<GivenWakalah & { id: string }> = [];
+    for (const w of wakalahsGiven(created.input, created.units.map((u) => u.planned), at)) {
+      const row = await this.wakalah.record(tx, ctx, {
+        ...w.terms,
+        countryId,
+        personId: created.personIds.get(w.personKey)!,
+        signedByPersonId: created.personIds.get(w.signerKey)!,
+        onBehalfOfMinor: w.signerKey !== w.personKey,
+        wordingVersion: created.input.consent.wakalahWordingVersion,
+        validFrom: todayUtc(at),
+      });
+      recorded.push({ ...w, id: row.id });
     }
+    return recorded;
   }
 
   /** Adults first so each child can follow a guardian who already has a determination. */
-  private async assessEveryone(tx: Kysely<DB>, ctx: RequestCtx, created: CreatedIntake): Promise<void> {
-    const today = new Date();
+  private async assessEveryone(tx: Kysely<DB>, ctx: RequestCtx, created: CreatedIntake, at: Date): Promise<void> {
     const entries = created.units.flatMap((u) =>
       u.planned.members.map((m) => {
         const role = roleInUnit(u.planned, m);
-        return { m, personId: created.personIds.get(m.key)!, child: (role === 'child' || role === 'other_child') && ageOn(m.dob, today) < 18 };
+        return { m, personId: created.personIds.get(m.key)!, child: (role === 'child' || role === 'other_child') && ageOn(m.dob, at) < 18 };
       }),
     );
     for (const e of [...entries.filter((x) => !x.child), ...entries.filter((x) => x.child)]) {
@@ -358,7 +499,7 @@ export class IntakeService {
     input: IntakeInput,
     planned: PlannedUnit[],
     sealed: SealedIds,
-    opts: SubmitOptions,
+    opts: RegisterOptions,
   ): Promise<CreatedIntake> {
     const schooling = new Map(input.children.map((c) => [c.personKey, c.schooling]));
     const personIds = new Map<string, string>();
@@ -392,7 +533,7 @@ export class IntakeService {
         if (m.phone) {
           const phoneId = await this.addContact(tx, countryId, personId, m.phone, details.consent);
           // a person whose own consent is not ticked records no messaging consent, whatever their boxes say
-          if (consent?.agreed === true) await this.recordMessagingConsent(tx, userId, personId, phoneId, consent.messaging, opts.consentSource ?? 'staff_intake');
+          if (consent?.agreed === true) await this.recordMessagingConsent(tx, userId, personId, phoneId, consent.messaging, opts);
         }
       }
     }
@@ -424,12 +565,14 @@ export class IntakeService {
    * The ticked WhatsApp and SMS boxes become one `staff_intake` grant on the person's own phone. An unticked box writes nothing (it is not a
    * withdrawal). The email box has no contact point to attach to at intake (members have a phone only), so it records nothing here.
    */
-  private async recordMessagingConsent(tx: Kysely<DB>, userId: string, personId: string, phoneId: string, m: IntakeMessagingConsent | undefined, source: ConsentSource): Promise<void> {
+  private async recordMessagingConsent(tx: Kysely<DB>, userId: string, personId: string, phoneId: string, m: IntakeMessagingConsent | undefined, opts: RegisterOptions): Promise<void> {
     const channels = (['whatsapp', 'sms'] as const).filter((c) => m?.[c]);
     if (channels.length === 0) return;
     await this.consent.record(tx, {
-      personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: [...INTAKE_CONSENT_PURPOSES], channels, source,
-      wordingVersion: m?.wordingVersion ?? null, recordedBy: userId, consentedOn: new Date().toISOString().slice(0, 10),
+      personId, contact: { phoneNumberId: phoneId }, status: 'granted', purposes: [...INTAKE_CONSENT_PURPOSES], channels, source: opts.consentSource ?? 'staff_intake',
+      wordingVersion: m?.wordingVersion ?? null, recordedBy: userId, consentedOn: todayUtc(opts.at),
+      // the newest event decides: a STOP sent after the signature, before the phone came online, must win; a time ahead of ours would beat a later STOP
+      ...(opts.received ? { recordedAt: new Date(Math.min(opts.at.getTime(), Date.now())) } : {}),
     });
   }
 

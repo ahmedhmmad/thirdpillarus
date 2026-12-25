@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Session } from '../../../test/harness';
+import { INTAKE_FILE_CONTENT_TYPES, type IntakeFileDecl, type IntakeFileKind } from '@bms/shared';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
+import { IntakeService, type ReceivedIntake } from './intake.service';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 
@@ -475,5 +477,281 @@ describe('staff intake API', () => {
     expect(JSON.stringify(refused.body)).toContain('monthly income is required when the person has income or assets');
     const no = form({ husbandId: '400000777', husband: { wealth: { ...zero, monthlyIncome: '0' } } });
     await submit(intake, await draftWith(intake, no), { confirmDuplicates: true }).expect(201);
+  });
+
+  /** Called as the phone's sync calls it (Task 5 of docs/plans/2026-12-25-bms-field-intake.md). */
+  describe('a registration received from a phone', () => {
+    type User = Awaited<ReturnType<H['newUser']>>;
+    type Sender = User & { device: string; receive(r: Partial<ReceivedIntake> & { payload: object }, o?: { medical?: boolean }): ReturnType<IntakeService['receive']> };
+    const HOUR = 3_600_000;
+    let phone: Sender;
+    let general: string, medical: string;
+
+    const sender = async (roles: Array<[string, string]> = [[gz, 'intake_only']]): Promise<Sender> => {
+      const u = await h.newUser(roles);
+      const device = randomUUID();
+      await h.admin(`insert into devices (id, user_id, platform, model, os_version, app_version) values ($1,$2,'android','P','14','1.0.0')`, [device, u.id]);
+      return {
+        ...u, device,
+        receive: (r, o = {}) => h.app.get(IntakeService).receive(
+          { userId: u.id, countryIds: [gz], requestId: randomUUID(), medicalCountryIds: o.medical ? [gz] : [] }, gz,
+          { id: randomUUID(), deviceId: device, signedAt: new Date(Date.now() - HOUR), formVersion: null, files: [], flags: [], ...r } as ReceivedIntake),
+      };
+    };
+    const file = (personKey: string, kind: IntakeFileKind, over: Partial<IntakeFileDecl> = {}): IntakeFileDecl =>
+      ({ id: randomUUID(), personKey, kind, sha256: 'a'.repeat(64), size: 100, contentType: INTAKE_FILE_CONTENT_TYPES[kind], ...(kind === 'document' ? { documentTypeId: general } : {}), ...over });
+    /** The form with a wakalah for some of its people. */
+    const signedForm = (idNo: string, wakalahs: Record<string, object>, over: Parameters<typeof form>[0] = {}) => {
+      const f = form({ husbandId: idNo, ...over });
+      for (const [key, w] of Object.entries(wakalahs)) (f.consent.perPerson.find((c) => c.personKey === key) as Record<string, unknown>).wakalah = w;
+      return f;
+    };
+    /** The refusal as the phone would get it. */
+    const refusal = async (p: Promise<unknown>) => {
+      const e = await p.then(() => { throw new Error('it was accepted'); }, (x: unknown) => x as { getResponse?(): Record<string, unknown>; issues?: unknown[] });
+      return e.getResponse ? e.getResponse() : { issues: e.issues };
+    };
+    const counts = async () => (await h.admin(`select ${['intake_submissions', 'intake_files', 'households', 'persons', 'phone_numbers', 'person_contacts', 'wakalah_authorizations', 'messaging_consents', 'review_items', 'documents', 'outbox_messages']
+      .map((t) => `(select count(*)::int from ${t}) as ${t}`).join(', ')}`))[0]!;
+    /** Refused, and nothing of it is in the database. */
+    const refusedClean = async (p: () => Promise<unknown>) => {
+      const before = await counts();
+      const r = await refusal(p());
+      expect(await counts()).toEqual(before);
+      return r;
+    };
+    const applicationOf = async (household: string) => (await h.admin<{ id: string }>(`select id from review_items where household_id = $1 and kind = 'application'`, [household]))[0]!.id;
+
+    beforeAll(async () => {
+      phone = await sender();
+      const type = async (name: string) => (await h.admin<{ id: string }>(`select id from document_types where name_en = $1`, [name]))[0]!.id;
+      [general, medical] = [await type('Birth Certificate'), await type('Surgical Records')];
+    });
+
+    it('a received intake creates pending_review households with source staff and the sender as case worker', async () => {
+      const [id, signedAt] = [randomUUID(), new Date(Date.now() - 26 * HOUR)];
+      const r = await phone.receive({ id, signedAt, payload: form({ husbandId: '410000001' }), flags: ['clock_gap'] });
+      expect(r).toMatchObject({ replay: false, flags: ['clock_gap'] });
+      expect(r.householdIds).toHaveLength(2);
+      const hs = await h.admin(`select status, ref_code, intake_source, case_worker_id, created_by, form_version from households where id = any($1)`, [r.householdIds]);
+      expect(hs).toEqual(Array(2).fill({ status: 'pending_review', ref_code: null, intake_source: 'staff', case_worker_id: phone.id, created_by: phone.id, form_version: null }));
+      expect(await h.admin(`select kind from review_items where household_id = any($1) and kind = 'application'`, [r.householdIds])).toHaveLength(2);
+      expect(await h.admin(`select status, household_ids, device_id, signed_at, flags, created_by from intake_submissions where id = $1`, [id])).toEqual([
+        { status: 'submitted', household_ids: r.householdIds, device_id: phone.device, signed_at: signedAt, flags: ['clock_gap'], created_by: phone.id }]);
+    });
+
+    it('the same id again is a replay and creates nothing, whatever the second one holds', async () => {
+      const id = randomUUID();
+      const payload = form({ husbandId: '410000002' });
+      const first = await phone.receive({ id, payload, flags: ['clock_gap'] });
+      const before = await counts();
+      const again = { replay: true, flags: ['clock_gap'], householdIds: first.householdIds };
+      expect(await phone.receive({ id, payload })).toEqual(again);
+      expect(await phone.receive({ id, payload: { nothing: 'readable', units: [{ members: [{ key: 'x', idNumber: '1' }] }] }, formVersion: 999, flags: ['device_revoked'] })).toEqual(again);
+      expect(await counts()).toEqual(before);
+    });
+
+    it('two requests with one id at the same moment create one family', async () => {
+      const id = randomUUID();
+      const payload = form({ husbandId: '410000003' });
+      const both = await Promise.all([phone.receive({ id, payload }), phone.receive({ id, payload })]);
+      expect(both.map((r) => r.replay).sort()).toEqual([false, true]);
+      expect(both[0]!.householdIds).toEqual(both[1]!.householdIds);
+      expect(await h.admin(`select 1 from persons where id_last4 = '0003' and household_id = any($1)`, [both[0]!.householdIds])).toHaveLength(1);
+      expect(await h.admin(`select 1 from persons where id_last4 = '0003' and created_by = $1`, [phone.id])).toHaveLength(1);
+    });
+
+    it('an id of another user is refused and shows nothing of it; so is the draft of a web form', async () => {
+      const other = await sender();
+      const id = randomUUID();
+      const theirs = await other.receive({ id, payload: form({ husbandId: '410000004' }) });
+      const r = await refusedClean(() => phone.receive({ id, payload: form({ husbandId: '410000005' }) }));
+      expect(r).toMatchObject({ error: 'sync_item_invalid', params: { problem: 'intake.id: not_usable' } });
+      for (const secret of [other.id, ...theirs.householdIds, '410000004']) expect(JSON.stringify(r)).not.toContain(secret);
+      const web = await h.admin<{ id: string }>(`insert into intake_submissions (country_id, created_by) values ($1,$2) returning id`, [gz, phone.id]);
+      expect(await refusedClean(() => phone.receive({ id: web[0]!.id, payload: form({ husbandId: '410000005' }) }))).toMatchObject({ error: 'sync_item_invalid' });
+    });
+
+    it('a refusal leaves no submission, household, person or phone number behind', async () => {
+      const f = () => form({ husbandId: '410000006', husbandPhone: '0598 410 006' });
+      const used = file('husband', 'document');
+      await phone.receive({ payload: form({ husbandId: '410000007' }), files: [used] });
+      // refused after everything else was written: the id of the file is taken
+      const before = await counts();
+      await expect(phone.receive({ payload: f(), files: [{ ...used }] })).rejects.toMatchObject({ code: '23505' });
+      expect(await counts()).toEqual(before);
+      expect(await refusedClean(() => phone.receive({ payload: { ...f(), missingDocuments: [{ personKey: 'kid', documentTypeId: medical, reason: 'lost' }] } }))).toMatchObject({ error: 'invalid_document_type' });
+      expect(await refusedClean(() => phone.receive({ payload: form({ husbandId: '12' }) }))).toMatchObject({ error: 'invalid_id_number' });
+      expect(await refusedClean(() => phone.receive({ payload: form({ agreed: false }) }))).toMatchObject({ error: 'consent_missing' });
+      expect(await refusedClean(() => phone.receive({ payload: f(), formVersion: 999 }))).toMatchObject({ error: 'form_version_unknown' });
+      expect(await refusedClean(() => phone.receive({ payload: { ...f(), familyType: 'bogus' } }))).toHaveProperty('issues.0.path', ['familyType']);
+      expect(await h.admin(`select 1 from phone_numbers where e164 = '+970598410006'`)).toEqual([]);
+      // the same registration, corrected, is accepted
+      expect((await phone.receive({ payload: f() })).replay).toBe(false);
+    });
+
+    it('ages, wakalah start date and wording follow signedAt, not the day of receipt', async () => {
+      const signedAt = new Date('2026-03-01T22:30:00Z');
+      const f = signedForm('410000008', { husband: { scopes: ['rent'], consentMethod: 'signature', validUntil: '2026-03-01' }, kid: { scopes: ['school'], consentMethod: 'signature' } }, { husbandPhone: '0598 410 008' });
+      f.units[0]!.members[2]!.dob = '2008-03-02'; // 17 when signed, 18 the day after
+      Object.assign(f.consent.perPerson[0]!, { messaging: { whatsapp: true, sms: false, email: false, wordingVersion: '2026-12-v1' } });
+      const medicalOf = (evacuatedOn: string) => ({ ...f, medical: { persons: [{ personKey: 'wife', condition: 'x', urgency: 'routine', evacuated: true, evacuatedOn }] } });
+      const files = () => [file('husband', 'consent_signature')];
+      expect(await refusedClean(() => phone.receive({ signedAt, payload: medicalOf('2026-03-02'), files: files() }, { medical: true }))).toHaveProperty('issues.0.path', ['medical', 'persons', 0, 'evacuatedOn']);
+      const r = await phone.receive({ signedAt, payload: medicalOf('2026-03-01'), files: files() }, { medical: true });
+      const rows = await h.admin(`select split_part(p.name_en, ' ', 1) as who, split_part(s.name_en, ' ', 1) as signer, w.on_behalf_of_minor as minor, w.valid_from::text, w.valid_until::text, w.wording_version as wording
+        from wakalah_authorizations w join persons p on p.id = w.person_id join persons s on s.id = w.signed_by_person_id where p.household_id = any($1) order by 1`, [r.householdIds]);
+      expect(rows).toEqual([
+        { who: 'Husband', signer: 'Husband', minor: false, valid_from: '2026-03-01', valid_until: '2026-03-01', wording: 'v0.1' },
+        { who: 'kid', signer: 'Husband', minor: true, valid_from: '2026-03-01', valid_until: null, wording: 'v0.1' },
+      ]);
+      // a STOP sent between the signature and the receipt is newer than this consent
+      expect(await h.admin(`select c.consented_on::text, c.recorded_at, c.source from messaging_consents c join persons p on p.id = c.person_id where p.household_id = any($1)`, [r.householdIds]))
+        .toEqual([{ consented_on: '2026-03-01', recorded_at: signedAt, source: 'staff_intake' }]);
+    });
+
+    it('a messaging consent is never recorded ahead of the server clock', async () => {
+      const f = form({ husbandId: '410000009', husbandPhone: '0598 410 009' });
+      Object.assign(f.consent.perPerson[0]!, { messaging: { whatsapp: true, sms: false, email: false, wordingVersion: '2026-12-v1' } });
+      const r = await phone.receive({ signedAt: new Date(Date.now() + 9 * 60_000), payload: f });
+      const rows = await h.admin<{ at: Date }>(`select c.recorded_at as at from messaging_consents c join persons p on p.id = c.person_id where p.household_id = any($1)`, [r.householdIds]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.at.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('a signature or thumbprint wakalah without its file is intake_evidence_missing, including a minor signed for by the head', async () => {
+      const sig = { scopes: ['rent'], consentMethod: 'signature' };
+      const thumb = { scopes: ['rent'], consentMethod: 'thumbprint' };
+      const missing = async (idNo: string, w: Record<string, object>, files: IntakeFileDecl[] = []) => refusedClean(() => phone.receive({ payload: signedForm(idNo, w), files }));
+      const one = { error: 'intake_evidence_missing', params: { count: 1 } };
+      expect(await missing('410000011', { husband: sig })).toMatchObject(one);
+      // the strokes alone, another person's signature, and the wrong kind are not the signature
+      expect(await missing('410000011', { husband: sig }, [file('husband', 'consent_strokes'), file('wife', 'consent_signature'), file('husband', 'consent_thumbprint')])).toMatchObject(one);
+      expect(await missing('410000011', { kid: sig }, [file('kid', 'consent_signature')])).toMatchObject(one);
+      expect(await missing('410000011', { husband: sig, kid: sig, wife: thumb, grandchild: sig })).toMatchObject({ params: { count: 3 } });
+      const files = [file('husband', 'consent_signature'), file('husband', 'consent_strokes'), file('wife', 'consent_thumbprint'), file('son', 'consent_signature')];
+      const r = await phone.receive({ payload: signedForm('410000011', { husband: sig, kid: sig, wife: thumb, grandchild: sig }), files });
+      const rows = await h.admin<{ id: string; who: string; kind: string; signed: string[]; s3_key: string; country_id: string; uploaded_at: Date | null; submission_id: string }>(
+        `select f.id, split_part(p.name_en, ' ', 1) as who, f.kind, f.s3_key, f.country_id, f.uploaded_at, f.submission_id,
+           array(select split_part(q.name_en, ' ', 1) from wakalah_authorizations w join persons q on q.id = w.person_id where w.id = any(f.wakalah_ids) order by 1) as signed
+         from intake_files f join persons p on p.id = f.person_id where p.household_id = any($1) order by array_position($2::uuid[], f.id)`, [r.householdIds, files.map((x) => x.id)]);
+      expect(rows.map((x) => [x.who, x.kind, x.signed])).toEqual([
+        ['Husband', 'consent_signature', ['Husband', 'kid']], ['Husband', 'consent_strokes', ['Husband', 'kid']], ['wife', 'consent_thumbprint', ['wife']], ['son', 'consent_signature', ['grandchild']],
+      ]);
+      for (const x of rows) expect(x).toMatchObject({ s3_key: `intake/${gz}/${x.submission_id}/${x.id}`, country_id: gz, uploaded_at: null });
+    });
+
+    it('verbal consent needs no file', async () => {
+      const r = await phone.receive({ payload: signedForm('410000012', { husband: { scopes: ['rent'], consentMethod: 'verbal_witness', witnessName: 'W1', witnessName2: 'W2' } }) });
+      expect(await h.admin(`select consent_method from wakalah_authorizations w join persons p on p.id = w.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([{ consent_method: 'verbal_witness' }]);
+    });
+
+    it('medical answers without the permission are left out and flagged medical_not_saved', async () => {
+      const id = randomUUID();
+      const payload = { ...form({ husbandId: '410000013' }), medical: { persons: [{ personKey: 'wife', condition: 'Hidden phone probe', urgency: 'urgent', evacuated: false }] } };
+      const r = await phone.receive({ id, payload, flags: ['clock_gap'] });
+      expect(r.flags).toEqual(['clock_gap', 'medical_not_saved']);
+      expect((await phone.receive({ id, payload })).flags).toEqual(['clock_gap', 'medical_not_saved']);
+      expect(await h.admin(`select 1 from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([]);
+      expect(JSON.stringify(await h.admin(`select payload, flags from intake_submissions where id = $1`, [id]))).not.toContain('Hidden phone probe');
+      // nothing was left out: no flag
+      expect((await phone.receive({ payload: { ...form({ husbandId: '410000014' }), medical: { persons: [] } } })).flags).toEqual([]);
+    });
+
+    it('the stored payload holds no plain ID number and no medical answers, also for a sender who holds medical', async () => {
+      const id = randomUUID();
+      const payload = { ...form({ husbandId: '410000015' }), medical: { persons: [{ personKey: 'wife', condition: 'Saved phone probe', urgency: 'urgent', evacuated: false }] } };
+      const r = await phone.receive({ id, payload }, { medical: true });
+      expect(r.flags).toEqual([]);
+      expect(await h.admin(`select m.conditions from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([{ conditions: ['Saved phone probe'] }]);
+      const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
+      for (const secret of ['410000015', 'idNumber', 'Saved phone probe']) expect(row!.payload).not.toContain(secret);
+      const log = await h.admin(`select before, after from audit_log where table_name in ('intake_submissions', 'intake_files') and request_id in (select request_id from audit_log where row_id = $1)`, [id]);
+      expect(log.length).toBeGreaterThan(0);
+      for (const secret of ['410000015', 'Saved phone probe', 'Husband']) expect(JSON.stringify(log)).not.toContain(secret);
+    });
+
+    it('a document type switched off since is accepted, for a photo and for a paper marked missing; a medical or unknown one is refused', async () => {
+      const both = (idNo: string, type: string): { payload: object; files: IntakeFileDecl[] } =>
+        ({ payload: { ...form({ husbandId: idNo }), missingDocuments: [{ personKey: 'kid', documentTypeId: type, reason: 'lost' }] }, files: [file('husband', 'document', { documentTypeId: type })] });
+      await h.admin(`update document_types set active = false where id = $1`, [general]);
+      try {
+        const photo = both('410000016', general);
+        const r = await phone.receive(photo);
+        expect(await h.admin(`select d.document_type_id, d.status from documents d join persons p on p.id = d.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([{ document_type_id: general, status: 'missing' }]);
+        const [f] = await h.admin<{ s3_key: string; person_id: string }>(`select s3_key, person_id, document_type_id, wakalah_ids from intake_files where id = $1`, [photo.files[0]!.id]);
+        expect(f).toEqual({ s3_key: `docs/${gz}/${f!.person_id}/${photo.files[0]!.id}`, person_id: f!.person_id, document_type_id: general, wakalah_ids: [] });
+        // on the web the same type is refused, as before
+        const web = await draftWith(intake, both('410000017', general).payload);
+        expect((await submit(intake, web).expect(422)).body.error).toBe('invalid_document_type');
+      } finally {
+        await h.admin(`update document_types set active = true where id = $1`, [general]);
+      }
+      for (const type of [medical, randomUUID()]) {
+        const x = both('410000018', type);
+        expect(await refusedClean(() => phone.receive({ payload: x.payload }))).toMatchObject({ error: 'invalid_document_type' });
+        expect(await refusedClean(() => phone.receive({ payload: form({ husbandId: '410000018' }), files: x.files }))).toMatchObject({ error: 'invalid_document_type' });
+      }
+    });
+
+    it('a file for a person who is not on the form is refused, and so is a file listed twice', async () => {
+      const send = (files: IntakeFileDecl[]) => refusedClean(() => phone.receive({ payload: form({ husbandId: '410000019' }), files }));
+      const f = file('husband', 'document');
+      expect(await send([f, file('stranger', 'document')])).toMatchObject({ error: 'sync_item_invalid', params: { problem: 'intake.files.1.personKey: unknown_person' } });
+      expect(await send([f, f])).toMatchObject({ error: 'sync_item_invalid', params: { problem: 'intake.files.1.id: duplicate' } });
+    });
+
+    it("a likely duplicate is registered, and the reviewer's duplicates route lists the match", async () => {
+      const first = await phone.receive({ payload: form({ husbandId: '410000020', husbandName: 'Known Man' }) });
+      const second = await phone.receive({ payload: form({ husbandId: '410000020', husbandName: 'Other Man' }) });
+      expect(second).toEqual({ replay: false, flags: [], householdIds: expect.any(Array) }); // the phone hears nothing of it
+      const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+      const seen = await inGz(h.get(`/api/review/${await applicationOf(second.householdIds[0]!)}/duplicates`, manager)).expect(200);
+      expect(seen.body.items).toEqual([expect.objectContaining({ householdId: first.householdIds[0], matchedOn: 'id' })]);
+    });
+
+    it('the sender is refused with own_intake when approving it', async () => {
+      const manager = await sender([[gz, 'country_manager']]);
+      const r = await manager.receive({ payload: form({ husbandId: '410000021' }) });
+      const item = await applicationOf(r.householdIds[0]!);
+      const res = await inGz(h.post(`/api/review/${item}/decision`, await h.login(manager), { decision: 'deny', reason: 'criteria' })).set('Idempotency-Key', randomUUID()).expect(403);
+      expect(res.body.error).toBe('own_intake');
+    });
+
+    it('a wakalahDeferred sent by a phone is ignored', async () => {
+      const f = form({ husbandId: '410000022' });
+      Object.assign(f.consent, { wakalahAcknowledged: false, wakalahDeferred: true });
+      expect(await refusedClean(() => phone.receive({ payload: f }))).toHaveProperty('issues.0.path', ['consent', 'wakalahAcknowledged']);
+    });
+
+    it('is read with the form it was started with, also when a newer one is published since', async () => {
+      await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+      await formVersion(gz, 1, 'published', { housing: { required: false } });
+      await formVersion(gz, 2, 'published');
+      try {
+        const f = form({ husbandId: '410000023' }) as Record<string, unknown>;
+        delete f.housing;
+        const r = await phone.receive({ payload: f, formVersion: 1 });
+        expect((await h.admin(`select form_version from households where id = any($1)`, [r.householdIds]))).toEqual([{ form_version: 1 }, { form_version: 1 }]);
+        expect(await refusedClean(() => phone.receive({ payload: f, formVersion: 2 }))).toHaveProperty('issues');
+      } finally {
+        await h.admin(`delete from form_versions where country_id = $1`, [gz]);
+      }
+    });
+
+    // last: from here on v0.1 is no longer the text in use
+    it('a wording replaced before signedAt is refused; one replaced after it is accepted', async () => {
+      const admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+      const now = await h.get('/api/wakalah/wording', intake).expect(200);
+      const draft = await h.put('/api/wakalah/wording/draft', admin, { textEn: { ...now.body.textEn, outro: 'A new text.' }, textAr: now.body.textAr }).expect(200);
+      const beforeApproval = new Date(Date.now() - 1000);
+      const approved = await h.post('/api/wakalah/wording/approve', admin, { editedAt: draft.body.editedAt, reference: 'Test fatwa' });
+      expect(approved.body.label).toBe('v1.0');
+      const label = (f: ReturnType<typeof form>, v: string) => { f.consent.wakalahWordingVersion = v; return f; };
+      const after = new Date(Date.parse(approved.body.approvedAt) + 1);
+      expect(await refusedClean(() => phone.receive({ signedAt: after, payload: label(form({ husbandId: '410000024' }), 'v0.1') }))).toMatchObject({ error: 'wakalah_wording_changed', params: { current: 'v1.0', sent: 'v0.1' } });
+      expect((await phone.receive({ signedAt: beforeApproval, payload: label(form({ husbandId: '410000024' }), 'v0.1') })).replay).toBe(false);
+      expect((await phone.receive({ signedAt: after, payload: label(form({ husbandId: '410000025' }), 'v1.0') })).replay).toBe(false);
+    });
   });
 });

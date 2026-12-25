@@ -22,7 +22,7 @@ export interface ConsentEventInput {
   batchId?: string | null;
   invitationId?: string | null;
   stopEventId?: string | null;
-  /** Only copyInvitationConsent sets it: an event carries the time the consent was first given. */
+  /** Set by copyInvitationConsent and for a registration signed earlier on a phone: an event carries the time the consent was first given. */
   recordedAt?: Date;
 }
 
