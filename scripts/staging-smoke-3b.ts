@@ -1,7 +1,7 @@
 /**
  * Phase 3b staging smoke (written for the operator; NOT run in CI and not run by the overnight work).
  *
- *   APP_ENV=staging SMOKE_API_URL=https://app.thirdpillar.us SMOKE_COUNTRY_ID=<gz uuid> SMOKE_PROGRAM_ID=<one-off program uuid> \
+ *   APP_ENV=staging SMOKE_API_URL=https://staging.thirdpillar.us SMOKE_COUNTRY_ID=<gz uuid> SMOKE_PROGRAM_ID=<one-off program uuid> \
  *   SMOKE_SESSION=<bms_session cookie> SMOKE_CSRF=<bms_csrf cookie> npx tsx scripts/staging-smoke-3b.ts
  *
  * Sign in to staging as a Country Manager in a browser and copy the two cookies. The script refuses unless
@@ -29,7 +29,7 @@ if (process.env.APP_ENV !== 'staging') {
   process.exit(2);
 }
 
-const STAGING_HOST = 'app.thirdpillar.us';
+const STAGING_HOST = 'staging.thirdpillar.us';
 const base = need('SMOKE_API_URL').replace(/\/$/, '');
 const host = new URL(base).hostname;
 // Only the exact staging app host.

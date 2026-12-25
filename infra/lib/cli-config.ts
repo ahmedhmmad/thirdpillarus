@@ -1,7 +1,7 @@
-import type { BmsConfig, EnvName, OriginProtocol, WafMode } from './config';
+import { DUMMY_ACCOUNT, type BmsConfig, type EnvName, type OriginProtocol, type WafMode } from './config';
 
-/** Dummy account for offline synth. Placeholder addresses are filled in only for this account. */
-export const DUMMY_ACCOUNT = '000000000000';
+// Placeholder addresses are filled in only for the dummy account (offline synth).
+export { DUMMY_ACCOUNT };
 const ENV_NAMES: readonly EnvName[] = ['prod', 'staging'];
 const PROTOCOLS: readonly OriginProtocol[] = ['http', 'https'];
 const WAF_MODES: readonly WafMode[] = ['count', 'block'];
@@ -40,7 +40,10 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     originDomain: ctx('originDomain') ?? (dummy && https ? 'origin.example.org' : undefined),
     appDomain: ctx('appDomain'),
     appCertificateArn: ctx('appCertificateArn'),
-    alertEmail: ctx('alertEmail') ?? 'alerts@example.org',
+    previousAppDomain: ctx('previousAppDomain'),
+    hostAmiId: ctx('hostAmiId'),
+    // No placeholder for a real prod account: config.ts then refuses, instead of sending prod's alarms to nobody.
+    alertEmail: ctx('alertEmail') ?? (envName === 'prod' && !dummy ? '' : 'alerts@example.org'),
     sesDomain: ctx('sesDomain') ?? (dummy && https ? 'example.org' : undefined),
     sesCognito: bool('sesCognito'),
     accountBudget: bool('accountBudget'),
@@ -56,8 +59,9 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
     crossAccountCopyVaultArn: ctx('crossAccountCopyVaultArn'),
     githubRepo: ctx('githubRepo'),
     githubOidcProviderArn: ctx('githubOidcProviderArn'),
-    enableGuardDuty: ctx('enableGuardDuty') === 'true',
-    enableMalwareProtection: ctx('enableMalwareProtection') === 'true',
+    enableGuardDuty: bool('enableGuardDuty') ?? false,
+    enableMalwareProtection: bool('enableMalwareProtection') ?? false,
+    extraAlarms: bool('extraAlarms') ?? false,
     enableWaf: bool('enableWaf') ?? false,
     enableCognitoWaf: bool('enableCognitoWaf') ?? false,
     wafMode: wafMode as WafMode,

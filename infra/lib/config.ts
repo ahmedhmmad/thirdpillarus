@@ -24,6 +24,17 @@ export interface BmsConfig {
    * the certificate is requested and DNS-validated out of band, because the domain's DNS is not in Route 53.
    */
   appCertificateArn?: string;
+  /**
+   * Second app address during a move to a new appDomain: CloudFront, Cognito sign-in and uploads accept both names, so nobody is
+   * cut off. The certificate must cover both. Remove it when the move is over (docs/runbooks/production-launch.md, part 2):
+   * CloudFront allows a name on one distribution only, in any account.
+   */
+  previousAppDomain?: string;
+  /**
+   * AMI of the API host (ami-...). Required for prod: without it the newest Amazon Linux image is looked up and remembered only in
+   * the local cdk.context.json, so a deploy from another checkout could replace the host. Staging keeps its committed entry.
+   */
+  hostAmiId?: string;
   alertEmail: string;
   /**
    * SES sending domain (Cognito email). Required for prod. Staging may omit it before the domain exists: Cognito then
@@ -33,7 +44,8 @@ export interface BmsConfig {
   /**
    * Whether Cognito sends through the SES domain (default true when sesDomain is set). Set false to create the SES
    * identity only, publish its DKIM records and wait for "Verified" before wiring Cognito to it: Cognito rejects an
-   * unverified source, so enabling both in one deploy fails. Prod must not set false.
+   * unverified source, so enabling both in one deploy fails. Prod needs this too on its first deploy; prod-preflight.sh
+   * fails until Cognito sends through SES.
    */
   sesCognito?: boolean;
   /** Sender address for Cognito mail; defaults to no-reply@<sesDomain>. Must belong to the verified sesDomain. */
@@ -64,6 +76,8 @@ export interface BmsConfig {
   backupAccountId?: string;
   /** GitHub `owner/repo` allowed to assume the deploy role (via environment `<env>`). */
   githubRepo?: string;
+  /** Two more alarms (CloudFront 5xx rate, free database storage). Off by default: about 0.10 USD a month each. */
+  extraAlarms?: boolean;
   /** Existing GitHub OIDC provider ARN (one per account); created when omitted. */
   githubOidcProviderArn?: string;
   enableGuardDuty?: boolean;
@@ -87,6 +101,13 @@ export const DR_REGION = 'us-west-2';
 export const SSM_PREFIX = '/bms';
 export const ORIGIN_SECRET_PARAM = `${SSM_PREFIX}/origin-secret`;
 export const MONTHLY_BUDGET_USD = 83;
+/** Dummy account for offline synth (lib/cli-config.ts). */
+export const DUMMY_ACCOUNT = '000000000000';
+/**
+ * Android package of the field app per environment, also its sign-in redirect scheme (`<id>://auth`). They differ so both apps fit on
+ * one phone. Keep equal to apps/field/android/app/build.gradle.kts (debug and release builds).
+ */
+export const FIELD_APP_ID: Record<EnvName, string> = { staging: 'us.thirdpillar.field', prod: 'us.thirdpillar.field.prod' };
 
 /** Effective origin protocol (default https). Throws for any combination production must never deploy with. */
 export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
@@ -99,12 +120,13 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
   if (config.envName === 'staging' && config.crossAccountCopyVaultArn) {
     throw new Error('crossAccountCopyVaultArn is prod-only: staging does not copy cross-account');
   }
-  if (config.envName === 'prod' && config.sesCognito === false) throw new Error('sesCognito=false is not allowed for prod');
   if (config.appDomain && !config.appCertificateArn) throw new Error('appCertificateArn is required with appDomain');
   if (config.appCertificateArn && !config.appDomain) throw new Error('appCertificateArn requires appDomain');
   if (config.appCertificateArn && !config.appCertificateArn.startsWith('arn:aws:acm:us-east-1:')) {
     throw new Error('appCertificateArn must be an ACM certificate in us-east-1 (CloudFront)');
   }
+  if (config.previousAppDomain && !config.appDomain) throw new Error('previousAppDomain requires appDomain');
+  if (config.hostAmiId && !/^ami-[0-9a-f]{8,17}$/.test(config.hostAmiId)) throw new Error('hostAmiId must look like ami-0123456789abcdef0');
   if (config.authDomain && !config.authCertificateArn) throw new Error('authCertificateArn is required with authDomain');
   if (config.authCertificateArn && !config.authDomain) throw new Error('authCertificateArn requires authDomain');
   if (config.authCertificateArn && !config.authCertificateArn.startsWith('arn:aws:acm:us-east-1:')) {
@@ -113,7 +135,25 @@ export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {
   if (p === 'https' && !config.originDomain) {
     throw new Error('originDomain is required when originProtocol=https');
   }
+  requireRealProdSettings(config);
   return p;
+}
+
+/**
+ * A real prod account must state every setting whose default is wrong for prod: alarms to a placeholder address, a deploy role that
+ * trusts a placeholder repository, the CloudFront address as the app address, and an unpinned host image.
+ */
+function requireRealProdSettings(config: BmsConfig): void {
+  if (config.envName !== 'prod' || config.account === DUMMY_ACCOUNT) return;
+  const missing = [
+    ...(config.appDomain ? [] : ['appDomain (and appCertificateArn)']),
+    ...(config.alertEmail ? [] : ['alertEmail']),
+    ...(config.githubRepo ? [] : ['githubRepo']),
+    ...(config.hostAmiId ? [] : ['hostAmiId']),
+  ];
+  if (missing.length > 0) {
+    throw new Error(`Production needs these settings before anything is deployed: ${missing.join(', ')}. The operator adds them to the prod settings file (infra/prod.env.example, docs/runbooks/production-launch.md)`);
+  }
 }
 
 /** Cognito sender on the SES domain, or undefined when no sesDomain is configured (Cognito default sender). */

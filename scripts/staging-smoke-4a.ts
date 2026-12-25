@@ -6,7 +6,7 @@
  *
  * Sign in to staging in a browser as a user who holds `export`, and save the two cookies to a file kept outside the repository.
  * The file holds either JSON `{"session":"<bms_session>","csrf":"<bms_csrf>"}` or the cookie text `bms_session=...; bms_csrf=...`.
- * The script talks only to https://app.thirdpillar.us (it refuses any other host) and prints no cookie value.
+ * The script talks only to https://staging.thirdpillar.us (it refuses any other host) and prints no cookie value.
  * What it does: reads /api/me; loads the dashboard for every country you can export from; requests a `month` PDF in English with
  * the snapshot versions the dashboard returned and a new Idempotency-Key; polls until the export is `done` (up to 3 minutes); asks
  * for the download link; fetches it and checks the body starts with `%PDF-`. It creates one export row and one audit trail; nothing else.
@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DashboardResponseSchema, ExportSchema } from '../packages/shared/src/index';
 
-const STAGING_HOST = 'app.thirdpillar.us';
+const STAGING_HOST = 'staging.thirdpillar.us';
 const BASE = `https://${STAGING_HOST}`;
 const POLL_MS = 2_000;
 const LIMIT_MS = 3 * 60_000;

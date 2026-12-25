@@ -42,7 +42,7 @@ export function buildApp(config: BmsConfig, app: App = new App()): BmsStacks {
   const backupDr = new BackupDrStack(app, n('backup-dr'), { env: { account: config.account, region: DR_REGION }, config });
   const backup = new BackupStack(app, n('backup'), { env, config, data });
   backup.addDependency(backupDr);
-  const monitoring = new MonitoringStack(app, n('monitoring'), { env, config, compute, data });
+  const monitoring = new MonitoringStack(app, n('monitoring'), { env, config, compute, data, edge });
   const deploy = new DeployStack(app, n('deploy'), { env, config, compute, edge, data });
   const backupAccount = config.backupAccountId
     ? new BackupVaultAccountStack(app, 'bms-backup-account-vault', {

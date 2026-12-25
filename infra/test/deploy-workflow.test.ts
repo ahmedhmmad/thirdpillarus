@@ -18,6 +18,15 @@ describe('deploy.yml', () => {
     expect(on).toHaveProperty('workflow_dispatch');
     expect(on).not.toHaveProperty('push');
   });
+  it('checks the environment settings before anything is built', () => {
+    const s = wf.jobs.images.steps;
+    const check = s.findIndex((x: { run?: string }) => x.run === 'infra/scripts/check-deploy-vars.sh');
+    expect(check).toBe(1); // right after the checkout
+    const wanted = readFileSync(join(__dirname, '..', 'scripts', 'check-deploy-vars.sh'), 'utf8').match(/for v in ([^;]+);/)![1]!.replace(/\\/g, '').trim().split(/\s+/);
+    for (const v of wanted) expect(s[check].env[v]).toBe(`\${{ vars.${v} }}`);
+    // Every variable the workflow uses is checked.
+    for (const [, v] of text.matchAll(/\{\{ vars\.(\w+)/g)) expect(wanted).toContain(v);
+  });
   it('snapshots the prod database before migrating', () => {
     const names = wf.jobs.deploy.steps.map((s: { name?: string }) => s.name ?? '');
     const snap = names.findIndex((n: string) => /snapshot/i.test(n));
@@ -93,13 +102,21 @@ describe('renew-origin-cert.yml', () => {
     expect(ron.schedule[0].cron).toMatch(/^\S+ \S+ \* \* 1$/);
     expect(ron.workflow_dispatch.inputs.force.type).toBe('boolean');
     expect(r.permissions['id-token']).toBe('write');
-    expect(r.jobs.renew.environment).toContain("'staging'");
+    expect(r.jobs.renew.environment).toBe("${{ matrix.target == 'prod' && 'prod-cert' || 'staging' }}");
     expect(rtext).not.toMatch(/AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY/i);
     expect(rtext).toMatch(/role-to-assume: \$\{\{ vars\.AWS_DEPLOY_ROLE_ARN \}\}/);
   });
   it('shares the deploy concurrency group, so Caddy is never reloaded during a release', () => {
-    expect(r.concurrency.group).toMatch(/^deploy-\$\{\{/);
+    expect(r.jobs.renew.concurrency.group).toBe('deploy-${{ matrix.target }}');
+    expect(r.jobs.renew.concurrency['cancel-in-progress']).toBe(false);
     expect(wf.concurrency.group).toMatch(/^deploy-\$\{\{/);
+  });
+  it('renews prod on schedule only when switched on, and never in the environment that waits for approval', () => {
+    const m: string = r.jobs.renew.strategy.matrix.target;
+    expect(m).toContain("vars.PROD_CERT_RENEWAL == 'on'");
+    expect(m).toContain('["staging"]');
+    expect(r.jobs.renew.strategy['fail-fast']).toBe(false);
+    expect(rtext).not.toMatch(/environment: .*'prod'\s*\}\}/);
   });
   it('installs a pinned, checksum-verified lego and passes the Cloudflare token only to the renew step', () => {
     expect(r.env.LEGO_SHA256).toMatch(/^[0-9a-f]{64}$/);

@@ -175,7 +175,7 @@ export class EdgeStack extends Stack {
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
       // Custom app address (config guards require both together). The CloudFront domain keeps working as well.
       ...(config.appDomain && config.appCertificateArn
-        ? { domainNames: [config.appDomain], certificate: acm.Certificate.fromCertificateArn(this, 'AppCert', config.appCertificateArn) }
+        ? { domainNames: [config.appDomain, ...(config.previousAppDomain ? [config.previousAppDomain] : [])], certificate: acm.Certificate.fromCertificateArn(this, 'AppCert', config.appCertificateArn) }
         : {}),
       // HTML shell and SPA routes: never cached, so a deploy is visible immediately.
       defaultBehavior: {

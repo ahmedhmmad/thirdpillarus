@@ -2,10 +2,11 @@
 # Renews the origin certificate (Let's Encrypt, DNS-01 on Cloudflare) when it is due, stores it in SSM and reloads Caddy.
 # Runs in GitHub Actions (.github/workflows/renew-origin-cert.yml) with the environment's deploy role; an operator can
 # run it too (docs/runbooks/switch-to-domain.md, section 2).
-#   env: ENV_NAME (prod|staging), INSTANCE_ID, CF_DNS_API_TOKEN (zone DNS Edit + Zone Read)
+#   env: ENV_NAME (prod|staging), INSTANCE_ID, CF_DNS_API_TOKEN (zone DNS Edit + Zone Read), TLS_RELOAD_DOCUMENT (prod: ssm-run.sh)
 #   optional: RENEW_DAYS (default 30), FORCE (true to renew now), LEGO (lego binary, default "lego")
 # Safety: the new certificate must match its key and name the origin domain; after the reload, /api/me through CloudFront
 # must answer 401. Otherwise the previous certificate and key are put back, Caddy is reloaded again and the job fails.
+# First certificate of a new environment: when SSM holds none, it is issued and stored, and nothing is reloaded (nothing runs yet).
 set -euo pipefail
 : "${ENV_NAME:?}" "${INSTANCE_ID:?}" "${CF_DNS_API_TOKEN:?}"
 [[ "$ENV_NAME" =~ ^(prod|staging)$ ]] || { echo "invalid ENV_NAME" >&2; exit 2; }
@@ -17,7 +18,11 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 MAX_BYTES=4096 # standard SSM parameter limit
 
 get() { aws ssm get-parameter --region "$REGION" --with-decryption --name "$1" --query Parameter.Value --output text; }
-put() { aws ssm put-parameter --region "$REGION" --type SecureString --overwrite --name "$1" --value "$2" >/dev/null; }
+# $2 = file. The value is never on a command line, which other programs can read.
+put() {
+  printf '%s' "$(cat "$2")" > "$work/value"
+  aws ssm put-parameter --region "$REGION" --type SecureString --overwrite --name "$1" --value "file://$work/value" >/dev/null
+}
 
 proto="$(get /bms/origin-protocol)"
 if [ "$proto" != https ]; then echo "origin protocol is $proto: no origin certificate to renew"; exit 0; fi
@@ -28,8 +33,14 @@ app="$(get /bms/app-base-url)"
 
 work="$(umask 077 && mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-get /bms/origin-tls/cert > "$work/old-cert.pem"
-get /bms/origin-tls/key > "$work/old-key.pem"
+first=false
+if ! get /bms/origin-tls/cert > "$work/old-cert.pem" 2> "$work/err"; then
+  # Only "there is none" means a first certificate; a refused or failed read must not lead to replacing a working one.
+  grep -q ParameterNotFound "$work/err" || { cat "$work/err" >&2; echo "cannot read the current certificate" >&2; exit 1; }
+  first=true
+else
+  get /bms/origin-tls/key > "$work/old-key.pem"
+fi
 
 names() { openssl x509 -noout -ext subjectAltName -in "$1" 2>/dev/null | tr ',' '\n' | sed -n 's/.*DNS://p'; }
 days_left=-1
@@ -77,16 +88,23 @@ reached_api() {
   return 1
 }
 
-put /bms/origin-tls/cert "$(cat "$work/chain.pem")"
-put /bms/origin-tls/key "$(cat "$key")"
+if [ "$first" = true ]; then
+  # Key first: if the second write fails, there is still no certificate and the next run starts again.
+  put /bms/origin-tls/key "$key"
+  put /bms/origin-tls/cert "$work/chain.pem"
+  echo "first certificate for $domain stored; the next release uses it"
+  exit 0
+fi
+put /bms/origin-tls/cert "$work/chain.pem"
+put /bms/origin-tls/key "$key"
 if reload && reached_api; then
   echo "renewed: $(openssl x509 -noout -enddate -in "$work/chain.pem")"
   exit 0
 fi
 
 echo "CloudFront could not reach the API with the new certificate: restoring the previous one" >&2
-put /bms/origin-tls/cert "$(cat "$work/old-cert.pem")"
-put /bms/origin-tls/key "$(cat "$work/old-key.pem")"
+put /bms/origin-tls/cert "$work/old-cert.pem"
+put /bms/origin-tls/key "$work/old-key.pem"
 reload || true
 reached_api && echo "previous certificate restored" >&2 || echo "API STILL UNREACHABLE after restoring the previous certificate" >&2
 exit 1

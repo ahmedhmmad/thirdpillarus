@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ function selfSigned(dir: string, name: string, cn: string, days: number): [strin
   return [readFileSync(crt, 'utf8'), readFileSync(key, 'utf8')];
 }
 
-function sandbox(opts: { protocol?: string; oldDays: number; apiCodes?: string[] }) {
+function sandbox(opts: { protocol?: string; oldDays: number; apiCodes?: string[]; noCert?: 'missing' | 'denied' }) {
   const dir = mkdtempSync(join(tmpdir(), 'bms-renew-'));
   const bin = join(dir, 'bin');
   const params = join(dir, 'params');
@@ -37,6 +37,7 @@ function sandbox(opts: { protocol?: string; oldDays: number; apiCodes?: string[]
   set('/bms/app-base-url', 'https://app.example.org');
   set('/bms/origin-tls/cert', oldCert);
   set('/bms/origin-tls/key', oldKey);
+  if (opts.noCert) rmSync(join(params, '_bms_origin-tls_cert'));
   // New chain from "lego": a leaf for the domain plus two large filler certificates, so trimming has work to do.
   const [leaf, leafKey] = selfSigned(dir, 'leaf', DOMAIN, 90);
   const [fill1] = selfSigned(dir, 'f1', 'filler-one-' + 'x'.repeat(40), 90);
@@ -55,8 +56,8 @@ name=""; value=""; prev=""
 for a in "$@"; do [ "$prev" = --name ] && name="$a"; [ "$prev" = --value ] && value="$a"; prev="$a"; done
 f="$PARAMS/$(echo "$name" | tr / _)"
 case "$1 $2" in
-  "ssm get-parameter") cat "$f" ;;
-  "ssm put-parameter") printf '%s' "$value" > "$f" ;;
+  "ssm get-parameter") [ -f "$f" ] || { echo "An error occurred ($NO_CERT)" >&2; exit 254; }; cat "$f" ;;
+  "ssm put-parameter") case "$value" in file://*) value="$(cat "\${value#file://}")" ;; esac; printf '%s' "$value" > "$f" ;;
   "sts get-caller-identity") echo 123456789012 ;;
 esac`);
   stub('lego', `
@@ -86,6 +87,7 @@ printf '%s' "\${c:-401}"`);
         PARAMS: posix(params),
         FIXTURES: posix(dir),
         DOMAIN,
+        NO_CERT: opts.noCert === 'denied' ? 'AccessDeniedException' : 'ParameterNotFound',
         ENV_NAME: 'staging',
         INSTANCE_ID: 'i-0123456789abcdef0',
         CF_DNS_API_TOKEN: 'token',
@@ -122,6 +124,23 @@ describe.skipIf(!ready)('renew-origin-cert.sh', () => {
     expect(s.param('/bms/origin-tls/key').trim()).toBe(s.leafKey.trim());
     expect(s.log()).toMatch(/ssm-run i-0123456789abcdef0 tls-reload REGISTRY=123456789012\.dkr\.ecr\.us-east-1\.amazonaws\.com\/bms\/staging/);
     expect(s.log()).toContain('https://app.example.org/api/me');
+    expect(s.log()).not.toContain('PRIVATE KEY'); // never on a command line
+  });
+  it('a new environment: issues and stores the first certificate, and reloads nothing', () => {
+    const s = sandbox({ oldDays: 1, noCert: 'missing' });
+    const r = s.run({ ENV_NAME: 'prod' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('first certificate');
+    expect(s.param('/bms/origin-tls/cert').startsWith(s.leaf.trim())).toBe(true);
+    expect(s.param('/bms/origin-tls/key').trim()).toBe(s.leafKey.trim());
+    expect(s.log()).not.toMatch(/ssm-run|curl/);
+  });
+  it('a certificate it may not read is not replaced', () => {
+    const s = sandbox({ oldDays: 1, noCert: 'denied' });
+    const r = s.run();
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('cannot read the current certificate');
+    expect(s.log()).not.toMatch(/^lego|put-parameter/m);
   });
   it('FORCE renews even when not due', () => {
     const s = sandbox({ oldDays: 80 });

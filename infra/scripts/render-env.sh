@@ -37,6 +37,9 @@ case "$ORIGIN_PROTOCOL" in
          SITE="https://${ORIGIN_DOMAIN}" ;;
   *) echo "/bms/origin-protocol must be http or https (got: $ORIGIN_PROTOCOL)" >&2; exit 2 ;;
 esac
+if [ "${ENV_NAME:-}" = prod ] && [ "$ORIGIN_PROTOCOL" != https ]; then
+  echo "/bms/origin-protocol must be https in production: the operator corrects it in Parameter Store" >&2; exit 2
+fi
 [ -z "$ORIGIN_DOMAIN" ] || hostname_ok /bms/origin-domain "$ORIGIN_DOMAIN"
 COOKIE_DOMAIN="$(opt /bms/cookie-domain)"
 [ -z "$COOKIE_DOMAIN" ] || hostname_ok /bms/cookie-domain "$COOKIE_DOMAIN"
@@ -78,10 +81,17 @@ case "$TWILIO_MODE" in ''|fake|live) ;; *) echo "/bms/twilio-mode must be live o
 # Staging: comma-separated E.164 numbers, the only ones any message may go to (the worker refuses to start on a malformed entry).
 ALLOWED_RECIPIENTS="$(opt /bms/messaging-allowed-recipients)"
 [[ -z "$ALLOWED_RECIPIENTS" || "$ALLOWED_RECIPIENTS" =~ ^[+0-9,\ ]+$ ]] || { echo "/bms/messaging-allowed-recipients must be E.164 numbers separated by commas" >&2; exit 2; }
+# Production going live to every family: "yes", on top of twilio-mode=live (the worker refuses live without this or the list above).
+ALL_RECIPIENTS="$(opt /bms/messaging-all-recipients)"
+case "$ALL_RECIPIENTS" in
+  '') ;;
+  yes) [ "${ENV_NAME:-}" = prod ] || { echo "/bms/messaging-all-recipients is for production only (ENV_NAME=prod): the operator deletes it here" >&2; exit 2; } ;;
+  *) echo "/bms/messaging-all-recipients must be yes, or not exist" >&2; exit 2 ;;
+esac
 # Open Exchange Rates app id (SecureString) for the worker's daily rates feed. Optional: without it the feed logs rates_feed.off and proposes nothing.
 OXR_APP_ID="$(opt /bms/oxr-app-id)"
 [[ -z "$OXR_APP_ID" || "$OXR_APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "/bms/oxr-app-id must be letters and digits only" >&2; exit 2; }
-for v in OXR_APP_ID TWILIO_MODE ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
+for v in OXR_APP_ID TWILIO_MODE ALL_RECIPIENTS ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -116,6 +126,7 @@ fi
   echo "SES_FROM=$SES_FROM"
   [ -z "$TWILIO_MODE" ] || echo "TWILIO_MODE=$TWILIO_MODE"
   [ -z "$ALLOWED_RECIPIENTS" ] || echo "MESSAGING_ALLOWED_RECIPIENTS=$ALLOWED_RECIPIENTS"
+  [ -z "$ALL_RECIPIENTS" ] || echo "MESSAGING_ALL_RECIPIENTS=$ALL_RECIPIENTS"
   [ -z "$OXR_APP_ID" ] || echo "OXR_APP_ID=$OXR_APP_ID"
   echo "AUDIT_BUCKET=$AUDIT_BUCKET"
   echo "FILES_BUCKET=$FILES_BUCKET"

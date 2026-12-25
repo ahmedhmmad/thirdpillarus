@@ -2,7 +2,7 @@
  * Phase 3c staging smoke (written for the operator; NOT run in CI, never run by the overnight work, and not run against
  * staging by whoever wrote it: 3c is not deployed yet).
  *
- *   APP_ENV=staging SMOKE_API_URL=https://app.thirdpillar.us SMOKE_COUNTRY_ID=<gz uuid> SMOKE_PROGRAM_ID=<one-off program uuid> \
+ *   APP_ENV=staging SMOKE_API_URL=https://staging.thirdpillar.us SMOKE_COUNTRY_ID=<gz uuid> SMOKE_PROGRAM_ID=<one-off program uuid> \
  *   SMOKE_HOUSEHOLD_ID=<a test family tagged smoke-3c> SMOKE_SESSION=<bms_session cookie> SMOKE_CSRF=<bms_csrf cookie> \
  *   SMOKE_ID_TOKEN=<Cognito ID token from the FieldClient app client> SMOKE_FIELD_PUBLIC_KEY=<base64 public key> \
  *   npx tsx scripts/staging-smoke-3c.ts
@@ -14,7 +14,7 @@
  *    FieldClient app client (sign in through its hosted UI and copy the id_token from the callback);
  *  - one test family (household) of that country, created by hand and named smoke-3c. It gets one handover.
  *
- * The script refuses unless APP_ENV=staging and the host is app.thirdpillar.us. It makes a location and a distribution tagged
+ * The script refuses unless APP_ENV=staging and the host is staging.thirdpillar.us. It makes a location and a distribution tagged
  * `smoke-3c`, lists the family, registers a test device, downloads the package, checks its Ed25519 signature and every chunk's
  * SHA-256, sends one sync batch with one test handover, sends it again (it must answer `replay`) and prints the ids. It
  * removes nothing: staging has no delete for these rows. Cancel the distribution and deactivate the location from the
@@ -25,7 +25,7 @@ import { PackageChunkSchema, PackageManifestSchema, SyncResultSchema, type Packa
 import { verifyManifest } from '../apps/api/src/modules/field/signing';
 
 const TAG = 'smoke-3c';
-const STAGING_HOST = 'app.thirdpillar.us';
+const STAGING_HOST = 'staging.thirdpillar.us';
 
 function need(name: string): string {
   const v = process.env[name];

@@ -69,9 +69,15 @@ case "$cmd" in
     ./scripts/render-env.sh
     prev="$(cat current-tag 2>/dev/null || true)"
     if [ "$prev" = "$TAG" ]; then
-      # Image tags are immutable, so redeploying the running tag changes nothing; and a failed attempt would have no
-      # distinct tag to roll back to. Refuse rather than risk the last good state.
-      if health >/dev/null 2>&1; then echo "$TAG is already running and healthy; nothing to do"; exit 0; fi
+      # Image tags are immutable, so the code stays the same. The settings from Parameter Store may have changed: compose
+      # recreates only the containers whose env file differs, so taking a setting away (live messages) really takes effect.
+      if health >/dev/null 2>&1; then
+        docker compose up -d --remove-orphans
+        wait_healthy || { echo "$TAG is not healthy with the current settings. The operator corrects them in Parameter Store and restarts the containers on the host." >&2; exit 1; }
+        echo "$TAG was already running and healthy; the current settings are applied"
+        exit 0
+      fi
+      # A failed attempt would have no distinct tag to roll back to: refuse rather than risk the last good state.
       echo "$TAG is the recorded current tag but is NOT healthy. Refusing a same-tag redeploy: deploy a new tag, or investigate on the host." >&2
       exit 1
     fi

@@ -1,7 +1,9 @@
 name: Deploy
 # Run by hand only. Staging: any branch. Prod: main only, and GitHub waits for the owner's approval (required
 # reviewers on the `prod` environment) before any prod job runs. Prod takes a database snapshot before migrating.
-# First-deploy-only steps (seed params, db-bootstrap) are NOT here: see docs/runbooks/first-deploy.md.
+# First-deploy-only steps (seed params, db-bootstrap) are NOT here: see docs/runbooks/first-deploy.md and, for prod,
+# docs/runbooks/production-launch.md. The first deploy uses this workflow unchanged: the database exists by then (CDK creates it).
+# The `prod` environment must also allow the branch `main` only: the check in `plan` is part of this file, which a branch can edit.
 on:
   workflow_dispatch:
     inputs:
@@ -47,12 +49,26 @@ jobs:
   images:
     needs: plan
     runs-on: ubuntu-latest
-    # Environment-scoped repo variables: AWS_DEPLOY_ROLE_ARN, INSTANCE_ID, WEB_BUCKET, DISTRIBUTION_ID, VITE_COGNITO_*.
+    # Environment-scoped variables: the list is in infra/scripts/check-deploy-vars.sh.
     environment: ${{ needs.plan.outputs.env }}
     outputs:
       registry: ${{ steps.login.outputs.registry }}
     steps:
       - uses: actions/checkout@v4
+      # Before anything is built: a missing variable would otherwise fail half way, or build a web app nobody can sign in to.
+      - name: Check this environment's settings
+        env:
+          ENV_NAME: ${{ needs.plan.outputs.env }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          DB_INSTANCE_ID: ${{ vars.DB_INSTANCE_ID }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          DISTRIBUTION_ID: ${{ vars.DISTRIBUTION_ID }}
+          VITE_COGNITO_USER_POOL_ID: ${{ vars.VITE_COGNITO_USER_POOL_ID }}
+          VITE_COGNITO_CLIENT_ID: ${{ vars.VITE_COGNITO_CLIENT_ID }}
+          VITE_COGNITO_DOMAIN: ${{ vars.VITE_COGNITO_DOMAIN }}
+          VITE_COGNITO_REGION: ${{ vars.VITE_COGNITO_REGION }}
+        run: infra/scripts/check-deploy-vars.sh
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}

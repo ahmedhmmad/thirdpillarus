@@ -17,7 +17,9 @@ export function vaultLock(config: BmsConfig): backup.LockConfiguration {
     : { minRetention: Duration.days(7), maxRetention: Duration.days(365), changeableFor: Duration.days(3) };
 }
 const recoveryPointRetention = (config: BmsConfig) => Duration.days(config.envName === 'staging' ? 1 : 35);
-const removal = (config: BmsConfig) => (config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN);
+// Prod: kept, except when the first creation fails (a retry would stop on the vault's fixed name).
+const removal = (config: BmsConfig) =>
+  (config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE);
 
 /** us-west-2 destination vault for the weekly copy. */
 export class BackupDrStack extends Stack {

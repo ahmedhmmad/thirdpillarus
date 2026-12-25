@@ -8,7 +8,7 @@ const script = join(__dirname, '..', 'scripts', 'deploy.sh');
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
 
-function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?: boolean; images?: string }) {
+function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?: boolean; images?: string; unhealthyAfterUp?: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), 'bms-deploy-'));
   const bms = join(dir, 'bms');
   const bin = join(dir, 'bin');
@@ -30,7 +30,9 @@ function sandbox(opts: { healthyTag: string; currentTag?: string; migrateFails?:
 echo "docker TAG=\${TAG:-} $*" >> "$CALLS"
 if [ "$1" = login ]; then cat >/dev/null; fi
 if [ "$1" = images ]; then printf '%b' "\${IMAGES:-}"; exit 0; fi
-if [ "$1" = compose ] && [ "$2" = exec ]; then [ "\${TAG:-}" = "$HEALTHY_TAG" ]; exit $?; fi
+if [ "$1" = compose ] && [ "$2" = exec ]; then
+  if [ "$BREAKS" = 1 ] && grep -q 'compose up' "$CALLS"; then exit 1; fi
+  [ "\${TAG:-}" = "$HEALTHY_TAG" ]; exit $?; fi
 if [ "$1" = run ]; then
   prev=""; for a in "$@"; do [ "$prev" = --env-file ] && sed 's/^/ENVFILE /' "$a" >> "$CALLS"; prev="$a"; done
   [ "$MIGRATE_FAILS" = 1 ] && exit 1
@@ -51,6 +53,7 @@ exit 0`);
         MIGRATE_FAILS: opts.migrateFails ? '1' : '0',
         HEALTH_TRIES: '2',
         IMAGES: opts.images ?? '',
+        BREAKS: opts.unhealthyAfterUp ? '1' : '0',
       },
     });
   return { run, log: () => readFileSync(log, 'utf8'), current: () => (existsSync(join(bms, 'current-tag')) ? readFileSync(join(bms, 'current-tag'), 'utf8').trim() : null) };
@@ -103,10 +106,22 @@ describe.skipIf(!hasBash)('deploy.sh', () => {
     expect(s.log()).not.toMatch(/compose (up|pull|down|stop)/);
     expect(s.current()).toBe('v1');
   });
-  it('same-tag redeploy: healthy is a no-op success; unhealthy is refused without touching containers', () => {
+  it('same-tag redeploy: healthy applies changed settings at the same tag (deleting a live-messaging switch must take effect)', () => {
     const ok = sandbox({ healthyTag: 'v1', currentTag: 'v1' });
-    expect(ok.run('release', 'v1').status).toBe(0);
-    expect(ok.log()).not.toMatch(/compose up/);
+    const r = ok.run('release', 'v1');
+    expect(r.status, r.stderr).toBe(0);
+    // Compose recreates only the containers whose rendered settings changed; no new image and no forced restart.
+    expect(ok.log().split('\n').filter((l) => l.includes('compose up'))).toEqual(['docker TAG=v1 compose up -d --remove-orphans']);
+    expect(ok.log()).not.toMatch(/compose pull| rmi /);
+    expect(ok.current()).toBe('v1');
+  });
+  it('same-tag redeploy: settings that break the release fail the job and say what to do', () => {
+    const s = sandbox({ healthyTag: 'v1', currentTag: 'v1', unhealthyAfterUp: true });
+    const r = s.run('release', 'v1');
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/settings.*Parameter Store/);
+  });
+  it('same-tag redeploy of an unhealthy release is refused without touching containers', () => {
     const bad = sandbox({ healthyTag: 'other', currentTag: 'v1' });
     const r = bad.run('release', 'v1');
     expect(r.status).toBe(1);

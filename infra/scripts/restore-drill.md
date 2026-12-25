@@ -27,7 +27,7 @@ New host (preferred; tests provisioning): deploy the compute stack with a new co
 - Passwords for `bms_*` roles are inside the restored data, so they still match SSM.
 - Re-render env and recreate containers on the host (SSM Session Manager shell):
   ```sh
-  cd /opt/bms && ./scripts/render-env.sh && source <(echo "export REGISTRY=<registry>/bms/staging ENV_NAME=staging TAG=$(cat current-tag)")
+  cd /opt/bms && export ENV_NAME=staging && ./scripts/render-env.sh && source <(echo "export REGISTRY=<registry>/bms/staging ENV_NAME=staging TAG=$(cat current-tag)")
   LOG_GROUP=/bms/staging/containers docker compose up -d --force-recreate
   ```
 - New host only: point the origin domain A record at the new Elastic IP, and make sure the origin TLS cert/key are in SSM (`render-env.sh` writes them).
