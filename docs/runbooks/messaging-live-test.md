@@ -50,6 +50,14 @@ After any stop: record what happened, review `awaiting_investigation` rows by ha
 
 Remove the test persons and their consent data per the retention process, set the kill switch back on, record the result (date, recipients, outcome, any finding) and give it to the user. Production activation is a separate, explicit decision.
 
+## Opening production to every family (a separate decision, after a clean test)
+
+Besides the settings above, the worker sends live messages only to allowed test numbers, or to everyone when the parameter
+`/bms/messaging-all-recipients` is exactly `yes`. `render-env.sh` accepts it in production only. Without either, live mode does not start.
+To open: owner's written decision, create the parameter, release.
+**To close: press the global pause in the app first; it works at once.** Then delete the parameter and release: the same commit is enough, `deploy.sh`
+applies the changed settings to the running containers. Until that release has ended green, only the pause holds messages back.
+
 ## Turnstile keys (the public application form)
 
 The public form checks every submit with Cloudflare Turnstile and **fails closed**: outside `NODE_ENV=test|development` the live check always runs (`TURNSTILE_MODE` is ignored), and if no secret is active the form answers "Applications cannot be sent right now" and accepts nothing. The site key goes in Admin settings, Messaging (`messaging_config.turnstile_site_key`); the secret is saved there too (SSM `/bms/turnstile/secret`, by version).

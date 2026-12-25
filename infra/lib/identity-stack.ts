@@ -7,7 +7,7 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as ses from 'aws-cdk-lib/aws-ses';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
-import { SSM_PREFIX, resolveEmailFrom, type BmsConfig } from './config';
+import { FIELD_APP_ID, SSM_PREFIX, resolveEmailFrom, type BmsConfig } from './config';
 import { addOptionalWaf } from './waf';
 
 export interface IdentityStackProps extends StackProps {
@@ -28,6 +28,9 @@ export class IdentityStack extends Stack {
     super(scope, id, props);
     const { config } = props;
     const appDomain = config.appDomain ?? props.cloudFrontDomain;
+    // Both addresses can sign in while the app moves from one to the other.
+    const loginUrls = [appDomain, ...(config.previousAppDomain ? [config.previousAppDomain] : [])].map((d) => `https://${d}/login`);
+    const fieldRedirect = `${FIELD_APP_ID[config.envName]}://auth`;
 
     // Verified sending domain with Easy DKIM: publish the three DKIM CNAMEs from the console/outputs.
     const fromEmail = resolveEmailFrom(config);
@@ -112,8 +115,8 @@ export class IdentityStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE, cognito.OAuthScope.COGNITO_ADMIN],
-        callbackUrls: [`https://${appDomain}/login`],
-        logoutUrls: [`https://${appDomain}/login`],
+        callbackUrls: loginUrls,
+        logoutUrls: loginUrls,
       },
       preventUserExistenceErrors: true,
       accessTokenValidity: Duration.minutes(60),
@@ -129,8 +132,8 @@ export class IdentityStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: ['us.thirdpillar.field://auth'],
-        logoutUrls: ['us.thirdpillar.field://auth'],
+        callbackUrls: [fieldRedirect],
+        logoutUrls: [fieldRedirect],
       },
       preventUserExistenceErrors: true,
       accessTokenValidity: Duration.minutes(60),

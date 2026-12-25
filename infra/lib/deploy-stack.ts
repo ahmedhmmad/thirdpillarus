@@ -1,5 +1,6 @@
 import { CfnOutput, Duration, Stack, StackProps } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
 import type { BmsConfig } from './config';
 import type { ComputeStack } from './compute-stack';
@@ -77,7 +78,7 @@ export class DeployStack extends Stack {
         StringLike: { 'kms:EncryptionContext:aws:s3:arn': [edge.webBucket.bucketArn, `${edge.webBucket.bucketArn}/*`] },
       },
     }));
-    // Origin certificate renewal (.github/workflows/renew-origin-cert.yml): reads the origin settings and the current
+    // Origin certificate renewal (.github/workflows/renew-origin-cert.yml), used by staging: reads the origin settings and the current
     // certificate, writes the new one. SecureStrings use the AWS-managed aws/ssm key, usable through SSM by this role.
     const param = (n: string) => `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter/bms/${n}`;
     const tlsParams = [param('origin-tls/cert'), param('origin-tls/key')];
@@ -96,6 +97,8 @@ export class DeployStack extends Stack {
     p(new iam.PolicyStatement({ actions: ['rds:CreateDBSnapshot'], resources: [data.db.instanceArn, snapshots] }));
     p(new iam.PolicyStatement({ actions: ['rds:DescribeDBSnapshots', 'rds:AddTagsToResource'], resources: [snapshots] }));
 
+    if (config.envName === 'prod') this.addCertRenewal(provider, repo, instanceArn);
+
     new CfnOutput(this, 'DbInstanceId', { value: data.db.instanceIdentifier });
     new CfnOutput(this, 'ApiRepoUri', { value: compute.apiRepo.repositoryUri });
     new CfnOutput(this, 'WorkerRepoUri', { value: compute.workerRepo.repositoryUri });
@@ -103,5 +106,54 @@ export class DeployStack extends Stack {
     new CfnOutput(this, 'WebBucket', { value: edge.webBucket.bucketName });
     new CfnOutput(this, 'DistributionId', { value: edge.distribution.distributionId });
     new CfnOutput(this, 'DeployRoleArn', { value: this.role.roleArn });
+  }
+
+  /**
+   * Prod only. The `prod` GitHub environment waits for the owner's approval, so a weekly renewal could never run there. The renewal
+   * uses its own environment (`prod-cert`, no approval) and this role, which can only read and write the origin certificate and run
+   * one fixed command on the host: no shell command of its own, no images, no web files, no database.
+   */
+  private addCertRenewal(provider: iam.IOpenIdConnectProvider, repo: string, instanceArn: string): void {
+    const document = new ssm.CfnDocument(this, 'TlsReload', {
+      name: 'bms-prod-tls-reload',
+      documentType: 'Command',
+      updateMethod: 'NewVersion',
+      content: {
+        schemaVersion: '2.2',
+        description: 'Reload the origin proxy with the certificate stored in SSM',
+        mainSteps: [{
+          action: 'aws:runShellScript',
+          name: 'reload',
+          inputs: {
+            timeoutSeconds: '300',
+            runCommand: [
+              'cd /opt/bms',
+              `REGISTRY='${this.account}.dkr.ecr.${this.region}.amazonaws.com/bms/prod' ENV_NAME=prod TAG=tls-reload ./scripts/deploy.sh tls-reload`,
+            ],
+          },
+        }],
+      },
+    });
+    const role = new iam.Role(this, 'CertRole', {
+      roleName: 'bms-prod-github-cert',
+      maxSessionDuration: Duration.hours(1),
+      assumedBy: new iam.OpenIdConnectPrincipal(provider, {
+        StringEquals: {
+          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+          'token.actions.githubusercontent.com:sub': `repo:${repo}:environment:prod-cert`,
+        },
+      }),
+    });
+    const param = (n: string) => `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter/bms/${n}`;
+    const tls = [param('origin-tls/cert'), param('origin-tls/key')];
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['ssm:GetParameter'], resources: [...tls, param('origin-protocol'), param('origin-domain'), param('app-base-url')] }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['ssm:PutParameter'], resources: tls }));
+    role.addToPolicy(new iam.PolicyStatement({
+      actions: ['ssm:SendCommand'],
+      resources: [instanceArn, `arn:${this.partition}:ssm:${this.region}:${this.account}:document/${document.ref}`],
+    }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['ssm:GetCommandInvocation'], resources: ['*'] })); // no resource-level support
+    new CfnOutput(this, 'CertRoleArn', { value: role.roleArn });
+    new CfnOutput(this, 'TlsReloadDocument', { value: document.ref });
   }
 }

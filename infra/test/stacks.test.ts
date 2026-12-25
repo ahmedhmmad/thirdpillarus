@@ -653,8 +653,10 @@ describe('SES identity before Cognito (sesCognito=false)', () => {
       EmailConfiguration: Match.objectLike({ EmailSendingAccount: 'DEVELOPER' }),
     });
   });
-  it('prod refuses sesCognito=false', () => {
-    expect(() => buildApp({ ...base, envName: 'prod', originProtocol: 'https', originDomain: 'o.example.org', sesCognito: false })).toThrow(/sesCognito/);
+  it('prod may also create the identity first: its DKIM records cannot exist before the first deploy', () => {
+    const tpl = Template.fromStack(buildApp({ ...base, envName: 'prod', originProtocol: 'https', originDomain: 'o.example.org', sesCognito: false }).identity);
+    tpl.resourceCountIs('AWS::SES::EmailIdentity', 1);
+    tpl.hasResourceProperties('AWS::Cognito::UserPool', { EmailConfiguration: { EmailSendingAccount: 'COGNITO_DEFAULT' } });
   });
 });
 
@@ -794,6 +796,18 @@ describe('fix round (brief 2)', () => {
     expect(JSON.stringify(idn[0].Resource)).not.toContain('DataKey');
   });
 
+  it('host role can read the nightly audit files back, and never delete or unlock one', () => {
+    const audit = hostStatements(t.compute).filter((s) => JSON.stringify(s.Resource).includes('AuditBucket'));
+    const by = (action: string) => audit.filter((s) => [s.Action].flat().includes(action));
+    // the export job reads yesterday's file to chain its hash and to know where it stopped
+    expect(by('s3:GetObject')).toHaveLength(1);
+    expect(JSON.stringify(by('s3:GetObject')[0].Resource)).toContain('/audit/*');
+    // without this, S3 answers 403 instead of 404 for a day that has no file yet; a condition on the prefix would not match a GetObject
+    expect(by('s3:ListBucket')).toHaveLength(1);
+    expect(by('s3:ListBucket')[0].Condition).toBeUndefined();
+    expect(audit.flatMap((s) => [s.Action].flat()).sort()).toEqual(['s3:GetObject', 's3:ListBucket', 's3:PutObject']);
+  });
+
   it('CloudFront OAC statement is limited to distributions in this account', () => {
     const key = Object.values(t.data.findResources('AWS::KMS::Key', { Properties: { Description: Match.stringLikeRegexp('data at rest') } }))[0] as any;
     const st = (key.Properties.KeyPolicy.Statement as any[]).find((s) => s.Sid === 'CloudFrontOacRead');
@@ -829,8 +843,8 @@ describe('fix round (brief 2)', () => {
     }
     for (const r of Object.values(c.findResources('AWS::Logs::LogGroup')) as any[]) expect(r.DeletionPolicy).toBe('Delete');
     expect(web(t.edge).DeletionPolicy).toBe('Retain');
-    for (const r of Object.values(t.compute.findResources('AWS::ECR::Repository')) as any[]) expect(r.DeletionPolicy).toBe('Retain');
-    for (const r of Object.values(t.compute.findResources('AWS::Logs::LogGroup')) as any[]) expect(r.DeletionPolicy).toBe('Retain');
+    for (const r of Object.values(t.compute.findResources('AWS::ECR::Repository')) as any[]) expect(r.DeletionPolicy).toBe('RetainExceptOnCreate');
+    for (const r of Object.values(t.compute.findResources('AWS::Logs::LogGroup')) as any[]) expect(r.DeletionPolicy).toBe('RetainExceptOnCreate');
   });
 
   it('staging: 1-day RDS backups, 30-day trail logs, re-stop Lambda logs kept 1 month', () => {

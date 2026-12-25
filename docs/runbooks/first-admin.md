@@ -27,7 +27,8 @@ f="$(umask 077 && mktemp)"
 printf '%s' "$TMP_PW" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.stringify(
   {UserPoolId:process.env.COGNITO_USER_POOL_ID,Username:process.argv[1],Password:d,Permanent:false})))' "$EMAIL" > "$f"
 unset TMP_PW
-aws cognito-idp admin-set-user-password --cli-input-json "file://$f"
+native="$f"; if command -v cygpath >/dev/null 2>&1; then native="$(cygpath -m "$f")"; fi   # Git Bash: aws is a Windows program
+aws cognito-idp admin-set-user-password --cli-input-json "file://$native"
 rm -f "$f"
 ```
 

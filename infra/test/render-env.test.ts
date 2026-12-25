@@ -9,7 +9,7 @@ const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
 
 /** Runs render-env.sh against a fake `aws` that serves the given SSM params (missing ones fail like ParameterNotFound). */
-function render(params: Record<string, string>, denied = '') {
+function render(params: Record<string, string>, denied = '', envName = '') {
   const dir = mkdtempSync(join(tmpdir(), 'bms-render-'));
   const out = join(dir, 'bms');
   const bin = join(dir, 'bin');
@@ -27,7 +27,7 @@ awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$
   chmodSync(join(bin, 'python3'), 0o755);
   const r = spawnSync('bash', [posix(script)], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied },
+    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied, ENV_NAME: envName },
   });
   const read = (f: string) => (existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : undefined);
   return { r, read };
@@ -86,6 +86,33 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('worker.env')).toContain(`DATABASE_URL=postgres://bms_worker:encoded${tls}`);
     expect(read('worker.env')).toContain(`BOSS_DATABASE_URL=postgres://bms_boss:encoded${tls}`);
     for (const f of ['api.env', 'worker.env']) expect(read(f)).not.toMatch(/sslmode=(require|no-verify|disable|prefer)/);
+  });
+
+  it('production refuses the HTTP origin mode', () => {
+    const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' }, '', 'prod');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('must be https in production');
+    expect(read('api.env')).toBeUndefined();
+  });
+
+  it('a new production sends nothing: no sender mode and no permission to message everyone', () => {
+    const tls = { '/bms/origin-domain': 'origin.example.org', '/bms/origin-tls/cert': 'C', '/bms/origin-tls/key': 'K' };
+    const { r, read } = render({ ...base, ...tls }, '', 'prod');
+    expect(r.status, r.stderr).toBe(0);
+    expect(read('worker.env')).not.toMatch(/TWILIO_MODE|MESSAGING_/);
+    const live = render({ ...base, ...tls, '/bms/twilio-mode': 'live', '/bms/messaging-all-recipients': 'yes' }, '', 'prod');
+    expect(live.read('worker.env')).toContain('MESSAGING_ALL_RECIPIENTS=yes\n');
+    expect(live.read('api.env')).not.toContain('MESSAGING_ALL_RECIPIENTS');
+  });
+
+  it('messaging everyone is refused outside production, and only the word yes is understood', () => {
+    for (const env of ['staging', '']) {
+      const { r, read } = render({ ...field, '/bms/messaging-all-recipients': 'yes' }, '', env);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('for production only');
+      expect(read('worker.env')).toBeUndefined();
+    }
+    expect(render({ ...field, '/bms/messaging-all-recipients': 'true' }, '', 'staging').r.status).toBe(2);
   });
 
   it('MESSAGING_KEY_ALIAS goes to the API and the worker, and only when the parameter exists', () => {

@@ -81,13 +81,15 @@ export class DataStack extends Stack {
       });
     // Browsers PUT straight to presigned URLs, so the bucket answers CORS for the web app's origin: the custom app domain
     // when configured, otherwise any CloudFront domain (the distribution lives in a later stack, so its name is not known here).
-    const webOrigin = config.appDomain ? `https://${config.appDomain}` : 'https://*.cloudfront.net';
+    const webOrigins = config.appDomain
+      ? [config.appDomain, ...(config.previousAppDomain ? [config.previousAppDomain] : [])].map((d) => `https://${d}`)
+      : ['https://*.cloudfront.net'];
     this.filesBucket = bucket('FilesBucket', {
       versioned: true,
       // PDF exports live under exports/ only for the download window: the object goes after 7 days, and the noncurrent
       // versions that versioning keeps behind it (a retried job rewrites the same key) after 1 day.
       lifecycleRules: [{ id: 'exports-expiry', prefix: 'exports/', expiration: Duration.days(7), noncurrentVersionExpiration: Duration.days(1) }],
-      cors: [{ allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET], allowedOrigins: [webOrigin], allowedHeaders: ['content-type', 'content-length'], exposedHeaders: ['ETag'], maxAge: 300 }],
+      cors: [{ allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET], allowedOrigins: webOrigins, allowedHeaders: ['content-type', 'content-length'], exposedHeaders: ['ETag'], maxAge: 300 }],
     });
     // Not secret: the API reads it into FILES_BUCKET (infra/scripts/render-env.sh) to presign document uploads and downloads.
     new ssm.StringParameter(this, 'FilesBucketParam', { parameterName: `${SSM_PREFIX}/files-bucket`, stringValue: this.filesBucket.bucketName });
@@ -118,11 +120,24 @@ export class DataStack extends Stack {
         resources: [`arn:${this.partition}:events:${this.region}:${this.account}:rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*`],
       }));
       role.addToPolicy(new iam.PolicyStatement({ actions: ['kms:GenerateDataKey', 'kms:Decrypt'], resources: [this.dataKey.keyArn] }));
-      new guardduty.CfnMalwareProtectionPlan(this, 'FilesMalwareProtection', {
+      // GuardDuty turns on the bucket's EventBridge notifications and writes one test object (GuardDuty user guide, IAM role policy).
+      role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:PutBucketNotification', 's3:GetBucketNotification'], resources: [this.filesBucket.bucketArn] }));
+      role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [this.filesBucket.arnForObjects('malware-protection-resource-validation-object')] }));
+      const plan = new guardduty.CfnMalwareProtectionPlan(this, 'FilesMalwareProtection', {
         role: role.roleArn,
         protectedResource: { s3Bucket: { bucketName: this.filesBucket.bucketName } },
         actions: { tagging: { status: 'ENABLED' } },
       });
+      plan.node.addDependency(role); // with its policy: GuardDuty checks the permissions while it creates the plan
+      // The scan only tags a file. This is what stops an infected one from being opened, by anybody.
+      this.filesBucket.addToResourcePolicy(new iam.PolicyStatement({
+        sid: 'DenyInfectedFiles',
+        effect: iam.Effect.DENY,
+        principals: [new iam.AnyPrincipal()],
+        actions: ['s3:GetObject', 's3:GetObjectVersion'],
+        resources: [this.filesBucket.arnForObjects('*')],
+        conditions: { StringEquals: { 's3:ExistingObjectTag/GuardDutyMalwareScanStatus': 'THREATS_FOUND' } },
+      }));
     }
   }
 }

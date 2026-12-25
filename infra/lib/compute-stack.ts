@@ -60,8 +60,9 @@ export class ComputeStack extends Stack {
     super(scope, id, props);
     const { network, data } = props;
     const staging = props.config.envName === 'staging';
-    // Staging is deletable; prod keeps logs and images.
-    const removal = staging ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN;
+    // Staging is deletable; prod keeps logs and images. "On update or delete": when the very first creation fails, CloudFormation
+    // removes them, so the retry does not stop on names that already exist.
+    const removal = staging ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE;
 
     this.containerLogGroup = new logs.LogGroup(this, 'ContainerLogs', {
       logGroupName: `/bms/${props.config.envName}/containers`,
@@ -109,8 +110,12 @@ export class ComputeStack extends Stack {
       resources: [data.filesBucket.arnForObjects('*')],
     }));
     role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [data.filesBucket.bucketArn] }));
-    // Audit bucket: write-only from the host (Object Lock COMPLIANCE makes objects immutable anyway).
+    // Audit bucket: the host writes a night's file once (Object Lock COMPLIANCE makes objects immutable) and reads earlier files, because
+    // each file carries the hash of the one before it. ListBucket also turns S3's 403 for a file that does not exist into a 404.
+    // No delete and no retention rights. The files hold nothing the worker cannot already read in audit_log.
     role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:PutObject'], resources: [data.auditBucket.arnForObjects('*')] }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:GetObject'], resources: [data.auditBucket.arnForObjects('audit/*')] }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [data.auditBucket.bucketArn] }));
     // Data key: only through S3, and only for the files and audit buckets (bucket keys: the context is the bucket ARN).
     // The same key protects the RDS secret, CloudTrail, EBS and backups; none of those are reachable this way.
     // Nothing else is needed from it: SSM SecureStrings use the aws/ssm key, and EBS attachment is done by EC2 at launch.
@@ -188,12 +193,15 @@ export class ComputeStack extends Stack {
       vpc: network.vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
       instanceType: ec2.InstanceType.of(ec2.InstanceClass.T4G, ec2.InstanceSize.SMALL),
-      machineImage: ec2.MachineImage.latestAmazonLinux2023({
-        cpuType: ec2.AmazonLinuxCpuType.ARM_64,
-        // Pinned in cdk.context.json: a new AMI release would otherwise replace the host (new instance ID) on any
-        // infra deploy. To update the OS image deliberately: `cdk context --reset <key>`, then deploy.
-        cachedInContext: true,
-      }),
+      machineImage: props.config.hostAmiId
+        // Prod: stated in the operator's settings file. To update the OS image deliberately, change it there and deploy.
+        ? ec2.MachineImage.genericLinux({ [this.region]: props.config.hostAmiId })
+        : ec2.MachineImage.latestAmazonLinux2023({
+          cpuType: ec2.AmazonLinuxCpuType.ARM_64,
+          // Pinned in cdk.context.json: a new AMI release would otherwise replace the host (new instance ID) on any
+          // infra deploy. To update the OS image deliberately: `cdk context --reset <key>`, then deploy.
+          cachedInContext: true,
+        }),
       securityGroup: network.hostSg,
       role,
       // No key pair and port 22 closed: access is SSM Session Manager only.

@@ -13,11 +13,13 @@ import { Construct } from 'constructs';
 import { MONTHLY_BUDGET_USD, type BmsConfig } from './config';
 import type { ComputeStack } from './compute-stack';
 import type { DataStack } from './data-stack';
+import type { EdgeStack } from './edge-stack';
 
 export interface MonitoringStackProps extends StackProps {
   config: BmsConfig;
   compute: ComputeStack;
   data: DataStack;
+  edge: EdgeStack;
 }
 
 export class MonitoringStack extends Stack {
@@ -125,6 +127,25 @@ export class MonitoringStack extends Stack {
       comparisonOperator: cw.ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
       alarmDescription: 'Kernel OOM kill on the host',
     });
+
+    if (config.extraAlarms) {
+      // The alarms above live on the host. This one also sees what families and staff see: an origin that CloudFront cannot reach
+      // (an expired origin certificate, a stopped proxy). CloudFront publishes its metrics in us-east-1 only.
+      alarm('Edge5xxAlarm', {
+        metric: new cw.Metric({
+          namespace: 'AWS/CloudFront', metricName: '5xxErrorRate', statistic: 'Average', period: Duration.minutes(5),
+          dimensionsMap: { DistributionId: props.edge.distribution.distributionId, Region: 'Global' },
+        }),
+        threshold: 20, evaluationPeriods: 3, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
+        alarmDescription: 'More than 20% of requests through CloudFront failed for 15 minutes',
+      });
+      // 20 GB with no automatic growth: a full disk stops every write.
+      alarm('DbStorageAlarm', {
+        metric: props.data.db.metricFreeStorageSpace({ statistic: 'Minimum', period: Duration.minutes(5) }),
+        threshold: 4 * 1024 ** 3, evaluationPeriods: 3, comparisonOperator: cw.ComparisonOperator.LESS_THAN_THRESHOLD,
+        alarmDescription: 'Less than 4 GB of database storage left',
+      });
+    }
 
     // Budgets publishes to the same topic.
     this.topic.addToResourcePolicy(new iam.PolicyStatement({

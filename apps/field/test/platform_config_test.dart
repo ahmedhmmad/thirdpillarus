@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:bms_field/auth/sign_in.dart';
 import 'package:bms_field/env.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -124,6 +126,44 @@ void main() {
         expect(strings, contains('name="$key"'));
       }
     }
+  });
+
+  test('the test app and the production app are two apps on one phone', () {
+    final build = File('android/app/build.gradle.kts').readAsStringSync();
+    for (final (release, id) in [
+      (false, 'us.thirdpillar.field.test'),
+      (true, 'us.thirdpillar.field'),
+    ]) {
+      expect(
+        AppAuthFlow.redirectFor(
+          release: release,
+          platform: TargetPlatform.android,
+        ),
+        '$id://auth',
+      );
+      expect(
+        build,
+        contains('manifestPlaceholders["appAuthRedirectScheme"] = "$id"'),
+      );
+    }
+    expect(build, contains('applicationId = "us.thirdpillar.field"'));
+    expect(build, contains('applicationIdSuffix = ".test"'));
+    // The names under the icons differ too, in both languages.
+    for (final values in ['values', 'values-ar']) {
+      final name = RegExp('name="field_app_name">([^<]+)<');
+      String of(String set) => name
+          .firstMatch(
+            File('android/app/src/$set/res/$values/field_strings.xml')
+                .readAsStringSync(),
+          )!
+          .group(1)!;
+      expect(of('debug'), isNot(of('main')));
+    }
+    // iOS has one identity for now.
+    expect(
+      AppAuthFlow.redirectFor(release: true, platform: TargetPlatform.iOS),
+      'us.thirdpillar.field://auth',
+    );
   });
 
   test('Android releases never fall back to the debug certificate', () {

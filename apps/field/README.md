@@ -6,7 +6,8 @@ confirm handovers online or fully offline, and register families online or offli
 and needs a macOS build and simulator/device validation before field use. The generated `ios/` folder
 is not built or tested yet.
 
-Flutter 3.47 (stable). Application id `us.thirdpillar.field`. Always set `PUB_CACHE` and `GRADLE_USER_HOME`
+Flutter 3.47 (stable). Two Android apps: debug builds are the test app
+`us.thirdpillar.field.test` ("Third Pillar TEST", staging), release builds are the production app `us.thirdpillar.field`. Always set `PUB_CACHE` and `GRADLE_USER_HOME`
 to a drive with space before running flutter (the maintainers use `D:/flutter-cache/pub` and
 `D:/flutter-cache/gradle`).
 
@@ -20,7 +21,7 @@ English and Arabic (RTL). The ARB files in `lib/l10n/` are written from `package
 
 Passed with `--dart-define` (see `lib/env.dart`): `API_BASE_URL`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`,
 `FIELD_SIGNING_PUBLIC_KEY`. `COGNITO_DOMAIN` is the bare host of the hosted UI (staging: `auth.thirdpillar.us`, the custom
-domain), without `https://`. The sign-in redirect is `us.thirdpillar.field://auth` (the `FieldClient` app client).
+domain), without `https://`. The sign-in redirect is `<application id>://auth` (the `FieldClient` app client of that environment).
 `Env.appVersion` (sent as `X-App-Version`) must equal `version:` in `pubspec.yaml`; a test checks it.
 
 ## Create an Android emulator (once, not committed)
@@ -53,8 +54,8 @@ flutter build apk --debug \
   --dart-define=COGNITO_CLIENT_ID=... --dart-define=FIELD_SIGNING_PUBLIC_KEY=...
 ```
 
-The APK is at `build/app/outputs/flutter-apk/app-debug.apk`; use it for local testing. A release build stops unless
-`android/key.properties` names the signing key (not in the repository): see `docs/runbooks/field-app-release.md`.
+The APK is at `build/app/outputs/flutter-apk/app-debug.apk`; use it for local testing. A release build stops without
+the upload key: its holder builds it with `scripts/field-release-apk.ps1`, see `docs/runbooks/field-app-release.md`.
 
 ## Tests
 
