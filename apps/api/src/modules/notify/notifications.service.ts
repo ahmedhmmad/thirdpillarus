@@ -1,18 +1,20 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
+import type { MisuseSignal } from '@bms/shared';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
-type NotificationKind = 'zakat_changes' | 'override_added' | 'export_threshold' | 'schedule_created' | 'schedule_blocked' | 'staff_account_created';
+type NotificationKind = 'zakat_changes' | 'override_added' | 'export_threshold' | 'schedule_created' | 'schedule_blocked' | 'staff_account_created' | 'misuse_alert';
 
 export interface NotificationView {
   id: string;
   kind: NotificationKind;
   countryId: string;
   /** Ids only: never names or outcome values. */
-  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported (export_threshold) or made the account (staff_account_created): a display name, never the id. */ actorName?: string;
+  payload: { householdId?: string; runId?: string; distributionId?: string; recipientId?: string; count?: number; /** Who exported (export_threshold), made the account (staff_account_created) or is the subject of a misuse alert: a display name, never the id. */ actorName?: string;
     /** Whose account was made, for staff_account_created: a display name, never the id. */ staffName?: string;
     /** A program schedule: the distribution's date, why nothing was created, families left out, and the program's name in the reader's language. */
-    programId?: string; date?: string; reason?: 'program_inactive' | 'location_closed' | 'no_amount'; leftOut?: number; programName?: string };
+    programId?: string; date?: string; reason?: 'program_inactive' | 'location_closed' | 'no_amount'; leftOut?: number; programName?: string;
+    /** A misuse alert: what was unusual, and the alert to open. */ signal?: MisuseSignal; alertId?: string };
   readAt: string | null;
   createdAt: string;
 }

@@ -85,3 +85,37 @@ describe('country messaging and public settings', () => {
     void eg;
   });
 });
+
+describe('misuse alert limits of a country', () => {
+  let h: H;
+  let gz: string;
+  let admin: Session;
+  const save = (s: Session, settings: Record<string, unknown>) => h.patch(`/api/countries/${gz}/settings`, s, { settings });
+  beforeAll(async () => {
+    h = await startHarness();
+    gz = h.country('GZ');
+    admin = await h.login(await h.newUser([[gz, 'system_admin']]));
+  });
+  afterAll(() => h?.stop());
+
+  it('limits and hours save; only a System Admin changes them', async () => {
+    const saved = { alertOpensPerHour: 90, alertExportsPerDay: 30, alertExportRowsPerDay: 800, alertIdsPerDay: 5, alertOffHours: 8, workStart: '07:00', workEnd: '21:30' };
+    expect((await save(admin, saved).expect(200)).body.settings).toMatchObject(saved);
+    await save(await h.login(await h.newUser([[gz, 'country_manager']])), { alertOpensPerHour: 9000 }).expect(403);
+  });
+
+  it('0, a fraction, text and too much are refused, naming the setting and the range', async () => {
+    for (const [key, value] of [['alertOpensPerHour', 0], ['alertIdsPerDay', 1.5], ['alertOffHours', '7'], ['alertExportsPerDay', 100_001]] as const) {
+      const res = await save(admin, { [key]: value }).expect(422);
+      expect(res.body).toMatchObject({ error: 'alert_limit_invalid', params: { setting: key, max: '100,000' } });
+    }
+    expect((await save(admin, { workStart: '6' }).expect(422)).body.error).toBe('country_setting_invalid');
+  });
+
+  it('equal start and end times are refused, also when one meets the saved or default other end', async () => {
+    expect((await save(admin, { workStart: '08:00', workEnd: '08:00' }).expect(422)).body.error).toBe('work_hours_invalid');
+    await h.admin(`update countries set settings = '{}' where id = $1`, [gz]);
+    expect((await save(admin, { workStart: '22:00' }).expect(422)).body).toMatchObject({ error: 'work_hours_invalid', message: expect.stringContaining('System Admin') });
+    await save(admin, { workStart: '20:00', workEnd: '04:00' }).expect(200);
+  });
+});

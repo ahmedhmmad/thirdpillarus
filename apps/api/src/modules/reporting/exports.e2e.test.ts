@@ -298,49 +298,12 @@ describe('exports', () => {
     });
   });
 
-  describe('threshold alert', () => {
-    const alerts = (userId: string) => h.admin<Row>(`select user_id, payload from staff_notifications where kind = 'export_threshold' and payload ->> 'userId' = $1`, [userId]);
-    const emails = () => h.admin<Row>(`select recipient_user_id, vars from outbox_messages where template = 'export_threshold'`);
-    const activeAdmins = async () => (await h.admin<{ n: string }>(
-      `select count(distinct r.user_id)::text as n from user_country_roles r join users u on u.id = r.user_id and u.deactivated_at is null where r.role = 'system_admin'`))[0]!.n;
-
-    it('the 21st export in 24 h alerts every active System Admin once; the 22nd does not; concurrent requests alert once', async () => {
-      const dead = await h.newUser([[eg, 'system_admin']]);
-      await h.admin(`update users set deactivated_at = now() where id = $1`, [dead.id]);
-      const admins = Number(await activeAdmins());
-      expect(admins).toBeGreaterThanOrEqual(1);
-
-      const u = await h.newUser([[eg, 'country_manager']]);
-      const s = await h.login(u);
-      await insertDone(u.id, 19);
-      await create(s, dashBody([eg])).expect(202); // the 20th
-      expect(await alerts(u.id)).toHaveLength(0);
-      const emailsBefore = (await emails()).length;
-      await create(s, dashBody([eg])).expect(202); // the 21st
-      const got = await alerts(u.id);
-      expect(got).toHaveLength(admins);
-      expect(got[0]!.payload).toEqual({ userId: u.id, count: 21 });
-      expect(got.map((g) => g.user_id)).not.toContain(dead.id);
-      const mails = await emails();
-      expect(mails.length - emailsBefore).toBe(admins);
-      const actorName = (await h.admin<{ name_en: string }>(`select name_en from users where id = $1`, [u.id]))[0]!.name_en;
-      expect(mails.slice(-admins).map((m) => m.vars.actorName)).toEqual(Array(admins).fill(actorName)); // the email names who exported
-      // the System Admin's bell: the display name, never the id
-      const bell = (await h.get('/api/notifications', sysAdmin).expect(200)).body.items.find((n: Row) => n.kind === 'export_threshold');
-      expect(bell.payload).toEqual({ count: 21, actorName });
-      expect(JSON.stringify(bell)).not.toContain(u.id);
-      await create(s, dashBody([eg])).expect(202); // the 22nd
-      expect(await alerts(u.id)).toHaveLength(admins);
-
-      // concurrent: 18 already made, six sent at once; the limit lets three through (19th, 20th, 21st), one alert set
-      const c = await h.newUser([[eg, 'country_manager']]);
-      const cs = await h.login(c);
-      await insertDone(c.id, 18);
-      const all = await Promise.all(Array.from({ length: 6 }, () => create(cs, dashBody([eg]))));
-      expect(all.filter((r) => r.status === 202)).toHaveLength(3);
-      expect(all.filter((r) => r.status === 429)).toHaveLength(3);
-      expect(await alerts(c.id)).toHaveLength(admins);
-    });
+  it('the 21st export in 24 h alerts nobody inside the request: the misuse check of the worker counts it', async () => {
+    const u = await h.newUser([[eg, 'country_manager']]);
+    await insertDone(u.id, 20);
+    await create(await h.login(u), dashBody([eg])).expect(202);
+    expect(await h.admin(`select 1 from staff_notifications where payload ->> 'userId' = $1`, [u.id])).toEqual([]);
+    expect((await audit('export_requested')).filter((r) => r.user_id === u.id)).toHaveLength(1);
   });
 
   describe('statement', () => {

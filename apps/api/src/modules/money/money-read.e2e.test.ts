@@ -374,6 +374,16 @@ describe('money read APIs', () => {
       });
     };
 
+    it('each statement downloaded as CSV leaves one statement_exported entry, ids only; a refused one leaves none', async () => {
+      const entries = () => h.admin<Row>(`select context from audit_log where kind = 'business' and action = 'statement_exported' order by id`);
+      const before = (await entries()).length;
+      await raw(fin1).expect(200);
+      expect((await entries()).slice(before)).toEqual([{ context: { personId: p, countryId: gz } }]);
+      await get(fin1, `/api/ledger/persons/${randomUUID()}/statement.csv`).expect(404);
+      await get(caseWorker, `/api/ledger/persons/${p}/statement.csv`).expect(403);
+      expect(await entries()).toHaveLength(before + 1);
+    });
+
     it('the statement is UTF-8 CSV with a BOM, an attachment, English headers by default; its last held balance is the balance', async () => {
       const res = await raw(fin1).expect(200);
       expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');

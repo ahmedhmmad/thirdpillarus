@@ -8,7 +8,7 @@ import { formatDay } from '../i18n/format';
 import { IconBell } from '../ui/icons';
 import { Ltr } from '../ui/Ltr';
 
-interface Notice { id: string; countryId?: string; kind: string; payload: { householdId?: string; runId?: string; count?: number; actorName?: string; programId?: string; distributionId?: string; programName?: string; date?: string; reason?: string; leftOut?: number; staffName?: string }; readAt: string | null; createdAt: string }
+interface Notice { id: string; countryId?: string; kind: string; payload: { householdId?: string; runId?: string; count?: number; actorName?: string; programId?: string; distributionId?: string; programName?: string; date?: string; reason?: string; alertId?: string; leftOut?: number; staffName?: string }; readAt: string | null; createdAt: string }
 interface Notices { items: Notice[]; unread: number }
 
 /** In-app notices. The payload has ids only, so each one links to its household page. The list opens as a popover. */
@@ -23,7 +23,7 @@ export function NotificationBell() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
   const items = q.data?.items ?? [];
-  /** What a notice says and where it leads: the family, the distribution the schedule made, or the settings that stopped it, or the users. */
+  /** What a notice says and where it leads: the family, the distribution the schedule made, the settings that stopped it, the users, or the misuse alert. */
   const noticeOf = (n: Notice): { text: string; to: string | null } => {
     const p = n.payload;
     const at = n.countryId ? `?country=${encodeURIComponent(n.countryId)}` : '';
@@ -38,6 +38,7 @@ export function NotificationBell() {
       return { text: t(`notifications.schedule_blocked.${reason}`, vars), to };
     }
     if (n.kind === 'staff_account_created') return { text: t('notifications.staff_account_created', { name: p.actorName ?? '', person: p.staffName ?? '' }), to: hasPermission(me, 'users') ? '/users' : null };
+    if (n.kind === 'misuse_alert') return { text: t('notifications.misuse_alert', { name: p.actorName ?? '' }), to: hasPermission(me, 'users') && p.alertId ? `/audit?tab=alerts&alert=${encodeURIComponent(p.alertId)}` : null };
     return {
       text: t(n.kind === 'override_added' ? 'notifications.override_added' : n.kind === 'export_threshold' ? 'notifications.export_threshold' : 'notifications.zakat_changes', { count: p.count ?? 0, name: p.actorName ?? '' }),
       to: p.householdId ? `/beneficiaries/${encodeURIComponent(p.householdId)}${at}` : null,

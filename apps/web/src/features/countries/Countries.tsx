@@ -10,6 +10,7 @@ import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
+import { AlertSettings } from './AlertSettings';
 import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
 import { FieldSettings } from './FieldSettings';
@@ -57,6 +58,7 @@ function Editor({ country, settings, lock }: { country: CountryRow; settings: bo
       {m.isError && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>}
       {msg && <Notice kind="ok">{msg}</Notice>}
       {settings && <CountryMessagingSettings country={country} />}
+      {settings && <AlertSettings country={country} />}
     </div>
   );
 }

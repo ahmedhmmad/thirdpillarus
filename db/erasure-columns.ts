@@ -149,6 +149,10 @@ export const ROWS_STAY: Record<string, { cleared: string; kept: string }> = {
     cleared: '',
     kept: 'invitation_id purposes channels source wording_version recorded_by recorded_at',
   },
+  record_opens: {
+    cleared: '',
+    kept: 'user_id household_id country_id hour opened_at',
+  },
   erasures: {
     cleared: '',
     kept: 'id country_id household_id reason status requested_by requested_at run_after blocked_by cancelled_by cancelled_at erased_at done_at counts',
@@ -163,7 +167,7 @@ export const NOT_A_FAMILY = [
   'distribution_stations', 'distributions', 'document_types', 'field_hubs', 'field_intake_kits', 'field_package_chunks',
   'field_packages', 'field_pin_enrollments', 'field_supervisor_pins', 'form_versions', 'idempotency_keys', 'import_batches',
   'locations', 'messaging_budget_months', 'messaging_config', 'messaging_config_history', 'messaging_country_senders', 'messaging_mappings',
-  'messaging_prices', 'messaging_type_settings', 'outbox_callbacks', 'partner_documents', 'partners', 'program_countries',
+  'messaging_prices', 'messaging_type_settings', 'misuse_alerts', 'outbox_callbacks', 'partner_documents', 'partners', 'program_countries',
   'program_partners', 'program_rules', 'programs', 'public_drafts', 'rate_counters', 'rates',
   'ref_code_counters', 'report_exports', 'report_refresh_state', 'report_snapshots', 'schema_migrations', 'sessions',
   'staff_notifications', 'sync_batches', 'tags', 'twilio_senders', 'twilio_templates', 'upload_field_defaults',

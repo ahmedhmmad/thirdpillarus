@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../../api/client';
 import { useCountries, type Page } from '../../api/hooks';
 import { formatDate, type Lang } from '../../i18n/format';
@@ -8,6 +9,8 @@ import { Notice } from '../../ui/Field';
 import { DateText, Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
+import { hasPermission, useMe } from '../auth/me';
+import { Alerts } from './Alerts';
 import './audit.css';
 
 interface Entry {
@@ -18,7 +21,35 @@ interface Entry {
 
 const ACTION_TONE: Record<string, Tone> = { INSERT: 'info', UPDATE: 'warn', DELETE: 'danger' };
 
+const TABS = ['log', 'alerts'] as const;
+
+/** The audit log and, for a System Admin, the misuse alerts: `?tab=alerts`, and `&alert=<id>` for one of them. */
 export function Audit() {
+  const { t } = useTranslation();
+  const me = useMe().data;
+  const [params, setParams] = useSearchParams();
+  const canAlerts = hasPermission(me, 'users');
+  const tab = canAlerts && params.get('tab') === 'alerts' ? 'alerts' : 'log';
+  return (
+    <section className="page">
+      <PageHeader eyebrow={t('nav.admin')} title={t('audit.title')} />
+      {canAlerts && (
+        <div role="tablist" aria-label={t('audit.title')}>
+          {TABS.map((k) => (
+            <button key={k} type="button" role="tab" id={`au-tab-${k}`} aria-selected={tab === k} aria-controls="au-panel" onClick={() => setParams(k === 'log' ? {} : { tab: k })}>{t(`audit.tabs.${k}`)}</button>
+          ))}
+        </div>
+      )}
+      <div id="au-panel" className="au-panel" {...(canAlerts ? { role: 'tabpanel', 'aria-labelledby': `au-tab-${tab}` } : {})}>
+        {tab === 'alerts'
+          ? <Alerts alertId={params.get('alert')} open={(id) => setParams(id ? { tab: 'alerts', alert: id } : { tab: 'alerts' })} />
+          : <Log />}
+      </div>
+    </section>
+  );
+}
+
+function Log() {
   const { t, i18n } = useTranslation();
   const lang = (i18n.language === 'ar' ? 'ar' : 'en') as Lang;
   const viewerTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -36,8 +67,7 @@ export function Audit() {
   };
   const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
-    <section className="page">
-      <PageHeader eyebrow={t('nav.admin')} title={t('audit.title')} />
+    <>
       {q.isPending ? <p>{t('common.loading')}</p> : q.isError ? <Notice kind="error">{t('common.error')}</Notice> : rows.length === 0 ? <p>{t('common.none')}</p> : (
         <div className="card au-list">
           <TableWrap>
@@ -72,6 +102,6 @@ export function Audit() {
         </div>
       )}
       {q.hasNextPage && <button type="button" className="neutral au-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('common.loadMore')}</button>}
-    </section>
+    </>
   );
 }

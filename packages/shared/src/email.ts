@@ -7,7 +7,7 @@ export const STAFF_EMAIL_VARS = ['recipientName', 'link', 'count', 'actorName'] 
 export type StaffEmailVar = (typeof STAFF_EMAIL_VARS)[number];
 export type StaffEmailVars = Partial<Record<StaffEmailVar, string | number>>;
 
-export const STAFF_EMAIL_TEMPLATES = ['invite', 'status_changes', 'rate_stale', 'zakat_changes', 'export_threshold'] as const;
+export const STAFF_EMAIL_TEMPLATES = ['invite', 'status_changes', 'rate_stale', 'zakat_changes', 'misuse_alert'] as const;
 export type StaffEmailTemplate = (typeof STAFF_EMAIL_TEMPLATES)[number];
 
 /** Name-free staff email sent once per case worker after the daily zakat recheck changed something. */
@@ -37,7 +37,7 @@ export const EMAIL_SUBJECTS: Record<StaffEmailTemplate, Record<'ar' | 'en', stri
   status_changes: { en: 'Updates are waiting for you in the BMS', ar: 'توجد تحديثات بانتظارك في النظام' },
   rate_stale: { en: 'An exchange or metal rate needs updating', ar: 'يلزم تحديث سعر الصرف أو سعر المعدن' },
   zakat_changes: { en: 'Changes are waiting for your review in the BMS', ar: 'توجد تغييرات بانتظار مراجعتك في النظام' },
-  export_threshold: { en: 'Unusually many PDF exports in the BMS', ar: 'عدد غير معتاد من ملفات PDF المُصدَّرة في النظام' },
+  misuse_alert: { en: 'Unusual activity in the BMS: please check', ar: 'نشاط غير معتاد في النظام: يرجى التحقق' },
 };
 
 /** The template file name for a template id (underscores become dashes). */
@@ -61,6 +61,8 @@ export const PROGRAM_SUGGESTIONS_QUEUE = 'programs.suggestions-nightly';
 export const OUTSIDE_AID_REVIEW_QUEUE = 'outside-aid.review-nightly';
 /** Daily: invitations past their expiry date are marked expired. */
 export const INVITATION_EXPIRY_QUEUE = 'invitations.expiry';
+/** Every 15 minutes: the misuse alerts (app.misuse_check), and openings older than 90 days are deleted (no payload). */
+export const MISUSE_CHECK_QUEUE = 'audit.misuse-check';
 /** The daily rates feed (06:30 UTC): proposes FX and metal rates for Finance to confirm. */
 export const RATES_FEED_QUEUE = 'rates.feed';
 

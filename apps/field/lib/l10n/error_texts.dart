@@ -9,6 +9,12 @@ String? errorTextFor(
 ) {
   return switch (code) {
     'activation_failed' => t.errors_activation_failed,
+    'alert_about_you' => t.errors_alert_about_you,
+    'alert_limit_invalid' => t.errors_alert_limit_invalid(
+      p('setting'),
+      p('max'),
+    ),
+    'alert_not_found' => t.errors_alert_not_found,
     'already_closed' => t.errors_already_closed,
     'already_collected' => t.errors_already_collected(
       p('at'),
@@ -328,6 +334,7 @@ String? errorTextFor(
       p('sent'),
       p('current'),
     ),
+    'work_hours_invalid' => t.errors_work_hours_invalid,
     _ => null,
   };
 }

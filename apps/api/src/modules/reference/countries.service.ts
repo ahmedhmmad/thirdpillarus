@@ -1,6 +1,6 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql } from 'kysely';
-import { CountryReachSettingsSchema, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
+import { ALERT_LIMIT_KEYS, ALERT_LIMIT_MAX, CountryReachSettingsSchema, MisuseSettingsSchema, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { SessionService } from '../auth/session.service';
 import { lockAdminSet } from '../identity/admin-floor';
@@ -34,17 +34,21 @@ export class CountriesService {
   }
 
   /**
-   * Merges the patch into the country's settings. The Messaging & public keys are checked here (each against its own schema, and the
-   * quiet hours as a pair: equal start and end would mean no quiet time and no sending time at once); other keys stay free-form.
+   * Merges the patch into the country's settings. The Messaging & public keys and the alert limits are checked here (each against its own
+   * schema, and the working hours and the quiet hours as pairs: equal start and end would mean no quiet time and no sending time at once); other keys stay free-form.
    * A saved patch can carry notices, things the Country Manager should know that do not stop the save.
    */
   updateSettings(ctx: RequestCtx, id: string, patch: CountrySettingsPatch): Promise<CountryRow & { notices: CountrySettingsNotice[] }> {
     return withTx(ctx, async (tx) => {
       const cur = (await sql<{ settings: Record<string, unknown> }>`select settings from countries where id = ${id} for update`.execute(tx)).rows[0];
       if (!cur) throw new NotFoundException('country not found');
-      const shape = CountryReachSettingsSchema.shape as Record<string, { safeParse(v: unknown): { success: boolean } }>;
+      const shape = { ...CountryReachSettingsSchema.shape, ...MisuseSettingsSchema.shape } as Record<string, { safeParse(v: unknown): { success: boolean } }>;
       for (const [key, value] of Object.entries(patch.settings)) {
         if (shape[key] && !shape[key]!.safeParse(value).success) {
+          if ((ALERT_LIMIT_KEYS as readonly string[]).includes(key)) {
+            const max = ALERT_LIMIT_MAX.toLocaleString('en-US');
+            throw new MessagingError('alert_limit_invalid', `The alert limit ${key} must be a whole number from 1 to ${max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.`, { setting: key, max });
+          }
           throw new MessagingError('country_setting_invalid', `The setting ${key} has a value that cannot be used. Correct it and save again. Only a System Admin can change country settings.`, { setting: key });
         }
       }
@@ -54,6 +58,13 @@ export class CountriesService {
       const quietEnd = reach.success ? reach.data.quietEnd : CountryReachSettingsSchema.parse({}).quietEnd;
       if ((patch.settings.quietStart !== undefined || patch.settings.quietEnd !== undefined) && quietStart === quietEnd) {
         throw new MessagingError('quiet_hours_invalid', 'The quiet hours start and end at the same time, so there would be no time to send in. Choose different times: an end earlier than the start means the quiet time runs overnight. Only a System Admin can change country settings.');
+      }
+      // the limits in force afterwards, defaults included: one end sent alone can meet the other
+      if (patch.settings.workStart !== undefined || patch.settings.workEnd !== undefined) {
+        const at = (k: 'workStart' | 'workEnd') => MisuseSettingsSchema.shape[k].catch(MisuseSettingsSchema.parse({})[k]).parse(merged[k]);
+        if (at('workStart') === at('workEnd')) {
+          throw new MessagingError('work_hours_invalid', 'The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.');
+        }
       }
       const r = await sql<Raw>`update countries set settings = settings || ${JSON.stringify(patch.settings)}::jsonb
         where id = ${id} returning ${COLS}`.execute(tx);
