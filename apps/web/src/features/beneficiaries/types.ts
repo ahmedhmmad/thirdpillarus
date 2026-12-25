@@ -1,4 +1,4 @@
-import type { WakalahText } from '@bms/shared';
+import type { HouseholdErasure, WakalahText } from '@bms/shared';
 
 export interface HeadName { nameAr: string | null; nameEn: string | null }
 
@@ -86,6 +86,8 @@ export interface Household {
   collectedTwice?: boolean;
   /** True only for an enrolment that began after the family's first tag history row. */
   tagsChangedSinceEnrolment?: boolean;
+  /** The deletion of the family's personal data that waits or was done. */
+  erasure?: HouseholdErasure | null;
   members: Member[];
   links: Array<{ id: string; direction: string; householdId: string; refCode: string | null; head: HeadName | null; reason: string }>;
   notes: Array<{ id: string; personId: string | null; body: string; createdAt: string }>;

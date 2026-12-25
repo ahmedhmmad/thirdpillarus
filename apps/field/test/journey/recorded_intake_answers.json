@@ -2,8 +2,8 @@
   "note": "Written by apps/api/src/modules/field/intake-journey.e2e.test.ts (RECORD_INTAKE_JOURNEY=1). Answers of the real API; no real data.",
   "kit": {
     "wipe": null,
-    "issuedAt": "2026-12-25T09:25:50.219Z",
-    "countryId": "da7a9691-9ffd-45e7-b0cc-a94548f5207b",
+    "issuedAt": "2026-12-25T14:42:32.416Z",
+    "countryId": "8b82e396-9822-4bdf-95f5-e7a1a0c1f6fd",
     "countryCode": "GZ",
     "phoneCode": "+970",
     "currency": "ILS",
@@ -222,9 +222,9 @@
       "approvedAt": null
     },
     "privacyNotice": {
-      "version": "v1.0",
-      "textEn": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
-      "textAr": "نجمع معلومات عن أسرتك لتقييم المساعدة وتقديمها. تُحفظ بأمان ولا يطّلع عليها إلا موظفو الركيزة الثالثة في بلدك ممن يحتاجون إليها."
+      "version": "v1.1",
+      "textEn": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it. You can ask us to delete it. We then keep only the records of payments, and it leaves our backups within 35 days.",
+      "textAr": "نجمع معلومات عن أسرتك لتقييم المساعدة وتقديمها. تُحفظ بأمان ولا يطّلع عليها إلا موظفو الركيزة الثالثة في بلدك ممن يحتاجون إليها. يمكنك أن تطلب منا حذفها، فلا نحتفظ عندها إلا بسجلات المدفوعات، وتزول من نسخنا الاحتياطية خلال 35 يومًا."
     },
     "messaging": {
       "version": "2026-12-v1",
@@ -239,57 +239,57 @@
     },
     "documentTypes": [
       {
-        "id": "97a4d81f-d7c7-45e9-8f13-71da750de2db",
+        "id": "501ba87a-b013-43f5-9e82-a5748d55008f",
         "nameEn": "Birth Certificate",
         "nameAr": "شهادة الميلاد"
       },
       {
-        "id": "872522bc-1603-4dc6-8fed-4d40c4884c88",
+        "id": "ce3730c5-a5b3-44ed-8fa1-6b1d3d272e86",
         "nameEn": "Death Certificate",
         "nameAr": "شهادة الوفاة"
       },
       {
-        "id": "41ad5ab5-14de-494d-807b-bb60f0c6fa2d",
+        "id": "9761ac23-2090-4574-9a03-0dfa3f13c898",
         "nameEn": "Guardianship Document",
         "nameAr": "وثيقة الوصاية"
       },
       {
-        "id": "d506bf70-0713-4b8a-8277-83b8e2720ca9",
+        "id": "2f884e45-3837-48ab-8717-d23df5874136",
         "nameEn": "Lease Agreement",
         "nameAr": "عقد الإيجار"
       },
       {
-        "id": "713e65ce-865a-4062-8c0c-27010be332bb",
+        "id": "d91c6516-9b5d-413f-bc4d-a6a4d9d26ad6",
         "nameEn": "MOU",
         "nameAr": "مذكرة تفاهم"
       },
       {
-        "id": "6bcfdc56-62b4-4371-bd43-31b5c2c26d8b",
+        "id": "06e549bc-7690-4af1-89b0-55dfa2af882a",
         "nameEn": "National ID/Passport",
         "nameAr": "الهوية الوطنية / جواز السفر"
       },
       {
-        "id": "534df90d-dd11-43c7-937f-abe1cdd527aa",
+        "id": "41270412-3773-48f6-b596-42659a42b7ad",
         "nameEn": "Other Document",
         "nameAr": "وثيقة أخرى"
       },
       {
-        "id": "ee6f4c39-b046-4704-bf4f-ae1e2428c961",
+        "id": "5267f977-daff-47ab-a50f-8f25b9530ddf",
         "nameEn": "Partner Legal Document",
         "nameAr": "وثيقة قانونية للشريك"
       },
       {
-        "id": "f03835f7-f63f-4093-bba5-0e903d111528",
+        "id": "cca29733-5a30-429e-b54e-f1e33e2fd36a",
         "nameEn": "Photo for ID Card",
         "nameAr": "صورة للبطاقة الشخصية"
       },
       {
-        "id": "164f234f-a871-42d0-a13d-d24ce3e36fb2",
+        "id": "1da94385-4670-4dd0-b2af-1e74a5922f55",
         "nameEn": "Project Proposal",
         "nameAr": "مقترح مشروع"
       },
       {
-        "id": "21103671-0669-475c-8dfe-2c0419429f65",
+        "id": "93f738ca-4dfe-445a-88bc-7a8f30537ef5",
         "nameEn": "Visa Document",
         "nameAr": "وثيقة التأشيرة"
       }
@@ -298,14 +298,14 @@
   "sync": {
     "items": [
       {
-        "id": "27eb1e42-a024-4e19-8e0f-2f47c02baab2",
+        "id": "5c0a4519-84c5-41b5-82b2-b7da80993472",
         "status": "accepted"
       }
     ]
   },
   "presign": {
-    "url": "memory://put/intake%2Fbc9f88ce-39a1-4d49-b15e-e4ded6314cf7%2F27eb1e42-a024-4e19-8e0f-2f47c02baab2%2F68fd4e6f-6c98-47ff-a0cf-516fadcfe908?ct=image%2Fjpeg&size=71",
-    "expiresAt": "2026-12-25T09:32:55.904Z"
+    "url": "memory://put/intake%2Fbda3b753-6676-4728-8cb4-0c98b03f3d76%2F5c0a4519-84c5-41b5-82b2-b7da80993472%2F3da7f4cc-9d9d-4dab-9a28-43be1bcaeaea?ct=image%2Fjpeg&size=71",
+    "expiresAt": "2026-12-25T14:49:01.008Z"
   },
   "complete": {
     "ok": true

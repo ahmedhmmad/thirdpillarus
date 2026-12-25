@@ -8,6 +8,8 @@ import { DocumentsController } from './documents.controller';
 import { DigitalIdController } from './digital-id.controller';
 import { DigitalIdService } from './digital-id.service';
 import { DocumentsService } from './documents.service';
+import { ErasureController } from './erasure.controller';
+import { ErasureService } from './erasure.service';
 import { HomeMatchesController } from './home-matches.controller';
 import { HomeMatchesService } from './home-matches.service';
 import { HouseholdsController } from './households.controller';
@@ -26,10 +28,10 @@ import { ReviewService } from './review.service';
 
 @Module({
   imports: [ZakatModule],
-  controllers: [IntakeController, IntakeFormController, HouseholdsController, DocumentsController, ReviewController, ImportController, DigitalIdController, OutsideAidController, HomeMatchesController, ProgramFitController],
+  controllers: [IntakeController, IntakeFormController, HouseholdsController, DocumentsController, ReviewController, ImportController, DigitalIdController, OutsideAidController, HomeMatchesController, ProgramFitController, ErasureController],
   // The outbox is stateless (its collaborators are the database, the consent log and the global notify module), so approving can queue the family's
   // message without a dependency on the messaging module's options. Tokens live here too: distributions imports them from this module.
-  providers: [ConsentService, OutboxService, TokensService, DigitalIdService, IntakeService, HouseholdsService, CaseWorkersService, DocumentsService, ReviewService, ImportService, OutsideAidService, HomeMatchesService, ProgramFitService, ProgramBacklogService],
+  providers: [ConsentService, OutboxService, TokensService, DigitalIdService, IntakeService, HouseholdsService, CaseWorkersService, DocumentsService, ReviewService, ImportService, OutsideAidService, HomeMatchesService, ProgramFitService, ProgramBacklogService, ErasureService],
   exports: [IntakeService, HouseholdsService, DocumentsService, ReviewService, TokensService, DigitalIdService, OutboxService],
 })
 export class FamiliesModule {}

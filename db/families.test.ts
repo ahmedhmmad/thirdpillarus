@@ -182,7 +182,7 @@ describe('families schema', () => {
     const api = db.asRole('app_api', [gz]);
     await sql`insert into phone_numbers (e164) values ('+970599000001')`.execute(api);
     await expect(sql`insert into phone_numbers (e164) values ('+970599000001')`.execute(api)).rejects.toThrow(/unique/);
-    const other = await sql<Row>`select e164 from phone_numbers`.execute(db.asRole('app_api', [eg]));
+    const other = await sql<Row>`select e164 from phone_numbers where e164 <> 'removed'`.execute(db.asRole('app_api', [eg])); // 'removed': the placeholder of deleted families (0118)
     expect(other.rows).toHaveLength(1);
   });
 

@@ -15,6 +15,7 @@
   "common_locked": "Locked",
   "common_networkError": "Could not reach the server. Check the connection and try again; nothing was changed.",
   "common_no": "No",
+  "common_noNames": "Do not write names or phone numbers here: this record is never deleted.",
   "common_none": "Nothing here yet.",
   "common_reason": "Reason",
   "common_reasonOptional": "Reason (optional)",
@@ -25,6 +26,15 @@
   "common_signedOut": "You were signed out, so nothing was changed. Sign in again, then repeat the step.",
   "common_yes": "Yes",
   "errors_activation_failed": "The new secrets were stored but could not be switched on, so the current settings are still in use and nothing changed for sending. Try saving again; if it keeps failing, ask the system administrator.",
+  "errors_alert_about_you": "This alert is about you, so you cannot review it. Another System Admin must review it.",
+  "errors_alert_limit_invalid": "“{setting}” must be a whole number from 1 to {max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.",
+  "@errors_alert_limit_invalid": {
+    "placeholders": {
+      "setting": {},
+      "max": {}
+    }
+  },
+  "errors_alert_not_found": "This alert does not exist, or you cannot open its country. Go back to the list of alerts, or ask another System Admin.",
   "errors_already_closed": "This distribution is already closed.",
   "errors_already_collected": "Already collected at {at} at {stationName}, recorded by {staffName}. Only a Country Manager can override a second collection.",
   "@errors_already_collected": {
@@ -657,6 +667,14 @@
   "errors_repeat_not_allowed": "Only the distribution reminder can be sent again.",
   "errors_reply_not_open": "This reply was already marked as handled. Reload the list to see its current state.",
   "errors_reply_window_closed": "The family's last message on this number was more than 24 hours ago. Only an approved template can be sent now.",
+  "errors_retention_setting_invalid": "“{setting}” must be a whole number from {min} to {max}, so nothing was saved. Correct it and save again. Only a System Admin can change country settings.",
+  "@errors_retention_setting_invalid": {
+    "placeholders": {
+      "setting": {},
+      "min": {},
+      "max": {}
+    }
+  },
   "errors_reversal_open": "This aid already has an open reversal request, so the decision cannot reverse it again. Ask a Country Manager to approve or reject that request first, or choose Keep as recorded.",
   "errors_rollback_invalid": "This earlier set of credentials is no longer accepted by Twilio ({problems}), so it was not restored and the current settings are unchanged. Enter new credentials instead.",
   "@errors_rollback_invalid": {
@@ -767,6 +785,7 @@
       "current": {}
     }
   },
+  "errors_work_hours_invalid": "The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.",
   "field_appName": "Third Pillar Field",
   "field_assistanceLog_amount": "Amount",
   "field_assistanceLog_bank_transfer": "Bank transfer",
@@ -1734,7 +1753,7 @@
   "intake_consent_perPerson": "Consent for each person on this form",
   "intake_consent_perPersonHelp": "Every adult agrees for themselves. The head of each family unit agrees for the children of that unit, as their guardian.",
   "intake_consent_privacyAck": "I have read the privacy notice",
-  "intake_consent_privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it.",
+  "intake_consent_privacyText": "We collect information about your household to assess and deliver assistance. It is stored securely and seen only by Third Pillar staff in your country who need it. You can ask us to delete it. We then keep only the records of payments, and it leaves our backups within 35 days.",
   "intake_consent_privacyTitle": "How we use your information",
   "intake_consent_wakalahAck": "I have read the wakalah and agree to it (wording {version})",
   "@intake_consent_wakalahAck": {

@@ -9,6 +9,12 @@ String? errorTextFor(
 ) {
   return switch (code) {
     'activation_failed' => t.errors_activation_failed,
+    'alert_about_you' => t.errors_alert_about_you,
+    'alert_limit_invalid' => t.errors_alert_limit_invalid(
+      p('setting'),
+      p('max'),
+    ),
+    'alert_not_found' => t.errors_alert_not_found,
     'already_closed' => t.errors_already_closed,
     'already_collected' => t.errors_already_collected(
       p('at'),
@@ -287,6 +293,11 @@ String? errorTextFor(
     'repeat_not_allowed' => t.errors_repeat_not_allowed,
     'reply_not_open' => t.errors_reply_not_open,
     'reply_window_closed' => t.errors_reply_window_closed,
+    'retention_setting_invalid' => t.errors_retention_setting_invalid(
+      p('setting'),
+      p('min'),
+      p('max'),
+    ),
     'reversal_open' => t.errors_reversal_open,
     'rollback_invalid' => t.errors_rollback_invalid(p('problems')),
     'rule_medical_forbidden' => t.errors_rule_medical_forbidden,
@@ -328,6 +339,7 @@ String? errorTextFor(
       p('sent'),
       p('current'),
     ),
+    'work_hours_invalid' => t.errors_work_hours_invalid,
     _ => null,
   };
 }

@@ -22,6 +22,9 @@ forEachLook('country-messaging', async ({ page, lang, vp }) => {
   await expect(form.getByRole('button', { name: T.countries.reach.save })).toHaveCSS('min-height', '44px');
   await expect(form.locator('.ct-group')).toHaveCount(3);
   await expectNoPageOverflow(page);
+  const alerts = page.getByRole('form', { name: T.countries.alerts.title });
+  await expect(alerts.getByLabel(T.countries.alerts.alertOpensPerHour)).toHaveValue('60');
+  await expect(alerts.locator('.field .ct-hint')).toHaveCount(7);
   await expectNoClippedText(page, '.ct-reach h3, .ct-reach legend, .ct-reach label, .ct-reach .ct-hint, .ct-reach button');
   await expectContrast(page, 'main.app-main *');
   await snap(page, `country-messaging-${lang}-${vp}`, { fullPage: true });

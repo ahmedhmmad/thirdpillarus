@@ -63,3 +63,74 @@ export async function seedFullFamily(c: pg.Client, o: { countryId: string; userI
   return { householdId: h.id, neighbourId: nb.id, headId: head.id, spouseId: spouse.id, childId: child.id, neighbourHeadId: nbHead.id, phoneId: phone.id, recipientId: recipient.id,
     noteId: note.id, reviewId: review.id, wakalahId: wakalah.id, exceptionId: exception.id, invitationId: invitation.id, matchId: match.id };
 }
+
+/** The rest of a family's traces: health, documents, cards, a handover with its files, replies, tags and an application. */
+export interface FamilyExtras {
+  distributionId: string; collectionId: string; submissionId: string; files: string[]; kept: string[]; sids: string[]; proofId: string; eventId: string;
+}
+
+export async function seedFamilyExtras(c: pg.Client, f: FullFamily, o: { countryId: string; userId: string; programId: string; mark: string }): Promise<FamilyExtras> {
+  const { countryId: country_id, mark } = o;
+  const add = (t: string, v: Record<string, unknown>) => insertRow(c, t, v);
+  const one = async (t: string, p: unknown[] = []): Promise<Row> => (await c.query(t, p)).rows[0] as Row;
+  const n = ++seq;
+  const sha = () => randomBytes(32).toString('hex');
+  const files: string[] = [];
+  const kept: string[] = [];
+  const type = async (area: string) => (await one(`select id from document_types where area = $1 order by name_en limit 1`, [area])).id as string;
+  const doc = async (person_id: string, area: string, content_type = 'image/jpeg') => {
+    const s3_key = `docs/${country_id}/${person_id}/${randomUUID()}`;
+    const d = await add('documents', { country_id, household_id: f.householdId, person_id, document_type_id: await type(area), area, s3_key, sha256: sha(), size_bytes: 10, content_type, status: 'uploaded', uploaded_at: new Date() });
+    return { id: d.id as string, s3_key };
+  };
+  const photo = await doc(f.headId, 'general');
+  const medical = await doc(f.childId, 'medical', 'application/pdf');
+  const proof = await doc(f.headId, 'assistance');
+  files.push(photo.s3_key, `thumbnails/${photo.id}-96.jpg`, medical.s3_key);
+  kept.push(proof.s3_key);
+  await c.query(`update persons set photo_document_id = $1 where id = $2`, [photo.id, f.headId]);
+  await add('medical_needs', { country_id, person_id: f.childId, conditions: [mark], diagnosis: mark, details: { note: mark } });
+  const call = await add('review_items', { country_id, kind: 'message_problem', household_id: f.householdId, person_id: f.headId });
+  await add('call_logs', { country_id, household_id: f.householdId, review_item_id: call.id, reached: false, note: mark });
+  const tag = (await one(`select id from tags order by key limit 1`)).id;
+  await add('person_tags', { country_id, person_id: f.childId, tag_id: tag });
+  await add('person_tag_history', { country_id, person_id: f.childId, tag_id: tag, added_on: '2026-01-01' });
+  await add('program_suggestions', { country_id, household_id: f.householdId, program_id: o.programId, status: 'known', facts_hash: mark });
+  await add('program_suggestion_baselines', { country_id, household_id: f.householdId });
+  await add('enrollments', { country_id, household_id: f.householdId, program_id: o.programId, status: 'active' });
+  const assessment = await one(`select id from zakat_assessments where person_id = $1`, [f.headId]);
+  await add('zakat_eligibility_determinations', { country_id, person_id: f.headId, status: 'eligible', reason: 'below_nisab', valid_from: '2026-01-01', assessment_id: assessment.id });
+  const submission = await add('intake_submissions', { country_id, status: 'submitted', submitted_at: new Date(), payload: { name: mark }, household_ids: [f.householdId] });
+  const intakeFile = async (kind: string, content_type: string) => {
+    const s3_key = `intake/${country_id}/${submission.id}/${randomUUID()}`;
+    await add('intake_files', { id: randomUUID(), country_id, submission_id: submission.id, person_id: f.headId, kind, document_type_id: kind === 'document' ? await type('general') : null, sha256: sha(), size: 10, content_type, s3_key });
+    return s3_key;
+  };
+  files.push(await intakeFile('document', 'image/jpeg'));
+  kept.push(await intakeFile('consent_signature', 'image/png'));
+  await add('digital_ids', { country_id, household_id: f.householdId, kind: 'family', token_hash: randomBytes(32), issued_by: o.userId });
+
+  const recipient = await one(`select * from distribution_recipients where id = $1`, [f.recipientId]);
+  const collection = await add('collection_events', { id: randomUUID(), country_id, distribution_id: recipient.distribution_id, recipient_id: recipient.id, household_id: f.householdId, station_id: recipient.station_id,
+    method: 'scan', mode: 'offline', staff_user_id: o.userId, device_time: '2026-01-10T10:00:00Z', late: false, collected_by_person_id: f.headId });
+  for (const [kind, content_type] of [['signature', 'image/png'], ['family_photo', 'image/jpeg'], ['document', 'image/jpeg']] as const) {
+    const s3_key = `collections/${country_id}/${recipient.distribution_id}/${collection.id}/${kind}`;
+    await add('collection_files', { collection_id: collection.id, country_id, distribution_id: recipient.distribution_id, kind, sha256: sha(), size: 10, content_type, s3_key });
+    (kind === 'signature' ? kept : files).push(s3_key);
+  }
+  const event = await add('assistance_events', { country_id, household_id: f.householdId, person_id: f.headId, collected_by_person_id: f.headId, program_id: o.programId, type: 'food_parcel', method: 'cash', amount_minor: 100,
+    currency: 'USD', fund: 'sadaqah', funding_source: 'pool', event_date: '2026-01-10', usd_per_unit: '1', usd_amount_minor: 100, proof_document_id: proof.id, source: 'web' });
+
+  const e164 = (await one(`select e164 from phone_numbers where id = $1`, [f.phoneId])).e164 as string;
+  const sids = (await c.query(`select provider_id from outbox_messages where provider_id is not null and (household_id = $1 or invitation_id = $2)`, [f.householdId, f.invitationId])).rows.map((r: Row) => r.provider_id as string);
+  // one reply that was linked to the family, and one from its number that nobody linked
+  for (const household_id of [f.householdId, null]) {
+    const sid = `SM${randomBytes(16).toString('hex')}`;
+    const m = await add('inbound_messages', { sid, country_id, channel: 'whatsapp', from_e164: e164, body: mark, household_id, person_id: household_id ? f.headId : null });
+    const s3_key = `inbound/${country_id}/${n}-${m.id}`;
+    await add('inbound_media', { inbound_id: m.id, n: 0, country_id, s3_key, content_type: 'image/jpeg', size_bytes: 10 });
+    sids.push(sid);
+    files.push(s3_key);
+  }
+  return { distributionId: recipient.distribution_id, collectionId: collection.id, submissionId: submission.id, files, kept, sids, proofId: proof.id, eventId: event.id };
+}

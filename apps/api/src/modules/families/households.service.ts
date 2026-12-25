@@ -18,6 +18,8 @@ import {
 } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { refuseLockedExport } from '../../platform/country-ids';
+import { pgCode } from '../../platform/errors';
+import { logWarn } from '../../platform/log';
 import { csvCell, csvDocument } from '../../platform/csv';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { decodeKeyCursor, toKeyPage } from '../../platform/pagination';
@@ -25,6 +27,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { retagHousehold } from './tagging';
 import { WakalahService } from '../zakat/wakalah.service';
 import { DocumentsService, holdsMedical } from './documents.service';
+import { ErasureService } from './erasure.service';
 import { currentDeterminationOf } from '../zakat/zakat.sql';
 
 const ID_TYPE = 'national_id';
@@ -141,7 +144,8 @@ export function buildListQuery(a: ListQueryArgs): RawBuilder<Record<string, unkn
 /** What the filter keeps, for the list and its total: the CTE of the search matches (or nothing) and the conditions on `h`, its country aside. */
 function listFilter(a: Pick<ListQueryArgs, 'countryIds' | 'filter' | 'phones' | 'idHmac'>): { matches: RawBuilder<unknown>; where: RawBuilder<unknown>[] } {
   const f = a.filter;
-  const where: RawBuilder<unknown>[] = [sql`true`];
+  // a family whose data was deleted is found by its reference code only
+  const where: RawBuilder<unknown>[] = [f.q ? sql`(h.erased_at is null or h.ref_code = upper(${f.q}::text))` : sql`h.erased_at is null`];
   if (f.status) where.push(sql`h.status = ${f.status}`);
   if (f.source) where.push(sql`h.intake_source = ${f.source}`);
   if (f.worker) where.push(f.worker === 'nobody' ? sql`h.case_worker_id is null` : sql`h.case_worker_id = ${f.worker}::uuid`); // `me` is a user id by now (byWorker)
@@ -250,6 +254,7 @@ export class HouseholdsService {
     @Inject(ID_NUMBERS) private readonly ids: IdNumbers,
     @Inject(WakalahService) private readonly wakalah: WakalahService,
     @Inject(DocumentsService) private readonly documents: DocumentsService,
+    @Inject(ErasureService) private readonly erasures: ErasureService,
   ) {}
 
   async list(ctx: RequestCtx, countryIds: string[], asked: HouseholdListQuery, page: PageQuery & { cursor?: string }): Promise<Page<HouseholdRow>> {
@@ -403,6 +408,12 @@ export class HouseholdsService {
             and exists (select 1 from h where h.added_on > e.started_on or h.removed_on > e.started_on)
         ) as changed`.execute(tx);
 
+      // As with ID numbers: when the entry cannot be written, the request fails and no medical answer is sent.
+      if (medicalNeeds?.length) {
+        await sql`select app.audit_business('medical_view', null, ${JSON.stringify({ householdId: id, countryId, area: 'medical' })}::jsonb)`.execute(tx);
+      }
+      await this.recordOpen(tx, id);
+
       return {
         id: hh.id,
         refCode: hh.ref_code,
@@ -418,6 +429,7 @@ export class HouseholdsService {
         approvedAt: hh.approved_at ? hh.approved_at.toISOString() : null,
         createdAt: hh.created_at.toISOString(),
         tagsChangedSinceEnrolment: changed.rows[0]?.changed === true,
+        erasure: await this.erasures.current(tx, id),
         members: members.rows.map((m) => ({
           id: m.id,
           roleInHousehold: m.role_in_household,
@@ -449,6 +461,18 @@ export class HouseholdsService {
         ...(medicalNeeds ? { medicalNeeds } : {}),
       };
     });
+  }
+
+  /** Notes who opened the family's page, for the misuse check. The page opens whatever happens here: the savepoint keeps a failure out of its transaction. */
+  private async recordOpen(tx: Kysely<DB>, householdId: string): Promise<void> {
+    await sql`savepoint record_open`.execute(tx);
+    try {
+      await sql`select app.record_open(${householdId}::uuid)`.execute(tx);
+    } catch (e) {
+      await sql`rollback to savepoint record_open`.execute(tx);
+      logWarn('families.record_open_failed', { code: pgCode(e) ?? 'unknown' }); // the code only: a database message can carry the row
+    }
+    await sql`release savepoint record_open`.execute(tx);
   }
 
   /** What a printed statement shows of a person: the household's ref_code and the person's display name (null when the person is not in the country). */

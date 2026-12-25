@@ -61,3 +61,54 @@ forEachLook('audit', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `audit-${lang}-${vp}`);
 });
+
+// Misuse alerts: the second tab of the same page, for a System Admin only.
+const person = { nameEn: 'Rana Saleh', nameAr: 'رنا صالح' };
+const admin = { nameEn: 'Omar Nasser', nameAr: 'عمر ناصر' };
+const alert = { id: 'a1', countryId: GZ, person, aboutYou: false, signal: 'opens', count: 61, limit: 60, from: '2026-12-10T10:00:00Z', to: '2026-12-10T11:00:00Z', createdAt: '2026-12-10T10:30:00Z', reviewedAt: null, reviewedBy: null, note: null };
+const ALERTS = {
+  items: [
+    alert,
+    { ...alert, id: 'a2', person: admin, aboutYou: true, signal: 'export_rows', count: 1240, limit: 500, from: '2026-12-08T09:15:00Z', to: '2026-12-09T09:15:00Z', createdAt: '2026-12-09T09:15:00Z' },
+    { ...alert, id: 'a3', signal: 'off_hours', count: 7, limit: 5, from: '2026-12-07T20:00:00Z', to: '2026-12-08T04:00:00Z', createdAt: '2026-12-08T00:15:00Z', reviewedAt: '2026-12-08T08:00:00Z', reviewedBy: admin, note: 'Evening before a distribution' },
+  ],
+  nextCursor: null,
+};
+const DETAIL = {
+  ...ALERTS.items[2], more: false, opensKept: true,
+  events: [
+    { at: '2026-12-08T00:10:00Z', kind: 'csv_families', refCode: null, rows: 12 },
+    { at: '2026-12-08T00:05:00Z', kind: 'id', refCode: 'TP-GZ-01482', rows: null },
+    { at: '2026-12-07T23:50:00Z', kind: 'open', refCode: 'TP-GZ-01482', rows: null },
+    { at: '2026-12-07T23:40:00Z', kind: 'open', refCode: null, rows: null },
+  ],
+};
+
+forEachLook('audit-alerts', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/audit': AUDIT, 'GET /api/alerts': ALERTS, 'GET /api/alerts/a1': { ...DETAIL, ...alert }, 'GET /api/alerts/a3': DETAIL, 'GET /api/countries': countries });
+  await page.goto('/audit');
+  await page.getByRole('tab', { name: T.audit.tabs.alerts }).click();
+  const rows = page.locator('.table tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.first().locator('.badge')).toHaveClass(/tone-warn/);
+  await expect(rows.nth(2).locator('.badge')).toHaveClass(/tone-neutral/);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.table td, .badge, [role="tab"]');
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `audit-alerts-${lang}-${vp}`);
+
+  await rows.first().getByRole('button', { name: T.audit.alerts.open, exact: true }).click();
+  await expect(page.getByRole('button', { name: T.audit.alerts.review })).toHaveCSS('min-height', '44px');
+  await expect(page.locator('.table tbody tr')).toHaveCount(4);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.au-alert p, .au-alert h2, .au-alert h3, .au-alert button, .table td');
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `audit-alert-${lang}-${vp}`, { fullPage: true });
+
+  await page.goto('/audit?tab=alerts&alert=a3');
+  await expect(page.getByText('Evening before a distribution')).toBeVisible();
+  await expect(page.getByRole('button', { name: T.audit.alerts.review })).toHaveCount(0);
+});

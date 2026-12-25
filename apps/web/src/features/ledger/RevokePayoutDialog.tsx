@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Money, PAYOUT_METHODS, type CurrencyCode, type PayoutMethod } from '@bms/shared';
 import { formatDay, formatMoney } from '../../i18n/format';
 import { Field } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { Ltr } from '../../ui/Ltr';
 import { TextInput } from '../../ui/inputs';
 import {
@@ -30,7 +31,7 @@ function PayoutFields({ f, set, errors, prefix }: { f: PayoutForm; set: <K exten
       </Field>
       <div className="lg-wide">
         <Field id={`${prefix}-reason`} label={t('ledger.f.reason')} required error={errorOf(t, errors.reason)}>
-          {(id, a) => <TextInput id={id} {...a} value={f.reason} onValueChange={(v) => set('reason', v)} />}
+          {(id, a) => <><TextInput id={id} {...a} value={f.reason} onValueChange={(v) => set('reason', v)} /><NoNames /></>}
         </Field>
       </div>
     </>

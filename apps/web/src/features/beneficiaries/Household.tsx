@@ -22,6 +22,7 @@ import { ProfileCaseWorker } from './CaseWorkerSelect';
 import { ConsentBlock } from './ConsentBlock';
 import { DigitalIdBlock } from './DigitalIdBlock';
 import { Documents } from './Documents';
+import { ErasureNotice, ErasureRequest } from './ErasureBlock';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
 import { TagChips, TagsChangedNote } from './TagChips';
@@ -170,7 +171,7 @@ export function Household() {
   const reachCountry = q.data?.countryId;
   const reach = useReach(id, reachCountry ?? '', Boolean(reachCountry) && (me?.countries.find((c) => c.countryId === reachCountry)?.permissions ?? []).includes('beneficiaries'));
   // `?tab=reach`: the "Read the reply" link of Needs review opens the Communications tab.
-  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'reach' ? 'reach' : 'family');
+  const [picked, setTab] = useState<Tab>(sp.get('tab') === 'reach' ? 'reach' : 'family');
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -190,7 +191,11 @@ export function Household() {
 
   const { countryId, household: h } = q.data;
   const perms = me?.countries.find((c) => c.countryId === countryId)?.permissions ?? [];
-  const canEdit = perms.includes('records_edit');
+  // Deleted: what is left is the money, so the page shows the history and offers nothing to change.
+  const erased = Boolean(h.erasure && h.erasure.status !== 'waiting');
+  const tab: Tab = erased ? 'history' : picked;
+  const canErase = perms.includes('approve_applications') && perms.includes('records_edit');
+  const canEdit = perms.includes('records_edit') && !erased;
   const canAssess = perms.includes('zakat_assessment');
   const canReadAssessments = canAssess || perms.includes('zakat_review');
   const currency = countries?.find((c) => c.id === countryId)?.currency ?? 'USD';
@@ -199,13 +204,13 @@ export function Household() {
   const head = h.members.find((m) => m.roleInHousehold === 'head');
   const sel = h.members.find((m) => m.id === selected);
   const wide = !sel;
-  const canLog = perms.includes('assistance_log');
+  const canLog = perms.includes('assistance_log') && !erased;
   // A family card is for an active household and for staff who may issue it (the API asks for records_edit or distributions).
   const canCard = (h.status === 'active' || h.status === 'active_imported') && (canEdit || perms.includes('distributions'));
   // Under review, intake staff answer Program fit and a reader sees it.
   const canFit = h.status === 'pending_review' && (perms.includes('intake') || perms.includes('records'));
   const subject = sel ?? head ?? h.members[0];
-  const tabs: Tab[] = ['family', 'notes', 'documents', 'history', 'outsideAid', ...(reach.data ? (['reach'] as const) : []), ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
+  const tabs: Tab[] = erased ? ['history'] : ['family', 'notes', 'documents', 'history', 'outsideAid', ...(reach.data ? (['reach'] as const) : []), ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
   return (
     <section className="page hh-page">
@@ -225,9 +230,11 @@ export function Household() {
           {h.collectedTwice ? <Badge tone="warn">{t('beneficiaries.collectedTwice')}</Badge> : null}
           {h.familyType ? <Badge tone="tag">{t(`intake.familyType.${h.familyType}`, { defaultValue: t('beneficiaries.other') })}</Badge> : null}
           <span className="hh-zakat">{t('beneficiaries.col.zakat')}: <ZakatStatus status={head?.determination?.status} expired={head?.determination?.expired ?? false} /></span>
-          <ProfileCaseWorker key={h.id} household={h} countryId={countryId} canAssign={perms.includes('approve_applications')} />
+          <ProfileCaseWorker key={h.id} household={h} countryId={countryId} canAssign={perms.includes('approve_applications') && !erased} />
         </div>
       </div>
+
+      {h.erasure && <ErasureNotice erasure={h.erasure} householdId={h.id} countryId={countryId} canErase={canErase} lang={lang === 'ar' ? 'ar' : 'en'} />}
 
       {h.status === 'waiting_list' && <WaitingListReview householdId={h.id} countryId={countryId} canApprove={perms.includes('approve_applications')} />}
 
@@ -301,6 +308,7 @@ export function Household() {
                 </ul>
               )}
             </section>
+            {canErase && !h.erasure && <ErasureRequest householdId={h.id} refCode={h.refCode} countryId={countryId} lang={lang === 'ar' ? 'ar' : 'en'} />}
           </>
         )}
         {tab === 'notes' && <Notes household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />}

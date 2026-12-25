@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WAKALAH_SCOPES, type CurrencyCode, type WakalahScope } from '@bms/shared';
 import { Field } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { currencyChoices, receiptPayload, validateReceipt, type ReceiptForm as Form } from './ledger-model';
 import { currencyLabel, errorOf, hasErrors, Panel, type PanelProps } from './panel';
@@ -49,7 +50,7 @@ export function ReceiptForm(p: PanelProps & { scopes: WakalahScope[] }) {
           )}
         </Field>
         <Field id="rc-note" label={t('ledger.f.note')}>
-          {(id, a) => <TextInput id={id} {...a} value={f.note} onValueChange={(v) => set('note', v)} />}
+          {(id, a) => <><TextInput id={id} {...a} value={f.note} onValueChange={(v) => set('note', v)} /><NoNames /></>}
         </Field>
       </div>
       <p className="lg-panel-help">{t('ledger.receipt.donorHelp')}</p>

@@ -13,15 +13,12 @@ import { FILE_STORE, type FileStore } from '../families/file-store';
 import { HouseholdsService } from '../families/households.service';
 import { PermissionsService } from '../identity/permissions.service';
 import { MoneyReadService } from '../money/money-read.service';
-import { APP_BASE_URL } from '../notify/notify.adapters';
-import { kyselyBossDb, NotifyService, PG_BOSS } from '../notify/notify.service';
+import { kyselyBossDb, PG_BOSS } from '../notify/notify.service';
 import { ReportingError } from './reporting.errors';
 
 /** Any one of these lets a user print a statement (the same list as the ledger's CSV). */
 export const LEDGER_ANY = ['ledger_record_spend', 'ledger_payout_revoke'] as ['ledger_record_spend', 'ledger_payout_revoke'];
 export const MAX_ACTIVE_EXPORTS = 3;
-/** The 21st export in a rolling 24 hours raises the alert. */
-export const EXPORT_ALERT_AT = 21;
 const LIST_LIMIT = 10;
 const KEEP_DAYS = 7;
 
@@ -52,10 +49,8 @@ export class ExportsService {
     @Inject(PermissionsService) private readonly perms: PermissionsService,
     @Inject(MoneyReadService) private readonly money: MoneyReadService,
     @Inject(HouseholdsService) private readonly households: HouseholdsService,
-    @Inject(NotifyService) private readonly notify: NotifyService,
     @Inject(PG_BOSS) private readonly boss: PgBoss,
     @Inject(FILE_STORE) private readonly files: FileStore,
-    @Inject(APP_BASE_URL) private readonly baseUrl: string,
   ) {}
 
   /** The body validated: each refusal that has its own code gets it; anything else is the plain 422. */
@@ -103,7 +98,7 @@ export class ExportsService {
     const ids = input.kind === 'dashboard' ? input.countryIds : [headerCountry.toLowerCase()];
     const requiredAny: PermissionName[] = input.kind === 'dashboard' ? ['export'] : LEDGER_ANY;
     return withTx(ctx, async (tx) => {
-      // 1. one request at a time per user: the limit and the 21st-export count below cannot be raced
+      // 1. one request at a time per user: the limit below cannot be raced
       await sql`select pg_advisory_xact_lock(hashtext(${`report_export:${ctx.userId}`}))`.execute(tx);
       // 2. lock and permission
       const countries = await this.countries(tx, ids, input.lang);
@@ -130,11 +125,7 @@ export class ExportsService {
         ? { exportId: id, kind: input.kind, countryIds: ids, period: input.period, resolvedPeriods: frozen.resolved, sections: input.sections, calcVersion: frozen.calcVersion }
         : { exportId: id, kind: input.kind, countryIds: ids, personId: input.personId };
       await sql`select app.audit_business('export_requested', null, ${JSON.stringify(context)}::jsonb)`.execute(tx);
-      // 7. heavy use: the 21st in 24 hours tells every active System Admin, once per 24 hours
-      const recent = await sql<{ n: string }>`select count(*)::text as n from report_exports where requested_by = ${ctx.userId}::uuid and created_at > now() - interval '24 hours'`.execute(tx);
-      const count = Number(recent.rows[0]!.n);
-      if (count >= EXPORT_ALERT_AT) await this.alertAdmins(tx, ctx.userId, count, id);
-      // 8. the job, in the same transaction
+      // 7. the job, in the same transaction
       const jobId = await this.boss.send(REPORT_PDF_QUEUE, { exportId: id }, { db: kyselyBossDb(tx), deleteAfterSeconds: JOB_RETENTION_SECONDS }).catch((e: unknown) => {
         if (/does not exist/i.test(String((e as Error)?.message))) throw new ReportingError('pdf_unavailable', 'PDF exports are not ready yet because the report service has not started. Try again in a few minutes; if it persists, tell the system administrator.');
         throw e;
@@ -143,22 +134,6 @@ export class ExportsService {
       await sql`select app.report_export_set_job(${id}::uuid, ${jobId}::uuid)`.execute(tx);
       return { id };
     });
-  }
-
-  private async alertAdmins(tx: Kysely<DB>, userId: string, count: number, exportId: string): Promise<void> {
-    const r = await sql<{ report_export_threshold_alert: string }>`select app.report_export_threshold_alert(${userId}::uuid, ${count}::int)`.execute(tx);
-    if (r.rows.length === 0) return;
-    const ids = [userId, ...r.rows.map((x) => x.report_export_threshold_alert)];
-    const people = new Map((await sql<{ id: string; name_en: string; name_ar: string | null; locale: Lang }>`select id, name_en, name_ar, locale from users where id = any (${ids}::uuid[])`.execute(tx)).rows.map((u) => [u.id, u]));
-    const actor = people.get(userId);
-    for (const row of r.rows) {
-      const admin = row.report_export_threshold_alert;
-      // the email names who exported, in the recipient's language (a staff name, never beneficiary data)
-      const actorName = actor ? (people.get(admin)?.locale === 'ar' && actor.name_ar ? actor.name_ar : actor.name_en) : '';
-      await this.notify.queueStaffEmail(tx, {
-        userId: admin, template: 'export_threshold', vars: { link: this.baseUrl, count, actorName }, idempotencyKey: `export_threshold:${admin}:${userId}:${exportId}`,
-      });
-    }
   }
 
   // ------------------------------------------------------------------------------------------------------ freezing (call 12)

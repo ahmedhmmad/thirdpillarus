@@ -12,6 +12,7 @@ import { WorkspaceGate } from '../../app/WorkspaceGate';
 import { screenCountry } from '../../app/workspace-model';
 import { formatMoney, localeFor, type Lang } from '../../i18n/format';
 import { Field, Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 import { Ltr } from '../../ui/Ltr';
 import { useMe } from '../auth/me';
 import { Scanner } from './Scanner';
@@ -163,7 +164,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
     <Field id={idv} label={label}>{(i) => <select id={i} value={value} onChange={(e) => set(e.target.value)}>{codes.map((c) => <option key={c} value={c}>{t(`${ns}.${c}`)}</option>)}</select>}</Field>
   );
   const noteField = (idv: string, placeholder: string) => (
-    <Field id={idv} label={t('scan.noteLabel')}>{(i) => <textarea id={i} rows={3} value={note} placeholder={placeholder} onChange={(e) => setNote(e.target.value)} />}</Field>
+    <Field id={idv} label={t('scan.noteLabel')}>{(i) => <><textarea id={i} rows={3} value={note} placeholder={placeholder} onChange={(e) => setNote(e.target.value)} /><NoNames /></>}</Field>
   );
   const circle = (tone: 'ok' | 'bad') => <div className={`sc-circle ${tone}`} aria-hidden="true">{tone === 'ok' ? <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg> : <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>}</div>;
   const result = (tone: 'ok' | 'bad', title: string, text: ReactNode, extra?: ReactNode) => (
@@ -301,7 +302,7 @@ function ScanScreen({ countryId, id, lead }: { countryId: string; id: string; le
       {step === 'dupoverride' && rec && (
         <div className="sc-body">
           <h2 className="sc-h bad" dir="auto">{t('scan.dupTitle')}</h2>
-          <Field id="sc-dup-reason" label={t('scan.dupReason')} required>{(i, a) => <textarea id={i} {...a} rows={3} value={dupReason} onChange={(e) => setDupReason(e.target.value)} />}</Field>
+          <Field id="sc-dup-reason" label={t('scan.dupReason')} required>{(i, a) => <><textarea id={i} {...a} rows={3} value={dupReason} onChange={(e) => setDupReason(e.target.value)} /><NoNames /></>}</Field>
           {identityBox('sc-identity-d', checked, setChecked)}
           {noCollector && <Notice kind="error">{t('scan.noCollector')}</Notice>}
           {error(dup)}

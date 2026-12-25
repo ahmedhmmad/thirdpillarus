@@ -1658,6 +1658,72 @@
         }
       }
     },
+    "/api/alerts": {
+      "get": {
+        "operationId": "AlertsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/alerts/{id}": {
+      "get": {
+        "operationId": "AlertsController_get",
+        "parameters": [],
+        "responses": {
+          "404": {
+            "description": "alert_not_found"
+          }
+        }
+      }
+    },
+    "/api/alerts/{id}/review": {
+      "post": {
+        "operationId": "AlertsController_review",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "alert_about_you: another System Admin must review it"
+          },
+          "404": {
+            "description": "alert_not_found"
+          }
+        }
+      }
+    },
     "/api/zakat/settings": {
       "post": {
         "operationId": "SettingsController_post",
@@ -5481,6 +5547,38 @@
     "/api/households/{id}/program-fit/submit": {
       "post": {
         "operationId": "ProgramFitController_submit",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/erasure": {
+      "post": {
+        "operationId": "ErasureController_request",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestErasureDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/erasures/{id}/cancel": {
+      "post": {
+        "operationId": "ErasureController_cancel",
         "parameters": [],
         "responses": {
           "200": {
@@ -19400,6 +19498,26 @@
         },
         "required": [
           "decisions"
+        ]
+      },
+      "RequestErasureDoc": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "request",
+              "left"
+            ],
+            "description": "request: the family asked for it; left: it left the program"
+          },
+          "refCode": {
+            "type": "string",
+            "description": "The family's reference code, typed by hand. Required when it has one; a wrong one: 422 erasure_ref_mismatch"
+          }
+        },
+        "required": [
+          "reason"
         ]
       }
     }

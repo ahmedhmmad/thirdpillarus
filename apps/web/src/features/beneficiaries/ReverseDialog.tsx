@@ -7,6 +7,7 @@ import { newIdempotencyKey, type Text } from '../assistance/log-model';
 import { isCountryLocked, reportRefusal } from '../../api/locked';
 import { reasonTooShort, reversalErrorText, type HistoryRow } from '../assistance/money-model';
 import { Notice } from '../../ui/Field';
+import { NoNames } from '../../ui/NoNames';
 
 /**
  * "Request reversal" for one assistance event: a reason of 10 or more characters, then POST /api/reversals. The request does
@@ -52,6 +53,7 @@ export function ReverseDialog({ row, countryId, lang, typeLabel, onClose, onDone
         <label className="label" htmlFor={`${id}-reason`}>{t('reversal.reason')}</label>
         <textarea id={`${id}-reason`} dir="auto" rows={3} value={reason} aria-invalid={short || undefined} aria-describedby={`${id}-help`} onChange={(e) => setReason(e.target.value)} />
         <span id={`${id}-help`} className={short ? 'error' : 'hh-muted'} role={short ? 'alert' : undefined}>{t(short ? 'reversal.reasonShort' : 'reversal.reasonHelp')}</span>
+        <NoNames />
       </div>
       {failure && <Notice kind="error">{t(failure.key, failure.vars)}</Notice>}
       <div className="hh-actions">

@@ -171,6 +171,13 @@ describe('FetchTwilio sending and lookup', () => {
     expect(fake.mediaDeleted).toEqual(['https://api.twilio.com/m/1']);
     expect(fake.media.size).toBe(0);
   });
+  it('deleteMessage DELETEs the message record; one Twilio does not know is done, a refusal throws', async () => {
+    const { tw, calls } = stub([['Messages/SM404', 404], ['Messages/SM500', 500]]);
+    await tw.deleteMessage(creds, 'SM1');
+    expect(calls[0]).toMatchObject({ url: `https://api.twilio.com/2010-04-01/Accounts/${creds.accountSid}/Messages/SM1.json`, init: { method: 'DELETE' } });
+    await expect(tw.deleteMessage(creds, 'SM404')).resolves.toBeUndefined();
+    await expect(tw.deleteMessage(creds, 'SM500')).rejects.toMatchObject({ status: 500 });
+  });
   it('fetchMessage maps price, unit and error code', async () => {
     const { tw } = stub([], { 'Messages/SM1.json': { sid: 'SM1', status: 'delivered', price: '-0.0050', price_unit: 'USD', error_code: null } });
     expect(await tw.fetchMessage(creds, 'SM1')).toEqual({ sid: 'SM1', status: 'delivered', price: '-0.0050', priceUnit: 'USD', errorCode: null });

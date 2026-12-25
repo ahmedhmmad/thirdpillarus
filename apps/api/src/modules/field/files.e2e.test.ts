@@ -413,4 +413,39 @@ describe('field files', () => {
     const queue = await h.get('/api/distribution-review', manager).set('x-country-id', gz);
     for (const r of [pair, scan, queue]) expect(JSON.stringify(r.body)).not.toMatch(/memory:|collections%2F/);
   });
+
+  it('a family whose data was deleted: its late handover is still recorded with its signature; its photo is not wanted, and the phone may drop it', async () => {
+    const [p, other] = [await phone([[gz, 'case_worker']]), await phone([[gz, 'case_worker']])];
+    const d = await setup();
+    const photo = Buffer.from('family photo');
+    const files = [{ kind: 'signature', bytes: PNG }, { kind: 'family_photo', bytes: photo }];
+    const early = await handover(p, d, 0, files);
+    const signedBefore = [await handoverItem(p, d, 1, files), await handoverItem(other, d, 0, files)]; // still on the phones
+    // the phones were offline for weeks: the distribution is moved into the past for the deletion only
+    const past = (sql: string) => h.admin(`alter table distributions disable trigger user; update distributions set ${sql} where id = '${d.id}'; alter table distributions enable trigger user`);
+    await past(`status = 'closed', closed_at = now(), closed_by = '${issuer}', date = date - 30`);
+    for (const r of d.recs) {
+      await h.admin(`update assistance_events set flag_needs_review = false, flag_duplicate = false where household_id = $1`, [r.household_id]);
+      const e = (await h.admin<{ id: string }>(`insert into erasures (country_id, household_id, reason, requested_by, run_after) values ($1,$2,'request',$3, now() - interval '1 minute') returning id`, [gz, r.household_id, issuer]))[0]!.id;
+      expect((await h.admin<{ r: object }>(`select app.erase_family($1) as r`, [e]))[0]!.r).toMatchObject({ result: 'erased' });
+    }
+    await past(`status = 'scheduled', closed_at = null, closed_by = null, date = date + 30`);
+
+    const [late, duplicate] = [await p.post('/api/field/sync', { batchId: randomUUID(), deviceId: p.device, items: [signedBefore[0]!] }), await other.post('/api/field/sync', { batchId: randomUUID(), deviceId: other.device, items: [signedBefore[1]!] })];
+    expect(late.body.items[0].status).toBe('accepted');
+    expect(duplicate.body.items[0].status).toBe('duplicate');
+    const c = signedBefore[0]!.collection.id;
+    await upload(p, d, c, 'signature', PNG);
+    expect((await fileRow(c)).uploaded_at).not.toBeNull();
+    for (const id of [early, c]) {
+      const r = await p.post('/api/field/files/presign', declare(id, 'family_photo', photo));
+      expect(r.status).toBe(409);
+      expect(r.body.error).toBe('file_already_uploaded'); // the answer on which the phone deletes its copy
+      // bytes that were on their way when the deletion ran: taken as settled, and put on the list of files to delete
+      await upload(p, d, id, 'family_photo', photo);
+      expect((await fileRow(id, 'family_photo')).uploaded_at).toBeNull();
+      expect(await h.admin(`select 1 from erasure_items where ref = $1 and done_at is null`, [`collections/${gz}/${d.id}/${id}/family_photo`])).toHaveLength(1);
+    }
+    expect(await h.admin(`select distinct name_en from persons where household_id = any ($1)`, [d.recs.map((r) => r.household_id)])).toEqual([{ name_en: 'Removed' }]);
+  });
 });

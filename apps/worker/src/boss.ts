@@ -2,7 +2,7 @@ import { PgBoss, type Job, type JobWithMetadata } from 'pg-boss';
 import pg from 'pg';
 import { sql, type Kysely } from 'kysely';
 import {
-  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, PENDING_RATE_SWEEP_QUEUE, PROGRAM_SUGGESTIONS_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, OUTSIDE_AID_REVIEW_QUEUE, RETAG_NIGHTLY_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
+  AUDIT_EXPORT_QUEUE, CONSENT_MIGRATION_QUEUE, EMAIL_SEND_QUEUE, FIELD_PACKAGE_PURGE_QUEUE, IMPORT_COMMIT_QUEUE, INBOUND_MEDIA_QUEUE, INVITATION_EXPIRY_QUEUE, JOB_RETENTION_SECONDS, MESSAGING_DISPATCH_QUEUE, MESSAGING_FALLBACK_QUEUE, MESSAGING_RECONCILE_QUEUE, MESSAGING_SYNC_QUEUE, MISUSE_CHECK_QUEUE, PENDING_RATE_SWEEP_QUEUE, PROGRAM_SUGGESTIONS_QUEUE, PUBLIC_DRAFT_EXPIRY_QUEUE, RATES_FEED_QUEUE, REPORT_PDF_QUEUE, OUTSIDE_AID_REVIEW_QUEUE, RETAG_NIGHTLY_QUEUE, REPORT_PDF_QUEUE_OPTIONS, REPORT_REFRESH_QUEUE, REPORT_REFRESH_QUEUE_OPTIONS, REPORT_SWEEP_QUEUE, SEND_HOUSEHOLD_QUEUE, ZAKAT_RECHECK_QUEUE, pendingRateSweepKey,
   type ConsentMigrationJob, type ImportCommitJob, type InboundMediaJob, type PendingRateSweepJob, type ZakatRecheckJob,
 } from '@bms/shared';
 import type { ActiveConfig, TwilioPort } from '@bms/messaging';
@@ -14,10 +14,12 @@ import { runFieldPackagePurge } from './jobs/field-package-purge';
 import { runConsentMigration } from './jobs/consent-migration';
 import { commitImport, markImportFailed } from './jobs/import-commit';
 import { runMessagingSync } from './jobs/messaging-sync';
+import { runMisuseCheck } from './jobs/misuse-check';
 import { runPendingRateSweep } from './jobs/pending-rate-sweep';
 import { runRatesFeed } from './jobs/rates-feed';
 import type { LinkResolver } from './messaging/link';
 import { runInvitationExpiry } from './jobs/invitation-expiry';
+import { ERASURE_NIGHTLY_QUEUE, runErasureNightly } from './jobs/erasure-nightly';
 import { runPublicDraftExpiry } from './jobs/public-draft-expiry';
 import { HOME_MATCH_NIGHTLY_QUEUE, runHomeMatchNightly } from './jobs/home-match-nightly';
 import { runOutsideAidReviewNightly } from './jobs/outside-aid-review-nightly';
@@ -82,11 +84,15 @@ export async function startBoss(boss: PgBoss, connectionString: string): Promise
   await boss.createQueue(FIELD_PACKAGE_PURGE_QUEUE, { retryLimit: 1, retryDelay: 60, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(PUBLIC_DRAFT_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RETAG_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // no retry: what is left is taken up the next night, and a failure reaches the failed-job alert
+  await boss.createQueue(ERASURE_NIGHTLY_QUEUE, { retryLimit: 0, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(HOME_MATCH_NIGHTLY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(SCHEDULE_NIGHTLY_QUEUE, { retryLimit: 2, retryDelay: 600, expireInSeconds: 1800, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(OUTSIDE_AID_REVIEW_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(PROGRAM_SUGGESTIONS_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 3600, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(INVITATION_EXPIRY_QUEUE, { retryLimit: 1, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
+  // a run that fails is simply run again at the next tick: the check looks back a day
+  await boss.createQueue(MISUSE_CHECK_QUEUE, { retryLimit: 0, expireInSeconds: 840, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(RATES_FEED_QUEUE, { retryLimit: 1, retryDelay: 600, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   await boss.createQueue(MESSAGING_SYNC_QUEUE, { retryLimit: 2, retryDelay: 300, expireInSeconds: 300, deleteAfterSeconds: JOB_RETENTION_SECONDS });
   // One family message per job. pg-boss retries only a job that throws, and the handler throws only for a refusal Twilio says created nothing (429, 503): retry 3 times, 60 s apart, doubling.
@@ -185,7 +191,7 @@ export async function checkWatchHeartbeat(db: Kysely<any>, alert: AlertHook = js
 }
 
 const need = (v: string | undefined): string => {
-  if (!v) throw new Error('baseUrl (APP_BASE_URL) is required for the zakat recheck email link');
+  if (!v) throw new Error('baseUrl (APP_BASE_URL) is required for the links in staff emails');
   return v;
 };
 
@@ -271,6 +277,12 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.work(PUBLIC_DRAFT_EXPIRY_QUEUE, async () => {
     await runPublicDraftExpiry(deps.db, log);
   });
+  // Daily at 22:00 UTC: families whose personal data is to be deleted, and what is too old to keep. Before the 00:15 audit export, so that
+  // the same night's file holds the entries a restore replays (infra/scripts/restore-drill.md).
+  await boss.schedule(ERASURE_NIGHTLY_QUEUE, '0 22 * * *', null, { tz: 'UTC' });
+  await boss.work(ERASURE_NIGHTLY_QUEUE, async () => {
+    await runErasureNightly({ db: deps.db, files: deps.files, messaging: deps.messaging, log });
+  });
   // Daily at 03:25 UTC: possible same home, every household's address against the others of its country.
   await boss.schedule(HOME_MATCH_NIGHTLY_QUEUE, '25 3 * * *', null, { tz: 'UTC' });
   await boss.work(HOME_MATCH_NIGHTLY_QUEUE, async () => {
@@ -295,6 +307,16 @@ export async function registerJobs(boss: PgBoss, deps: WorkerDeps): Promise<void
   await boss.schedule(INVITATION_EXPIRY_QUEUE, '20 3 * * *', null, { tz: 'UTC' });
   await boss.work(INVITATION_EXPIRY_QUEUE, async () => {
     await runInvitationExpiry(deps.db, log);
+  });
+  // Every 15 minutes: people who opened, exported or showed unusually many records; the other System Admins are told.
+  await boss.schedule(MISUSE_CHECK_QUEUE, '*/15 * * * *', null, { tz: 'UTC' });
+  await boss.work(MISUSE_CHECK_QUEUE, async () => {
+    await runMisuseCheck({
+      db: deps.db, log, now, baseUrl: need(deps.baseUrl),
+      enqueueEmail: async (outboxId) => {
+        await boss.send(EMAIL_SEND_QUEUE, { outboxId }, { deleteAfterSeconds: JOB_RETENTION_SECONDS });
+      },
+    });
   });
   // Daily at 06:30 UTC: propose the day's FX and metal rates (Finance confirms). Without OXR_APP_ID the run only logs rates_feed.off.
   await boss.schedule(RATES_FEED_QUEUE, '30 6 * * *', null, { tz: 'UTC' });

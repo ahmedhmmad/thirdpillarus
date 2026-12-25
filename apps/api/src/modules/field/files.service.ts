@@ -17,6 +17,8 @@ interface FileRow {
   device_id: string | null; staff_user_id: string; staff_name: string;
   /** The caller's phone is the hub that sent this handover for the phone that recorded it. */
   relayed: boolean;
+  /** A photo or document of a family whose data was deleted since: it is not wanted any more. */
+  erased: boolean;
 }
 
 /**
@@ -37,6 +39,10 @@ export class FilesService {
     const ctx = await this.reach(sender, deviceId, input.collectionId, locked);
     const f = await this.declared(ctx, deviceId, input, ownOnly);
     // An uploaded file is final: handing out another PUT would let stored evidence be replaced unnoticed.
+    // Phones take this answer as sent and delete their copy, which is what must happen to it.
+    if (f.erased) {
+      throw new FieldError('file_already_uploaded', 'The personal data of this family was deleted, so this file is no longer needed and nothing more needs to be sent for it.', { kind: input.kind });
+    }
     if (f.uploaded_at !== null) {
       throw new FieldError('file_already_uploaded', `The ${input.kind} file already reached the server, so nothing more needs to be sent for it.`, { kind: input.kind });
     }
@@ -51,8 +57,8 @@ export class FilesService {
     const f = await this.declared(ctx, deviceId, input, ownOnly);
     // Already accepted (a repeat after a lost answer): success, and the stored object is not read again. The first completion did the check.
     if (f.uploaded_at !== null) return { ok: true };
-    const head = await this.files.head(f.s3_key);
-    if (!head || (head.contentType !== undefined && head.contentType !== f.content_type)) throw this.mismatch(input.kind);
+    const head = f.erased ? { sha256: f.sha256, size: f.size } : await this.files.head(f.s3_key); // erased: the function only notes that the object must go
+    if (!head || ('contentType' in head && head.contentType !== undefined && head.contentType !== f.content_type)) throw this.mismatch(input.kind);
     try {
       await withTx(ctx, async (tx) => {
         await sql`select app.complete_collection_file(${input.collectionId}::uuid, ${input.kind}, ${head.sha256}, ${head.size}::int)`.execute(tx);
@@ -79,7 +85,8 @@ export class FilesService {
   private async declared(ctx: RequestCtx, deviceId: string, { collectionId, kind }: FileCompleteInput, ownOnly: boolean): Promise<FileRow> {
     const f = await withTx(ctx, async (tx) => (await sql<FileRow>`
       select f.country_id, f.distribution_id, f.sha256, f.size, f.content_type, f.s3_key, f.uploaded_at, c.device_id, c.staff_user_id, coalesce(u.name_en, u.email) as staff_name,
-        exists (select 1 from sync_batches b where b.id = c.batch_id and b.user_id = ${ctx.userId}::uuid and b.device_id = ${deviceId}::uuid) as relayed
+        exists (select 1 from sync_batches b where b.id = c.batch_id and b.user_id = ${ctx.userId}::uuid and b.device_id = ${deviceId}::uuid) as relayed,
+        f.kind in ('family_photo', 'document') and exists (select 1 from households h where h.id = c.household_id and h.erased_at is not null) as erased
       from collection_files f join collection_events c on c.id = f.collection_id join users u on u.id = c.staff_user_id
       where f.collection_id = ${collectionId}::uuid and f.kind = ${kind}`.execute(tx)).rows[0]);
     if (!f) {

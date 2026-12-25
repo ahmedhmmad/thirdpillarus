@@ -9,3 +9,11 @@
 /* Masked values keep their *** and read slate. */
 .au-masked { font-size: var(--fs-meta); color: var(--c-slate); overflow-wrap: anywhere; }
 .au-more { justify-self: start; align-self: start; }
+
+/* Misuse alerts: the second tab, with the look of the log. */
+.au-panel { display: flex; flex-direction: column; gap: var(--sp-20); min-inline-size: 0; }
+.au-alert { display: flex; flex-direction: column; gap: var(--sp-14); }
+.au-alert h2, .au-alert h3, .au-alert p { margin: 0; }
+.au-alert form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-12); }
+.au-alert form .field { inline-size: min(100%, 32rem); }
+.au-hint { margin: 0; font-size: var(--fs-meta); color: var(--c-slate); }

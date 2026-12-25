@@ -43,7 +43,8 @@ describe('audit export', () => {
     const l1 = gunzipSync(f1).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
     const l2 = gunzipSync(f2).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
     expect(l1[0]).toMatchObject({ prev_sha256: null }); // genesis
-    expect(l1.slice(1).map((r) => r.reason)).toEqual(['d1a', 'd1b']);
+    // the first file also holds what the migrations logged
+    expect(l1.slice(1).filter((r) => r.kind === 'business').map((r) => r.reason)).toEqual(['d1a', 'd1b']);
     expect(l2[0]).toMatchObject({ prev_sha256: createHash('sha256').update(f1).digest('hex') });
     expect(BigInt(l2[0].max_id)).toBeGreaterThan(BigInt(l1[0].max_id));
     expect(l2.slice(1).map((r) => r.reason)).toEqual(['d2a']);

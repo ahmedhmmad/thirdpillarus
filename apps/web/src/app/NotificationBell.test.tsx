@@ -12,6 +12,7 @@ const NOTES = [
   note('n1', 'schedule_created', { programId: 'p1', distributionId: 'd1', date: '2027-01-05', count: 12, leftOut: 2, programName: 'Orphans' }),
   note('n2', 'schedule_blocked', { programId: 'p1', date: '2027-01-05', reason: 'location_closed', programName: 'Orphans' }),
   note('n3', 'staff_account_created', { actorName: 'Rana', staffName: 'Omar' }),
+  note('n4', 'misuse_alert', { actorName: 'Rana', signal: 'opens', count: 61, alertId: 'al1' }),
 ];
 const open = async (permissions: string[], lang: 'en' | 'ar' = 'en') => {
   vi.stubGlobal('fetch', vi.fn(async (input: string) => new Response(JSON.stringify(
@@ -58,5 +59,15 @@ describe('a new account made by a Country Manager', () => {
   it('is no link for someone who can no longer open the users', async () => {
     await open([]);
     expect(screen.getByRole('button', { name: 'Rana created an account for Omar' })).toBeTruthy();
+  });
+});
+
+describe('a misuse alert', () => {
+  it('has its own text and opens the alert', async () => {
+    await open(['users']);
+    expect((await screen.findByRole('link', { name: 'Unusual activity by Rana. Open the alert to check it.' })).getAttribute('href')).toBe('/audit?tab=alerts&alert=al1');
+    cleanup();
+    await open(['users'], 'ar');
+    expect(await screen.findByRole('link', { name: /نشاط غير معتاد من حساب Rana/ })).toBeTruthy();
   });
 });
