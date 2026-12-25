@@ -1658,6 +1658,72 @@
         }
       }
     },
+    "/api/alerts": {
+      "get": {
+        "operationId": "AlertsController_list",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Default 50, max 200",
+            "schema": {}
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/alerts/{id}": {
+      "get": {
+        "operationId": "AlertsController_get",
+        "parameters": [],
+        "responses": {
+          "404": {
+            "description": "alert_not_found"
+          }
+        }
+      }
+    },
+    "/api/alerts/{id}/review": {
+      "post": {
+        "operationId": "AlertsController_review",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "alert_about_you: another System Admin must review it"
+          },
+          "404": {
+            "description": "alert_not_found"
+          }
+        }
+      }
+    },
     "/api/zakat/settings": {
       "post": {
         "operationId": "SettingsController_post",
