@@ -295,6 +295,32 @@ void main() {
     },
   );
 
+  testWidgets(
+    'with the registration form on the phone, and nothing else, the home opens for 72 hours',
+    (tester) async {
+      await db
+          .into(db.intakeKits)
+          .insert(
+            IntakeKitsCompanion.insert(
+              countryId: 'c1',
+              ownerUserId: 'u1',
+              kitJson: '{}',
+              issuedAt: now,
+              fetchedAt: now,
+            ),
+          );
+      respond = (_) => throw const SocketException('no signal');
+      await signedIn(age: const Duration(hours: 71));
+      await start(tester);
+      expect(find.text('Signed in as Sami'), findsOneWidget);
+
+      now = now.add(const Duration(hours: 2));
+      services.sessionChanged.value++;
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in to the field app'), findsOneWidget);
+    },
+  );
+
   testWidgets('a downloaded distribution still running keeps the home open', (
     tester,
   ) async {
@@ -548,8 +574,8 @@ void main() {
     );
 
     for (final (lang, one, two) in [
-      ('en', '1 saved handover', '2 saved handovers'),
-      ('ar', 'تعذّر إرسال تسليم واحد', 'تعذّر إرسال 2'),
+      ('en', '1 saved record', '2 saved records'),
+      ('ar', 'سجل محفوظ واحد', 'وعددها 2'),
     ]) {
       testWidgets(
         'what could not be sent is deleted and counted on the sign-in screen, $lang',
@@ -1004,7 +1030,7 @@ void main() {
         syncStatus = 502;
         await hitBlocked(tester, 'device_revoked');
         expect(
-          find.textContaining('2 saved handovers could not be sent'),
+          find.textContaining('2 saved records were deleted'),
           findsOneWidget,
         );
         expect(await db.select(db.queueItems).get(), isEmpty);
@@ -1126,7 +1152,7 @@ void main() {
       (tester) async {
         syncStatus = 502;
         await hitBlocked(tester, 'device_wipe');
-        expect(find.textContaining('2 saved handovers'), findsOneWidget);
+        expect(find.textContaining('2 saved records'), findsOneWidget);
 
         lock.lock();
         await tester.pumpAndSettle();
@@ -1134,7 +1160,7 @@ void main() {
         await tester.tap(find.text('Unlock'));
         await tester.pump();
         await settleWipe(tester);
-        expect(find.textContaining('2 saved handovers'), findsOneWidget);
+        expect(find.textContaining('2 saved records'), findsOneWidget);
         expect(find.byKey(const Key('blocked-unconfirmed')), findsNothing);
 
         services.signals.report(
@@ -1142,7 +1168,7 @@ void main() {
         );
         await tester.pump();
         await settleWipe(tester);
-        expect(find.textContaining('2 saved handovers'), findsOneWidget);
+        expect(find.textContaining('2 saved records'), findsOneWidget);
 
         // Start again begins a new count.
         await tester.tap(find.byKey(const Key('blocked-start-again')));

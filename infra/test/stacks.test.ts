@@ -329,15 +329,15 @@ describe('identity', () => {
   it('field client: public, code flow with PKCE, custom-scheme callback, same IdPs as the web client, own output', () => {
     const clients = Object.entries(t.identity.findResources('AWS::Cognito::UserPoolClient')) as [string, any][];
     expect(clients).toHaveLength(2);
-    const field = clients.find(([, c]) => (c.Properties.CallbackURLs as string[]).includes('us.thirdpillar.field.prod://auth'));
+    const field = clients.find(([, c]) => (c.Properties.CallbackURLs as string[]).includes('us.thirdpillar.field://auth'));
     const web = clients.find(([, c]) => (c.Properties.CallbackURLs as string[]).includes('https://app.example.org/login'));
     expect(field).toBeDefined();
     const fp = field![1].Properties;
     expect(fp.GenerateSecret).toBeFalsy();
     expect(fp.AllowedOAuthFlows).toEqual(['code']);
     expect([...fp.AllowedOAuthScopes].sort()).toEqual(['email', 'openid', 'profile']);
-    expect(fp.CallbackURLs).toEqual(['us.thirdpillar.field.prod://auth']);
-    expect(fp.LogoutURLs).toEqual(['us.thirdpillar.field.prod://auth']);
+    expect(fp.CallbackURLs).toEqual(['us.thirdpillar.field://auth']);
+    expect(fp.LogoutURLs).toEqual(['us.thirdpillar.field://auth']);
     expect(fp.SupportedIdentityProviders).toEqual(web![1].Properties.SupportedIdentityProviders);
     expect(Object.keys(t.identity.toJSON().Outputs)).toContain('FieldClientId');
   });

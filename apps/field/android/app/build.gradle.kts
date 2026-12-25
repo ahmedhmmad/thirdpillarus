@@ -48,8 +48,8 @@ android {
     }
 
     defaultConfig {
-        // Debug builds are the test app (staging); release builds are the production app and add ".prod" below. Two packages, so
-        // both fit on one phone, and a production install never has to replace a test app that still holds unsent handovers.
+        // Release builds are the production app; every other build is the test app (staging) and adds ".test" below. Two packages,
+        // so both fit on one phone. Test apps up to build 9 still have the production id: docs/runbooks/field-app-release.md.
         // The production id is permanent once an APK has been handed out. Keep both equal to FIELD_APP_ID in infra/lib/config.ts
         // and to AppAuthFlow.redirectUrl.
         applicationId = "us.thirdpillar.field"
@@ -79,9 +79,12 @@ android {
     }
     buildTypes {
         release {
-            applicationIdSuffix = ".prod"
-            manifestPlaceholders["appAuthRedirectScheme"] = "us.thirdpillar.field.prod"
             signingConfig = signingConfigs.findByName("release")
+        }
+        // debug, and the profile build that Flutter adds
+        matching { it.name != "release" }.configureEach {
+            applicationIdSuffix = ".test"
+            manifestPlaceholders["appAuthRedirectScheme"] = "us.thirdpillar.field.test"
         }
     }
 }

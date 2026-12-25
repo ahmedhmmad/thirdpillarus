@@ -17,6 +17,9 @@ import 'data/key_store.dart';
 import 'handover/confirm.dart';
 import 'handover/handover_request.dart';
 import 'handover/photo.dart';
+import 'intake/draft_store.dart';
+import 'intake/intake_files.dart';
+import 'intake/kit.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/country_picker.dart';
 import 'screens/device_blocked_screen.dart';
@@ -116,6 +119,9 @@ class AppServices {
     this.puller.beforePull ??= this.downloader.completePending;
     this.puller.afterPull ??= enforceRetention;
     this.puller.beforeLockdownWipe ??= _sendLast;
+    this.puller.refreshKits ??= () => intakeKits.refreshAll();
+    this.puller.refreshLockedKits ??= (token) =>
+        intakeKits.refreshLocked(token);
     this.puller.onReachable = connection.report;
     this.puller.onFeed = _feedSaid;
     // Every HTTP answer (or none) tells whether the server is reachable, so the offline flag is never stale for long.
@@ -350,6 +356,7 @@ class AppServices {
     _setSignInNeeded(false);
     // The phone is online (the sign-in just reached the server).
     connection.report(true);
+    unawaited(intakeKits.refreshAll(force: true));
   }
 
   /// The changes feed ends the hub of this phone: its distribution is over, or another phone is the hub now.
@@ -415,6 +422,46 @@ class AppServices {
   }
 
   late final ChangesPuller puller;
+
+  /// What the phone needs to register families without internet, per country.
+  late final intakeKits = IntakeKitStore(
+    db: db,
+    api: api,
+    wiper: wiper,
+    clock: clock,
+    beforeLockdownWipe: _sendLast,
+  );
+
+  /// The registrations of families made on this phone, with their photos and signatures.
+  late final intakeFiles = IntakeFileStore(
+    db: db,
+    filesDir: filesDir,
+    clock: clock,
+  );
+  late final intakeDrafts = DraftStore(
+    db: db,
+    kits: intakeKits,
+    files: intakeFiles,
+    clock: clock,
+    onFinished: () {
+      queue.revision.value++;
+      unawaited(flushQueue());
+    },
+  );
+  late final intakeCamera = IntakeCamera(
+    db: db,
+    files: intakeFiles,
+    camera: photoCamera,
+    resizer: resizer,
+    cacheDir: wiper.cacheDir,
+  );
+
+  /// Who has the registrations open. The app lock takes every screen away; after it the home opens them again for the same person.
+  String? registeringFor;
+
+  /// A photo the camera was taking when Android ended the app, once per start (see [IntakeCamera.recover]).
+  Future<void> recoverPhoto() => _photoRecovery ??= intakeCamera.recover();
+  Future<void>? _photoRecovery;
 
   /// Deletes distributions and the whole phone (plan call 17).
   final Wiper wiper;
@@ -576,10 +623,11 @@ class AppServices {
   /// Plan call 17: a distribution is deleted 14 days after its date, synced or not, by the phone's clock and by the
   /// server's date at the next contact (the phone's clock may be wrong). What can be sent is sent first; what could not
   /// be is reported on the queue screen as deleted unsent. With nobody signed in, a revoke or a wipe order is asked about
-  /// first: that wipe still sends what waits, and would delete the report unseen.
+  /// first: that wipe still sends what waits, and would delete the report unseen. A registration goes the same way, 14 days
+  /// after its last change.
   Future<void> enforceRetention() async {
     final due = await wiper.expired(now: clock(), serverDate: api.serverDate);
-    if (due.isEmpty) return;
+    if (due.isEmpty && !await wiper.intakesExpired()) return;
     await checkOrder();
     if (const {
       ApiStatus.deviceRevoked,
@@ -589,6 +637,7 @@ class AppServices {
     }
     await flushQueue();
     await wiper.wipeExpired(now: clock(), serverDate: api.serverDate);
+    await wiper.intakes(expiredOnly: true);
   }
 
   /// Whether the server answered the last time the app asked (the mode banner on every field screen).
@@ -607,7 +656,7 @@ class AppServices {
     onReachable: connection.report,
   );
 
-  /// Sends the queue of handovers and denials, then their files, with backoff on network trouble. Triggers: after every
+  /// Sends the queue: handovers and denials, their files, then registrations, with backoff on network trouble. Triggers: after every
   /// confirm, on regaining a connection, after sign-in and at start, and before an update (see [flushQueue]).
   late final QueueSender queue = QueueSender(
     db: db,
@@ -852,6 +901,9 @@ class SessionRoot extends StatefulWidget {
 class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   Session? _session;
   DateTime? _distributionEnd;
+
+  /// The person signed in has the registration form on this phone.
+  bool _hasKit = false;
   bool _loaded = false;
 
   /// An update is required and the phone is sending what it holds before saying so (see [_signalled]).
@@ -894,6 +946,7 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   }
 
   Future<void> _load() async {
+    await _s.recoverPhoto();
     // Plan call 17: a distribution 14 days past its date is deleted at start and whenever the app comes back, by the
     // phone's clock (the server's date is used at each contact, see [AppServices.enforceRetention]).
     try {
@@ -901,14 +954,9 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     } on Object {
       // Not being able to delete now must not keep the app from opening; it is tried again at the next start or pull.
     }
-    final row = await _s.db.currentSession();
-    final end = await latestDistributionEnd(_s.db);
+    final row = await _readSession();
     if (!mounted) return;
-    setState(() {
-      _session = row == null ? null : Session.fromRow(row);
-      _distributionEnd = end;
-      _loaded = true;
-    });
+    setState(() => _loaded = true);
     if (row == null) unawaited(_s.checkOrder());
     if (row != null) await _s.noticeStoppedHub();
     // The server's settings are read again at every start and return, not only at sign-in.
@@ -927,6 +975,21 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
         unawaited(_s.checkOrder(signedIn: true));
       }
     }
+  }
+
+  /// The session, and what it may be opened offline for (see [_mayOpen]).
+  Future<SessionRow?> _readSession() async {
+    final row = await _s.db.currentSession();
+    final end = await latestDistributionEnd(_s.db);
+    final hasKit = row != null && await _s.db.hasIntakeKit(row.userId);
+    if (mounted) {
+      setState(() {
+        _session = row == null ? null : Session.fromRow(row);
+        _distributionEnd = end;
+        _hasKit = hasKit;
+      });
+    }
+    return row;
   }
 
   /// Whatever the root now shows (sign-in, Update required, Device blocked) must not sit under a screen that was pushed on
@@ -969,34 +1032,28 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
   }
 
   /// Plan call 13 when a distribution is downloaded: open only until its end and at most 72 hours after the last online
-  /// contact, whatever the server session says. With nothing downloaded there is no end to hold to, so a session the
-  /// server can still have alive (12 hours) opens.
+  /// contact, whatever the server session says. With the registration form on the phone: those 72 hours. With neither there
+  /// is no end to hold to, so a session the server can still have alive (12 hours) opens.
   bool _mayOpen(Session s) {
     final now = _s.clock();
     final end = _distributionEnd;
-    return end == null
+    return end == null && !_hasKit
         ? s.withinServerSession(now)
-        : s.canOpenOffline(now, distributionEnd: end);
+        : s.canOpenOffline(now, distributionEnd: end, hasKit: _hasKit);
   }
 
   /// The wipe after a sign-out is done: back to the sign-in screen with nothing of the last user.
   Future<void> _signedOut() async {
     _popToRoot();
-    final row = await _s.db.currentSession();
-    final end = await latestDistributionEnd(_s.db);
+    final row = await _readSession();
     if (!mounted) return;
-    setState(() {
-      _session = row == null ? null : Session.fromRow(row);
-      _distributionEnd = end;
-    });
     if (row != null && row.countryId != null) _s.startSync(row.countryId!);
   }
 
   /// The country was switched: the session is read again and the puller moves to the new country.
   Future<void> _sessionChanged() async {
-    final row = await _s.db.currentSession();
+    final row = await _readSession();
     if (!mounted) return;
-    setState(() => _session = row == null ? null : Session.fromRow(row));
     final country = row?.countryId;
     if (country != null) _s.startSync(country);
   }
@@ -1011,10 +1068,12 @@ class _SessionRootState extends State<SessionRoot> with WidgetsBindingObserver {
     // What was saved offline can go now.
     unawaited(_s.flushQueue(retryBlocked: true));
     final end = await latestDistributionEnd(_s.db);
+    final hasKit = await _s.db.hasIntakeKit(result.session.userId);
     if (!mounted) return;
     setState(() {
       _session = result.session;
       _distributionEnd = end;
+      _hasKit = hasKit;
     });
     final country = result.session.countryId;
     if (country != null) _s.startSync(country);

@@ -4,7 +4,7 @@ class Env {
 
   /// The app's own version, sent as X-App-Version and at device registration. Keep equal to `version:` in pubspec.yaml
   /// (a test checks it).
-  static const appVersion = '1.0.0';
+  static const appVersion = '1.1.0';
 
   static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const cognitoDomain = String.fromEnvironment('COGNITO_DOMAIN');

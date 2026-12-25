@@ -10,6 +10,7 @@ import '../auth/session.dart';
 import '../auth/sign_in.dart' show SignInCancelled;
 import '../data/db.dart';
 import '../env.dart';
+import '../intake/draft_store.dart';
 import '../l10n/app_localizations.dart';
 import '../scan/distribution_info.dart';
 import '../sync/connection.dart';
@@ -21,6 +22,8 @@ import '../widgets/latin_digits.dart';
 import '../widgets/notice_banner.dart';
 import '../widgets/notice_dialog.dart';
 import 'country_picker.dart';
+import 'intake/intake_home_screen.dart';
+import 'intake/parts.dart';
 import 'queue_screen.dart';
 import 'scan_screen.dart';
 import 'sign_in_screen.dart' show signInErrorText;
@@ -57,8 +60,11 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   bool _online = false;
   Object? _loadError;
   int _queued = 0;
-  int _tab = 0;
+  String _tab = 'home';
   int _loadId = 0;
+
+  /// An unfinished registration of this person will soon be deleted.
+  bool _expiring = false;
   DateTime? _lastSync;
   final _active = <String, (int, int)>{};
   final _errors = <String, Object>{};
@@ -66,10 +72,23 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
   AppServices get _s => widget.services;
   String? get _country => widget.session.countryId;
 
+  /// What this person may do in the country they work in.
+  bool get _registers =>
+      _country != null && widget.session.mayRegister(_country!);
+  bool get _distributes =>
+      _country == null || widget.session.mayDistribute(_country!);
+
   @override
   void initState() {
     super.initState();
     _load();
+    if (widget.navigation && _registers) {
+      if (_s.registeringFor == widget.session.userId) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_openRegistrations());
+        });
+      }
+    }
     // The puller is the session's (AppServices), not this screen's. When a pull changed something the list is read again.
     _s.puller.revision.addListener(_load);
     _s.queue.revision.addListener(_countQueue);
@@ -94,7 +113,16 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     final lost = await (_s.db.select(
       _s.db.queueItems,
     )..where((t) => t.status.equalsValue(QueueStatus.lost))).get();
-    if (mounted) setState(() => _queued = unsent.total + lost.length);
+    // An unfinished registration is not in the queue.
+    final queued = unsent.total - unsent.drafts + lost.length;
+    final drafts = _registers
+        ? await _s.intakeDrafts.mine(widget.session.userId).first
+        : const <DraftSummary>[];
+    if (!mounted) return;
+    setState(() {
+      _queued = queued;
+      _expiring = drafts.any((d) => d.expiring(_s.clock()));
+    });
   }
 
   @override
@@ -104,7 +132,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     if (old.session.countryId != widget.session.countryId) {
       _lastSync = null;
       _entries = const [];
-      _tab = 0;
+      _tab = 'home';
       setState(() => _loaded = false);
       _load();
     }
@@ -210,8 +238,12 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     var online = false;
     Object? error;
     if (!mounted || loadId != _loadId) return;
+    // Somebody who only registers families has no list; what they need is the form, and it tells whether the server answers.
+    if (!_distributes && !_s.signInNeeded.value) {
+      unawaited(_s.intakeKits.refresh(country!));
+    }
     // Without a session the server refuses everything; the banner already asks to sign in.
-    if (country != null && !_s.signInNeeded.value) {
+    if (country != null && !_s.signInNeeded.value && _distributes) {
       try {
         final body = await _s.api.get(
           '/api/field/distributions',
@@ -233,10 +265,12 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
       }
     }
     if (!mounted || loadId != _loadId || country != _country) return;
-    if (country != null) _s.connection.report(online);
+    if (country != null && _distributes) _s.connection.report(online);
     setState(() {
       if (remote != null) _lastSync = _s.clock();
-      _entries = listEntries(remote: remote, local: local, now: now);
+      _entries = _distributes
+          ? listEntries(remote: remote, local: local, now: now)
+          : const [];
       _online = online;
       _loadError = error;
       _loaded = true;
@@ -524,6 +558,19 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     );
   }
 
+  /// The registrations, kept as the open place until the person leaves them: the app lock closes them, and they come back.
+  Future<void> _openRegistrations() async {
+    _s.registeringFor = widget.session.userId;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => IntakeHomeScreen(services: _s, session: widget.session),
+      ),
+    );
+    if (!mounted) return;
+    _s.registeringFor = null;
+    await _countQueue();
+  }
+
   Future<void> _openQueue() async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -563,14 +610,19 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
     final today = _entries.where((e) => isTodayOrLate(e, now)).toList();
     final upcoming = _entries.where((e) => !isTodayOrLate(e, now)).toList();
     final stale = _entries.any((e) => e.state == DownloadState.outOfDate);
-    final home = widget.navigation && _tab == 0;
-    final tools = widget.navigation && _tab == 3;
+    final home = widget.navigation && _tab == 'home';
+    final tools = widget.navigation && _tab == 'tools';
     final destinations = [
       ('home', Icons.home_outlined, t.field_home_title),
-      ('distributions', Icons.inventory_2_outlined, t.field_dist_title),
+      if (_distributes)
+        ('distributions', Icons.inventory_2_outlined, t.field_dist_title),
       ('queue', Icons.cloud_upload_outlined, t.field_queue_title),
-      ('tools', Icons.wifi, t.field_home_tools),
+      if (_distributes) ('tools', Icons.wifi, t.field_home_tools),
     ];
+    final open = destinations.firstWhere(
+      (d) => d.$1 == _tab,
+      orElse: () => destinations.first,
+    );
 
     return Scaffold(
       bottomNavigationBar: !widget.navigation
@@ -581,17 +633,17 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                 top: false,
                 child: Row(
                   children: [
-                    for (final (i, item) in destinations.indexed)
+                    for (final item in destinations)
                       Expanded(
                         child: Semantics(
-                          selected: i == _tab,
+                          selected: item == open,
                           child: TextButton(
                             key: Key('nav-${item.$1}'),
                             onPressed: () {
-                              if (i == 2) {
+                              if (item.$1 == 'queue') {
                                 unawaited(_openQueue());
                               } else {
-                                setState(() => _tab = i);
+                                setState(() => _tab = item.$1);
                               }
                             },
                             style: TextButton.styleFrom(
@@ -600,7 +652,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                                 vertical: 6,
                                 horizontal: 2,
                               ),
-                              foregroundColor: i == _tab
+                              foregroundColor: item == open
                                   ? AppColors.navy
                                   : AppColors.slate,
                             ),
@@ -613,7 +665,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: i == _tab
+                                    color: item == open
                                         ? AppColors.infoBg
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(16),
@@ -625,7 +677,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
-                                    fontWeight: i == _tab
+                                    fontWeight: item == open
                                         ? FontWeight.bold
                                         : FontWeight.normal,
                                   ),
@@ -643,7 +695,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
         backgroundColor: AppColors.navy,
         foregroundColor: AppColors.cream,
         title: Text(
-          widget.navigation ? destinations[_tab].$3 : t.field_dist_title,
+          widget.navigation ? open.$3 : t.field_dist_title,
           style: theme.textTheme.headlineMedium?.copyWith(
             color: AppColors.cream,
           ),
@@ -708,22 +760,35 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                             onTap: _openQueue,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _SummaryCard(
-                            Icons.schedule,
-                            t.field_home_lastSync,
-                            _lastSync == null
-                                ? '—'
-                                : _lastSync!.toLocal().toString().substring(
-                                    0,
-                                    16,
-                                  ),
+                        if (_distributes) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _SummaryCard(
+                              Icons.schedule,
+                              t.field_home_lastSync,
+                              _lastSync == null
+                                  ? '—'
+                                  : _lastSync!.toLocal().toString().substring(
+                                      0,
+                                      16,
+                                    ),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 12),
+                    if (_registers) ...[
+                      if (_expiring) ...[
+                        NoticeBanner(
+                          key: const Key('intake-expiring'),
+                          text: t.field_intake_expiring,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _RegisterCard(onOpen: _openRegistrations),
+                      const SizedBox(height: 12),
+                    ],
                   ],
                   if (tools) ...[
                     Container(
@@ -792,6 +857,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
                           : t.common_error,
                     ),
                   if (_country != null &&
+                      _distributes &&
                       _loadError == null &&
                       _entries.isEmpty)
                     Padding(
@@ -939,7 +1005,7 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
             details: widget.navigation,
             onTransfer: _online && _mayTransfer(e) ? () => _transfer(e) : null,
             transferNeeded: _takeoverNeeded(e),
-            toolsOnly: widget.navigation && _tab == 3,
+            toolsOnly: widget.navigation && _tab == 'tools',
             entry: e,
             progress: _active[e.id],
             error: _errors[e.id] == null
@@ -963,6 +1029,29 @@ class _DistributionsScreenState extends State<DistributionsScreen> {
           ),
         ),
     ];
+  }
+}
+
+/// Register a family, on the home of whoever may.
+class _RegisterCard extends StatelessWidget {
+  const _RegisterCard({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    return IntakeCard(
+      key: const Key('register-card'),
+      title: t.field_intake_title,
+      children: [
+        IntakeHint(t.field_intake_help),
+        IntakePrimary(
+          key: const Key('open-intake'),
+          label: t.field_intake_title,
+          onPressed: onOpen,
+        ),
+      ],
+    );
   }
 }
 

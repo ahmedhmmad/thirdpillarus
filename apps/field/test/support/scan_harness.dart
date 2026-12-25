@@ -21,7 +21,7 @@ import 'package:bms_field/theme.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_test/flutter_test.dart' show WidgetTester;
+import 'package:flutter_test/flutter_test.dart' show WidgetTester, find;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -150,6 +150,9 @@ class FakePhotoCamera implements PhotoCamera {
   Uint8List? next;
   Uint8List? lost;
   Object? failure;
+
+  /// The camera stays open until the test completes this.
+  Completer<Uint8List?>? waiting;
   int opened = 0;
 
   @override
@@ -163,6 +166,7 @@ class FakePhotoCamera implements PhotoCamera {
   Future<Uint8List?> takePhoto() async {
     opened++;
     if (failure != null) throw failure!;
+    if (waiting != null) return waiting!.future;
     return next;
   }
 }
@@ -376,12 +380,18 @@ class ScanHarness {
     };
   }
 
-  /// Lets the thumbnails finish decoding (the codec runs outside the fake clock).
+  /// Lets the thumbnails finish decoding (the codec runs outside the fake clock). On a busy machine that takes longer than the
+  /// first wait, so it goes on, for at most 10 seconds, while a picture on the screen is still empty.
   static Future<void> settleImages(WidgetTester tester) async {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 150)),
-    );
-    await tester.pumpAndSettle();
+    var wait = 150;
+    for (var waited = 0; waited < 10000; waited += wait, wait = 50) {
+      await tester.runAsync(
+        () => Future<void>.delayed(Duration(milliseconds: wait)),
+      );
+      await tester.pumpAndSettle();
+      final pictures = tester.widgetList<RawImage>(find.byType(RawImage));
+      if (pictures.every((p) => p.image != null)) return;
+    }
   }
 
   Widget app(Widget home, {String lang = 'en'}) => MaterialApp(

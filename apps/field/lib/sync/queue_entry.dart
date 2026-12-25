@@ -4,8 +4,8 @@ import '../auth/session.dart';
 import '../data/db.dart';
 
 /// One row of the queue read as what it holds. The payload is what Confirm and the scan service wrote: the item as the
-/// server's schema defines it, plus display-only keys at the top level (`stationName`, `staffName`, `ownerName`,
-/// `countryId`, `countryCode`) that never leave the phone.
+/// server's schema defines it, plus display-only keys at the top level (`stationName`, `staffName`, `ownerName`, `label`,
+/// `countryId`, `countryCode`) that never leave the phone. Only the `countryId` of a registration is sent.
 class QueueEntry {
   QueueEntry._(this.row, this.payload);
 
@@ -30,6 +30,9 @@ class QueueEntry {
   bool get isCollection => type == 'collection';
   bool get isDenial => type == 'scan_denial';
   bool get isAssistance => type == 'assistance';
+
+  /// The registration of a family: it belongs to a country, not to a distribution.
+  bool get isIntake => type == 'intake';
   String? get distributionId => payload['distributionId'] as String?;
 
   Map<String, dynamic>? get _body {
@@ -38,12 +41,17 @@ class QueueEntry {
             ? 'collection'
             : isAssistance
             ? 'assistance'
+            : isIntake
+            ? 'intake'
             : 'denial'];
     return b is Map<String, dynamic> ? b : null;
   }
 
   /// The UUID the server answers this item by (the collection's or the denial's `id`).
-  String? get itemId => _body?['id'] as String?;
+  String? get itemId => switch (_body?['id']) {
+    final String id => id,
+    _ => null,
+  };
   String? get recipientId => _body?['recipientId'] as String?;
   String? get deviceTime => _body?['deviceTime'] as String?;
   String? get denialResult => isDenial ? (_body?['result'] as String?) : null;
@@ -58,6 +66,15 @@ class QueueEntry {
   /// A forwarded collection must never silently become a handover by the hub operator.
   Map<String, Object?>? toSyncItem() {
     final body = _body;
+    if (isIntake) {
+      final country = payload['countryId'];
+      return itemId == null ||
+              country is! String ||
+              payload.containsKey('relay') ||
+              body!['payload'] is! Map
+          ? null
+          : {'type': 'intake', 'countryId': country, 'intake': body};
+    }
     final dist = distributionId;
     if (body == null || dist == null || itemId == null) return null;
     if (payload.containsKey('relay')) {
@@ -125,6 +142,20 @@ class QueueEntry {
   /// The server took it and a manager reversed it since: it no longer counts as collected on this phone.
   bool get reversed => _result['reversed'] == true;
   String get reversedResultJson => jsonEncode({..._result, 'reversed': true});
+
+  /// What is kept of a registration the server has: whose and when, and nothing of the family.
+  String get sentIntakeJson => jsonEncode({
+    'type': 'intake',
+    'countryId': countryId,
+    'countryCode': countryCode,
+    'ownerName': ownerName,
+    'intake': {'id': itemId, 'signedAt': signedAt},
+  });
+
+  /// A registration: when the family signed, and when the server took it.
+  String? get signedAt => _body?['signedAt'] as String?;
+  DateTime? get acceptedAt =>
+      DateTime.tryParse(_result['acceptedAt'] as String? ?? '');
 
   List<String> get flags => [
     for (final f in (_result['flags'] as List? ?? const [])) '$f',

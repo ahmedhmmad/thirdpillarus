@@ -61,6 +61,7 @@ String _param(AppLocalizations t, ApiError e, String name) {
           (role) => switch (role) {
             'country_manager' => t.field_role_countryManager,
             'case_worker' => t.field_role_caseWorker,
+            'intake_only' => t.field_role_intakeOnly,
             _ => role,
           },
         )
@@ -75,6 +76,10 @@ String _param(AppLocalizations t, ApiError e, String name) {
   if ((name == 'missingPermission' || name == 'needsPermission') &&
       v == 'assistance_log') {
     return t.field_role_logAssistance;
+  }
+  if ((name == 'missingPermission' || name == 'needsPermission') &&
+      v == 'intake') {
+    return t.field_role_registerFamilies;
   }
   final text = '$v';
   return t.localeName.startsWith('ar') && _date.hasMatch(text)

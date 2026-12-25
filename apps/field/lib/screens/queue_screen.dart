@@ -8,15 +8,25 @@ import '../app.dart';
 import '../auth/session.dart';
 import '../data/db.dart';
 import '../format.dart';
+import '../handover/receipt.dart';
+import '../intake/draft_store.dart';
+import '../intake/form.dart';
 import '../l10n/app_localizations.dart';
+import '../security/wiper.dart';
 import '../sync/queue_entry.dart';
 import '../theme.dart';
+import '../widgets/latin_digits.dart';
 import '../widgets/mode_banner.dart';
+import '../widgets/notice_dialog.dart';
+import 'intake/intake_flow.dart';
+import 'intake/words.dart';
 
 /// What is saved on this phone and where it stands (mockup gap: the mockups have no queue screen, so it is built from the
 /// app's own parts: navy bar, cream page, white cards with status pills in the tone colours, the mode strip). Waiting,
 /// rejected and sent items, each with its state in words; a rejected one says why and can be sent again. When someone
-/// else's handovers wait, it says whose, and who may send them (call 10).
+/// else's records wait, it says whose, and who may send them (call 10).
+///
+/// A registration of a family shows its label to the person who made it only. That person can open and correct a refused one.
 class QueueScreen extends StatefulWidget {
   const QueueScreen({super.key, required this.session, required this.services});
 
@@ -28,9 +38,12 @@ class QueueScreen extends StatefulWidget {
 }
 
 class _Row {
-  const _Row(this.entry, this.family);
+  const _Row(this.entry, this.family, this.changed);
   final QueueEntry entry;
   final String? family;
+
+  /// The last change of a registration: the phone deletes it 14 days later.
+  final DateTime changed;
 }
 
 class _QueueScreenState extends State<QueueScreen> {
@@ -40,6 +53,9 @@ class _QueueScreenState extends State<QueueScreen> {
   List<(AttemptRow, String?)> _open = const [];
   int _filesWaiting = 0;
   List<StoredFile> _filesRefused = const [];
+
+  /// The registrations this person has not finished. They are not in the queue, so it must not say that all was sent.
+  int _unfinished = 0;
 
   /// Checks of the program, the date or the eligibility of one assistance record.
   static const _assistanceChecks = {
@@ -85,10 +101,20 @@ class _QueueScreenState extends State<QueueScreen> {
       return rec == null ? null : _familyOf(rec.dataJson);
     }
 
+    final drafts = {
+      for (final d in await _s.db.select(_s.db.intakeDrafts).get()) d.id: d,
+    };
     final out = <_Row>[];
     for (final r in rows) {
       final e = QueueEntry.fromRow(r);
-      out.add(_Row(e, await familyOf(e.recipientId)));
+      final draft = drafts[e.itemId]?.updatedAt;
+      out.add(
+        _Row(
+          e,
+          await familyOf(e.recipientId),
+          draft != null && draft.isAfter(r.createdAt) ? draft : r.createdAt,
+        ),
+      );
     }
     final open = [
       for (final a
@@ -98,10 +124,19 @@ class _QueueScreenState extends State<QueueScreen> {
               .get())
         (a, await familyOf(a.recipientId)),
     ];
-    final files = await _s.db.select(_s.db.files).get();
+    final files = [
+      for (final f in await _s.db.select(_s.db.files).get())
+        // Those of an unfinished registration are part of it.
+        if (drafts[f.collectionId] case final d
+            when d == null || d.finishedAt != null)
+          f,
+    ];
     if (!mounted) return;
     setState(() {
       _rows = out;
+      _unfinished = drafts.values
+          .where((d) => d.finishedAt == null && d.ownerUserId == _me.userId)
+          .length;
       _open = open;
       _filesWaiting = files
           .where(
@@ -144,6 +179,46 @@ class _QueueScreenState extends State<QueueScreen> {
     await _sendNow();
   }
 
+  /// Opens a refused registration where the refusal says, and takes it out of the queue. One this phone has no form for stays
+  /// in the queue: opened, it could not be finished.
+  Future<void> _fix(_Row r) async {
+    if (_sending) return;
+    final t = AppLocalizations.of(context);
+    final e = r.entry;
+    setState(() => _sending = true);
+    var opened = false;
+    try {
+      if (await _s.intakeKits.current(e.countryId ?? '') == null) {
+        if (!mounted) return;
+        await showNotice(
+          context,
+          t.field_intake_cannotOpen(
+            e.countryCode ?? '',
+            isolatedDate(intakeDate(Wiper.intakeDeletedOn(r.changed))),
+          ),
+        );
+        return;
+      }
+      opened = await _s.intakeDrafts.reopen(e.itemId!);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    _s.queue.revision.value++;
+    if (!mounted) return;
+    if (!opened) return showNotice(context, t.field_intake_gone);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => IntakeFlowScreen(
+          services: _s,
+          session: _me,
+          draftId: e.itemId!,
+          refusal: IntakeRefusal(e.error, e.params, intakeRefusalText(t, e)),
+        ),
+      ),
+    );
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
@@ -162,7 +237,7 @@ class _QueueScreenState extends State<QueueScreen> {
         .where((r) => r.entry.status == QueueStatus.lost)
         .toList();
 
-    // Call 10: other users' waiting handovers this user may not send, grouped by owner.
+    // Call 10: other users' waiting records this user may not send, grouped by owner.
     final held = <String, List<QueueEntry>>{};
     for (final r in waiting) {
       if (!r.entry.mayBeSentBy(_me)) {
@@ -256,7 +331,16 @@ class _QueueScreenState extends State<QueueScreen> {
                           ),
                           const SizedBox(height: 8),
                         ],
+                        if (_unfinished > 0) ...[
+                          _Notice(
+                            key: const Key('unfinished'),
+                            text: t.field_intake_unfinished(_unfinished),
+                            tone: _Tone.info,
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                         if (entries.isEmpty &&
+                            _unfinished == 0 &&
                             _open.isEmpty &&
                             _filesWaiting == 0 &&
                             _filesRefused.isEmpty)
@@ -293,9 +377,11 @@ class _QueueScreenState extends State<QueueScreen> {
 
   String _ownerSentence(AppLocalizations t, List<QueueEntry> group) {
     final first = group.first;
-    final name = (first.ownerName == null || first.ownerName!.isEmpty)
-        ? t.field_queue_unknownOwner
-        : first.ownerName!;
+    final name = isolatedName(
+      (first.ownerName == null || first.ownerName!.isEmpty)
+          ? t.field_queue_unknownOwner
+          : first.ownerName!,
+    );
     final country = (first.countryCode == null || first.countryCode!.isEmpty)
         ? t.field_queue_thisCountry
         : first.countryCode!;
@@ -316,7 +402,8 @@ class _QueueScreenState extends State<QueueScreen> {
   String _fileReason(AppLocalizations t, StoredFile f) {
     final code = f.lastError ?? 'rejected';
     if (code == 'file_lost') return t.field_queue_fileLost;
-    // queue_owner_only names whose handover it is: the queue item of that handover knows.
+    final intake = f.kind.startsWith(intakeFilePrefix);
+    // queue_owner_only names whose record it is: the queue item of that record knows.
     final owner = _rows
         .map((r) => r.entry)
         .where((e) => e.itemId == f.collectionId)
@@ -328,12 +415,15 @@ class _QueueScreenState extends State<QueueScreen> {
         'family_photo' => t.field_queue_fileKindFamilyPhoto,
         'document' => t.field_queue_fileKindDocument,
         'thumbprint' => t.field_queue_fileKindThumbprint,
+        _ when intake => t.field_queue_fileKindIntake,
         _ => t.field_queue_fileKindSignature,
       },
       // The phone keeps only the code; a file is refused for one permission alone, and these roles bring it.
       if (code == 'permission_denied') ...{
-        'missingPermission': 'distributions',
-        'needsRole': 'country_manager, case_worker',
+        'missingPermission': intake ? 'intake' : 'distributions',
+        'needsRole': intake
+            ? 'country_manager, case_worker, intake_only'
+            : 'country_manager, case_worker',
       } else
         'needsRole': 'country_manager',
     });
@@ -350,6 +440,7 @@ class _QueueScreenState extends State<QueueScreen> {
   }
 
   String _itemReason(AppLocalizations t, QueueEntry e) {
+    if (e.isIntake) return intakeRefusalText(t, e);
     final code = e.error ?? 'rejected';
     if (e.isAssistance) {
       if (code == 'possible_duplicate') return t.field_assistanceLog_conflict;
@@ -435,16 +526,28 @@ class _QueueScreenState extends State<QueueScreen> {
   Widget _card(AppLocalizations t, _Row r) {
     final theme = Theme.of(context);
     final e = r.entry;
-    final kind = e.isAssistance
+    final other = e.ownerUserId != _me.userId;
+    // Nothing to correct: the same registration is sent again.
+    final sendsAgain =
+        !e.isIntake ||
+        const {'permission_denied', 'intake_kit_unknown'}.contains(e.error);
+    final kind = e.isIntake
+        ? t.field_queue_kindIntake
+        : e.isAssistance
         ? t.field_assistanceLog_title
         : e.isDenial
         ? t.field_queue_kindDenial
         : t.field_queue_kindCollection;
-    final who = e.isCollection || e.isAssistance
+    final who = e.isIntake
+        ? (other || e.status == QueueStatus.lost
+              ? ''
+              : e.payload['label'] as String? ?? '')
+        : e.isCollection || e.isAssistance
         ? (r.family ?? t.field_queue_unknownFamily)
         : (e.denialResult ?? '');
-    final time = formatClock(e.deviceTime);
-    final other = e.ownerUserId != _me.userId;
+    // A registration may wait for days: the date says more than the hour.
+    final signed = (e.signedAt ?? '').split('T').first;
+    final time = e.isIntake ? signed : formatClock(e.deviceTime);
     final (label, bg, fg) = switch (e.status) {
       QueueStatus.waiting => (
         t.field_queue_statusWaiting,
@@ -456,8 +559,9 @@ class _QueueScreenState extends State<QueueScreen> {
         AppColors.dangerBg,
         AppColors.dangerFg,
       ),
+      // Not "before it was sent": the server may have it, only its answer did not come.
       QueueStatus.lost => (
-        t.field_queue_statusLost,
+        e.isIntake ? t.field_intake_statusLost : t.field_queue_statusLost,
         AppColors.dangerBg,
         AppColors.dangerFg,
       ),
@@ -530,7 +634,11 @@ class _QueueScreenState extends State<QueueScreen> {
           if (e.status == QueueStatus.lost) ...[
             const SizedBox(height: 10),
             Text(
-              t.field_queue_lostHelp,
+              !e.isIntake
+                  ? t.field_queue_lostHelp
+                  : e.error == 'intake_files_lost'
+                  ? t.field_intake_filesLost(isolatedDate(signed))
+                  : t.field_intake_lost(isolatedDate(signed)),
               key: Key('queue-reason-${e.id}'),
               style: theme.textTheme.labelLarge?.copyWith(
                 color: AppColors.dangerFg,
@@ -562,20 +670,64 @@ class _QueueScreenState extends State<QueueScreen> {
                 ),
               ),
             ),
-            if (e.error != 'item_unreadable') ...[
+            if (e.error != 'item_unreadable' && (sendsAgain || other)) ...[
               const SizedBox(height: 6),
               Text(
-                t.field_queue_rejectedHelp,
+                !e.isIntake
+                    ? t.field_queue_rejectedHelp
+                    : other
+                    ? t.field_intake_ownerFixes(
+                        isolatedName(
+                          (e.ownerName ?? '').isEmpty
+                              ? t.field_queue_unknownOwner
+                              : e.ownerName!,
+                        ),
+                      )
+                    : t.field_intake_resendHelp,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: AppColors.slate2,
                 ),
               ),
             ],
+          ],
+          if (e.isIntake &&
+              (e.status == QueueStatus.waiting ||
+                  e.status == QueueStatus.rejected) &&
+              intakeExpiring(r.changed, _s.clock())) ...[
+            const SizedBox(height: 10),
+            Text(
+              t.field_intake_deletedOn(
+                isolatedDate(intakeDate(Wiper.intakeDeletedOn(r.changed))),
+              ),
+              key: Key('queue-deleted-${e.id}'),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: AppColors.warnFg,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          // It speaks to the person who sent it.
+          if (e.status == QueueStatus.sent &&
+              !other &&
+              e.flags.contains('medical_not_saved')) ...[
+            const SizedBox(height: 10),
+            Text(
+              t.field_intake_medicalNotSaved,
+              key: Key('queue-medical-${e.id}'),
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: AppColors.warnFg,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+          if (e.status == QueueStatus.rejected) ...[
             if (e.mayBeSentBy(_me) && e.error != 'item_unreadable') ...[
               const SizedBox(height: 12),
               OutlinedButton(
-                key: Key('resend-${e.id}'),
-                onPressed: _sending ? null : () => _resend(e),
+                key: Key(sendsAgain ? 'resend-${e.id}' : 'fix-${e.id}'),
+                onPressed: _sending
+                    ? null
+                    : () => sendsAgain ? _resend(e) : _fix(r),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
                   foregroundColor: AppColors.navy,
@@ -584,7 +736,9 @@ class _QueueScreenState extends State<QueueScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: Text(t.field_queue_resend),
+                child: Text(
+                  sendsAgain ? t.field_queue_resend : t.field_intake_fix,
+                ),
               ),
             ],
           ],

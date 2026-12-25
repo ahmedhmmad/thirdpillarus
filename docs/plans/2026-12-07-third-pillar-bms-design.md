@@ -58,7 +58,7 @@ The system **records aid and is the source of truth for a held-zakat trust ledge
 
 ### Open items carried from the mockup
 - The Gaza and West Bank program catalogs, which the mockup marks "to be defined".
-- The sharia reviewer's approval of the wakalah and zakat wording. The mockup marks it as draft v0.1.
+- The sharia reviewer's approval of the wakalah and zakat wording. The mockup marks it as draft v0.1. The wakalah wording is now edited and approved in the system (§7, added 2026-12-25); until the first approval v0.1 stays in use, marked as not yet approved.
 - Invitation link expiry: 30 days by default, configurable per country. The mockup says 14 days in one place.
 - The zakat settings values (nisab weights, threshold metal, Banu Hashim rule) have **no defaults**. The system can't go live until scholars set them (§7).
 
@@ -298,6 +298,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
   - Columns: person, status, reason, `valid_from`, `valid_to`, `assessment_id`, rate ids, settings version.
   - The open row is the current status. Past eligibility can be proven for any date.
 - `assessment_reviews`: assessment, `assigned_to`, decision, reason, and when it was decided.
+- `wakalah_wordings` (added 2026-12-25): the versions of the wakalah text in English and Arabic, with who wrote it, who approved it, when and on what reference. One draft at most. A version that is or was in use never changes and is never deleted.
 - `wakalah_authorizations`: per person, with wording version, signer, witness, validity dates and revocation.
   - **Scope** is an enumerated set of uses (from the mockup's wakalah form scopes), and each use maps to allowed event types and methods (`wakalah_scope_uses`). The hard check compares the event's type and method against this mapping.
 - `medical_needs` and `medical_records`: kept apart for restricted access.
@@ -518,7 +519,7 @@ About 5,000 people and a few hundred thousand events over several years. A t4g.m
 | Scanning and marking, cash signatures, thumbprint photos | Yes |
 | Family lookup | Yes, for households in downloaded distributions |
 | Logging assistance | Yes, for those households. Queued, under the §5 rules |
-| Intake | Online only. Drafts survive a lost connection |
+| Intake | Offline-first. Drafts and finished registrations are kept encrypted and sent when online; the server decides everything again. See the [plan](2026-12-25-bms-field-intake.md) |
 | Approvals and settings | Never offline |
 
 ### Preparing a distribution for offline use
@@ -660,6 +661,18 @@ The app follows the user's setting, with full RTL. Its ARB files are exported fr
   - **Before saving,** a preview shows how many households become eligible or ineligible, and how many of those hold a balance.
   - **After saving,** past events keep their eligibility. Eligibility is recalculated from the change date. Households that lose eligibility while holding a balance appear in Needs review.
 
+### Wakalah wording (added 2026-12-25, owner's decision)
+The text is no longer fixed in the code. It is edited and approved in the zakat settings, tab "Wakalah wording".
+- **One text for every country,** in English and Arabic; both are required. It has the statement on the registration form, and the parts of the wakalah form (opening for oneself, opening as guardian, one purpose per scope, closing).
+- **Who:** a holder of the **zakat settings** permission (Sharia Reviewer or System Admin) edits and approves. One person may do both; who wrote it and who approved it are recorded.
+- **Steps:** a change is saved as the one draft. "Approve" needs the reference (scholar or fatwa) and makes the draft the version in use at that moment (v1.0, v2.0, …).
+- **The first text (v0.1)** was in use before anyone approved it. It is marked that way, and stays in use until the first approval.
+- **A version that is or was in use never changes and is never deleted;** the database enforces it.
+- **Consents given earlier** keep pointing at the version the person accepted, and stay valid. The person's wakalah shows that exact text, and says when a newer one is in use.
+- **The forms** show the version in use and send its label. If a new one was approved while a form was open, the API refuses, the form keeps every answer, and the new text is read and accepted again.
+- **Recorded offline on a phone:** the version in use when the person signed is accepted, and so is the one in use when it arrives.
+- **Online applications** ask no wakalah (`not_asked_online`); staff record it later.
+
 ### Sending
 1. A business event queues an `outbox_messages` row **and its pg-boss job in the same transaction**, using pg-boss's option to run inside the caller's transaction.
 2. **The idempotency key** is made of template, household, the triggering record and the trigger timing. That way "distribution tomorrow" and "distribution today" are separate messages, but the same reminder queued twice is sent once.
@@ -711,6 +724,7 @@ Work is saved, messages wait in the outbox, and the dashboard shows "messages de
 - **Zakat settings:**
   - An empty zakat setting blocks eligibility.
   - A settings change leaves past events unchanged.
+- **Wakalah wording:** a version in use can't be changed, an outdated version is refused, and one signed offline before the change is accepted.
 - **Sending:**
   - A crash after Twilio accepts a message doesn't cause a resend.
   - Two timings of the same reminder are both sent, while the same reminder queued twice is sent once.
@@ -933,7 +947,7 @@ As the user reported, its executive regulations were issued on 1 November 2025, 
 - **Counsel:** Egypt's PDPL licenses and consent, and the home-country law (start now).
 - **Scholars and sharia reviewer** (needed before go-live):
   - The zakat settings values.
-  - The wakalah wording.
+  - The wakalah wording: they approve it in the zakat settings (§7).
   - **The children rule**: whom a child's zakat status follows (§5).
   - **The reassessment interval** (§5).
   - **In-kind spends from the held-zakat trust balance** (§5), before Phase 3.

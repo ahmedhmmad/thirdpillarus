@@ -25,6 +25,7 @@ import { Err, PersonFields } from './PersonFields';
 import { FormSettingsContext, resolvedOf, usePublishedForm } from './formSettings';
 import { useIntakeDraft } from './useIntakeDraft';
 import { classifyApiError, validateForm, type ApiFailure, type DuplicateMatch, type Problem } from './validate';
+import { useWakalahWording } from '../zakat/useWakalahWording';
 import { adultBadge, childBadge, useZakatInputs } from './zakat';
 import './intake.css';
 
@@ -52,6 +53,9 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const published = usePublishedForm(country.countryId);
   const formSettings = published.settings;
   const resolved = useMemo(() => resolvedOf(formSettings), [formSettings]);
+  // the wakalah text the person reads here; its version goes with the consent
+  const wording = useWakalahWording();
+  const wakalahVersion = wording.shown?.label ?? undefined;
 
   const [form, setForm] = useState<IntakeForm>(initialForm);
   const [touched, setTouched] = useState(false);
@@ -66,7 +70,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     setForm((f) => ({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }));
   };
   const people = useMemo(() => allPeople(form), [form]);
-  const payload = useMemo(() => toPayload(form, { currency, includeMedical, withIds: true }), [form, currency, includeMedical]);
+  const payload = useMemo(() => toPayload(form, { currency, includeMedical, withIds: true, wakalahVersion }), [form, currency, includeMedical, wakalahVersion]);
   const draft = useIntakeDraft(country.countryId, payload, touched && !done);
 
   // ---- names and labels ----
@@ -95,8 +99,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   // ---- problems ----
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
   const clientProblems = useMemo(
-    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }) : []),
-    [attempted, form, row?.phoneCode, currency, includeMedical, resolved],
+    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, wakalahVersion, resolved }) : []),
+    [attempted, form, row?.phoneCode, currency, includeMedical, wakalahVersion, resolved],
   );
   const idServer: Problem[] = failure?.kind === 'id' && failure.memberKey
     ? [{ path: ['units', 0, 'members', people.findIndex((p) => p.key === failure.memberKey), 'idNumber'], key: 'intake.err.idRange' }]
@@ -122,13 +126,13 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
   // ---- submit ----
   // never submitted without the version the entry opened on
-  const canSubmit = consentComplete(form) && !submitting && !done && published.state === 'ready';
+  const canSubmit = consentComplete(form) && !submitting && !done && published.state === 'ready' && wording.state === 'ready';
   const submit = async (confirmDuplicates: boolean) => {
     setAttempted(true);
     setFailure(null);
     setServerProblems([]);
-    if (published.state !== 'ready') return;
-    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, resolved }).length > 0) return;
+    if (published.state !== 'ready' || wording.state !== 'ready') return;
+    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, wakalahVersion, resolved }).length > 0) return;
     setSubmitting(true);
     try {
       const id = await draft.flush();
@@ -145,6 +149,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       else {
         setDuplicates(null);
         if (f.kind === 'validation') setServerProblems(f.problems);
+        // a new wakalah text was approved meanwhile: show it, and ask for the acknowledgement again; every other answer stays
+        if (f.kind === 'wakalahChanged') { update({ wakalahAck: false }); wording.replace(); }
         setFailure(f);
       }
     } finally {
@@ -160,7 +166,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const adultFlags = (a: PersonForm, i: number) => ({
     genderLocked: i === 0 ? LOCKED_GENDER.includes(type as FamilyType) : Boolean(relationGender(a.relation)),
   });
-  const failureMessage = failure && (failure.kind === 'message' ? t(failure.key) : failure.kind === 'consent' ? t('intake.api.consentMissing', { names: failure.personKeys.map(labelOf).join(', ') }) : null);
+  const failureMessage = failure && (failure.kind === 'wakalahChanged' ? t('intake.api.wakalahChanged') : failure.kind === 'message' ? t(failure.key) : failure.kind === 'consent' ? t('intake.api.consentMissing', { names: failure.personKeys.map(labelOf).join(', ') }) : null);
 
   if (done) {
     return (
@@ -258,6 +264,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
         <Section n={sec()} title={t('intake.s.consent')}>
           <Consent
             form={form}
+            wording={wording}
             units={units}
             labelOf={labelOf}
             indexOf={(k) => people.findIndex((p) => p.key === k)}

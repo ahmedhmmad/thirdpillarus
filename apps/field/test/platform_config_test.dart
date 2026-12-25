@@ -131,8 +131,8 @@ void main() {
   test('the test app and the production app are two apps on one phone', () {
     final build = File('android/app/build.gradle.kts').readAsStringSync();
     for (final (release, id) in [
-      (false, 'us.thirdpillar.field'),
-      (true, 'us.thirdpillar.field.prod'),
+      (false, 'us.thirdpillar.field.test'),
+      (true, 'us.thirdpillar.field'),
     ]) {
       expect(
         AppAuthFlow.redirectFor(
@@ -147,7 +147,7 @@ void main() {
       );
     }
     expect(build, contains('applicationId = "us.thirdpillar.field"'));
-    expect(build, contains('applicationIdSuffix = ".prod"'));
+    expect(build, contains('applicationIdSuffix = ".test"'));
     // The names under the icons differ too, in both languages.
     for (final values in ['values', 'values-ar']) {
       final name = RegExp('name="field_app_name">([^<]+)<');

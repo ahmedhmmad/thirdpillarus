@@ -61,6 +61,8 @@ const CODES: Record<string, string> = {
   person_not_found: 'beneficiaries.err.notFound',
   held_balance: 'beneficiaries.err.heldBalance',
   held_handovers_waiting: 'ledger.err.heldHandoversWaiting',
+  wakalah_no_draft: 'zakat.wording.err.noDraft',
+  wakalah_draft_changed: 'zakat.wording.err.draftChanged',
   outside_aid_dates: 'outsideAid.err.dates',
   'no id number on file': 'beneficiaries.err.noId',
   no_assessment: 'beneficiaries.err.noAssessment',

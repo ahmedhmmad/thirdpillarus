@@ -52,7 +52,8 @@ The pipeline (`.github/workflows/deploy.yml`) handles every release. These steps
 - **Sharia review before real money is held.** The seeded `wakalah_scope_uses` mapping (`orphan` covers sponsorship
   stipend, monthly cash, education, food parcel and winter kit; `rent` covers rent; `school` covers education; `other`
   covers other; every payment method allowed, in-kind included) and the wakalah wording text need review by the Sharia
-  reviewer. Changing the mapping is a data migration, not a code change. Hold off on receipts and held spends in
+  reviewer. The reviewer (or a System Admin) approves the text in Zakat settings, Wakalah wording, with the reference; until
+  then v0.1 stays in use and is shown as not yet approved. Changing the mapping is a data migration, not a code change. Hold off on receipts and held spends in
   production until the review is done.
 - **Mark one-off programs.** Existing and new programs are monthly by default. A user with the `programs` permission
   (System Admin) opens Programs and ticks the one-off checkbox on each program that is a one-off (the same call is
@@ -142,7 +143,7 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
    domain (`VITE_COGNITO_DOMAIN` output, no `https://`), the API base URL and the public key from step 1, for example
    `flutter build apk --debug --dart-define=COGNITO_CLIENT_ID=<FieldClientId> --dart-define=COGNITO_DOMAIN=<domain> --dart-define=API_BASE_URL=<url> --dart-define=FIELD_SIGNING_PUBLIC_KEY=<public key>`
    (settings are read in `apps/field/lib/env.dart`). This is the test app; the production app is built with `scripts/field-release-apk.ps1`
-   (`field-app-release.md`). The sign-in redirect is `us.thirdpillar.field://auth` for the test app and `us.thirdpillar.field.prod://auth` for production.
+   (`field-app-release.md`). The sign-in redirect is `us.thirdpillar.field.test://auth` for the test app and `us.thirdpillar.field://auth` for production.
 6. **The FieldClient app client.** The `FieldClient` user pool client (step 3) is a public client with no secret: Authorization Code with
    PKCE, scopes openid, email and profile, and one callback and sign-out URL: the one of step 5 for this environment. It uses the
    same identity providers as the web client, so staff sign in with the same accounts. A different callback scheme in the app

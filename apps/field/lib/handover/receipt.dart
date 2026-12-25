@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 
+/// The kind of a registration's file in the `files` table: this and the file's id (see `IntakeFileStore`).
+const intakeFilePrefix = 'intake:';
+
 /// How the family acknowledged the handover (`receipt` of the collection: `signature`, `thumbprint` or `paper`).
 sealed class Receipt {
   const Receipt();
@@ -26,11 +29,19 @@ class ReceiptFile {
     _ => 'jpg',
   };
 
-  static String contentTypeOf(String kind) => switch (kind) {
-    'signature' => 'image/png',
-    'signature_strokes' => 'application/json',
-    _ => 'image/jpeg',
-  };
+  /// A file of a registration says it by the ending of its [path].
+  static String contentTypeOf(String kind, {String path = ''}) =>
+      switch (kind) {
+        _ when kind.startsWith(intakeFilePrefix) =>
+          path.contains('.png')
+              ? 'image/png'
+              : path.contains('.json')
+              ? 'application/json'
+              : 'image/jpeg',
+        'signature' => 'image/png',
+        'signature_strokes' => 'application/json',
+        _ => 'image/jpeg',
+      };
 }
 
 /// A signature drawn on the screen: the PNG and the stroke data (call 7: both are kept).

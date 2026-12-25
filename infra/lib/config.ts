@@ -107,7 +107,7 @@ export const DUMMY_ACCOUNT = '000000000000';
  * Android package of the field app per environment, also its sign-in redirect scheme (`<id>://auth`). They differ so both apps fit on
  * one phone. Keep equal to apps/field/android/app/build.gradle.kts (debug and release builds).
  */
-export const FIELD_APP_ID: Record<EnvName, string> = { staging: 'us.thirdpillar.field', prod: 'us.thirdpillar.field.prod' };
+export const FIELD_APP_ID: Record<EnvName, string> = { staging: 'us.thirdpillar.field.test', prod: 'us.thirdpillar.field' };
 
 /** Effective origin protocol (default https). Throws for any combination production must never deploy with. */
 export function resolveOriginProtocol(config: BmsConfig): OriginProtocol {

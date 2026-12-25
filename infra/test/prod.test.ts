@@ -167,8 +167,8 @@ describe('field app identity', () => {
       expect(field).toEqual([[`${FIELD_APP_ID[env]}://auth`]]);
     }
     const gradle = readFileSync(join(__dirname, '../../apps/field/android/app/build.gradle.kts'), 'utf8');
-    expect(gradle).toContain(`applicationId = "${FIELD_APP_ID.staging}"`);
-    expect(gradle).toContain(`applicationIdSuffix = "${FIELD_APP_ID.prod.slice(FIELD_APP_ID.staging.length)}"`);
+    expect(gradle).toContain(`applicationId = "${FIELD_APP_ID.prod}"`);
+    expect(gradle).toContain(`applicationIdSuffix = "${FIELD_APP_ID.staging.slice(FIELD_APP_ID.prod.length)}"`);
     expect(gradle).toContain(`manifestPlaceholders["appAuthRedirectScheme"] = "${FIELD_APP_ID.prod}"`);
   });
 });

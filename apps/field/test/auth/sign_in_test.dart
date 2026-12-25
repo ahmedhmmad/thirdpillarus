@@ -310,6 +310,53 @@ void main() {
       },
     );
 
+    test("another person's sign-in keeps drafts and deletes the kit", () async {
+      Future<void> registering() async {
+        await db
+            .into(db.intakeKits)
+            .insertOnConflictUpdate(
+              IntakeKitsCompanion.insert(
+                countryId: 'c-gz',
+                ownerUserId: 'user-1',
+                kitJson: '{}',
+                issuedAt: now,
+                fetchedAt: now,
+              ),
+            );
+        await db
+            .into(db.intakeDrafts)
+            .insertOnConflictUpdate(
+              IntakeDraftsCompanion.insert(
+                id: 'draft-1',
+                ownerUserId: 'user-1',
+                ownerName: 'Sami',
+                countryId: 'c-gz',
+                countryCode: 'GZ',
+                formJson: '{}',
+                answersJson: '{}',
+                step: 'familyType',
+                label: '',
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+      }
+
+      await build(_OAuth('t')).run(); // user-1
+      await registering();
+      await build(_OAuth('t')).run(); // the same person again
+      expect(await db.select(db.intakeKits).get(), hasLength(1));
+
+      routes['POST /api/auth/exchange'] = (_) =>
+          json(201, {'userId': 'user-2', 'token': 'tok-2'});
+      await build(_OAuth('t')).run();
+      expect(await db.select(db.intakeKits).get(), isEmpty);
+      expect(
+        (await db.select(db.intakeDrafts).get()).single.ownerUserId,
+        'user-1',
+      );
+    });
+
     test('data of unknown origin (nobody was recorded as signed in) is not handed to the first person either', () async {
       await downloaded();
       await build(_OAuth('t')).run();
@@ -357,6 +404,52 @@ void main() {
       final s = Session.fromRow((await db.currentSession())!);
       expect(s.countryId, 'c-gz');
       expect(s.countries.map((o) => o.code), ['EG', 'GZ']);
+    });
+
+    Map<String, Object?> country(String id, List<String> permissions) => {
+      'countryId': 'c-${id.toLowerCase()}',
+      'code': id,
+      'roles': ['case_worker'],
+      'permissions': permissions,
+    };
+
+    test('an intake-only person gets their country', () async {
+      routes['GET /api/me'] = (_) => json(200, {
+        ...me,
+        'countries': [
+          country('GZ', ['intake']),
+        ],
+      });
+      final result = await build(_OAuth('t')).run();
+      expect(result.session.countryId, 'c-gz');
+      expect(result.session.countryCode, 'GZ');
+      final s = Session.fromRow((await db.currentSession())!);
+      for (final session in [result.session, s]) {
+        expect(session.mayRegister('c-gz'), isTrue);
+        expect(session.mayDistribute('c-gz'), isFalse);
+      }
+    });
+
+    test('a person with both sees each country once', () async {
+      routes['GET /api/me'] = (_) => json(200, {
+        ...me,
+        'countries': [
+          country('EG', ['intake', 'distributions']),
+          country('GZ', ['distributions']),
+          country('WB', ['intake']),
+          country('JO', ['records']),
+        ],
+      });
+      List<CountryOption>? offered;
+      final result = await build(_OAuth('t')).run(
+        chooseCountry: (options) async {
+          offered = options;
+          return options.first;
+        },
+      );
+      expect(offered!.map((o) => o.code), ['EG', 'GZ', 'WB']);
+      expect(result.session.intakeCountryIds, ['c-eg', 'c-wb']);
+      expect(result.session.distributionCountryIds, ['c-eg', 'c-gz']);
     });
 
     test(

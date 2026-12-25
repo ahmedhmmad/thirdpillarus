@@ -114,6 +114,7 @@
     }
   },
   "errors_consent_contact_not_on_person": "رقم الهاتف أو البريد الإلكتروني هذا ليس من وسائل الاتصال المسجلة لهذا الشخص. أضفه إلى الشخص أولاً؛ وسيلة الاتصال الجديدة تبدأ بلا موافقة.",
+  "errors_consent_missing": "أحد الأشخاص في هذه الاستمارة لم يوافق، فلم تُسجَّل الأسرة. اسأل كل من لم يوافق بعد وسجّل موافقته، ثم أرسل الاستمارة من جديد.",
   "errors_consent_person_not_found": "لم يُعثر على هذا الشخص في البلد الذي تعمل فيه. تحقق من البلد ثم حاول مرة أخرى.",
   "errors_countries_duplicate": "اختيرت الدولة نفسها أكثر من مرة. اختر كل دولة مرة واحدة فقط.",
   "errors_country_locked": "الدولة {countryName} مقفلة، فلا يمكن فتح أي شيء فيها أو تعديله الآن. يستطيع فتحها مدير النظام، أو مدير المكتب إذا منحه مدير النظام هذه الصلاحية. إلى ذلك الحين اعمل في دولة أخرى، أو اطلب من مدير النظام فتحها.",
@@ -270,7 +271,7 @@
       "kind": {}
     }
   },
-  "errors_file_not_expected": "لم يُصرَّح بهذا الملف في التسليم الذي يخصه فلم يُقبل. أرسل التسليم أولاً ثم ملفاته.",
+  "errors_file_not_expected": "لم يُصرَّح بهذا الملف في السجل الذي يخصه فلم يُقبل. أرسل السجل أولاً ثم ملفاته.",
   "errors_files_pending": "ملفات ناقصة: {count} (تواقيع أو بصمات إبهام أو صور أسر أو مستندات لعمليات تسليم مسجّلة). لم تصل إلى الخادم بعد، فلم يُغلق التوزيع. اطلب من الموظفين توصيل هواتفهم بالإنترنت وإرسالها. يمكن لمدير المكتب إغلاقه رغم ذلك مع ذكر السبب.",
   "@errors_files_pending": {
     "placeholders": {
@@ -288,6 +289,12 @@
   },
   "errors_form_version_not_found": "النسخة {version} غير موجودة لهذا الموقع. اختر نسخة من السجل.",
   "@errors_form_version_not_found": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "errors_form_version_unknown": "مُلئ هذا التسجيل بالنسخة {version} من الاستمارة، وهي غير موجودة لهذه الدولة، فلم يُقبل. اتصل بالإنترنت وافتح التسجيل وراجع الإجابات ثم أنهِه من جديد.",
+  "@errors_form_version_unknown": {
     "placeholders": {
       "version": {}
     }
@@ -363,7 +370,17 @@
       "names": {}
     }
   },
+  "errors_intake_answers_invalid": "بعض الإجابات في هذا التسجيل ناقصة أو غير صالحة، فلم يُقبل. افتح التسجيل وصحّح الإجابات المحددة ثم أرسله من جديد. إن لم تجد إجابة محددة فحدّث التطبيق وافتحه من جديد.",
+  "errors_intake_evidence_missing": "لم يُقبل التسجيل لأن توقيعات أو بصمات إبهام تنقصه ({count}). افتحه وخذ الموافقة من جديد من الأشخاص الذين يوقّعون، ثم أرسله.",
+  "@errors_intake_evidence_missing": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "errors_intake_kit_unknown": "لم يُنزّل هذا الهاتف استمارة التسجيل لهذه الدولة من قبل، فلم يُقبل التسجيل. اتصل بالإنترنت وافتح «تسجيل أسرة» ثم أرسله من جديد. إن رُفض مرة أخرى فاطلب المساعدة من مدير المكتب.",
   "errors_invalid_cursor": "تعذّرت قراءة قائمة التغييرات لأن علامة موضعها ليست من إصدار هذا الخادم. أعد تحميل التوزيع وسيبدأ التطبيق التغييرات من جديد.",
+  "errors_invalid_document_type": "أحد أنواع المستندات في هذه الاستمارة لا يمكن استخدامه هنا. اختر نوعًا آخر من القائمة ثم أرسل من جديد. إن كان ينبغي أن يكون النوع في القائمة فاطلب من مدير النظام إضافته.",
+  "errors_invalid_id_number": "أحد أرقام الهوية غير صالح: يجب أن يتكون من 5 إلى 32 رقمًا أو حرفًا. راجعه على وثيقة هوية الشخص وصحّحه ثم أرسل من جديد.",
   "errors_invitation_already_registered": "هذا الرقم يخص أسرة مسجلة بالفعل. ابحث عنها في كل المستفيدين بدل دعوتها من جديد.",
   "errors_invitation_bad_email": "يبدو أن عنوان البريد الإلكتروني غير صحيح. راجعه وحاول مرة أخرى.",
   "errors_invitation_bad_phone": "يبدو أن رقم الهاتف غير صحيح. راجع الأرقام ورمز الدولة.",
@@ -600,7 +617,7 @@
   "errors_program_fit_program_unavailable": "هذا البرنامج غير مفعّل في هذه الدولة ولذلك لا يمكن اختياره. أعد تحميل الصفحة؛ يمكن لمسؤول النظام تفعيل البرنامج لهذه الدولة.",
   "errors_program_not_found": "هذا البرنامج غير موجود. أعد تحميل قائمة البرامج؛ واطلب من مسؤول النظام التحقق إن كان يجب أن يظهر.",
   "errors_program_not_offered": "هذا البرنامج غير متاح في هذه الدولة، لذلك لا إعدادات له فيها. يمكن لمدير النظام إتاحته من إعدادات البرامج.",
-  "errors_queue_owner_only": "هذه التسليمات تخص {ownerName}. يجب أن يسجّل {ownerName} الدخول على الهاتف الأصلي لإرسالها. عند تعذّر الدخول اطلب المساعدة من {needsRole}.",
+  "errors_queue_owner_only": "هذه السجلات تخص {ownerName}. يجب أن يسجّل {ownerName} الدخول على الهاتف الأصلي لإرسالها. عند تعذّر الدخول اطلب المساعدة من {needsRole}.",
   "@errors_queue_owner_only": {
     "placeholders": {
       "ownerName": {},
@@ -743,6 +760,13 @@
       "activatedAt": {}
     }
   },
+  "errors_wakalah_wording_changed": "تغيّر نص الوكالة قبل أخذ هذه الموافقة: قُرئ النص {sent}، والنص المستخدم الآن هو {current}. اقرأ النص الجديد على الشخص وخذ الموافقة من جديد. بقية الإجابات محفوظة.",
+  "@errors_wakalah_wording_changed": {
+    "placeholders": {
+      "sent": {},
+      "current": {}
+    }
+  },
   "field_appName": "الركيزة الثالثة",
   "field_assistanceLog_amount": "المبلغ",
   "field_assistanceLog_bank_transfer": "تحويل بنكي",
@@ -789,13 +813,13 @@
   "field_deny_photo_mismatch": "صورة الهوية لا تطابق الشخص",
   "field_deny_similar_aid_this_month": "سبق أن استلمت مساعدة مماثلة هذا الشهر",
   "field_deviceBlocked_failed": "تعذّر حذف البيانات المحفوظة على هذا الهاتف بالكامل. أغلق التطبيق وافتحه من جديد للمحاولة مرة أخرى. وإن تكرر ذلك فأبلغ مدير المكتب أو مدير النظام.",
-  "field_deviceBlocked_lost": "تعذّر إرسال {n} من عمليات التسليم المحفوظة قبل حذف قوائمها من هذا الهاتف، فحُذفت معها ولا يملكها الخادم. أبلغ مدير المكتب أو مدير النظام لتُسجَّل من جديد.",
+  "field_deviceBlocked_lost": "حُذفت من هذا الهاتف سجلات محفوظة قبل اكتمال إرسالها، وعددها {n}. قد لا تكون لدى الخادم. أبلغ مدير المكتب أو مدير النظام للتحقق منها وتسجيلها من جديد عند الحاجة.",
   "@field_deviceBlocked_lost": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_deviceBlocked_lostOne": "تعذّر إرسال تسليم واحد محفوظ قبل حذف قائمته من هذا الهاتف، فحُذف معها ولا يملكه الخادم. أبلغ مدير المكتب أو مدير النظام ليُسجَّل من جديد.",
+  "field_deviceBlocked_lostOne": "حُذف من هذا الهاتف سجل محفوظ واحد قبل اكتمال إرساله، وقد لا يكون لدى الخادم. أبلغ مدير المكتب أو مدير النظام للتحقق منه وتسجيله من جديد عند الحاجة.",
   "field_deviceBlocked_notConfirmed": "لم يُبلَّغ الخادم بعد بأن الهاتف قد مُسح. سيحدث ذلك تلقائيًا عند تسجيل دخولك التالي والهاتف متصل بالإنترنت.",
   "field_deviceBlocked_startAgain": "البدء من جديد",
   "field_deviceBlocked_title": "لا يمكن استخدام هذا الهاتف",
@@ -1003,6 +1027,267 @@
   "field_hub_transfer": "نقل الهاتف الرئيسي",
   "field_hub_transferFailed": "تعذّر تأكيد النقل. تحقق من اتصال هذا الهاتف بالإنترنت وأعد المحاولة. إن تكرر ذلك فاطلب من مدير المكتب التحقق من الهاتف الرئيسي الحالي.",
   "field_hub_transferred": "تمت الموافقة على النقل إلى هذا الهاتف. عندما تظهر عليه رسالة بأنه الهاتف الرئيسي، نزّل التوزيع من جديد على كل هواتف المسح وصِلها بنقطة اتصاله.",
+  "field_intake_allDone": "كل المطلوب مكتمل. بعد الإنهاء لا يمكن تغيير الإجابات على هذا الهاتف.",
+  "field_intake_applicant": "مقدّم الطلب الرئيسي",
+  "field_intake_back": "رجوع",
+  "field_intake_backToList": "العودة إلى القائمة",
+  "field_intake_cannotOpen": "لا يمكن فتح هذا التسجيل: لا توجد على الهاتف الآن استمارة لـ {country}. اتصل بالإنترنت وافتح هذه الصفحة من جديد. إن لم تعد لديك صلاحية تسجيل الأسر هناك فاطلبها من مدير النظام. ما أدخلته محفوظ حتى {date}.",
+  "@field_intake_cannotOpen": {
+    "placeholders": {
+      "country": {},
+      "date": {}
+    }
+  },
+  "field_intake_changed": "آخر تغيير: {date}",
+  "@field_intake_changed": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_check": "المراجعة والإنهاء",
+  "field_intake_checking": "جارٍ التحقق من تغيّر نص الوكالة…",
+  "field_intake_close": "حفظ وإغلاق",
+  "field_intake_day": "اليوم",
+  "field_intake_delete": "حذف",
+  "field_intake_deleteBody": "تُحذف الإجابات والصور والتوقيعات من هذا الهاتف نهائيًا، ولا تُسجَّل الأسرة.",
+  "field_intake_deleteFailed": "تعذّر حذف التسجيل. أغلق التطبيق وافتحه من جديد ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
+  "field_intake_deleteTitle": "حذف هذا التسجيل؟",
+  "field_intake_deletedOn": "يحذفه هذا الهاتف في {date} إن لم يُرسَل قبل ذلك.",
+  "@field_intake_deletedOn": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_docAdd": "تصوير مستند",
+  "field_intake_docMissing": "ناقص: {reason}",
+  "@field_intake_docMissing": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "field_intake_docNoTypes": "لا توجد أنواع مستندات لهذه الدولة، فلا يمكن إضافة مستند. اطلب من مدير النظام إضافتها.",
+  "field_intake_docOldType": "نوع مستند لم يعد مستخدمًا",
+  "field_intake_docRemove": "حذف صورة {document}",
+  "@field_intake_docRemove": {
+    "placeholders": {
+      "document": {}
+    }
+  },
+  "field_intake_docSaved": "حُفظت الصورة",
+  "field_intake_docWhich": "ما هو المستند؟",
+  "field_intake_docsHelp": "صوّر المستندات التي تعرضها الأسرة عليك. إن لم يكن مستند مطلوب متوفرًا الآن فحدّده كناقص.",
+  "field_intake_documentPhotos": "صور المستندات: {n}",
+  "@field_intake_documentPhotos": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_documents": "المستندات",
+  "field_intake_drafts": "غير مكتملة",
+  "field_intake_expires": "يحذفه هذا الهاتف في {date}. أكمله وأرسله قبل ذلك.",
+  "@field_intake_expires": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_expiring": "ستُحذف قريبًا من هذا الهاتف تسجيلات غير مكتملة. افتحها وأكملها.",
+  "field_intake_filesFull": "يضم هذا التسجيل {n} من الصور والتوقيعات، وهو الحد الأقصى. احذف واحدة أولًا.",
+  "@field_intake_filesFull": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_filesLost": "أُرسل التسجيل بتاريخ {date}، لكن بعض صوره أو توقيعاته حُذفت من هذا الهاتف قبل إرسالها. أبلغ مدير المكتب.",
+  "@field_intake_filesLost": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_finish": "إنهاء وإرسال",
+  "field_intake_fix": "فتح وتصحيح",
+  "field_intake_gone": "لم يعد هذا التسجيل مفتوحًا على هذا الهاتف. لقد اكتمل أو حُذف.",
+  "field_intake_help": "تعمل دون إنترنت. كل أسرة تسجّلها تنتظر المراجعة.",
+  "field_intake_kitNone": "اتصل بالإنترنت مرة واحدة لتحميل الاستمارة. بعدها يمكنك تسجيل الأسر دون اتصال.",
+  "field_intake_kitOld": "مضى على الاستمارة في هذا الهاتف أكثر من 72 ساعة. اتصل بالإنترنت لتحميلها من جديد ثم تابع. ما أدخلته محفوظ.",
+  "field_intake_loadingKit": "جارٍ تحميل الاستمارة…",
+  "field_intake_lost": "حُذف من هذا الهاتف تسجيل بتاريخ {date} قبل أن يؤكد الخادم استلامه. اطلب من مدير المكتب التحقق من وصوله. إن لم يصل، سجّل الأسرة من جديد.",
+  "@field_intake_lost": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_medicalDeleted": "لم تعد تملك الصلاحية الطبية، فحُذفت الإجابات الطبية لهذا التسجيل من هذا الهاتف. إن كنت تحتاج الصلاحية فاطلبها من مدير النظام.",
+  "field_intake_medicalNotSaved": "أُرسل دون الإجابات الطبية لأنك لم تعد تملك الصلاحية الطبية. أبلغ مدير المكتب لإضافتها.",
+  "field_intake_missingAgree": "{name}: لم تُسجَّل موافقته",
+  "@field_intake_missingAgree": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_missingDocuments": "المستندات المحددة كناقصة: {n}",
+  "@field_intake_missingDocuments": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_missingEvidence": "{name}: التوقيع أو البصمة ناقصة",
+  "@field_intake_missingEvidence": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_missingRead": "لم يُؤكَّد بعد أن نص الوكالة وإشعار الخصوصية قد قُرئا",
+  "field_intake_missingTitle": "أكمل ما يلي أولًا:",
+  "field_intake_month": "الشهر",
+  "field_intake_new": "بدء تسجيل جديد",
+  "field_intake_newTextNeeded": "تغيّر نص الوكالة، لكن هذا الهاتف ما زال يحمل النص القديم. اتصل بالإنترنت لتحميل النص الجديد ثم خذ الموافقة من جديد. بقية إجاباتك محفوظة.",
+  "field_intake_next": "متابعة",
+  "field_intake_noDrafts": "لا توجد تسجيلات غير مكتملة.",
+  "field_intake_noName": "بلا اسم بعد",
+  "field_intake_notSigned": "لم يوقّع بعد",
+  "field_intake_open": "فتح",
+  "field_intake_otherTextChanged": "تغيّر نص إشعار الخصوصية أو نص الرسائل. اقرأ النص الجديد على كل شخص وخذ الموافقة من جديد. بقية إجاباتك محفوظة.",
+  "field_intake_others": "على هذا الهاتف تسجيلات غير مكتملة بدأها {name}، وعددها {n}. لا يفتحها إلا {name} بعد تسجيل الدخول هنا.",
+  "@field_intake_others": {
+    "placeholders": {
+      "name": {},
+      "n": {}
+    }
+  },
+  "field_intake_othersOne": "على هذا الهاتف تسجيل واحد غير مكتمل بدأه {name}. لا يفتحه إلا {name} بعد تسجيل الدخول هنا.",
+  "@field_intake_othersOne": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_ownerFixes": "لا يصحّحه أو يرسله إلا من سجّله. على {name} تسجيل الدخول على هذا الهاتف.",
+  "@field_intake_ownerFixes": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_people": "عدد الأشخاص في الاستمارة: {n}",
+  "@field_intake_people": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_photoFailed": "تعذّر التقاط الصورة أو تجهيزها. تحقق في إعدادات الهاتف من السماح لهذا التطبيق باستخدام الكاميرا ثم حاول مرة أخرى.",
+  "field_intake_photoPreview": "معاينة الصورة المحفوظة",
+  "field_intake_photoTooLarge": "ما زالت الصورة أكبر من 2 ميغابايت بعد تصغيرها، فلم تُحفظ. التقطها من جديد من مسافة أقرب إلى المستند.",
+  "field_intake_removeBody": "تُحذف إجاباته وصوره وتوقيعاته من هذا الهاتف.",
+  "field_intake_removePhotoBody": "تُحذف الصورة من هذا الهاتف.",
+  "field_intake_removeTitle": "حذف {name} من الاستمارة؟",
+  "@field_intake_removeTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_requiredNote": "الحقول المعلّمة بـ * مطلوبة.",
+  "field_intake_resendHelp": "عند معالجة السبب، أرسله مرة أخرى.",
+  "field_intake_saveFailed": "تعذّر الحفظ في هذا الهاتف. أفرغ بعض مساحة التخزين ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
+  "field_intake_saved": "حُفظ في هذا الهاتف",
+  "field_intake_sent": "أُرسل، وهو بانتظار المراجعة.",
+  "field_intake_showArabic": "عرض بالعربية",
+  "field_intake_showEnglish": "عرض بالإنجليزية",
+  "field_intake_signAgain": "التوقيع من جديد",
+  "field_intake_signFor": "هذا التوقيع عن:",
+  "field_intake_signHere": "يوقّع {name} هنا بإصبعه أو بقلم اللمس",
+  "@field_intake_signHere": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signNoEnd": "سارية حتى إلغائها",
+  "field_intake_signOpen": "أعطِ الهاتف إلى {name} للتوقيع",
+  "@field_intake_signOpen": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signSave": "حفظ التوقيع",
+  "field_intake_signUntil": "سارية حتى {date}",
+  "@field_intake_signUntil": {
+    "placeholders": {
+      "date": {}
+    }
+  },
+  "field_intake_signatureCleared": "تغيّر شيء في وكالة هؤلاء الأشخاص بعد موافقتهم، فحُذف التوقيع أو البصمة: {names}. خذ التوقيع أو البصمة من جديد في خطوة الموافقة.",
+  "@field_intake_signatureCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_signed": "حُفظ التوقيع",
+  "field_intake_signerTitle": "موافقة {name}",
+  "@field_intake_signerTitle": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_signersUnknown": "أدخل أولًا تاريخ ميلاد كل شخص: فهو يحدد من يوقّع عن من.",
+  "field_intake_signsFor": "يوقّع {name} أيضًا عن هؤلاء الأطفال:",
+  "@field_intake_signsFor": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "field_intake_statusLost": "حُذف من هذا الهاتف",
+  "field_intake_step": "الخطوة {n} من {total}",
+  "@field_intake_step": {
+    "placeholders": {
+      "n": {},
+      "total": {}
+    }
+  },
+  "field_intake_stoppedAt": "توقفت عند: {step}",
+  "@field_intake_stoppedAt": {
+    "placeholders": {
+      "step": {}
+    }
+  },
+  "field_intake_summary": "ما سيُرسَل",
+  "field_intake_textChanged": "تغيّر نص الوكالة. اقرأ النص الجديد على كل شخص وخذ الموافقة من جديد. بقية إجاباتك محفوظة.",
+  "field_intake_thumbLabel": "صورة بصمة الإبهام بالحبر",
+  "field_intake_thumbNone": "لا توجد صورة بصمة بعد",
+  "field_intake_thumbSaved": "حُفظت صورة البصمة",
+  "field_intake_title": "تسجيل أسرة",
+  "field_intake_typeBody": "يؤدي هذا إلى حذف هؤلاء الأشخاص من الاستمارة مع إجاباتهم وصورهم وتوقيعاتهم: {names}.",
+  "@field_intake_typeBody": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_typeTitle": "تغيير نوع الأسرة؟",
+  "field_intake_typeYes": "تغيير",
+  "field_intake_unfinished": "تسجيلات غير مكتملة: {n}. افتح «تسجيل أسرة» لإكمالها.",
+  "@field_intake_unfinished": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_unreadable": "تعذّرت على الخادم قراءة هذا التسجيل فلم يُقبل. حدّث التطبيق ثم افتح التسجيل وأنهِه من جديد. وإن تكرر ذلك فاطلب من مدير المكتب الإبلاغ عنه.",
+  "field_intake_verbalCleared": "تغيّر الشخص الذي يوقّع عن غيره، فلم تعد الموافقة أمام الشهود صالحة: {names}. خذها من جديد في خطوة الموافقة.",
+  "@field_intake_verbalCleared": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "field_intake_waiting": "تم الحفظ. يُرسل عند اتصال الهاتف بالإنترنت.",
+  "field_intake_wakalahDraft": "صياغة مسودة {version}: لم يعتمدها المراجع الشرعي بعد",
+  "@field_intake_wakalahDraft": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "field_intake_wakalahStands": "وافق الأشخاص في هذه الاستمارة على صياغة الوكالة {version} وهي مستخدمة، فتبقى موافقتهم صالحة. إن تغيّرت موافقة أي شخص الآن فسيقرأ الجميع النص الجديد ويوافقون من جديد.",
+  "@field_intake_wakalahStands": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "field_intake_wakalahTitle": "نص الوكالة (اقرأه بصوت مسموع)",
+  "field_intake_year": "السنة",
   "field_lock_failed": "تعذّر فتح القفل. استخدم قفل شاشة الهاتف (رمز PIN أو النمط أو البصمة أو الوجه) ثم حاول مرة أخرى.",
   "field_lock_prompt": "افتح القفل لمتابعة توزيع المساعدات.",
   "field_lock_title": "التطبيق مقفل",
@@ -1058,28 +1343,30 @@
   "field_queue_empty": "لا شيء بانتظار الإرسال. كل ما حُفظ على هذا الهاتف قد أُرسل.",
   "field_queue_fileKindDocument": "صورة المستند",
   "field_queue_fileKindFamilyPhoto": "صورة الأسرة",
+  "field_queue_fileKindIntake": "الصورة أو التوقيع",
   "field_queue_fileKindSignature": "التوقيع",
   "field_queue_fileKindThumbprint": "صورة البصمة",
   "field_queue_fileLost": "الملف لم يعد موجودًا على هذا الهاتف، لذا لا يمكن إرساله. اطلب المساعدة من مدير المكتب.",
-  "field_queue_filesRefused": "ملفات إيصال تعذّر رفعها: {n}. {reason}",
+  "field_queue_filesRefused": "صور وتواقيع تعذّر رفعها: {n}. {reason}",
   "@field_queue_filesRefused": {
     "placeholders": {
       "n": {},
       "reason": {}
     }
   },
-  "field_queue_filesWaiting": "ملفات الإيصال بانتظار الرفع: {n}.",
+  "field_queue_filesWaiting": "صور وتواقيع بانتظار الرفع: {n}.",
   "@field_queue_filesWaiting": {
     "placeholders": {
       "n": {}
     }
   },
-  "field_queue_intro": "تُرسَل عمليات التسليم وعمليات المسح المرفوضة المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
+  "field_queue_intro": "تُرسَل السجلات المحفوظة على هذا الهاتف إلى الخادم كلما كان الهاتف متصلًا.",
   "field_queue_itemUnreadable": "تعذّرت قراءة هذا العنصر المحفوظ، فلا يمكن إرساله أبدًا. أبلغ مدير المكتب أو مدير النظام.",
   "field_queue_kindCollection": "تسليم",
   "field_queue_kindDenial": "مسح مرفوض",
+  "field_queue_kindIntake": "تسجيل",
   "field_queue_lostHelp": "حذف هذا الهاتف بيانات التوزيع قبل إرسال هذا العنصر، لأن التوزيع مضى عليه أكثر من 14 يومًا أو أُغلقت دولته. لم يستلمه الخادم قط. أبلغ مدير المكتب ليُسجَّل التسليم من جديد.",
-  "field_queue_lostTitle": "حُذفت قبل إرسالها",
+  "field_queue_lostTitle": "حُذفت من هذا الهاتف",
   "field_queue_offlineNote": "تعذّر على الهاتف الوصول إلى الخادم. سيعيد المحاولة تلقائيًا، أو اضغط أرسل الآن.",
   "field_queue_openHelp": "لم يصل ردّ على هذا الحفظ بعد. افتح صفحة الأسرة واضغط «حفظ التأكيد» لإكماله. لا تسلّم شيئًا قبل اكتمال الحفظ.",
   "field_queue_openHelpOther": "لم يصل ردّ على هذا الحفظ بعد. على {name} تسجيل الدخول على هذا الهاتف، ثم فتح صفحة الأسرة والضغط على «حفظ التأكيد» لإكماله.",
@@ -1089,15 +1376,15 @@
     }
   },
   "field_queue_openTitle": "بلا ردّ بعد",
-  "field_queue_ownerWaiting": "هناك {n} عمليات تسليم لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
+  "field_queue_ownerWaiting": "عدد السجلات المحفوظة لدى {name} بانتظار الإرسال: {n}. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
   "@field_queue_ownerWaiting": {
     "placeholders": {
-      "n": {},
       "name": {},
+      "n": {},
       "country": {}
     }
   },
-  "field_queue_ownerWaitingOne": "هناك تسليم واحد لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
+  "field_queue_ownerWaitingOne": "هناك سجل واحد محفوظ لدى {name} بانتظار الإرسال. على {name} تسجيل الدخول على هذا الهاتف لإرسال سجلات {country}.",
   "@field_queue_ownerWaitingOne": {
     "placeholders": {
       "name": {},
@@ -1190,7 +1477,9 @@
   "field_role_caseWorker": "أخصائي الحالات",
   "field_role_countryManager": "مدير المكتب",
   "field_role_editDistributions": "تعديل التوزيعات",
+  "field_role_intakeOnly": "استقبال فقط",
   "field_role_logAssistance": "تسجيل المساعدات",
+  "field_role_registerFamilies": "تسجيل الأسر",
   "field_scan_backToScanner": "العودة إلى الماسح",
   "field_scan_cameraDenied": "تعذّر فتح الكاميرا. اسمح للتطبيق باستخدام الكاميرا من إعدادات الهاتف، أو اكتب الرمز الموجود على البطاقة في الحقل أدناه.",
   "field_scan_cancel": "إلغاء – شخص آخر",
@@ -1329,7 +1618,7 @@
   "field_signOut_confirmBody": "أُرسل كل ما هو محفوظ على هذا الهاتف. يؤدي تسجيل الخروج إلى حذف القوائم المنزَّلة والبيانات المحفوظة من هذا الهاتف. ستحتاج إلى اتصال بالإنترنت لتسجيل الدخول مجددًا.",
   "field_signOut_confirmTitle": "تسجيل الخروج؟",
   "field_signOut_discard": "احذفها وسجّل الخروج",
-  "field_signOut_discardBody": "لم يُرسَل: {waiting} بانتظار الإرسال، و{refused} لم يقبلها الخادم، و{files} من ملفات الإيصال. تسجيل الخروج الآن يحذفها نهائيًا ولن تكون لدى الخادم. للاحتفاظ بها ابقَ مسجّلًا، واتصل بالإنترنت، ثم اضغط أرسل الآن في قائمة الإرسال. وإن واصل الخادم رفضها فاطلب المساعدة من مدير المكتب.",
+  "field_signOut_discardBody": "لم يُرسَل: {waiting} بانتظار الإرسال، و{refused} لم يقبلها الخادم، و{files} من ملفات الصور والتواقيع. تسجيل الخروج الآن يحذفها نهائيًا، وقد لا تكون لدى الخادم. للاحتفاظ بها ابقَ مسجّلًا، واتصل بالإنترنت، ثم اضغط أرسل الآن في قائمة الإرسال. وإن واصل الخادم رفضها فاطلب المساعدة من مدير المكتب.",
   "@field_signOut_discardBody": {
     "placeholders": {
       "waiting": {},
@@ -1337,6 +1626,13 @@
       "files": {}
     }
   },
+  "field_signOut_discardDrafts": "تسجيلات غير مكتملة: {n}. تسجيل الخروج يحذفها نهائيًا. للاحتفاظ بها ابقَ مسجّلًا. يستطيع من بدأ التسجيل أن يفتح «تسجيل أسرة» ويكمله.",
+  "@field_signOut_discardDrafts": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_signOut_discardDraftsTitle": "تسجيلات غير مكتملة",
   "field_signOut_discardOpen": "عمليات حفظ لم يصل ردّ عليها بعد: {n}. للاحتفاظ بها ابقَ مسجّلًا، وافتح صفحة كل أسرة واضغط «حفظ التأكيد».",
   "@field_signOut_discardOpen": {
     "placeholders": {
@@ -1373,5 +1669,287 @@
   "field_signin_title": "تسجيل الدخول إلى تطبيق العمل الميداني",
   "field_startFailed": "تعذّر على التطبيق فتح بياناته المحفوظة على هذا الهاتف، فتوقف لحمايتها. لا تمسح بيانات التطبيق. أبلغ مدير المكتب أو مدير النظام.",
   "field_updateRequired_sending": "جارٍ إرسال ما هو محفوظ على هذا الهاتف قبل التحديث…",
-  "field_updateRequired_title": "التحديث مطلوب"
+  "field_updateRequired_title": "التحديث مطلوب",
+  "intake_address_area": "المنطقة / الحي",
+  "intake_address_details": "الشارع والمبنى والطابق والشقة",
+  "intake_address_governorate": "المحافظة / المدينة",
+  "intake_address_housing": "وضع السكن الحالي",
+  "intake_adult_add": "إضافة بالغ",
+  "intake_adult_n": "البالغ {n}",
+  "@intake_adult_n": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "intake_api_alreadySubmitted": "سبق إرسال هذه الاستمارة.",
+  "intake_api_consentMissing": "الموافقة ناقصة عن: {names}",
+  "@intake_api_consentMissing": {
+    "placeholders": {
+      "names": {}
+    }
+  },
+  "intake_api_draftNotFound": "لم يتم العثور على المسودة. أعد تحميل الصفحة.",
+  "intake_api_formVersionUnknown": "تغيّر هذا النموذج بعد فتح الصفحة: النسخة التي مُلئ بها غير موجودة لهذا الموقع. أعد تحميل الصفحة وراجع الإجابات ثم أرسل مرة أخرى.",
+  "intake_api_invalidDocumentType": "نوع المستند غير صالح.",
+  "intake_api_tooManyRequests": "طلبات إدخال كثيرة جدًا من حسابك خلال دقيقة. انتظر دقيقة ثم حاول مرة أخرى.",
+  "intake_api_wakalahChanged": "اعتُمد نص جديد للوكالة أثناء فتح هذه الاستمارة، فلم يُرسل شيء. إجاباتك محفوظة: اقرأ النص الجديد في قسم الموافقة على الشخص، وعلّم المربع من جديد، ثم أرسل.",
+  "intake_blocked_ack": "علّم إشعار الخصوصية والوكالة للمتابعة.",
+  "intake_blocked_consent": "علّم موافقة كل شخص للمتابعة.",
+  "intake_blocked_fix": "صحّح ما يلي قبل الإرسال:",
+  "intake_caretaker_careSince": "ترعاهم منذ",
+  "intake_caretaker_description": "كيف أصبح الأطفال في رعايتك",
+  "intake_caretaker_expectedLength": "المدة المتوقعة للرعاية",
+  "intake_caretaker_fatherStatus": "حالة الأب",
+  "intake_caretaker_longTerm": "طويلة الأمد",
+  "intake_caretaker_motherStatus": "حالة الأم",
+  "intake_caretaker_relationship": "صلتك بالأطفال",
+  "intake_caretaker_safeguarding": "تلزم زيارة منزلية وفحص حماية قبل الموافقة.",
+  "intake_caretaker_temporary": "مؤقتة",
+  "intake_caretaker_title": "حالة الوالدين وترتيب الرعاية",
+  "intake_child_add": "إضافة طفل أو معال",
+  "intake_child_hasChildren": "لديه أطفال يعيشون معه",
+  "intake_child_kind": "هذا الطفل",
+  "intake_child_n": "المُعال {n}",
+  "@intake_child_n": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "intake_child_none": "لم تتم إضافة أي معال. أضف كل طفل في البيت.",
+  "intake_child_other": "طفل آخر يعيش مع الأسرة",
+  "intake_child_own": "ابن أو ابنة للأسرة",
+  "intake_child_schooling": "التعليم",
+  "intake_choose": "اختر...",
+  "intake_chooseOne": "اختر واحدًا",
+  "intake_consent_agrees": "يوافق على الوكالة وإشعار الخصوصية",
+  "intake_consent_guardian": "الموافقة من رب الوحدة بصفته وليًّا",
+  "intake_consent_messagingHelp": "ضع علامة على الخانة فقط إذا أخبرك هذا الشخص بموافقته. ترك الخانتين فارغتين لا يغيّر شيئًا في الطلب، ولا يُرسل أي شيء دون موافقة.",
+  "intake_consent_messagingTitle": "رسائل إلى هاتف هذا الشخص (اختياري)",
+  "intake_consent_noticeVersion": "صياغة الإشعار {version}",
+  "@intake_consent_noticeVersion": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "intake_consent_perPerson": "موافقة كل شخص في هذه الاستمارة",
+  "intake_consent_perPersonHelp": "يوافق كل بالغ عن نفسه. ويوافق رب كل وحدة أسرية عن أطفال وحدته بصفته وليًّا لهم.",
+  "intake_consent_privacyAck": "قرأت إشعار الخصوصية",
+  "intake_consent_privacyText": "نجمع معلومات عن أسرتك لتقييم المساعدة وتقديمها. تُحفظ بأمان ولا يطّلع عليها إلا موظفو الركيزة الثالثة في بلدك ممن يحتاجون إليها.",
+  "intake_consent_privacyTitle": "كيف نستخدم معلوماتك",
+  "intake_consent_wakalahAck": "قرأت الوكالة وأوافق عليها (الصياغة {version})",
+  "@intake_consent_wakalahAck": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "intake_consent_wakalahFailed": "تعذّر تحميل نص الوكالة، فلا يمكن إرسال الاستمارة الآن. إجاباتك محفوظة: أعد المحاولة.",
+  "intake_consent_wakalahNew": "اعتُمد نص جديد للوكالة ({version}) أثناء فتح هذه الاستمارة. اقرأه على الشخص ثم علّم المربع من جديد.",
+  "@intake_consent_wakalahNew": {
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "intake_country": "بلد العمل",
+  "intake_docs_add": "تحديد مستند ناقص",
+  "intake_docs_help": "حدّد مستندًا مطلوبًا لا تستطيع الأسرة تقديمه الآن. سيتابعه المراجع.",
+  "intake_docs_person": "الشخص",
+  "intake_docs_reason": "سبب النقص",
+  "intake_docs_reasons_being_issued": "قيد الإصدار أو الاستبدال",
+  "intake_docs_reasons_elsewhere": "عند قريب أو في مكان آخر",
+  "intake_docs_reasons_lost": "مفقود أو تالف",
+  "intake_docs_reasons_never_had": "لم يكن لديه مستند",
+  "intake_docs_reasons_other": "أخرى",
+  "intake_docs_type": "المستند",
+  "intake_docs_unavailable": "قائمة المستندات غير متاحة لك.",
+  "intake_draft_error": "تعذّر حفظ المسودة",
+  "intake_draft_note": "تُحفظ المسودة تلقائيًا",
+  "intake_draft_saved": "تم الحفظ",
+  "intake_draft_saving": "جارٍ الحفظ...",
+  "intake_dup_anyway": "إرسال على أي حال",
+  "intake_dup_help": "هذه السجلات تبدو مطابقة. راجعها ثم ألغِ أو أرسل على أي حال.",
+  "intake_dup_matchedOn": "سبب التطابق",
+  "intake_dup_noRef": "لم تتم الموافقة بعد",
+  "intake_dup_on_id": "نفس رقم الهوية",
+  "intake_dup_on_name_dob": "نفس الاسم وتاريخ الميلاد",
+  "intake_dup_on_phone": "نفس رقم الهاتف",
+  "intake_dup_title": "قد تكون هذه الأسرة مسجلة مسبقًا",
+  "intake_err_amount": "أدخل رقمًا لا يقل عن 0",
+  "intake_err_caretakerKind": "تحقق من نوع الراعي",
+  "intake_err_childRequired": "أضف طفلًا واحدًا على الأقل",
+  "intake_err_consent": "لا يوجد سجل موافقة لأحد الأشخاص",
+  "intake_err_date": "أدخل تاريخًا صالحًا",
+  "intake_err_elderlyAlone": "المسنّ يعيش وحده: لا أشخاص آخرون",
+  "intake_err_evacuatedOnFuture": "لا يمكن أن يكون تاريخ الإجلاء في المستقبل. تحقق من التاريخ مع الأسرة.",
+  "intake_err_evacuatedOnNotEvacuated": "احذف تاريخ الإجلاء، أو أجب بنعم عن الإجلاء الطبي.",
+  "intake_err_evacuatedOnRequired": "أدخل تاريخ الإجلاء. تحتاجه الوسوم وقواعد البرامج لكل من تم إجلاؤه؛ اسأل الأسرة أو راجع أوراقهم الطبية.",
+  "intake_err_evacuatedRequired": "أجب بنعم أو لا: هل تم إجلاء هذا الشخص طبيًا؟ تحتاج الوسوم وقواعد البرامج الإجابة لكل شخص لديه احتياجات طبية.",
+  "intake_err_explain": "وضّح الحالة",
+  "intake_err_fatherHead": "مقدّم الطلب في أسرة الأب الوحيد رجل",
+  "intake_err_idRange": "يجب أن يتكون رقم الهوية من 5 إلى 32 رقمًا أو حرفًا",
+  "intake_err_incomeRequired": "أدخل الدخل الشهري: هو مطلوب عندما يكون لدى الشخص دخل أو أصول (أدخل 0 إن لم يكن هناك دخل هذا الشهر).",
+  "intake_err_invalid": "هذه الإجابة غير صالحة",
+  "intake_err_motherHead": "مقدّم الطلب في أسرة الأم الوحيدة امرأة",
+  "intake_err_name": "أدخل اسمًا بالعربية أو الإنجليزية",
+  "intake_err_needWife": "أسرة الأبوين تحتاج إلى الزوجة",
+  "intake_err_noChildren": "هذا النوع من الأسر لا يضم أطفالًا",
+  "intake_err_oneHead": "يجب أن يكون بالغ واحد فقط هو مقدّم الطلب",
+  "intake_err_otherProject": "حدّد المشروع",
+  "intake_err_parentStatus": "حالة الوالد الآخر مطلوبة",
+  "intake_err_phone": "أدخل رقم هاتف صالحًا",
+  "intake_err_privacyAck": "يجب الإقرار بإشعار الخصوصية",
+  "intake_err_required": "مطلوب",
+  "intake_err_scopes": "اختر نطاقًا واحدًا على الأقل",
+  "intake_err_twoParentHead": "مقدّم الطلب في أسرة الأبوين رجل متزوج",
+  "intake_err_validUntilPast": "تاريخ الانتهاء في الماضي",
+  "intake_err_wakalahAck": "يجب الإقرار بالوكالة",
+  "intake_err_witnesses": "الموافقة الشفهية تحتاج إلى اسمي شاهدين",
+  "intake_familyType_elderly": "مسنّ يعيش وحده",
+  "intake_familyType_kin": "راعٍ من الأقارب",
+  "intake_familyType_no_children": "بالغ أو زوجان بلا أطفال",
+  "intake_familyType_nonkin": "راعٍ من غير الأقارب",
+  "intake_familyType_single_father": "أب وحيد مع أطفال",
+  "intake_familyType_single_mother": "أم وحيدة مع أطفال",
+  "intake_familyType_two_parents": "أبوان مع أطفال",
+  "intake_father_sayyid": "هل أبو الأطفال سيد / شريف (من بني هاشم)؟",
+  "intake_father_status": "الحالة الحالية للوالد الآخر",
+  "intake_father_title": "بيانات الأب",
+  "intake_formVersion_failed": "تعذّر تحميل إعدادات النموذج. أعد المحاولة قبل الإرسال.",
+  "intake_formVersion_retry": "إعادة المحاولة",
+  "intake_gender_female": "أنثى",
+  "intake_gender_male": "ذكر",
+  "intake_housing_damaged": "يملك منزلًا متضررًا",
+  "intake_housing_displaced": "نازح، مأوى أو خيمة",
+  "intake_housing_homeless": "بلا مأوى / بلا مكان ثابت",
+  "intake_housing_hospital": "يقيم في مستشفى أو منشأة طبية",
+  "intake_housing_other": "أخرى",
+  "intake_housing_owned": "يملك منزلًا",
+  "intake_housing_renting": "يستأجر شقة",
+  "intake_housing_sharing": "يتشارك السكن",
+  "intake_marital_divorced": "مطلّق",
+  "intake_marital_married": "متزوج",
+  "intake_marital_single": "أعزب",
+  "intake_marital_widowed": "أرمل",
+  "intake_medical_condition": "الحالة / التشخيص",
+  "intake_medical_evacuated": "هل تم إجلاؤه طبيًا من غزة؟",
+  "intake_medical_evacuatedOn": "تاريخ الإجلاء",
+  "intake_medical_needs": "{name} يحتاج إلى دعم طبي",
+  "@intake_medical_needs": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "intake_medical_note": "لا يرى التفاصيل الطبية إلا الموظفون الذين يملكون صلاحية الشؤون الطبية.",
+  "intake_medical_urgencies_critical": "حرجة، تحتاج مساعدة الآن",
+  "intake_medical_urgencies_routine": "عادية",
+  "intake_medical_urgencies_urgent": "عاجلة، خلال أسابيع",
+  "intake_medical_urgency": "درجة الاستعجال",
+  "intake_mother_title": "بيانات الأم",
+  "intake_notes_label": "ملاحظات مسؤول الحالة",
+  "intake_parentStatus_abandoned": "ترك الأطفال ولا يوجد تواصل",
+  "intake_parentStatus_deceased": "متوفى",
+  "intake_parentStatus_detention": "معتقل",
+  "intake_parentStatus_explain": "يرجى التوضيح",
+  "intake_parentStatus_missing": "مفقود",
+  "intake_parentStatus_other": "أخرى",
+  "intake_parentStatus_remarried": "تزوج مجددًا ولا يرعاهم",
+  "intake_parentStatus_separated_elsewhere": "منفصل عن الأطفال (في مكان آخر)",
+  "intake_parentStatus_separated_here": "منفصل عن الأطفال (ما زال هنا)",
+  "intake_parentStatus_unable": "حيّ لكنه غير قادر على رعايتهم",
+  "intake_parentStatus_unknown": "غير معروف",
+  "intake_person_attachedNone": "الأسرة الرئيسية",
+  "intake_person_attachedTo": "ينتمي إلى أسرة",
+  "intake_person_dob": "تاريخ الميلاد",
+  "intake_person_gender": "الجنس",
+  "intake_person_idNumber": "رقم الهوية / جواز السفر",
+  "intake_person_marital": "الحالة الاجتماعية",
+  "intake_person_muslim": "هل هذا الشخص مسلم؟",
+  "intake_person_muslimChild": "هل هذا الطفل مسلم؟",
+  "intake_person_nameAr": "الاسم (بالعربية)",
+  "intake_person_nameEn": "الاسم (بالإنجليزية)",
+  "intake_person_ownUnit": "يشكّل هذا الشخص وحدة أسرية مستقلة",
+  "intake_person_phone": "رقم الهاتف",
+  "intake_person_relation": "الصلة بمقدّم الطلب الرئيسي",
+  "intake_person_sayyid": "هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟",
+  "intake_relation_brother": "أخو مقدّم الطلب",
+  "intake_relation_co_wife": "ضرّة",
+  "intake_relation_father": "والد مقدّم الطلب",
+  "intake_relation_father_in_law": "حمو",
+  "intake_relation_mother": "والدة مقدّم الطلب",
+  "intake_relation_mother_in_law": "حماة",
+  "intake_relation_other_female_relative": "قريبة أخرى (أنثى)",
+  "intake_relation_other_male_relative": "قريب آخر (ذكر)",
+  "intake_relation_sister": "أخت مقدّم الطلب",
+  "intake_relation_wife": "زوجة مقدّم الطلب",
+  "intake_remove": "حذف",
+  "intake_s_address": "العنوان والسكن",
+  "intake_s_adults": "البالغون في هذه الأسرة",
+  "intake_s_children": "الأطفال الذين يعيشون معك",
+  "intake_s_childrenCare": "الأطفال في رعايتك",
+  "intake_s_consent": "الموافقة والوكالة (مطلوبة)",
+  "intake_s_documents": "المستندات الناقصة",
+  "intake_s_familyType": "ما الذي يصف هذه الأسرة؟",
+  "intake_s_medical": "الاحتياجات الطبية",
+  "intake_s_notes": "ملاحظات مسؤول الحالة",
+  "intake_schooling_in_school": "في المدرسة",
+  "intake_schooling_not_in_school": "غير ملتحق بالمدرسة",
+  "intake_schooling_too_young": "صغير جدًا",
+  "intake_schooling_university": "جامعي",
+  "intake_sub": "استمارة كاملة · كل من يسكن في هذا البيت. يُعطى الرقم المرجعي عند الموافقة.",
+  "intake_submit": "إرسال الاستمارة",
+  "intake_title": "استمارة مستفيد جديد",
+  "intake_tri_no": "لا",
+  "intake_tri_unsure": "غير متأكد",
+  "intake_tri_yes": "نعم",
+  "intake_unit_in_laws": "أصهار مقدّم الطلب",
+  "intake_unit_main": "الأسرة الرئيسية",
+  "intake_unit_married_child": "أسرة الابن أو الابنة المتزوجة",
+  "intake_unit_parents": "والدا مقدّم الطلب",
+  "intake_unit_relative": "وحدة مستقلة لقريب",
+  "intake_unit_split_at_intake": "وحدة أسرية منفصلة",
+  "intake_units_head": "رب الأسرة: {name}",
+  "@intake_units_head": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "intake_units_title": "الوحدات الأسرية التي ستنشئها هذه الاستمارة",
+  "intake_wakalah_method": "طريقة إعطاء الموافقة",
+  "intake_wakalah_methods_signature": "توقيع",
+  "intake_wakalah_methods_thumbprint": "بصمة إبهام",
+  "intake_wakalah_methods_verbal_witness": "موافقة شفهية بحضور شاهدين",
+  "intake_wakalah_otherProject": "أي مشروع",
+  "intake_wakalah_record": "تسجيل شروط الوكالة لهذا الشخص",
+  "intake_wakalah_scope_orphan": "كفالة الأيتام",
+  "intake_wakalah_scope_other": "مشروع آخر",
+  "intake_wakalah_scope_rent": "الإيجار والسكن",
+  "intake_wakalah_scope_school": "المدرسة والتعليم",
+  "intake_wakalah_scopes": "النطاق",
+  "intake_wakalah_validUntil": "سارية حتى (فارغ: حتى الإلغاء)",
+  "intake_wakalah_witness1": "اسم الشاهد الأول",
+  "intake_wakalah_witness2": "اسم الشاهد الثاني",
+  "intake_wealth_ask": "هل لدى هذا الشخص دخل أو أصول؟",
+  "intake_wealth_askChild": "هل لدى هذا الطفل دخل أو أصول؟",
+  "intake_wealth_cash": "النقد في اليد وفي البنك",
+  "intake_wealth_debts": "ديون عليه",
+  "intake_wealth_gold": "القيمة الإجمالية للذهب",
+  "intake_wealth_monthlyIncome": "الدخل الشهري",
+  "intake_wealth_otherAssets": "ثروة وأصول أخرى",
+  "intake_wealth_owedToThem": "أموال مستحقة له",
+  "intake_wealth_silver": "القيمة الإجمالية للفضة",
+  "intake_zakat_afterSubmit": "يُقيَّم بعد الإرسال",
+  "intake_zakat_close": "قريب من النصاب",
+  "intake_zakat_label": "الزكاة",
+  "intake_zakat_outcome_eligible": "مستحق",
+  "intake_zakat_outcome_needs_review": "يحتاج إلى مراجعة",
+  "intake_zakat_outcome_not_eligible_banu_hashim": "غير مستحق (من بني هاشم)",
+  "intake_zakat_outcome_not_eligible_nisab": "غير مستحق (يملك النصاب)",
+  "intake_zakat_outcome_not_eligible_non_muslim": "غير مستحق (صدقة فقط)",
+  "intake_zakat_reason_expired": "منتهٍ",
+  "intake_zakat_reason_guardian_missing": "الوصي غير معروف",
+  "intake_zakat_reason_guardian_wealth_unknown": "ثروة الوصي غير معروفة",
+  "intake_zakat_reason_incomplete": "الإجابات ناقصة",
+  "intake_zakat_reason_no_rate": "لا توجد أسعار مؤكدة",
+  "intake_zakat_reason_no_settings": "لا توجد إعدادات زكاة بعد",
+  "intake_zakat_reason_unsure_answer": "إجابة غير مؤكدة",
+  "intake_zakat_reason_wealth_missing": "لم تُجب أسئلة الثروة"
 }

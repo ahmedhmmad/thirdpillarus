@@ -715,7 +715,10 @@ class FakeUploads implements UploadRun {
   bool networkError = false;
 
   @override
-  Future<UploadResult> flush() async {
+  Future<UploadResult> flush({
+    bool registrations = false,
+    bool Function()? pause,
+  }) async {
     calls++;
     return UploadResult(networkError: networkError);
   }

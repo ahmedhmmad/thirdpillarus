@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type ProgramMatch, type CallLog, type NextDistribution, type ReviewKind, type SuggestedProgram } from '@bms/shared';
+import { DENY_REASONS, type OutsideAidReview, type ProgramFit, type ProgramMatch, type CallLog, type IntakeFlag, type NextDistribution, type ReviewKind, type SuggestedProgram } from '@bms/shared';
 import { api } from '../../api/client';
 import { nameFor, type Page } from '../../api/hooks';
 import { Field, Notice } from '../../ui/Field';
@@ -17,6 +17,9 @@ export interface QueueItem {
   household: { id: string; refCode: string | null; status: string; familyType: string | null; head: { nameAr: string | null; nameEn: string | null } | null; source: string; people: number };
   /** On missing_documents items: what is missing, and for how many people. */
   missingDocuments: Array<{ nameAr: string; nameEn: string; people: number }> | null;
+  /** On application items that came from a phone: what the reviewer has to know, and how many files are still on it. */
+  flags?: IntakeFlag[];
+  filesWaiting?: number;
   /** On outside_aid items. */
   outsideAid?: OutsideAidReview | null;
   /** On outside_aid items: every program the family matches and is not in. */
@@ -77,6 +80,19 @@ const useDone = (onClose: () => void) => {
   };
 };
 
+/** What to know about a registration sent from a phone. It blocks nothing. */
+function PhoneNotes({ item }: { item: QueueItem }) {
+  const { t } = useTranslation();
+  const notes = [...(item.flags ?? []).map((f) => t(`review.phone.flag.${f}`)), ...(item.filesWaiting ? [t('review.phone.filesWaiting', { n: item.filesWaiting })] : [])];
+  if (notes.length === 0) return null;
+  return (
+    <section className="rv-dup" aria-label={t('review.phone.title')}>
+      <p className="rv-dup-title">{t('review.phone.title')}</p>
+      <ul>{notes.map((n) => <li key={n}>{n}</li>)}</ul>
+    </section>
+  );
+}
+
 /** Approve, waiting list or deny. The decision route is idempotent: one key per distinct body. */
 export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { mode: 'approve' | 'waiting_list' | 'deny' }) {
   const { t, i18n } = useTranslation();
@@ -109,6 +125,7 @@ export function ApplicationPanel({ item, countryId, mode, onClose }: Props & { m
   return (
     <PanelForm id={`panel-${item.id}`} title={title} confirm={confirm} body={body} mutation={m} onClose={onClose} mode={mode}>
       <DuplicateNotice itemId={item.id} countryId={countryId} />
+      <PhoneNotes item={item} />
       {mode === 'deny' ? (
         <Field id={`reason-${item.id}`} label={t('review.denyReason')}>
           {(id) => (

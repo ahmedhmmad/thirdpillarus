@@ -13,6 +13,7 @@ import { initialScope } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
 import { countriesWith, useMe } from '../auth/me';
 import { EField, errorKey, issueKey, Problem } from '../beneficiaries/errors';
+import { WakalahWordingSettings } from './WakalahWordingSettings';
 import './zakat.css';
 
 interface Version {
@@ -46,7 +47,36 @@ export function settingsBody(f: Form): Record<string, unknown> | null {
   };
 }
 
+/** The zakat settings page: the rules, and beside them the wakalah wording. Both stay mounted once opened, so typed text survives a tab switch. */
 export function ZakatSettings() {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<'rules' | 'wakalah'>('rules');
+  const [opened, setOpened] = useState(false);
+  const pick = (k: 'rules' | 'wakalah') => { setTab(k); if (k === 'wakalah') setOpened(true); };
+  return (
+    <section className="page zs-page">
+      <PageHeader title={t('zakat.settings.title')} />
+      <div role="tablist" aria-label={t('zakat.wording.tabs')} className="tabs-pills">
+        {(['rules', 'wakalah'] as const).map((k) => (
+          <button key={k} type="button" role="tab" id={`zs-tab-${k}`} aria-selected={tab === k} aria-controls={`zs-panel-${k}`} tabIndex={tab === k ? 0 : -1}
+            onClick={() => pick(k)}
+            onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+              const next = k === 'rules' ? 'wakalah' : 'rules';
+              pick(next);
+              document.getElementById(`zs-tab-${next}`)?.focus();
+            }}>
+            {t(k === 'rules' ? 'zakat.wording.tabRules' : 'zakat.wording.tab')}
+          </button>
+        ))}
+      </div>
+      <div id="zs-panel-rules" role="tabpanel" aria-labelledby="zs-tab-rules" hidden={tab !== 'rules'}><ZakatRules /></div>
+      <div id="zs-panel-wakalah" role="tabpanel" aria-labelledby="zs-tab-wakalah" hidden={tab !== 'wakalah'}>{opened && <WakalahWordingSettings />}</div>
+    </section>
+  );
+}
+
+function ZakatRules() {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const me = useMe().data;
@@ -104,8 +134,7 @@ export function ZakatSettings() {
   const versions = history.data?.versions ?? [];
   const current = history.data?.current;
   return (
-    <section className="page zs-page">
-      <PageHeader title={t('zakat.settings.title')} />
+    <>
       <p className="zs-help">{t('zakat.settings.help')}</p>
       <form className="zs-form" noValidate aria-label={t('zakat.settings.title')} onSubmit={(e) => { e.preventDefault(); if (valid && fresh) saveM.mutate(); }}>
         <div className="card">
@@ -192,6 +221,6 @@ export function ZakatSettings() {
           </tbody>
         </table></TableWrap>
       )}
-    </section>
+    </>
   );
 }

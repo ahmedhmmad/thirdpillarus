@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import '../support/intake_support.dart';
 import '../support/queue_support.dart';
 import '../support/scan_harness.dart';
 
@@ -298,7 +299,147 @@ void main() {
     });
   });
 
+  group('registrations', () {
+    final changed = DateTime.utc(2026, 12, 20, 9);
+
+    Future<void> photo(int n, FileStatus status, {String kind = 'person'}) =>
+        addFile(
+          h.db,
+          h.filesRoot,
+          collectionId: uuid(n),
+          kind: 'intake:$kind',
+          status: status,
+          country: gaza,
+        );
+    Future<List<QueueEntry>> lost() async => [
+      for (final r in await h.db.select(h.db.queueItems).get())
+        if (r.status == QueueStatus.lost) QueueEntry.fromRow(r),
+    ];
+    bool folder(int n) =>
+        Directory('${h.filesRoot.path}/receipts/${uuid(n)}').existsSync();
+
+    test('14 days after the last change, an unfinished one goes and leaves a note without a name; 13 days keeps it', () async {
+      await putDraft(h.db, n: 1, changed: changed);
+      await photo(1, FileStatus.pendingHandover);
+      phoneNow = changed.add(const Duration(days: 13));
+      expect(await wiper.intakesExpired(), isFalse);
+      expect(await wiper.intakes(expiredOnly: true), 0);
+      expect(await count(h.db, 'intake_drafts'), 1);
+
+      phoneNow = changed.add(const Duration(days: 14));
+      expect(await wiper.intakesExpired(), isTrue);
+      expect(await wiper.intakes(expiredOnly: true), 1);
+      expect(await count(h.db, 'intake_drafts'), 0);
+      expect(await count(h.db, 'files'), 0);
+      expect(folder(1), isFalse);
+      final note = (await lost()).single;
+      expect((note.error, note.itemId), ('intake_lost', uuid(1)));
+      expect(DateTime.parse(note.signedAt!), changed);
+      for (final secret in secrets) {
+        expect(note.row.payloadJson, isNot(contains(secret)));
+      }
+
+      // The note itself is not a registration.
+      phoneNow = changed.add(const Duration(days: 40));
+      expect(await wiper.intakesExpired(), isFalse);
+      expect(await wiper.intakes(), 0);
+      expect(await lost(), hasLength(1));
+    });
+
+    test('a finished one that was never sent goes the same way, by its last change', () async {
+      await putDraft(
+        h.db,
+        n: 1,
+        changed: changed.add(const Duration(days: 5)),
+        finishedAt: changed,
+      );
+      await queueIntake(h.db, n: 1, at: changed);
+      phoneNow = changed.add(const Duration(days: 14));
+      expect(await wiper.intakesExpired(), isFalse);
+      phoneNow = changed.add(const Duration(days: 19));
+      expect(await wiper.intakes(expiredOnly: true), 1);
+      expect(await count(h.db, 'queue'), 1);
+      expect((await lost()).single.error, 'intake_lost');
+    });
+
+    test('one the server has: with files left it says the files were lost, with all of them sent it says nothing', () async {
+      for (final n in [1, 2]) {
+        await queueIntake(h.db, n: n, status: QueueStatus.sent, at: changed);
+        await photo(n, FileStatus.uploaded);
+      }
+      await photo(1, FileStatus.ready, kind: 'signature');
+      phoneNow = changed.add(const Duration(days: 14));
+      expect(await wiper.intakes(expiredOnly: true), 1);
+      final note = (await lost()).single;
+      expect((note.error, note.itemId), ('intake_files_lost', uuid(1)));
+      expect(await count(h.db, 'queue'), 1);
+      expect(await count(h.db, 'files'), 0);
+      expect(folder(1) || folder(2), isFalse);
+    });
+
+    test('a phone clock set back to before the last change: the date of the server counts', () async {
+      await putDraft(h.db, n: 1, changed: changed);
+      phoneNow = changed.subtract(const Duration(days: 300));
+      expect(await wiper.intakesExpired(), isFalse);
+      h.handler = (_) async => http.Response(
+        '{}',
+        200,
+        headers: {
+          'content-type': 'application/json',
+          'date': 'Mon, 04 Jan 2027 09:00:00 GMT',
+        },
+      );
+      await h.api.get('/api/field/config');
+      expect(await wiper.intakesExpired(), isTrue);
+    });
+
+    test('handovers and their files are never touched', () async {
+      await queueHandover(h.db, n: 1);
+      await addFile(
+        h.db,
+        h.filesRoot,
+        collectionId: uuid(1),
+        status: FileStatus.pendingHandover,
+        distribution: dId,
+      );
+      await putDraft(h.db, n: 2);
+      await wiper.intakes();
+      expect(receipt(1).existsSync(), isTrue);
+      expect(await count(h.db, 'files'), 1);
+      expect(await count(h.db, 'distributions'), 1);
+      expect(await lost(), hasLength(1));
+    });
+
+    test('an unfinished one counts once, with its files; those of a finished one count by themselves', () async {
+      await putDraft(h.db, n: 1);
+      await photo(1, FileStatus.pendingHandover);
+      await photo(1, FileStatus.pendingHandover, kind: 'signature');
+      final draft = await wiper.unsent();
+      expect((draft.drafts, draft.files, draft.total), (1, 0, 1));
+      expect(draft.canSend, isFalse);
+      expect(draft, isNot(const Unsent()));
+
+      await putDraft(h.db, n: 2, finishedAt: changed);
+      await queueIntake(h.db, n: 2);
+      await photo(2, FileStatus.pendingHandover);
+      final both = await wiper.unsent();
+      expect((both.drafts, both.waiting, both.files, both.total), (1, 1, 1, 3));
+    });
+  });
+
   group('everything', () {
+    test('registrations and their form go too, and are counted', () async {
+      await putKit(h.db);
+      await putDraft(h.db, n: 1);
+      await putDraft(h.db, n: 2, finishedAt: phoneNow);
+      await queueIntake(h.db, n: 2);
+      final report = await wiper.all(reason: WipeReason.signOut);
+      expect(report.lost, 2);
+      for (final t in ['intake_kits', 'intake_drafts', 'queue']) {
+        expect(await count(h.db, t), 0, reason: t);
+      }
+    });
+
     Future<void> fill() async {
       await h.db.saveSession(
         userId: 'u1',

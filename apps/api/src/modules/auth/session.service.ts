@@ -30,8 +30,8 @@ export interface AuthedSession {
   /** The sign-in is over, but its phone is revoked or ordered wiped: it may only hear that, send its queue and confirm the wipe. */
   spent?: true;
   /**
-   * Set only with `spent`, on a phone with no such order: the locked countries this person downloaded a list of on it. The phone may
-   * only hear that it is to delete those lists, and hand in what it holds of them (SessionGuard).
+   * Set only with `spent`, on a phone with no such order: the locked countries this person downloaded a list or the registration form
+   * of on it. The phone may only hear that it is to delete them, and hand in what it holds of them (SessionGuard).
    */
   lockedCountryIds?: string[];
 }
@@ -220,12 +220,14 @@ export class SessionService {
     return { sessionId: row.id, userId: row.user_id, countryIds: [], lockedCountryIds, deviceId: row.device_id, deviceBlocked: false, spent: true };
   }
 
-  /** The countries locked now of which this person downloaded a list on this phone. */
+  /** The countries locked now of which this person downloaded a list or the registration form on this phone. */
   private async lockedDownloads(userId: string, deviceId: string): Promise<string[]> {
     const locked = (await sql<{ id: string }>`select id from countries where locked_at is not null`.execute(this.db)).rows.map((r) => r.id);
     if (locked.length === 0) return [];
     return withTxOn(this.db, { userId, countryIds: locked, requestId: randomUUID() }, async (tx) =>
-      (await sql<{ id: string }>`select distinct country_id as id from field_packages where device_id = ${deviceId}::uuid and user_id = ${userId}::uuid`.execute(tx)).rows.map((r) => r.id));
+      (await sql<{ id: string }>`
+        select country_id as id from field_packages where device_id = ${deviceId}::uuid and user_id = ${userId}::uuid
+        union select country_id from field_intake_kits where device_id = ${deviceId}::uuid and user_id = ${userId}::uuid`.execute(tx)).rows.map((r) => r.id));
   }
 
   /** A country was locked or unlocked: every session's countries are read again on its next request. */

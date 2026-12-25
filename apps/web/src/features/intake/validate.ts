@@ -52,10 +52,10 @@ export function issueKey(path: ReadonlyArray<string | number>, message: string):
 }
 
 /** Client-side check of a submit, with the same schema the API uses. IDs are checked separately (the API seals them at draft save). */
-export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined; currency: string; includeMedical: boolean; resolved?: Record<string, ResolvedQuestion> | undefined }): Problem[] {
+export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined; currency: string; includeMedical: boolean; wakalahVersion?: string | undefined; resolved?: Record<string, ResolvedQuestion> | undefined }): Problem[] {
   const out: Problem[] = [];
   if (!f.familyType) out.push({ path: ['familyType'], key: 'intake.err.required' });
-  const payload = toPayload(f, { currency: ctx.currency, includeMedical: ctx.includeMedical, withIds: false });
+  const payload = toPayload(f, { currency: ctx.currency, includeMedical: ctx.includeMedical, withIds: false, wakalahVersion: ctx.wakalahVersion });
   // the payload checked here carries no ID numbers: a person with one typed counts as answered
   const withId = new Set([...f.adults, ...f.children].filter((p) => p.idNumber.trim() !== '').map((p) => p.key));
   const r = makeValidatedIntakeSchema(ctx.phoneCode, ctx.resolved, withId).safeParse(payload);
@@ -80,6 +80,7 @@ export type ApiFailure =
   | { kind: 'consent'; personKeys: string[] }
   | { kind: 'id'; memberKey: string }
   | { kind: 'validation'; problems: Problem[] }
+  | { kind: 'wakalahChanged' }
   | { kind: 'message'; key: string };
 
 const asObj = (b: unknown): Record<string, unknown> => (b && typeof b === 'object' ? (b as Record<string, unknown>) : {});
@@ -91,6 +92,7 @@ export function classifyApiError(e: unknown): ApiFailure {
   const code = typeof body.error === 'string' ? body.error : undefined;
   if (status === 409 && code === 'possible_duplicate') return { kind: 'duplicates', matches: Array.isArray(body.matches) ? (body.matches as DuplicateMatch[]) : [] };
   if (status === 409 && code === 'already_submitted') return { kind: 'message', key: 'intake.api.alreadySubmitted' };
+  if (status === 409 && code === 'wakalah_wording_changed') return { kind: 'wakalahChanged' };
   if (code === 'consent_missing') return { kind: 'consent', personKeys: Array.isArray(body.personKeys) ? (body.personKeys as string[]) : [] };
   if (code === 'invalid_id_number') return { kind: 'id', memberKey: typeof body.memberKey === 'string' ? body.memberKey : '' };
   if (code === 'invalid_document_type') return { kind: 'message', key: 'intake.api.invalidDocumentType' };

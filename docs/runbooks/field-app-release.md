@@ -7,20 +7,31 @@ has been built or handed out.
 
 | | Test app | Production app |
 |---|---|---|
-| Android package | `us.thirdpillar.field` | `us.thirdpillar.field.prod` |
+| Android package | `us.thirdpillar.field.test` | `us.thirdpillar.field` |
 | Name on the phone | Third Pillar TEST, تجربة الركيزة الثالثة | Third Pillar Field, الركيزة الثالثة |
 | Server | `staging.thirdpillar.us` | `app.thirdpillar.us` |
 | Build | debug, by a developer | release, only by the holder of the key |
 | Data | test families only | real families |
 
-**Why two packages.** The phones already have the test app, signed with a developer's debug key. Android never lets an app with
-another key replace it: with one package, every phone would have to uninstall first, and uninstalling deletes handovers that were not
-sent. With two, both sit side by side, each with its own encrypted data and sign-in, and nothing is uninstalled. A phone can be moved to
-production while its test queue is still full.
+**Why two packages.** They are signed with different keys, and Android never lets an app with another key replace one that is installed.
+With two packages both sit side by side, each with its own encrypted data and sign-in. The real app has the plain name because its
+name can never change (owner, 2026-12-25).
+
+**Old test apps (up to build 9) have the production name.** Android refuses to install the production app beside them. On every test
+phone: send the queue until it is empty, uninstall the old test app, then install the new one. Uninstalling deletes what was not sent.
+The new test app can sign in only after `cdk deploy` of the staging identity stack, which registers its new address.
 
 - **The production package name is permanent once the first phone has it.** Changing it later means a new app on every phone.
 - Only one of the two can be the hub of a local network at a time on the same phone. Close the other.
 - Remove the test app from phones that go to an office, after its queue is empty: one icon, no confusion.
+
+## Version 1.1.0: registering families
+
+- **Order:** the migration (`0113_field_intake.sql`) and the API first, then the web, then the app. An app without its server only says that the form cannot be loaded; a server without the app changes nothing for phones in use.
+- **Minimum version:** `/bms/field-app-min-version` does not need to rise. Version 1.0.0 goes on working for distributions.
+- **Upgrade:** the phone database goes from version 9 to 10. Test the upgrade on a phone with unsent handovers and check that they are still there. An older build does not know the new database, so a rollback is a newer build, never the old APK.
+- **Later changes to the form:** a phone may send a registration up to 14 days after it was filled in. A change of the registration payload may only add to it.
+- **By hand, before the pilot:** the row "Family registration" of the [device matrix](../plans/2026-12-20-field-device-test-results.md). It has not been run.
 
 ## 1. The key (owner, once) `[secret]`
 

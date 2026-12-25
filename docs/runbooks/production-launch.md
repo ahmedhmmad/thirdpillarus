@@ -331,8 +331,8 @@ records which are done. Until the wakalah wording is approved, do not take money
 2. The System Admin creates the Country Manager; the Country Manager's own people follow (`first-admin.md`, office staff rules in the
    app). The person who registers a family is never the one who approves it: the office needs at least two people from day one.
 3. Country Manager: distribution locations. System Admin: programs (tick one-off where it applies). Finance: today's exchange rate.
-4. Phones: install the signed app, sign in, download a list (`field-staff-quick-start.md`). A test app on the same phone may stay; its
-   icon says TEST.
+4. Phones: install the signed app, sign in, download a list (`field-staff-quick-start.md`). A new test app on the same phone may
+   stay; its icon says TEST. An old one (up to build 9) goes first, after its queue is empty (`field-app-release.md`).
 5. Day 1: five to ten real families, registered and approved. Look at each file together. Day 3 to 5: one small distribution.
 6. **Every evening:** all phone queues are empty, paper and system agree on families and handovers, no new alarm.
 7. **Stop and call the incident lead** when a handover is missing or doubled, someone sees another country's family, or a phone is lost.

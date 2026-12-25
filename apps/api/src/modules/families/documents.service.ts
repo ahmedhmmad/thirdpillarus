@@ -183,10 +183,37 @@ export class DocumentsService {
     if (head.size !== Number(d.size_bytes)) throw new ConflictException({ error: 'size_mismatch' });
     if (head.contentType !== undefined && head.contentType !== d.content_type) throw new ConflictException({ error: 'content_type_mismatch' });
     await sql`update documents set status = 'uploaded', sha256 = ${head.sha256}, uploaded_at = now() where id = ${id}::uuid`.execute(tx);
-    if (d.household_id) await this.closeMissingDocumentsItem(tx, d.household_id);
-    // The document is here, so an "additional document" message still waiting is no longer true (one already sent stays).
-    if (d.person_id) await this.outbox.cancelUnsent(tx, documentPrefix(id), 'document_resolved');
+    if (d.household_id) await this.resolved(tx, id, d.household_id); // a household's document always belongs to a person
     return { documentId: d.id, status: 'uploaded', sha256: head.sha256, size: head.size };
+  }
+
+  /**
+   * A photo that came with a phone registration, stored and checked already: filed as uploaded in the caller's transaction. It fills the
+   * person's missing or requested slot for the type; a pending upload is somebody's work on the web and is left alone. A file filed
+   * before (the same key) changes nothing.
+   */
+  async storeReceived(tx: Kysely<DB>, d: { id: string; countryId: string; personId: string; documentTypeId: string; s3Key: string; sha256: string; size: number; contentType: string }): Promise<void> {
+    const p = (await sql<{ household_id: string; filed: boolean }>`
+      select p.household_id, exists (select 1 from documents x where x.country_id = p.country_id and x.person_id = p.id and x.s3_key = ${d.s3Key}) as filed
+      from persons p where p.id = ${d.personId}::uuid and p.country_id = ${d.countryId}::uuid`.execute(tx)).rows[0];
+    if (!p) throw new NotFoundException('person not found');
+    if (p.filed) return;
+    const slot = await sql<{ id: string }>`
+      update documents set status = 'uploaded', missing_reason = null, s3_key = ${d.s3Key}, sha256 = ${d.sha256}, size_bytes = ${d.size}, content_type = ${d.contentType}, uploaded_at = now()
+      where person_id = ${d.personId}::uuid and country_id = ${d.countryId}::uuid and document_type_id = ${d.documentTypeId}::uuid and status in ('missing', 'requested')
+      returning id`.execute(tx);
+    if (!slot.rows[0]) {
+      await sql`insert into documents (id, country_id, household_id, person_id, document_type_id, area, s3_key, sha256, size_bytes, content_type, status, uploaded_at)
+                values (${d.id}::uuid, ${d.countryId}::uuid, ${p.household_id}::uuid, ${d.personId}::uuid, ${d.documentTypeId}::uuid, 'general', ${d.s3Key}, ${d.sha256}, ${d.size}, ${d.contentType}, 'uploaded', now())`.execute(tx);
+      return;
+    }
+    await this.resolved(tx, slot.rows[0].id, p.household_id);
+  }
+
+  /** The document is here: the missing-documents item closes with the last one, and a message still waiting is no longer true (one already sent stays). */
+  private async resolved(tx: Kysely<DB>, id: string, householdId: string): Promise<void> {
+    await this.closeMissingDocumentsItem(tx, householdId);
+    await this.outbox.cancelUnsent(tx, documentPrefix(id), 'document_resolved');
   }
 
   /**

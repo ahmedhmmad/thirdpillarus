@@ -92,7 +92,42 @@ void main() {
     expect((await db.openAttempts('u1')).single.toServer, isFalse);
   });
 
-  test('every earlier version keeps its queue and files, and ends with the table of unanswered attempts', () async {
+  test('9 to 10 keeps queue, files, attempts and session rows', () async {
+    final db = AppDatabase(
+      NativeDatabase.memory(
+        setup: (raw) {
+          createV8(raw.execute);
+          for (final sql in const [
+            'CREATE TABLE handover_attempts (collection_id TEXT NOT NULL, distribution_id TEXT NOT NULL, recipient_id TEXT NOT NULL, owner_user_id TEXT NOT NULL, country_id TEXT NOT NULL, body_json TEXT NOT NULL, station_name TEXT NULL, staff_name TEXT NULL, to_server INTEGER NOT NULL DEFAULT 0, to_hub INTEGER NOT NULL DEFAULT 0, answered INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (collection_id))',
+            "ALTER TABLE distributions ADD COLUMN reversed_seen TEXT NOT NULL DEFAULT ''",
+            "INSERT INTO handover_attempts (collection_id, distribution_id, recipient_id, owner_user_id, country_id, body_json, created_at) VALUES ('c2', 'd1', 'r1', 'u1', 'co1', '{}', 1)",
+            "INSERT INTO session (user_id, name, token, country_id, country_code, countries_json) VALUES ('u1', 'Sami', 'tok', 'co1', 'GZ', '[]')",
+            'PRAGMA user_version = 9',
+          ]) {
+            raw.execute(sql);
+          }
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    final q = (await db.select(db.queueItems).get()).single;
+    expect(
+      (q.payloadJson, q.status, q.attempts, q.ownerUserId),
+      ('{"type":"collection"}', QueueStatus.waiting, 2, 'u1'),
+    );
+    final f = (await db.select(db.files).get()).single;
+    expect((f.collectionId, f.status), ('c1', FileStatus.pendingHandover));
+    expect((await db.openAttempts('u1')).single.collectionId, 'c2');
+    final s = (await db.currentSession())!;
+    expect((s.name, s.token, s.countryCode), ('Sami', 'tok', 'GZ'));
+    expect(s.intakeCountryIds, '');
+    expect(s.distributionCountryIds, isNull, reason: 'not known');
+    expect(await db.select(db.intakeKits).get(), isEmpty);
+    expect(await db.select(db.intakeDrafts).get(), isEmpty);
+  });
+
+  test('every earlier version keeps its queue and files, and ends with the tables of version 10', () async {
     for (var version = 1; version < 8; version++) {
       final db = AppDatabase(
         NativeDatabase.memory(
@@ -123,6 +158,22 @@ void main() {
         isEmpty,
         reason: 'from version $version',
       );
+      expect(
+        [
+          ...await db.select(db.intakeKits).get(),
+          ...await db.select(db.intakeDrafts).get(),
+        ],
+        isEmpty,
+        reason: 'from version $version',
+      );
+      await db.saveSession(
+        userId: 'u1',
+        name: 'Sami',
+        token: 't',
+        intakeCountryIds: const ['co1'],
+        distributionCountryIds: const [],
+      );
+      expect((await db.currentSession())!.intakeCountryIds, 'co1');
       await db.close();
     }
   });
@@ -132,6 +183,9 @@ void main() {
       NativeDatabase.memory(
         setup: (raw) {
           createV7Packages(raw.execute);
+          raw.execute(
+            "CREATE TABLE session (user_id TEXT NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL, last_online_contact INTEGER NULL, country_id TEXT NULL, country_code TEXT NULL, lead_country_ids TEXT NOT NULL DEFAULT '', countries_json TEXT NOT NULL DEFAULT '', PRIMARY KEY (user_id))",
+          );
           raw.execute(
             "INSERT INTO distributions (package_id,header_json,manifest_json) VALUES ('p','{}','{}')",
           );

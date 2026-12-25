@@ -26,7 +26,7 @@ param(
 
 $root = Split-Path -Parent $PSScriptRoot
 $app = Join-Path $root 'apps\field'
-$packageId = 'us.thirdpillar.field.prod' # apps/field/android/app/build.gradle.kts, release
+$packageId = 'us.thirdpillar.field' # apps/field/android/app/build.gradle.kts, release
 $Key = (Resolve-Path -LiteralPath $Key).Path
 $Settings = (Resolve-Path -LiteralPath $Settings).Path
 Assert-OutsideRepository $OutputFolder

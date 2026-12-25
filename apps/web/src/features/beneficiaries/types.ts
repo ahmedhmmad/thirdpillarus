@@ -1,3 +1,5 @@
+import type { WakalahText } from '@bms/shared';
+
 export interface HeadName { nameAr: string | null; nameEn: string | null }
 
 export interface CaseWorker { id: string; nameEn: string; nameAr: string | null }
@@ -97,11 +99,21 @@ export interface WakalahRow {
   personId: string;
   onBehalfOfMinor: boolean;
   scopes: string[];
+  otherProject: string | null;
+  wordingVersion: string;
   consentMethod: string;
   validFrom: string;
   validUntil: string | null;
   revokedAt: string | null;
+  signedByName: HeadName;
+  signedAsGuardian: boolean;
+  acceptedText: { textEn: WakalahText; textAr: WakalahText } | null;
+  newerWording: string | null;
+  /** The signature or thumbprint taken on a phone; null when none was. */
+  evidence: 'waiting' | 'received' | null;
 }
+/** One picture behind a wakalah. */
+export interface WakalahEvidenceFile { kind: 'consent_signature' | 'consent_thumbprint'; status: 'waiting' | 'received'; url: string | null }
 
 export const nameOf = (p: { nameAr: string | null; nameEn: string | null } | null | undefined, lang: string): string =>
   (lang === 'ar' ? p?.nameAr || p?.nameEn : p?.nameEn || p?.nameAr) ?? '';

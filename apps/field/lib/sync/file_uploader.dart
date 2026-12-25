@@ -42,6 +42,9 @@ class UploadResult {
 /// phone sends it when it has internet. The files stay and are asked about on a later flush.
 ///
 /// Receipt bytes stay with the recording user on the original phone.
+///
+/// The photos and signatures of registrations go the same way over their own routes, and only when asked for by
+/// [flush]: those of handovers never wait for them.
 class FileUploader implements UploadRun {
   FileUploader({
     required this.db,
@@ -73,13 +76,17 @@ class FileUploader implements UploadRun {
   /// Goes up whenever a file row changed.
   final revision = ValueNotifier<int>(0);
 
-  Future<UploadResult>? _current;
+  final _current = <bool, Future<UploadResult>>{};
 
   @override
-  Future<UploadResult> flush() =>
-      _current ??= _run().whenComplete(() => _current = null);
+  Future<UploadResult> flush({
+    bool registrations = false,
+    bool Function()? pause,
+  }) => _current[registrations] ??= _run(registrations, pause).whenComplete(() {
+    _current.remove(registrations);
+  });
 
-  Future<UploadResult> _run() async {
+  Future<UploadResult> _run(bool registrations, bool Function()? pause) async {
     final scope = recovery;
     final owner = scope?.owner ?? (await db.currentSession())?.userId;
     if (owner == null) return const UploadResult();
@@ -91,12 +98,21 @@ class FileUploader implements UploadRun {
                   FileStatus.unconfirmed.name,
                 ]),
               )
-              ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+              ..where((t) {
+                final ofRegistration = t.kind.like('$intakeFilePrefix%');
+                return registrations ? ofRegistration : ofRegistration.not();
+              })
+              ..orderBy([
+                // One that keeps failing goes behind the others, so it cannot hold them back for good.
+                if (registrations) (t) => OrderingTerm.asc(t.attempts),
+                (t) => OrderingTerm.asc(t.id),
+              ]))
             .get();
     var uploaded = 0;
     var refused = 0;
     var network = false;
     for (final row in rows) {
+      if (pause?.call() ?? false) break;
       final mine =
           row.ownerUserId == owner &&
           (scope == null || scope.ids.contains(row.collectionId));
@@ -161,6 +177,12 @@ class FileUploader implements UploadRun {
   Future<_Step> _one(StoredFile start) async {
     var row = start;
     var recomputed = false;
+    final registration = row.kind.startsWith(intakeFilePrefix);
+    final route = registration ? '/api/field/intake/files' : '/api/field/files';
+    final file = registration
+        ? {'fileId': row.kind.substring(intakeFilePrefix.length)}
+        : {'collectionId': row.collectionId, 'kind': row.kind};
+    final contentType = ReceiptFile.contentTypeOf(row.kind, path: row.path);
     final headers = row.countryId.isEmpty
         ? null
         : {'x-country-id': row.countryId};
@@ -170,14 +192,14 @@ class FileUploader implements UploadRun {
         variables: [Variable.withInt(row.id)],
         updates: {db.files},
       );
-      final file = await _file(row);
+      final stored = await _file(row);
       final Uint8List bytes;
       try {
         bytes = await openReceiptFile(
           db,
           row.kind,
           row.path,
-          await file.readAsBytes(),
+          await stored.readAsBytes(),
         );
       } on Object {
         await _set(row.id, FileStatus.rejected, error: 'file_lost');
@@ -186,17 +208,17 @@ class FileUploader implements UploadRun {
 
       try {
         final presigned = await api.post(
-          '/api/field/files/presign',
+          '$route/presign',
           bearer: recovery?.token,
           body: {
-            'collectionId': row.collectionId,
-            'kind': row.kind,
+            ...file,
             'sha256': row.sha256,
             'size': row.size,
-            'contentType': ReceiptFile.contentTypeOf(row.kind),
+            'contentType': contentType,
           },
           headers: headers,
           timeout: ApiClient.backgroundTimeout,
+          saysOffline: !registration,
         ) as Map<String, dynamic>;
         onReachable?.call(true);
         // The server holds the handover: an unconfirmed row is settled.
@@ -208,26 +230,27 @@ class FileUploader implements UploadRun {
         await api.putBytes(
           presigned['url'] as String,
           bytes,
-          contentType: ReceiptFile.contentTypeOf(row.kind),
+          contentType: contentType,
         );
         await api.post(
-          '/api/field/files/complete',
+          '$route/complete',
           bearer: recovery?.token,
-          body: {'collectionId': row.collectionId, 'kind': row.kind},
+          body: file,
           headers: headers,
           timeout: ApiClient.backgroundTimeout,
+          saysOffline: !registration,
         );
-        await _done(row, file);
+        await _done(row, stored);
         return _Step.uploaded;
       } on ApiUnreachable {
-        onReachable?.call(false);
+        if (!registration) onReachable?.call(false);
         return _Step.network;
       } on TypeError {
         return _Step.network;
       } on ApiError catch (e) {
         switch (e.code) {
           case 'file_already_uploaded':
-            await _done(row, file);
+            await _done(row, stored);
             return _Step.uploaded;
           case 'file_not_expected':
             final attempt = await db.attempt(row.collectionId);
@@ -241,7 +264,7 @@ class FileUploader implements UploadRun {
                 db.files,
               )..where((t) => t.id.equals(row.id))).go();
               await _forgetAnswered(row.collectionId);
-              await _remove(file);
+              await _remove(stored);
               revision.value++;
               return _Step.next;
             }

@@ -1,13 +1,15 @@
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { sql } from 'kysely';
 import {
-  CollectionInputObject, fieldPolicy, HandoverApprovalsSchema, SYNC_FLAGS, SyncItemSchema, type CollectionInput, type SyncResult,
+  CollectionInputObject, fieldPolicy, HandoverApprovalsSchema, IntakeSyncItemSchema, MoneyParseError, SYNC_FLAGS, SyncItemSchema, uuidSchema,
+  type CollectionInput, type IntakeFlag, type SyncResult,
 } from '@bms/shared';
-import { z } from 'zod';
+import { z, ZodError } from 'zod';
 import { pgCode } from '../../platform/errors';
 import { rolesWith } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { CollectionsService } from '../distributions/collections.service';
+import { IntakeService, type ReceivedResult } from '../families/intake.service';
 import { AssistanceService } from '../money/assistance.service';
 import type { OfflineOptions } from '../distributions/offline-policy';
 import { PermissionsService } from '../identity/permissions.service';
@@ -32,18 +34,28 @@ const ItemSchema = z.discriminatedUnion('type', [
   SyncItemSchema.options[3],
 ]);
 
+interface Contents<T> { type: string; collection?: T | undefined; denial?: T | undefined; assistance?: T | undefined; intake?: T | undefined }
+/** The part of an item that carries its id. */
+const contentOf = <T>(i: Contents<T>): T | undefined =>
+  (i.type === 'scan_denial' ? i.denial : i.type === 'assistance' ? i.assistance : i.type === 'intake' ? i.intake : i.collection);
+
 /** What the controller checks before anything is applied: each item names its type and carries the id it is answered by. */
 export const SyncEnvelopeSchema = z.object({
   batchId: z.string().uuid(),
   deviceId: z.string().uuid(),
   items: z.array(z.object({
-    type: z.enum(['collection', 'scan_denial', 'hub_collection', 'assistance']),
+    type: z.enum(['collection', 'scan_denial', 'hub_collection', 'assistance', 'intake']),
     assistance: z.object({ id: z.string().uuid() }).passthrough().optional(),
     collection: z.object({ id: z.string().uuid() }).passthrough().optional(),
     denial: z.object({ id: z.string().uuid() }).passthrough().optional(),
-  }).passthrough().refine((i) => (i.type === 'scan_denial' ? i.denial : i.type === 'assistance' ? i.assistance : i.collection) !== undefined, 'missing item id')).min(1).max(100),
+    intake: z.object({ id: z.string().uuid() }).passthrough().optional(),
+  }).passthrough().refine((i) => contentOf(i) !== undefined, 'missing item id')
+    .refine((i) => i.type !== 'intake' || uuidSchema.safeParse(i.countryId).success, 'missing country')).min(1).max(100),
 });
 export type SyncEnvelope = z.output<typeof SyncEnvelopeSchema>;
+type EnvelopeItem = SyncEnvelope['items'][number];
+/** The id an item is answered by. */
+export const syncItemId = (i: EnvelopeItem): string => contentOf(i)!.id;
 
 /** `revoked` also covers a phone only ordered wiped: what it still sends waits for review. */
 interface DeviceFacts { ownerId: string; revoked: boolean; ownerDeactivated: boolean }
@@ -56,6 +68,12 @@ interface Author { staffUserId: string; deviceId: string; review: boolean; sourc
 
 /** Two honest clocks may differ by this much (the same as the clock-gap rule of a collection ahead of the server). */
 const CLOCK_SLACK_MS = 10 * 60_000;
+
+/** The first problem of an item that cannot be read: where, and the zod issue code. Never the message, which may carry values from the item. */
+function problemOf(e: ZodError): string {
+  const issue = e.issues[0];
+  return `${issue?.path.join('.') ?? ''}: ${issue?.code ?? 'invalid'}`.slice(0, 80);
+}
 
 /** The database cannot be reached or is shutting down (SQLSTATE 08, 53, 57P; or no answer from the driver). */
 function databaseGone(e: unknown): boolean {
@@ -70,6 +88,7 @@ export class SyncService {
   constructor(
     @Inject(CollectionsService) private readonly collections: CollectionsService,
     @Inject(AssistanceService) private readonly assistance: AssistanceService,
+    @Inject(IntakeService) private readonly intakes: IntakeService,
     @Inject(PermissionsService) private readonly perms: PermissionsService,
     @Inject(FIELD_SETTINGS) private readonly settings: FieldSettings,
   ) {}
@@ -100,14 +119,20 @@ export class SyncService {
   }
 
   private async item(sender: RequestCtx, batch: SyncEnvelope, device: DeviceFacts, dists: Map<string, DistFacts | null>, raw: unknown, lockedOnly: boolean): Promise<ItemResult> {
-    const envelope = raw as SyncEnvelope['items'][number];
-    const id = (envelope.type === 'assistance' ? envelope.assistance : envelope.type === 'scan_denial' ? envelope.denial : envelope.collection)!.id;
-    const parsed = ItemSchema.safeParse(raw);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      // a short code (the zod issue code), never the raw message: it is shown to staff and must not carry values from the item
-      return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: `${issue?.path.join('.') ?? ''}: ${issue?.code ?? 'invalid'}`.slice(0, 80) } };
+    const envelope = raw as EnvelopeItem;
+    const id = syncItemId(envelope);
+    if (envelope.type === 'intake') {
+      try {
+        return await this.intake(sender, batch.deviceId, device, envelope, lockedOnly);
+      } catch (e) {
+        // Answers the server cannot accept will not pass the next time either: the worker has to correct them.
+        if (e instanceof ZodError) return { id, status: 'rejected', error: 'intake_answers_invalid', params: { problem: problemOf(e) } };
+        if (e instanceof MoneyParseError) return { id, status: 'rejected', error: 'intake_answers_invalid', params: { problem: 'units: money_parse' } };
+        return this.failed(id, envelope.type, e);
+      }
     }
+    const parsed = ItemSchema.safeParse(raw);
+    if (!parsed.success) return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: problemOf(parsed.error) } };
     const item = parsed.data;
     try {
       const d = await this.facts(sender, dists, batch.deviceId, item.distributionId);
@@ -168,23 +193,73 @@ export class SyncService {
       if (r.collection.clockGap) flags.push('clock_gap');
       return { id, status: r.replay ? 'replay' : r.collection.duplicate ? 'duplicate' : 'accepted', ...(flags.length ? { flags } : {}) };
     } catch (e) {
-      if (e instanceof HttpException) {
-        const body = e.getResponse() as { error?: string; params?: Record<string, unknown> };
-        return { id, status: 'rejected', error: body.error ?? 'rejected', params: body.params ?? {} };
-      }
-      // Data the database refuses (a reference that does not exist) will not pass the next time either.
-      const code = pgCode(e) ?? '';
-      if (code.startsWith('22') || code.startsWith('23')) {
-        this.log.warn(`sync item ${id} refused by the database (${code})`);
-        return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: 'a record it points to does not exist' } };
-      }
-      // Without a database no item can be answered: the request fails, and is safe to send again because every item is idempotent.
-      if (databaseGone(e)) throw e;
-      // Anything else (a deadlock, a fault of the server) stays with this item, so it never holds back the rest of the batch. Nothing of
-      // it was saved. Only its id, its type and the kind of error are logged: a message may carry the data of a person.
-      this.log.error(`sync item ${id} (${item.type}) failed: ${e instanceof Error ? e.name : 'unknown'} ${code}`.trim());
-      return { id, status: 'retry', error: 'sync_item_failed', params: {} };
+      return this.failed(id, item.type, e);
     }
+  }
+
+  /** What to answer for an item that threw: a refusal, or `retry` for a fault that is not the item's. */
+  private failed(id: string, type: string, e: unknown): ItemResult {
+    if (e instanceof HttpException) {
+      const body = e.getResponse() as { error?: string; params?: Record<string, unknown> };
+      return { id, status: 'rejected', error: body.error ?? 'rejected', params: body.params ?? {} };
+    }
+    // Data the database refuses (a reference that does not exist) will not pass the next time either.
+    const code = pgCode(e) ?? '';
+    if (code.startsWith('22') || code.startsWith('23')) {
+      this.log.warn(`sync item ${id} refused by the database (${code})`);
+      return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: 'a record it points to does not exist' } };
+    }
+    // Without a database no item can be answered: the request fails, and is safe to send again because every item is idempotent.
+    if (databaseGone(e)) throw e;
+    // Anything else (a deadlock, a fault of the server) stays with this item, so it never holds back the rest of the batch. Nothing of
+    // it was saved. Only its id, its type and the kind of error are logged: a message may carry the data of a person.
+    this.log.error(`sync item ${id} (${type}) failed: ${e instanceof Error ? e.name : 'unknown'} ${code}`.trim());
+    return { id, status: 'retry', error: 'sync_item_failed', params: {} };
+  }
+
+  /**
+   * A family registered on the phone. It belongs to a country, and the form this phone downloaded for this person proves that the country
+   * is theirs, also after they lost it or it was locked. What the server already has is answered before anything can refuse it: a worker
+   * told to correct a registration that was saved would change answers nobody ever reads.
+   */
+  private async intake(sender: RequestCtx, deviceId: string, device: DeviceFacts, raw: EnvelopeItem, lockedOnly: boolean): Promise<ItemResult> {
+    const id = syncItemId(raw);
+    const countryId = (raw.countryId as string).toLowerCase();
+    const c = await withTx(sender, async (tx) => (await sql<{ locked: boolean; first_issued_at: Date | null }>`
+      select c.locked_at is not null as locked, (select k.first_issued_at from app.field_intake_country(c.id, ${deviceId}::uuid) k)
+      from countries c where c.id = ${countryId}::uuid`.execute(tx)).rows[0]);
+    if (lockedOnly && !c?.locked) return { id, status: 'retry', error: 'queue_signin_denied', params: {} };
+    if (!c?.first_issued_at) return { id, status: 'rejected', error: 'intake_kit_unknown', params: {} };
+
+    const ctx: RequestCtx = {
+      ...sender, countryIds: [...new Set([...sender.countryIds, countryId])],
+      // only the permission guard of a route fills it, and this route names no permission
+      medicalCountryIds: await this.perms.can(sender.userId, countryId, 'medical') ? [countryId] : [],
+    };
+    const answer = (r: ReceivedResult): ItemResult => {
+      const own: IntakeFlag[] = ['clock_gap', 'medical_not_saved'];
+      const flags = SYNC_FLAGS.filter((f) => (f === 'needs_review' ? r.flags.some((x) => !own.includes(x)) : r.flags.some((x) => x === f)));
+      return { id, status: r.replay ? 'replay' : 'accepted', ...(flags.length ? { flags } : {}) };
+    };
+    const earlier = await this.intakes.received(ctx, id);
+    if (earlier) return answer(earlier);
+    if (!await this.perms.can(ctx.userId, countryId, 'intake')) {
+      return { id, status: 'rejected', error: 'permission_denied', params: { missingPermission: 'intake', needsRole: rolesWith('intake') } };
+    }
+    const parsed = IntakeSyncItemSchema.safeParse(raw);
+    if (!parsed.success) return { id, status: 'rejected', error: 'sync_item_invalid', params: { problem: problemOf(parsed.error) } };
+
+    // Nobody signed before this phone had the form, or later than now: a clock that says so is wrong, and the nearest possible moment counts.
+    const { intake } = parsed.data;
+    const [said, first, now] = [Date.parse(intake.signedAt), c.first_issued_at.getTime(), Date.now()];
+    const signed = said > now + CLOCK_SLACK_MS ? now : said < first - CLOCK_SLACK_MS ? first : said;
+    return answer(await this.intakes.receive(ctx, countryId, {
+      ...intake, deviceId, signedAt: new Date(signed),
+      flags: [
+        ...(device.revoked ? ['device_revoked' as const] : []), ...(device.ownerDeactivated ? ['staff_deactivated' as const] : []),
+        ...(c.locked ? ['country_locked' as const] : []), ...(signed !== said ? ['clock_gap' as const] : []),
+      ],
+    }));
   }
 
   /**

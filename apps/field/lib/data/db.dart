@@ -23,6 +23,8 @@ part 'db.g.dart';
     QueueItems,
     Attempts,
     Files,
+    IntakeKits,
+    IntakeDrafts,
     Sessions,
     Meta,
   ],
@@ -31,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -80,6 +82,13 @@ class AppDatabase extends _$AppDatabase {
         // remembers which reversals it has applied.
         await m.createTable(attempts);
         await m.addColumn(distributions, distributions.reversedSeen);
+      }
+      if (from < 10) {
+        // Version 10: families are registered on the phone, and the session knows which countries are for what.
+        await m.createTable(intakeKits);
+        await m.createTable(intakeDrafts);
+        await m.addColumn(sessions, sessions.intakeCountryIds);
+        await m.addColumn(sessions, sessions.distributionCountryIds);
       }
     },
   );
@@ -157,6 +166,8 @@ class AppDatabase extends _$AppDatabase {
     String? countryCode,
     List<String> leadCountryIds = const [],
     String countriesJson = '',
+    List<String> intakeCountryIds = const [],
+    List<String>? distributionCountryIds,
   }) => transaction(() async {
     await delete(sessions).go();
     await into(sessions).insert(
@@ -169,6 +180,8 @@ class AppDatabase extends _$AppDatabase {
         countryCode: Value(countryCode),
         leadCountryIds: Value(leadCountryIds.join(',')),
         countriesJson: Value(countriesJson),
+        intakeCountryIds: Value(intakeCountryIds.join(',')),
+        distributionCountryIds: Value(distributionCountryIds?.join(',')),
       ),
     );
     await _deleteMeta(_endedSessionKey);
@@ -208,6 +221,13 @@ class AppDatabase extends _$AppDatabase {
           countryCode: Value(countryCode),
         ),
       );
+
+  // Registrations
+
+  /// Whether [userId] has a registration form on this phone, for any country.
+  Future<bool> hasIntakeKit(String userId) async => (await (select(
+    intakeKits,
+  )..where((t) => t.ownerUserId.equals(userId))).get()).isNotEmpty;
 
   // Meta
 
