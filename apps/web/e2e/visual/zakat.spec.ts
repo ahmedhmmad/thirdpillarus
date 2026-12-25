@@ -2,6 +2,7 @@ import { expect, type Request } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { EG, mockApi } from '../helpers';
+import { wordingDraft, wordingV01, wordingV1 } from '../wakalah-fixture';
 import { expectContrast, expectFocusVisible } from './a11y';
 import { LONG_AR_NAME, REF } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
@@ -163,4 +164,60 @@ forEachLook('wakalah', async ({ page, lang, vp }) => {
   await expectFocusVisible(page, form.getByRole('group', { name: T.intake.wakalah.method }).getByRole('radio', { name: T.intake.wakalah.methods.verbal_witness }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `wakalah-${lang}-${vp}`, { fullPage: true });
+});
+
+forEachLook('wakalah-wording', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const next = { ...wordingDraft(), id: 'b0000000-0000-4000-8000-000000000003' };
+  await mockApi(page, withLang(meWith(['zakat_settings']), lang), {
+    'GET /api/zakat/settings': { current: version, versions: [version] },
+    'GET /api/wakalah/wording/versions': { current: wordingV1(), draft: next, versions: [wordingV1(), wordingV01()] },
+  });
+  await page.goto('/zakat-settings');
+  await page.getByRole('tab', { name: T.zakat.wording.tab }).click();
+  await expect(page.getByTestId('wording-in-use').locator('.badge.tone-success')).toHaveText(T.zakat.wording.approved);
+
+  // Both languages of every part, each in its own direction.
+  const form = page.getByRole('form', { name: T.zakat.wording.draftTitle });
+  await expect(form.locator('textarea')).toHaveCount(16);
+  const pair = form.getByRole('group', { name: T.zakat.wording.f.statement });
+  await expect(pair.getByLabel(T.zakat.wording.langAr)).toHaveAttribute('dir', 'rtl');
+  await expect(pair.getByLabel(T.zakat.wording.langEn)).toHaveAttribute('dir', 'ltr');
+  await page.getByRole('form', { name: T.zakat.wording.approveTitle }).getByLabel(T.zakat.settings.reference).fill('Fatwa 13');
+  // The first text stays readable, and still says nobody approved it.
+  const first = page.getByTestId('wording-v0.1');
+  await first.locator('summary').click();
+  await expect(first.locator('.badge.tone-warn')).toHaveText(T.zakat.wording.neverApproved);
+
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.ww .tile *, .ww-facts *, .ww .badge');
+  await expectContrast(page, 'main.app-main *');
+  await expectFocusVisible(page, pair.getByLabel(T.zakat.wording.langAr));
+  await expectFocusVisible(page, page.getByRole('button', { name: T.zakat.wording.approve, exact: true }));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `wakalah-wording-${lang}-${vp}`, { fullPage: true });
+});
+
+forEachLook('wakalah-accepted', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const { textEn, textAr } = wordingV01();
+  await mockApi(page, withLang(meWith(['dashboard', 'beneficiaries', 'records']), lang), {
+    [`GET /api/households/${H1}`]: household,
+    [`GET /api/persons/${P1}/wakalah`]: [{
+      id: 'w1', personId: P1, onBehalfOfMinor: false, scopes: ['orphan', 'other'], otherProject: 'Water tank', wordingVersion: 'v0.1', consentMethod: 'signature', validFrom: '2026-12-01', validUntil: null, revokedAt: null,
+      signedByName: { nameEn: null, nameAr: LONG_AR_NAME }, signedAsGuardian: true, acceptedText: { textEn, textAr }, newerWording: 'v1.0',
+    }],
+  });
+  await page.goto(`/beneficiaries/${H1}?country=${EG}`);
+  await page.getByRole('row').nth(1).getByRole('button', { name: T.beneficiaries.person.open }).click();
+  const accepted = page.getByTestId('wakalah-accepted');
+  await accepted.locator('summary').click();
+  await expect(accepted).toContainText(`${textEn.other.replace('{project}', 'Water tank')}`);
+  await expect(page.getByTestId('wakalah-newer')).toBeVisible();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '[data-testid="wakalah"] *');
+  await expectContrast(page, '[data-testid="wakalah"] *');
+  await expectFocusVisible(page, accepted.locator('summary'));
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `wakalah-accepted-${lang}-${vp}`, { fullPage: true });
 });

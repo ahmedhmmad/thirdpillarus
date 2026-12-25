@@ -1,5 +1,6 @@
 import type { Page, Request } from '@playwright/test';
 import { defaultPermissions } from '@bms/shared';
+import { wordingV01 } from './wakalah-fixture';
 
 export const GZ = '11111111-1111-4111-8111-111111111111';
 export const EG = '22222222-2222-4222-8222-222222222222';
@@ -96,6 +97,7 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
     'GET /api/notifications': { items: [], unread: 0 },
     'GET /api/rates/for': { id: 'e', usdPerUnit: '0.0200000000', stale: false },
     'GET /api/intake/form': { version: null, overrides: {} },
+    'GET /api/wakalah/wording': () => wordingV01(),
     ...extra,
   };
   await page.route('**/api/**', async (route) => {

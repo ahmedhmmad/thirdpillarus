@@ -19,6 +19,12 @@ const settings = {
   banuHashimMayReceive: false, reassessMonths: 12, childRule: 'follow_guardian', reason: 'r', reference: 'r', effectiveFrom: '2026-01-01T00:00:00Z', createdAt: '2026-01-01T00:00:00Z',
 };
 
+/** A wakalah wording as the API returns it; the mark tells the versions apart on the screen. */
+const wording = (label: string) => {
+  const text = (mark: string) => ({ statement: `${mark} statement ${label}`, introSelf: 'I, {name}', introGuardian: 'I, {name}, guardian', orphan: 'o', rent: 'r', school: 's', other: '{project}', outro: 'end' });
+  return { id: label, label, textEn: text('English'), textAr: text('Arabic'), editedBy: null, editedByName: null, editedAt: '2026-12-01T00:00:00.000Z', inUseFrom: null, approvedBy: null, approvedByName: null, approvedAt: null, reference: null };
+};
+
 type Reply = { status?: number; body?: unknown };
 type Handler = (body: unknown, url: URL) => Reply | Promise<Reply>;
 
@@ -40,6 +46,7 @@ function setup(opts: Opts = {}) {
     'GET /api/rates/for': () => ({ status: 403, body: { message: 'Forbidden' } }),
     'GET /api/document-types': () => ({ status: 403, body: { message: 'Forbidden' } }),
     'GET /api/intake/form': () => ({ body: { version: null, overrides: {} } }),
+    'GET /api/wakalah/wording': () => ({ body: wording('v0.1') }),
     'POST /api/intake/drafts': () => ({ status: 201, body: { id: 'd1' } }),
     'PUT /api/intake/drafts/d1': () => ({ body: { id: 'd1' } }),
     'POST /api/intake/drafts/d1/submit': () => ({ status: 201, body: { householdIds: ['h1'] } }),
@@ -485,6 +492,80 @@ describe('payload and validation', () => {
   });
 });
 
+describe('the wakalah text', () => {
+  const consentOf = (c: Call) => (c.body as { payload: { consent: Record<string, unknown> } }).payload.consent;
+  const submits = (calls: Call[]) => calls.filter((c) => c.path.endsWith('/submit'));
+
+  it('comes from the server in the user\'s language, and its version goes with the consent', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    expect(screen.getByTestId('wakalah-wording').textContent).toBe('English statement v0.1');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await waitFor(() => expect(submits(calls)).toHaveLength(1));
+    expect(consentOf(draftBodies(calls).at(-1)!)).toMatchObject({ wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true });
+    cleanup();
+    setup({ lang: 'ar' });
+    await choose('أم وحيدة مع أطفال');
+    expect(screen.getByTestId('wakalah-wording').textContent).toBe('Arabic statement v0.1');
+  });
+
+  it('a new text approved while the form is open: nothing is lost, the new text is shown, and it must be ticked again', async () => {
+    let inUse = 'v0.1';
+    const { calls } = setup({ routes: {
+      'GET /api/wakalah/wording': () => ({ body: wording(inUse) }),
+      'POST /api/intake/drafts/d1/submit': () => (consentOf(draftBodies(calls).at(-1)!).wakalahWordingVersion === inUse
+        ? { status: 201, body: { householdIds: ['h1'] } }
+        : { status: 409, body: { error: 'wakalah_wording_changed', params: { current: inUse, sent: 'v0.1' }, message: 'English for logs' } }),
+    } });
+    await fillSingleMother();
+    inUse = 'v1.0';
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    expect(await screen.findByText(/A new wakalah text was approved while this form was open, so nothing was sent/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('wakalah-wording').textContent).toBe('English statement v1.0'));
+    expect(screen.getByTestId('wakalah-wording-new').textContent).toContain('(v1.0)');
+    expect((adult1().getByLabelText('Name (English)') as HTMLInputElement).value).toBe('Fatima');
+    const ack = screen.getByLabelText(/I have read the wakalah/) as HTMLInputElement;
+    expect(ack.checked).toBe(false);
+    const send = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.click(ack);
+    fireEvent.click(send);
+    await waitFor(() => expect(submits(calls)).toHaveLength(2));
+    expect(consentOf(draftBodies(calls).at(-1)!)).toMatchObject({ wakalahWordingVersion: 'v1.0', wakalahAcknowledged: true });
+    expect(await screen.findByText(/1 /)).toBeTruthy();
+  });
+
+  it('while the new text loads, the old one is gone and cannot be ticked: a tick never carries over to an unread text', async () => {
+    let refused = false;
+    let deliver: (r: Reply) => void = () => undefined;
+    setup({ routes: {
+      'GET /api/wakalah/wording': () => (refused ? new Promise<Reply>((resolve) => { deliver = resolve; }) : { body: wording('v0.1') }),
+      'POST /api/intake/drafts/d1/submit': () => { refused = true; return { status: 409, body: { error: 'wakalah_wording_changed', params: { current: 'v1.0', sent: 'v0.1' }, message: 'English for logs' } }; },
+    } });
+    await fillSingleMother();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await screen.findByText(/A new wakalah text was approved while this form was open/);
+    const ack = () => screen.getByLabelText(/I have read the wakalah/) as HTMLInputElement;
+    expect(screen.queryByTestId('wakalah-wording')).toBeNull();
+    expect(ack().disabled).toBe(true);
+    deliver({ body: wording('v1.0') });
+    expect((await screen.findByTestId('wakalah-wording')).textContent).toBe('English statement v1.0');
+    expect(ack().checked).toBe(false);
+    expect(ack().disabled).toBe(false);
+  });
+
+  it('a text that cannot be loaded blocks the submit, says why, and can be retried', async () => {
+    let ok = false;
+    setup({ routes: { 'GET /api/wakalah/wording': () => (ok ? { body: wording('v0.1') } : { status: 500 }) } });
+    await choose('Single mother with children');
+    expect((await screen.findByTestId('wakalah-wording-failed')).textContent).toContain('could not be loaded');
+    expect((screen.getByLabelText(/I have read the wakalah/) as HTMLInputElement).disabled).toBe(true);
+    ok = true;
+    fireEvent.click(within(screen.getByTestId('wakalah-wording-failed')).getByRole('button', { name: 'Retry' }));
+    expect((await screen.findByTestId('wakalah-wording')).textContent).toBe('English statement v0.1');
+  });
+});
+
 describe('Arabic', () => {
   it('renders the form in Arabic with localized labels', async () => {
     setup({ lang: 'ar' });
@@ -531,7 +612,7 @@ describe('staff intake messaging consent boxes', () => {
     const form = { ...initialForm(), adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
     render(
       <I18nextProvider i18n={createI18n('ar')}>
-        <Consent form={form} units={[{ kind: 'main', memberKeys: ['k1'] } as never]} labelOf={() => 'فاطمة'} indexOf={() => 0} isMinor={() => false} hasPhone={() => true} errors={{}} onChange={() => undefined} />
+        <Consent form={form} wording={{ shown: wording('v0.1'), state: 'ready', changed: false, retry: () => undefined, replace: () => undefined }} units={[{ kind: 'main', memberKeys: ['k1'] } as never]} labelOf={() => 'فاطمة'} indexOf={() => 0} isMinor={() => false} hasPhone={() => true} errors={{}} onChange={() => undefined} />
       </I18nextProvider>,
     );
     expect(screen.getByLabelText(STAFF_INTAKE_WHATSAPP_WORDING.ar)).toBeTruthy();
