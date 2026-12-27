@@ -65,7 +65,9 @@ const ID_CSP = [...SELF_CSP.map((d) => (d.startsWith('img-src') ? "img-src 'self
 /** Enforced CSP of /apply/*: Cloudflare Turnstile may load its script and frame, nothing else. */
 const APPLY_CSP = [...SELF_CSP, `script-src 'self' ${TURNSTILE}`, `frame-src ${TURNSTILE}`, "connect-src 'self'"].join('; ');
 /** Staff app: report-only for now (nothing is blocked, violations are visible in the browser console). */
-const STAFF_CSP_REPORT_ONLY = [...SELF_CSP, "script-src 'self'", "connect-src 'self'"].join('; ');
+// The files bucket: family documents are shown inside the page (pictures as images, PDFs in a frame) from short-lived links.
+const staffCspReportOnly = (files: string) =>
+  [...SELF_CSP.map((d) => (d.startsWith('img-src') ? `${d} ${files}` : d)), `frame-src ${files}`, "script-src 'self'", "connect-src 'self'"].join('; ');
 
 export class EdgeStack extends Stack {
   readonly webBucket: s3.Bucket;
@@ -128,7 +130,7 @@ export class EdgeStack extends Stack {
       customHeadersBehavior: {
         customHeaders: [
           { header: 'Cache-Control', value: 'no-cache', override: true },
-          { header: 'Content-Security-Policy-Report-Only', value: STAFF_CSP_REPORT_ONLY, override: true },
+          { header: 'Content-Security-Policy-Report-Only', value: staffCspReportOnly(`https://${data.filesBucket.bucketRegionalDomainName}`), override: true },
         ],
       },
     });

@@ -220,6 +220,29 @@ test('an upload asks for a presigned URL, PUTs the file with only Content-Type, 
   expect(seen.map((r) => r.path).filter((p) => p.startsWith('/api/documents/'))).toEqual(['/api/documents/dc9/confirm']);
 });
 
+test('View shows a document inside the page: nothing is downloaded and no tab opens', async ({ page }) => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await page.route('https://files.example.org/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', headers: { 'content-disposition': 'inline' }, body: png }));
+  const surprises: string[] = [];
+  page.on('download', () => surprises.push('download'));
+  page.on('popup', () => surprises.push('popup'));
+  const uploaded = household().documents[0]!;
+  const seen = await openHousehold(page, meWith(STAFF, 'ar'), {
+    [`GET /api/households/${H1}`]: household({ documents: [{ ...uploaded, contentType: 'image/png' }] }),
+    'GET /api/documents/dc1/url': { url: 'https://files.example.org/save', viewUrl: 'https://files.example.org/show', expiresInSeconds: 300 },
+  });
+  await page.getByRole('tab', { name: 'المستندات' }).click();
+  await page.getByRole('button', { name: 'عرض', exact: true }).click();
+  const image = page.getByRole('dialog').getByRole('img');
+  await expect(image).toHaveAttribute('src', 'https://files.example.org/show');
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'عرض', exact: true })).toBeFocused();
+  expect(seen.filter((r) => r.path === '/api/documents/dc1/url')).toHaveLength(1);
+  expect(surprises).toEqual([]);
+});
+
 test('a confirm 409 shows a translated message, never the English code; a wrong file type is refused before any call', async ({ page }) => {
   const types = { items: [{ id: DT, nameAr: 'بطاقة', nameEn: 'ID card', area: 'general', active: true, defaultFor: [] }], nextCursor: null };
   await page.route('https://files.example.org/**', (route) => route.fulfill({ status: 200, body: '' }));

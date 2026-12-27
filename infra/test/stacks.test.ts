@@ -985,8 +985,11 @@ describe('Phase 4b infrastructure', () => {
 
   it('the default behaviour carries a staff CSP in report-only mode, without Turnstile', () => {
     const p = behaviours()[''].policy;
-    const ro = headerOf(p, 'Content-Security-Policy-Report-Only');
+    const ro = JSON.stringify(headerOf(p, 'Content-Security-Policy-Report-Only'));
     expect(ro).toMatch(/default-src 'self'/);
+    // Family documents are shown inside the page from the files bucket, and from no other bucket.
+    expect(ro).toMatch(/img-src 'self' data: https:\/\/[^;]*FilesBucket[^;]*RegionalDomainName/);
+    expect(ro).toMatch(/frame-src https:\/\/[^;]*FilesBucket[^;]*RegionalDomainName/);
     expect(ro).not.toContain('cloudflare');
     expect(headerOf(p, 'Content-Security-Policy')).toBeUndefined();
     expect(p.SecurityHeadersConfig?.ContentSecurityPolicy).toBeUndefined();

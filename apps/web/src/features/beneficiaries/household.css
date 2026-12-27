@@ -120,3 +120,12 @@
 .hh-tags-changed { margin: 0 0 var(--sp-12); }
 .hh-evac-missing { display: inline-block; margin-block-start: var(--sp-4); }
 .hh-evac-edit { display: flex; flex-direction: column; gap: var(--sp-8); margin-block-start: var(--sp-8); }
+
+/* A document shown inside the page. */
+.hh-viewer-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: var(--sp-16); background: var(--overlay); }
+.hh-viewer { display: flex; flex-direction: column; gap: var(--sp-12); inline-size: min(960px, 100%); max-block-size: 100%; overflow-y: auto; box-shadow: var(--shadow-pop); }
+.hh-viewer-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.hh-viewer h2 { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
+.hh-viewer h2:focus { outline: none; }
+.hh-viewer img { align-self: center; max-inline-size: 100%; max-block-size: 75vh; object-fit: contain; }
+.hh-viewer iframe { inline-size: 100%; block-size: 75vh; border: 0; }

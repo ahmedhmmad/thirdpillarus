@@ -17,6 +17,8 @@ export interface FileStore {
   presignPut(key: string, contentType: string, size: number): Promise<string>;
   /** A URL that downloads the file as `filename`. */
   presignGet(key: string, filename: string): Promise<string>;
+  /** A URL that shows the file inside the page instead of saving it. `contentType` is the one checked at confirm. */
+  presignView(key: string, contentType: string): Promise<string>;
   /** The stored object's SHA-256 (hex), size and content type, or null when no object exists. */
   head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null>;
   /** The stored object's bytes, or null when no object exists (server-side reads: thumbnails). */
@@ -41,6 +43,9 @@ export class MemoryFileStore implements FileStore {
   presignGet(key: string, filename: string): Promise<string> {
     this.gets.push({ key, filename });
     return Promise.resolve(`memory://get/${encodeURIComponent(key)}?filename=${encodeURIComponent(filename)}`);
+  }
+  presignView(key: string, contentType: string): Promise<string> {
+    return Promise.resolve(`memory://view/${encodeURIComponent(key)}?ct=${encodeURIComponent(contentType)}`);
   }
   head(key: string): Promise<{ sha256: string; size: number; contentType?: string } | null> {
     const b = this.objects.get(key);
@@ -95,6 +100,14 @@ export class S3FileStore implements FileStore {
     return getSignedUrl(
       this.client,
       new GetObjectCommand({ Bucket: this.bucket, Key: key, ResponseContentDisposition: `attachment; filename="${safe}"` }),
+      { expiresIn: PRESIGN_SECONDS },
+    );
+  }
+
+  presignView(key: string, contentType: string): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new GetObjectCommand({ Bucket: this.bucket, Key: key, ResponseContentDisposition: 'inline', ResponseContentType: contentType }),
       { expiresIn: PRESIGN_SECONDS },
     );
   }

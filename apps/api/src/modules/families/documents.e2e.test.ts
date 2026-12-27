@@ -222,6 +222,8 @@ describe('document types, documents and restricted medical records', () => {
       expect(await auditViews(id)).toBe(0);
       const res = await inGz(h.get(`/api/documents/${id}/url`, worker)).expect(200);
       expect(res.body.url).toContain('memory://get/');
+      // The same request also gives the link the page shows the file with, so one view is one audit row.
+      expect(res.body.viewUrl).toContain('memory://view/');
       expect(await auditViews(id)).toBe(1);
       const rows = await h.admin<{ kind: string; user_id: string; context: { personId: string; countryId: string } }>(
         `select kind, user_id, context from audit_log where action = 'document_view' and context->>'documentId' = $1`, [id]);

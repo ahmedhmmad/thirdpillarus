@@ -1,14 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { DOC_MISSING_REASONS, DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES, UploadDocumentSchema } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
-import { openFile } from '../../api/download';
 import type { Page } from '../../api/hooks';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TableWrap } from '../../ui/TableWrap';
+import { DocumentViewer } from './DocumentViewer';
 import { EField, errorKey, Problem } from './errors';
 import { nameOf, type DocumentRow, type Household } from './types';
 
@@ -80,10 +80,8 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
     if (!typeId || !reason) { setProblem('beneficiaries.err.required'); return; }
     void run(async () => { await api(`/api/persons/${encodeURIComponent(personId)}/documents/missing`, { headers: { 'x-country-id': countryId }, json: { documentTypeId: typeId, reason } }); });
   };
-  const view = async (id: string) => {
-    setProblem(null);
-    try { await openFile(`/api/documents/${encodeURIComponent(id)}/url`, countryId); } catch (e) { setProblem(errorKey(e)); }
-  };
+  const [viewing, setViewing] = useState<DocumentRow | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
 
   return (
     <div className="hh-stack">
@@ -118,7 +116,7 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
                         {d.uploadedAt ? <Ltr>{d.uploadedAt.slice(0, 10)}</Ltr> : null}
                       </span>
                     </td>
-                    <td>{d.status === 'uploaded' && <button type="button" className="compact" onClick={() => void view(d.id)}>{t('beneficiaries.docs.view')}</button>}</td>
+                    <td>{d.status === 'uploaded' && <button type="button" className="compact" onClick={(e) => { opener.current = e.currentTarget; setViewing(d); }}>{t('beneficiaries.docs.view')}</button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -134,6 +132,13 @@ export function Documents({ household, countryId, canEdit, onChanged }: { househ
           </div>
         )}
       </div>
+      {viewing && (
+        <DocumentViewer
+          doc={viewing} countryId={countryId}
+          title={`${typeName({ ...viewing.documentType, active: true })} · ${person(viewing.personId)}`}
+          onClose={() => { setViewing(null); opener.current?.focus(); }}
+        />
+      )}
       {canEdit && adding && (
         <form className="card" noValidate aria-label={t(adding === 'upload' ? 'beneficiaries.docs.upload' : 'beneficiaries.docs.markMissing')} onSubmit={(e) => { e.preventDefault(); if (adding === 'upload') upload(); else markMissing(); }}>
           {types.isError && <Notice kind="error">{t('intake.docs.unavailable')}</Notice>}
