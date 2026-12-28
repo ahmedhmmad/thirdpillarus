@@ -2158,6 +2158,7 @@
       "is_head_invalid": "The head-of-family value is not recognised.",
       "head_missing": "The household has no head.",
       "head_duplicate": "The household has more than one head.",
+      "child_not_younger": "A son or daughter is not younger than the parents. Correct the date of birth in the file. If this is not their child, write other_child in the relation column.",
       "consent_date_required": "The consent column says yes but gives no date. Enter the date the person agreed, or leave it empty.",
       "consent_date_invalid": "The consent date is not a real date, or is in the future. Use YYYY-MM-DD.",
       "consent_phone_required": "A consent date needs a phone number on the same row.",

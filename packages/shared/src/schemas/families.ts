@@ -276,11 +276,12 @@ export type IntakeInput = z.output<typeof IntakeInputSchema>;
 const CHILD_ROLES: readonly string[] = ['child', 'other_child'];
 
 export const CHILD_NOT_YOUNGER = 'a child of the family must be younger than the parents';
-const PARENT_FAMILIES: readonly (string | null)[] = ['two_parents', 'single_mother', 'single_father'];
+/** null: an imported family, whose type is not known. */
+const PARENT_FAMILIES: readonly (string | null)[] = ['two_parents', 'single_mother', 'single_father', null];
 /**
  * The places in `members` of each child of the family born on or before the day the head was born, or before every wife's. A child of an
  * earlier marriage may be older than one wife, not than all. "Another child living with the family" and caretaker families are left out.
- * Used by intake and by the profile.
+ * Used by intake, by the import and by the profile.
  */
 export function childrenNotYounger(
   familyType: string | null, members: ReadonlyArray<{ roleInHousehold: string; dob: string | null; relationToHead?: string | null | undefined }>, opts: { headOnly?: boolean | undefined } = {},
