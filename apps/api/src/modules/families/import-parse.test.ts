@@ -68,6 +68,13 @@ describe('parseImport', () => {
     expect(rows.map((r) => [r.row, r.errors])).toEqual([[2, ['head_missing']], [3, []], [4, []], [5, ['head_duplicate']]]);
   });
 
+  it('flags a son or daughter who is not younger than the parents; another child, and a row that names no relation, are left alone', () => {
+    const one = (...members: string[]) => parse(buf(HEADER, 'H1,yes,A,,1980-01-01,,,,,,', ...members)).slice(1).map((r) => r.errors);
+    expect(one('H1,,B,,1975-01-01,,,,son,,', 'H1,,C,,2010-01-01,,,,child,,')).toEqual([['child_not_younger'], []]);
+    expect(one('H1,,W,,1990-01-01,,,,wife,,', 'H1,,B,,1985-01-01,,,,son,,')).toEqual([[], ['child_not_younger']]);
+    expect(one('H1,,B,,1975-01-01,,,,other child,,', 'H1,,C,,1970-01-01,,,,,,')).toEqual([[], []]);
+  });
+
   it('flags a household whose rows disagree on status', () => {
     const rows = parse(buf(HEADER, 'H1,yes,A,,1980-01-01,,,,,,current', 'H1,,B,,2015-01-01,,,,child,,applicant'));
     expect(rows[1]!.errors).toEqual(['status_conflict']);

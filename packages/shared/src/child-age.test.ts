@@ -22,5 +22,9 @@ describe('a child of the family is younger than the parents', () => {
     expect(childrenNotYounger(null, [child('1980-01-01')])).toEqual([]);
   });
 
+  it('an imported family has no family type and is checked too', () => {
+    expect(childrenNotYounger(null, [head, child('1980-01-01'), child('2015-01-01')])).toEqual([1]);
+  });
+
   it('has a message of its own', () => expect(CHILD_NOT_YOUNGER).toMatch(/younger/));
 });

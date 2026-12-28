@@ -1,4 +1,4 @@
-import { IMPORT_FIELDS, MAX_IMPORT_ROWS, normalizeDigits, normalizePhone, type ImportField, type ImportMapping } from '@bms/shared';
+import { childrenNotYounger, IMPORT_FIELDS, MAX_IMPORT_ROWS, normalizeDigits, normalizePhone, type ImportField, type ImportMapping } from '@bms/shared';
 import { canonicalIdNumber } from '../../platform/id-number';
 
 /** A problem with the file as a whole (not one row): the upload is refused with `code`. */
@@ -236,7 +236,7 @@ export function parseImport(csv: Buffer, mapping: ImportMapping, opts: { phoneCo
     return [{ row, fields: { householdKey: key, isHead, nameAr, nameEn, dob, gender, phone, relation: isHead ? null : relation, programCodes, status, messagingConsent }, idNumber, errors }];
   });
 
-  // household-level checks: exactly one head, one status
+  // household-level checks: exactly one head, children younger than the parents, one status
   const groups = new Map<string, ParsedRow[]>();
   for (const r of rows) {
     if (r.fields.householdKey === '') continue;
@@ -248,6 +248,8 @@ export function parseImport(csv: Buffer, mapping: ImportMapping, opts: { phoneCo
     const heads = g.filter((r) => r.fields.isHead);
     if (heads.length === 0) g[0]!.errors.push('head_missing');
     for (const extra of heads.slice(1)) extra.errors.push('head_duplicate');
+    const people = g.map((r) => ({ roleInHousehold: r === heads[0] ? 'head' : r.fields.relation ?? '', dob: r.fields.dob }));
+    for (const i of childrenNotYounger(null, people)) g[i]!.errors.push('child_not_younger');
     const first = g.find((r) => r.fields.status !== null)?.fields.status;
     for (const r of g) if (r.fields.status !== null && r.fields.status !== first) r.errors.push('status_conflict');
   }

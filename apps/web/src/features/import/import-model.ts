@@ -115,7 +115,7 @@ export function importErrorKey(e: unknown): string {
   return 'common.error';
 }
 
-const ROW = new Set(['name_required', 'dob_required', 'dob_invalid', 'gender_invalid', 'phone_invalid', 'id_invalid', 'relation_invalid', 'status_invalid', 'household_key_required', 'is_head_invalid', 'head_missing', 'head_duplicate', 'status_conflict', 'consent_date_required', 'consent_date_invalid', 'consent_phone_required']);
+const ROW = new Set(['name_required', 'dob_required', 'dob_invalid', 'gender_invalid', 'phone_invalid', 'id_invalid', 'relation_invalid', 'status_invalid', 'household_key_required', 'is_head_invalid', 'head_missing', 'head_duplicate', 'child_not_younger', 'status_conflict', 'consent_date_required', 'consent_date_invalid', 'consent_phone_required']);
 
 /** A row problem code from the validate report. `program_unknown:<code>` carries the program code (not personal data). */
 export function rowMessageKey(m: string): { key: string; code?: string } {

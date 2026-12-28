@@ -53,7 +53,7 @@ describe('errors', () => {
     }
     expect(en.t('import.rowNo', { row: 3 })).toBe('Row 3');
     expect(ar.t('import.rowNo', { row: 3 })).toContain('3');
-    for (const c of ['name_required', 'dob_required', 'dob_invalid', 'gender_invalid', 'phone_invalid', 'id_invalid', 'relation_invalid', 'status_invalid', 'household_key_required', 'is_head_invalid', 'head_missing', 'head_duplicate', 'status_conflict', 'program_unknown:food', 'weird']) {
+    for (const c of ['name_required', 'dob_required', 'dob_invalid', 'gender_invalid', 'phone_invalid', 'id_invalid', 'relation_invalid', 'status_invalid', 'household_key_required', 'is_head_invalid', 'head_missing', 'head_duplicate', 'child_not_younger', 'status_conflict', 'program_unknown:food', 'weird']) {
       const { key } = rowMessageKey(c);
       expect(en.t(key, { code: 'food' }), c).not.toBe(key);
       expect(ar.t(key, { code: 'food' }), c).not.toBe(key);
