@@ -26,6 +26,13 @@ describe('S3FileStore presigning (AWS SDK presigner)', () => {
     expect(get.searchParams.get('X-Amz-Expires')).toBe('300');
     expect(get.searchParams.get('response-content-disposition')).toBe('attachment; filename="a_b__.pdf"');
   });
+
+  it('presigns a five-minute GET that the browser shows in the page, with the content type we recorded', async () => {
+    const get = new URL(await store().presignView('docs/x/y', 'application/pdf'));
+    expect(get.searchParams.get('X-Amz-Expires')).toBe('300');
+    expect(get.searchParams.get('response-content-disposition')).toBe('inline');
+    expect(get.searchParams.get('response-content-type')).toBe('application/pdf');
+  });
 });
 
 describe('MemoryFileStore and the production binding', () => {

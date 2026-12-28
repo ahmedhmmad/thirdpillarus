@@ -288,7 +288,8 @@ export class DocumentsService {
         and not exists (select 1 from documents d where d.household_id = ${householdId}::uuid and d.area = 'general' and d.status in ('missing', 'requested'))`.execute(tx);
   }
 
-  async url(ctx: RequestCtx, countryId: string, id: string): Promise<{ url: string; expiresInSeconds: number }> {
+  /** `url` saves the file; `viewUrl` shows it in the page. Both come from one request, so one opening is one audit row. */
+  async url(ctx: RequestCtx, countryId: string, id: string): Promise<{ url: string; viewUrl: string; expiresInSeconds: number }> {
     return withTx(ctx, async (tx) => {
       const r = await sql<{ id: string; person_id: string; household_id: string; area: string; status: string; s3_key: string | null; content_type: string | null }>`
         select id, person_id, household_id, area, status, s3_key, content_type from documents where id = ${id}::uuid and country_id = ${countryId}::uuid`.execute(tx);
@@ -297,7 +298,11 @@ export class DocumentsService {
       if (d.status !== 'uploaded' || !d.s3_key) throw new ConflictException({ error: 'not_uploaded' });
       await sql`select app.audit_business('document_view', null, ${JSON.stringify({ documentId: d.id, personId: d.person_id, householdId: d.household_id, countryId, area: d.area })}::jsonb)`.execute(tx);
       const ext = EXT[d.content_type ?? ''] ?? 'bin';
-      return { url: await this.files.presignGet(d.s3_key, `${d.id}.${ext}`), expiresInSeconds: PRESIGN_SECONDS };
+      return {
+        url: await this.files.presignGet(d.s3_key, `${d.id}.${ext}`),
+        viewUrl: await this.files.presignView(d.s3_key, d.content_type ?? 'application/octet-stream'),
+        expiresInSeconds: PRESIGN_SECONDS,
+      };
     });
   }
 
