@@ -275,6 +275,26 @@ export type IntakeInput = z.output<typeof IntakeInputSchema>;
 
 const CHILD_ROLES: readonly string[] = ['child', 'other_child'];
 
+export const CHILD_NOT_YOUNGER = 'a child of the family must be younger than the parents';
+const PARENT_FAMILIES: readonly (string | null)[] = ['two_parents', 'single_mother', 'single_father'];
+/**
+ * The places in `members` of each child of the family born on or before the day the head was born, or before every wife's. A child of an
+ * earlier marriage may be older than one wife, not than all. "Another child living with the family" and caretaker families are left out.
+ * Used by intake and by the profile.
+ */
+export function childrenNotYounger(
+  familyType: string | null, members: ReadonlyArray<{ roleInHousehold: string; dob: string | null; relationToHead?: string | null | undefined }>, opts: { headOnly?: boolean | undefined } = {},
+): number[] {
+  if (!PARENT_FAMILIES.includes(familyType)) return [];
+  const head = members.find((m) => m.roleInHousehold === 'head')?.dob;
+  const wives = opts.headOnly ? [] : members.flatMap((m) => ((m.roleInHousehold === 'spouse' || m.relationToHead === 'co_wife') && m.dob ? [m.dob] : []));
+  return members.flatMap((m, i) => {
+    const dob = m.dob;
+    if (m.roleInHousehold !== 'child' || !dob) return [];
+    return (head && dob <= head) || (wives.length > 0 && wives.every((w) => dob <= w)) ? [i] : [];
+  });
+}
+
 /**
  * Cross-field checks for an intake form (use with `.superRefine(refineIntake)` or makeValidatedIntakeSchema).
  * A person who exists but has `agreed: false` is NOT an issue here: the API answers that with 422 consent_missing.
@@ -344,6 +364,10 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   if ((t === 'no_children' || t === 'elderly') && kids.length > 0) bad(['units'], `${t} has no children`);
   if (t === 'elderly' && members.length !== 1) bad(['units'], 'elderly is one person living alone');
   if (t !== 'no_children' && t !== 'elderly' && kids.length === 0) bad(['units'], 'at least one child is required');
+  // The public form has no "another child" to choose, so there only the head is compared.
+  const notYounger = childrenNotYounger(t, members, { headOnly: v.consent.wakalahDeferred });
+  const places = v.units.flatMap((u, ui) => u.members.map((_, mi) => ['units', ui, 'members', mi, 'dob']));
+  for (const i of notYounger) bad(places[i]!, CHILD_NOT_YOUNGER);
   if (t === 'two_parents') {
     if (!head || head.gender !== 'male' || head.maritalStatus !== 'married') bad(['units'], 'the head of a two-parent family is a married man');
     if (!adults.some((m) => m.roleInHousehold === 'spouse' && m.gender === 'female')) bad(['units'], 'a two-parent family needs the wife');

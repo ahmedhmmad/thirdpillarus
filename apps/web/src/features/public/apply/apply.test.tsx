@@ -96,6 +96,8 @@ describe('helpers', () => {
     expect(validateStep(1, { ...full, familyType: 'two_parents' }).members).toBe('needSpouse');
     expect(validateStep(1, { ...full, familyType: 'elderly' }).members).toBe('noChildren');
     expect(validateStep(1, full)).toEqual({});
+    const older = full.members!.map((m) => (m.role === 'child' ? { ...m, dob: '1985-01-01' } : m));
+    expect(validateStep(1, { ...full, members: older })).toEqual({ 'members.1.dob': 'childNotYounger' });
     expect(validateStep(2, { ...full, privacyAccepted: false }).privacyAccepted).toBe('mustAccept');
     expect(firstProblemStep({ ...full, housing: undefined })?.step).toBe(0);
     expect(firstProblemStep(full)).toBeNull();

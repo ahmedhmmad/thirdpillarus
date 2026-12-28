@@ -21,8 +21,9 @@ export function holdersOf(reach: HouseholdReach): ReachPerson[] {
 /**
  * "Digital ID" of Profile.dc.html: one card per holder with its state, how the link was sent, and staff's actions. The link is never shown
  * here and never leaves the server except in the family's own message. Send again uses the same link; replacing revokes the old one at once.
+ * A family that is not `active` gets no new ID (the server refuses it): the block says what makes it active.
  */
-export function DigitalIdBlock({ reach, householdId, countryId, canEdit }: { reach: HouseholdReach; householdId: string; countryId: string; canEdit: boolean }) {
+export function DigitalIdBlock({ active, reach, householdId, countryId, canEdit }: { active: boolean; reach: HouseholdReach; householdId: string; countryId: string; canEdit: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const qc = useQueryClient();
@@ -68,7 +69,8 @@ export function DigitalIdBlock({ reach, householdId, countryId, canEdit }: { rea
         <h2 id="reach-id-h">{t('reach.id.title')}</h2>
         <p className="hh-muted">{t(reach.digitalIdOnApproval ? 'reach.id.helpOn' : 'reach.id.helpOff')}</p>
       </div>
-      {noHead && <p className="hh-muted" role="status">{t('reach.id.noHead')}</p>}
+      {!active && <p className="hh-muted" role="status">{t('reach.id.notActive')}</p>}
+      {active && noHead && <p className="hh-muted" role="status">{t('reach.id.noHead')}</p>}
       {holders.length === 0 && <p className="hh-muted">{t('reach.id.noHolders')}</p>}
       <ul className="reach-ids">
         {holders.map((p) => {
@@ -97,9 +99,9 @@ export function DigitalIdBlock({ reach, householdId, countryId, canEdit }: { rea
               {canEdit && (
                 <div className="hh-actions">
                   {current && <button type="button" className="neutral" disabled={act.isPending} onClick={() => act.mutate({ kind: 'resend', holder: p.id })}>{t('reach.id.resend')}</button>}
-                  {current && <button type="button" className="neutral" disabled={act.isPending} onClick={() => act.mutate({ kind: 'reissue', holder: p.id })}>{t('reach.id.reissue')}</button>}
+                  {current && active && <button type="button" className="neutral" disabled={act.isPending} onClick={() => act.mutate({ kind: 'reissue', holder: p.id })}>{t('reach.id.reissue')}</button>}
                   {current && <button type="button" className="neutral" disabled={act.isPending} onClick={() => { setRevoking(revoking === p.id ? null : p.id); setReasonErr(false); }}>{t('reach.id.revoke')}</button>}
-                  {!current && <button type="button" disabled={act.isPending} onClick={() => act.mutate({ kind: 'reissue', holder: p.id })}>{t('reach.id.issue')}</button>}
+                  {!current && active && <button type="button" disabled={act.isPending} onClick={() => act.mutate({ kind: 'reissue', holder: p.id })}>{t('reach.id.issue')}</button>}
                 </div>
               )}
               {canEdit && revoking === p.id && (

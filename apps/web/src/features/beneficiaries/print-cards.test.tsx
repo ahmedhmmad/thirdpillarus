@@ -79,7 +79,7 @@ describe('family card', () => {
   it('a household that is not active gets no issue button and the reason', async () => {
     stub({ [`GET /api/households/${HID}`]: () => new Response(JSON.stringify({ ...household, status: 'draft' }), { status: 200 }) });
     mount(`/households/${HID}/id-card?country=${CID}`, <IdCardPrint />, '/households/:id/id-card');
-    expect(await screen.findByText(/is not active, so it cannot have a card/)).toBeTruthy();
+    expect(await screen.findByText(/is not active, so it cannot have a card or receive aid/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: en.idCard.issue })).toBeNull();
   });
 });

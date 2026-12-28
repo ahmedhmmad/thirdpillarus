@@ -201,7 +201,7 @@ function Screen({ id, countryId }: { id: string; countryId: string }) {
       </div>
       <p className="pr-note noprint">{h.refCode ? <>{t('idCard.family')} <Ltr>{h.refCode}</Ltr>. </> : null}{t('idCard.intro')}</p>
       {issue.isError && !isCountryLocked(issue.error) && <Notice kind="error">{apiErrorText(issue.error, t)}</Notice>}
-      {!active && <Notice kind="error">{t('errors.household_inactive', { householdRef: h.refCode ?? '' })}</Notice>}
+      {!active && <Notice kind="error">{t('errors.household_inactive', { householdRef: h.refCode ?? nameOf(head, lang) })}</Notice>}
       {!issued && active && !confirming && (
         <>
           <div className="pr-actions noprint"><button type="button" className="primary" onClick={() => { issue.reset(); setConfirming(true); }}>{t('idCard.issue')}</button></div>

@@ -68,7 +68,10 @@ export class TokensService {
   private async requireActive(tx: Kysely<DB>, householdId: string): Promise<{ ref: string; countryId: string }> {
     const h = await this.household(tx, null, householdId);
     if (!ACTIVE_HOUSEHOLD.has(h.status)) {
-      throw new DistributionError('household_inactive', `The household ${h.ref} is not active, so it cannot have a card. Activate the record first.`, { householdRef: h.ref });
+      // A family that was never approved has no reference yet: it is named by its head, never by an internal id.
+      const name = h.ref !== householdId ? h.ref : (await sql<{ name: string | null }>`select coalesce(name_ar, name_en) as name from persons
+        where household_id = ${householdId}::uuid and role_in_household = 'head' order by id::text limit 1`.execute(tx)).rows[0]?.name ?? '';
+      throw new DistributionError('household_inactive', `The family ${name} is not active, so it cannot have a card or receive aid. A new family becomes active when a Country Manager or System Admin who did not register it approves its application in Needs review.`, { householdRef: name });
     }
     return h;
   }

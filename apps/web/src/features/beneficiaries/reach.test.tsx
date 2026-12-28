@@ -207,7 +207,7 @@ describe('staff reply box (free text inside 24 hours)', () => {
 });
 
 describe('digital ID block', () => {
-  const view = (r = reach(), canEdit = true) => mount('en', <DigitalIdBlock reach={r} householdId={HH} countryId={GZ} canEdit={canEdit} />);
+  const view = (r = reach(), canEdit = true, active = true) => mount('en', <DigitalIdBlock active={active} reach={r} householdId={HH} countryId={GZ} canEdit={canEdit} />);
 
   it('shows the holder, that it is active and that it was not sent for lack of consent', () => {
     view();
@@ -257,6 +257,16 @@ describe('digital ID block', () => {
     fireEvent.click(within(document.querySelector(`[data-holder="${SPOUSE}"]`) as HTMLElement).getByRole('button', { name: en.reach.id.issue }));
     expect(await screen.findByText(/Choose the living spouse/)).toBeTruthy();
     expect(posts[0]!.body).toEqual({ holderPersonId: SPOUSE });
+  });
+
+  it('a family that is not active gets no button to issue one, and the block says what makes it active', () => {
+    view(reach({ digitalIds: [] }), true, false);
+    expect(screen.getByText(en.reach.id.notActive)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    cleanup();
+    view(reach(), true, false);
+    expect(screen.queryByRole('button', { name: en.reach.id.reissue })).toBeNull();
+    expect(screen.getByRole('button', { name: en.reach.id.revoke })).toBeTruthy();
   });
 
   it('read-only staff see the state and no buttons', () => {

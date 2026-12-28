@@ -392,6 +392,7 @@ class _Checks {
     if (childless && kids > 0) bad('noChildren');
     if (type == 'elderly' && _members.length != 1) bad('elderlyAlone');
     if (!childless && kids == 0) bad('childRequired');
+    _childrenYounger(type, head);
     if (type == 'two_parents') {
       if (head?['gender'] != 'male' || head?['maritalStatus'] != 'married') {
         bad('twoParentHead');
@@ -405,6 +406,32 @@ class _Checks {
     final gender = head?['gender'];
     if (type == 'single_mother' && gender == 'male') bad('motherHead');
     if (type == 'single_father' && gender == 'female') bad('fatherHead');
+  }
+
+  /// `childrenNotYounger` of the shared code: a child of the family is younger than the head, and than at least one wife.
+  void _childrenYounger(String type, Map<String, dynamic>? head) {
+    if (!const {
+      'two_parents',
+      'single_mother',
+      'single_father',
+    }.contains(type)) {
+      return;
+    }
+    final wives = [
+      for (final m in _members)
+        if (m['roleInHousehold'] == 'spouse' ||
+            m['relationToHead'] == 'co_wife')
+          m['dob'] as String,
+    ];
+    for (final (i, m) in _members.indexed) {
+      if (m['roleInHousehold'] != 'child') continue;
+      final dob = m['dob'] as String;
+      bool notAfter(String other) => dob.compareTo(other) <= 0;
+      if ((head != null && notAfter(head['dob'] as String)) ||
+          (wives.isNotEmpty && wives.every(notAfter))) {
+        _bad(['units', 0, 'members', i, 'dob'], 'childNotYounger');
+      }
+    }
   }
 
   void _otherParents() {

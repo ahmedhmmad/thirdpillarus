@@ -81,6 +81,7 @@ const S = {
     // validation
     required: 'Please answer this question.',
     dobInvalid: 'Enter a real date of birth.',
+    childNotYounger: 'A son or daughter must be younger than the head of household. Check both dates of birth.',
     phoneInvalid: 'Enter a mobile number with digits only.',
     idInvalid: 'An ID number has 5 to 32 digits or letters.',
     onePerson: 'Add at least the head of the household.',
@@ -191,6 +192,7 @@ const S = {
     humanCheckReady: 'تم التأكد.',
     required: 'يرجى الإجابة عن هذا السؤال.',
     dobInvalid: 'أدخل تاريخ ميلاد صحيحًا.',
+    childNotYounger: 'يجب أن يكون الابن أو الابنة أصغر من ربّ الأسرة. تحقق من تاريخي الميلاد.',
     phoneInvalid: 'أدخل رقم جوال مكوّنًا من أرقام فقط.',
     idInvalid: 'رقم الهوية من 5 إلى 32 رقمًا أو حرفًا.',
     onePerson: 'أضف على الأقل ربّ الأسرة.',

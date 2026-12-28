@@ -76,6 +76,11 @@ export function validateStep(step: number, d: Draft, phoneRequired = true, overr
       if (m.idNumber?.trim() && !idValid(m.idNumber)) e[`members.${i}.idNumber`] = 'idInvalid';
       else if (m.role !== 'child' && req('member.idNumber', false) && !m.idLast4 && !m.idNumber?.trim()) e[`members.${i}.idNumber`] = 'required';
     });
+    // the server's `childrenNotYounger`: a son or daughter of a parent is younger than the head
+    const head = members.find((m) => m.role === 'head')?.dob;
+    if (head && (isSingleParent(d) || d.familyType === 'two_parents')) {
+      members.forEach((m, i) => { if (m.role === 'child' && m.dob && m.dob <= head) e[`members.${i}.dob`] ??= 'childNotYounger'; });
+    }
     const kids = members.filter((m) => m.role === 'child').length;
     if (d.familyType && !e.members) {
       if ((d.familyType === 'no_children' || d.familyType === 'elderly') && kids > 0) e.members = 'noChildren';

@@ -140,6 +140,7 @@ String wordOf(Choices choices, String id) =>
 String problemText(AppLocalizations t, String key) =>
     switch (key.split('.').last) {
       'amount' => t.intake_err_amount,
+      'childNotYounger' => t.intake_err_childNotYounger,
       'childRequired' => t.intake_err_childRequired,
       'date' => t.intake_err_date,
       'elderlyAlone' => t.intake_err_elderlyAlone,
