@@ -373,6 +373,21 @@ describe('beneficiaries list, search and household records', () => {
       await inGz(h.post(`/api/households/${e.householdId}/members`, worker, { nameEn: 'X', dob: '2000-01-01', gender: 'male', roleInHousehold: 'sibling' })).expect(404);
     });
 
+    it('refuses a child who is not younger than the parents, on adding and on changing a date, and leaves an older mistake editable', async () => {
+      const hh = await seedHousehold({ nameEn: 'Age Head' }); // born 1980-01-01
+      const add = (o: object) => inGz(h.post(`/api/households/${hh.householdId}/members`, worker, { nameEn: 'Kid', gender: 'male', roleInHousehold: 'child', ...o }));
+      expect((await add({ dob: '1975-01-01' }).expect(422)).body).toMatchObject({ error: 'child_not_younger' });
+      expect(await h.admin(`select 1 from persons where household_id = $1 and role_in_household = 'child'`, [hh.householdId])).toHaveLength(0);
+      await add({ dob: '1975-01-01', roleInHousehold: 'other_child' }).expect(201);
+      const kid = (await add({ dob: '2010-01-01' }).expect(201)).body.id as string;
+      const patch = (id: string, dob: string) => inGz(h.patch(`/api/persons/${id}`, worker, { dob }));
+      expect((await patch(kid, '1979-01-01').expect(422)).body.error).toBe('child_not_younger');
+      expect((await patch(hh.personId, '2012-01-01').expect(422)).body.error).toBe('child_not_younger');
+      await h.admin(`update persons set dob = '1970-01-01' where id = $1`, [kid]);
+      await patch(hh.personId, '1981-01-01').expect(200);
+      await patch(kid, '2011-01-01').expect(200);
+    });
+
     it('changes the head: roles swap, a reason is audited, a deceased or foreign person is refused', async () => {
       const hh = await seedHousehold({ nameEn: 'Old Head' });
       const [wife] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'spouse','Wife','1984-01-01','female') returning id`, [gz, hh.householdId]);

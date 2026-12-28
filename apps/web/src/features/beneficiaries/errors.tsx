@@ -47,6 +47,7 @@ const CODES: Record<string, string> = {
   invalid_id_number: 'beneficiaries.err.idNumber',
   name_required: 'beneficiaries.err.name',
   head_deceased: 'beneficiaries.err.headDeceased',
+  child_not_younger: 'beneficiaries.err.childNotYounger',
   minor_cannot_sign: 'beneficiaries.err.minorSign',
   not_guardian_of_minor: 'beneficiaries.err.notGuardian',
   inactive_document_type: 'beneficiaries.err.inactiveType',

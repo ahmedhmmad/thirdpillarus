@@ -143,6 +143,10 @@ describe('digital ids', () => {
     expect(res.body).toMatchObject({ error: 'household_inactive' });
     expect(res.body.params.householdRef).toMatch(/^HH-/);
     expect(res.body.message).toBeTruthy();
+    // before approval there is no reference: the family is named by its head, not by an internal id
+    await h.admin(`update households set ref_code = null where id = $1`, [hh]);
+    const [head] = await h.admin<{ name: string }>(`select coalesce(name_ar, name_en) as name from persons where household_id = $1 and role_in_household = 'head'`, [hh]);
+    expect((await family(hh).expect(422)).body.params.householdRef).toBe(head!.name);
   });
 
   it('issuing for a closed distribution is 409 token_reissue_closed with the reference', async () => {

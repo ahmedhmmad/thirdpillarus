@@ -345,7 +345,7 @@
       "householdRef": {}
     }
   },
-  "errors_household_inactive": "الأسرة {householdRef} غير نشطة فلا يمكن إصدار بطاقة لها. فعّل السجل أولًا.",
+  "errors_household_inactive": "الأسرة {householdRef} غير نشطة، فلا يمكن إصدار بطاقة لها أو صرف مساعدة لها. تصبح الأسرة الجديدة نشطة عندما يوافق على طلبها في «بانتظار المراجعة» مدير مكتب أو مدير نظام لم يسجّلها بنفسه.",
   "@errors_household_inactive": {
     "placeholders": {
       "householdRef": {}
@@ -1794,6 +1794,7 @@
   "intake_dup_title": "قد تكون هذه الأسرة مسجلة مسبقًا",
   "intake_err_amount": "أدخل رقمًا لا يقل عن 0",
   "intake_err_caretakerKind": "تحقق من نوع الراعي",
+  "intake_err_childNotYounger": "يجب أن يكون الابن أو الابنة أصغر من الوالدين. تحقق من تاريخ ميلاد الطفل وتاريخ ميلاد الوالدين. إن لم يكن ابنهما، فاختر «طفل آخر يعيش مع الأسرة».",
   "intake_err_childRequired": "أضف طفلًا واحدًا على الأقل",
   "intake_err_consent": "لا يوجد سجل موافقة لأحد الأشخاص",
   "intake_err_date": "أدخل تاريخًا صالحًا",

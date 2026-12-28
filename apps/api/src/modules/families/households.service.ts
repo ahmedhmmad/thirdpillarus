@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import {
-  Money,
+  childrenNotYounger, Money,
   makeAddMemberSchema,
   makePersonPatchSchema,
   normalizePhone,
@@ -534,6 +534,7 @@ export class HouseholdsService {
         }
       }
 
+      const before = has('dob') ? await this.notYounger(tx, cur.household_id) : null;
       await sql`
         update persons set
           name_ar = ${nameAr}, name_en = ${nameEn},
@@ -546,9 +547,28 @@ export class HouseholdsService {
           id_hmac = case when ${idCols.touch}::boolean then ${idCols.hmac} else id_hmac end
         where id = ${id}::uuid`.execute(tx);
 
+      if (before) await this.assertYounger(tx, cur.household_id, before);
+
       if (has('phone')) await this.setOwnPhone(tx, countryId, id, body.phone ?? null);
       await retagHousehold(tx, ctx, cur.household_id);
       return { id };
+    });
+  }
+
+  /** Which people of a household break the parent and child age rule, by id. */
+  private async notYounger(tx: Kysely<DB>, householdId: string): Promise<string[]> {
+    const rows = (await sql<{ id: string; family_type: string | null; role: string; dob: string | null; relation: string | null }>`
+      select p.id, h.family_type, p.role_in_household as role, p.dob::text as dob, p.details ->> 'relationToHead' as relation
+      from persons p join households h on h.id = p.household_id where p.household_id = ${householdId}::uuid order by p.created_at, p.id`.execute(tx)).rows;
+    return childrenNotYounger(rows[0]?.family_type ?? null, rows.map((r) => ({ roleInHousehold: r.role, dob: r.dob, relationToHead: r.relation }))).map((i) => rows[i]!.id);
+  }
+
+  /** Refuses a change that makes a child older than the parents. A family already recorded so stays editable: only new conflicts count. */
+  private async assertYounger(tx: Kysely<DB>, householdId: string, before: string[]): Promise<void> {
+    if ((await this.notYounger(tx, householdId)).every((id) => before.includes(id))) return;
+    throw new UnprocessableEntityException({
+      error: 'child_not_younger',
+      message: 'A son or daughter must be younger than their parents. Check the dates of birth of the child and of the parents. If this is not their child, add the person as "Other child".',
     });
   }
 
@@ -568,11 +588,13 @@ export class HouseholdsService {
         const s = await this.ids.seal(body.idNumber, idContext(personId));
         ({ enc, last4, hmac } = s);
       }
+      const before = await this.notYounger(tx, householdId);
       const details = { ...(body.relationToHead ? { relationToHead: body.relationToHead } : {}), ...(body.schooling ? { schooling: body.schooling } : {}) };
       await sql`
         insert into persons (id, country_id, household_id, role_in_household, name_ar, name_en, dob, gender, marital_status, id_number_enc, id_last4, id_hmac, details)
         values (${personId}::uuid, ${countryId}::uuid, ${householdId}::uuid, ${body.roleInHousehold}, ${body.nameAr ?? null}, ${body.nameEn ?? null}, ${body.dob}::date,
                 ${body.gender}, ${body.maritalStatus ?? null}, ${enc}, ${last4}, ${hmac}, ${JSON.stringify(details)}::jsonb)`.execute(tx);
+      await this.assertYounger(tx, householdId, before);
       if (body.phone) await this.setOwnPhone(tx, countryId, personId, body.phone);
       await retagHousehold(tx, ctx, householdId);
       return { id: personId };

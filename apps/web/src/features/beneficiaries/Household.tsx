@@ -33,6 +33,7 @@ import { useReach } from './reach-api';
 import { fitPath } from '../review/review-model';
 import { nameOf, type Household as HouseholdData } from './types';
 import { Totals } from './Totals';
+import { PendingReviewSteps } from './PendingReviewSteps';
 import { WaitingListReview } from './WaitingListReview';
 import { ZakatStatus } from './zakat';
 import './household.css';
@@ -205,8 +206,9 @@ export function Household() {
   const sel = h.members.find((m) => m.id === selected);
   const wide = !sel;
   const canLog = perms.includes('assistance_log') && !erased;
+  const active = h.status === 'active' || h.status === 'active_imported';
   // A family card is for an active household and for staff who may issue it (the API asks for records_edit or distributions).
-  const canCard = (h.status === 'active' || h.status === 'active_imported') && (canEdit || perms.includes('distributions'));
+  const canCard = active && (canEdit || perms.includes('distributions'));
   // Under review, intake staff answer Program fit and a reader sees it.
   const canFit = h.status === 'pending_review' && (perms.includes('intake') || perms.includes('records'));
   const subject = sel ?? head ?? h.members[0];
@@ -235,6 +237,8 @@ export function Household() {
       </div>
 
       {h.erasure && <ErasureNotice erasure={h.erasure} householdId={h.id} countryId={countryId} canErase={canErase} lang={lang === 'ar' ? 'ar' : 'en'} />}
+
+      {h.status === 'pending_review' && !erased && <PendingReviewSteps countryId={countryId} canApprove={perms.includes('beneficiaries') && perms.includes('approve_applications')} />}
 
       {h.status === 'waiting_list' && <WaitingListReview householdId={h.id} countryId={countryId} canApprove={perms.includes('approve_applications')} />}
 
@@ -317,7 +321,7 @@ export function Household() {
         {tab === 'outsideAid' && <OutsideAid householdId={h.id} countryId={countryId} currency={currency} canEdit={canEdit} lang={(lang === 'ar' ? 'ar' : 'en') as Lang} />}
         {tab === 'reach' && reach.data && (
           <div className="hh-stack">
-            <DigitalIdBlock reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
+            <DigitalIdBlock active={active} reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
             <MessagingBlock reach={reach.data} householdId={h.id} countryId={countryId} canReply={canAnswerReplies(perms)} />
             <ConsentBlock reach={reach.data} />
           </div>

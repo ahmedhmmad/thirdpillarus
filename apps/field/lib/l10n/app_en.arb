@@ -345,7 +345,7 @@
       "householdRef": {}
     }
   },
-  "errors_household_inactive": "The household {householdRef} is not active, so it cannot have a card. Activate the record first.",
+  "errors_household_inactive": "The family {householdRef} is not active, so it cannot have a card or receive aid. A new family becomes active when a Country Manager or System Admin who did not register it approves its application in Needs review.",
   "@errors_household_inactive": {
     "placeholders": {
       "householdRef": {}
@@ -1794,6 +1794,7 @@
   "intake_dup_title": "This family may already be recorded",
   "intake_err_amount": "Enter a number, 0 or more",
   "intake_err_caretakerKind": "Check the caretaker type",
+  "intake_err_childNotYounger": "A son or daughter must be younger than the parents. Check the dates of birth of the child and of the parents. If this is not their child, choose \"Another child living with the family\".",
   "intake_err_childRequired": "Add at least one child",
   "intake_err_consent": "A person has no consent entry",
   "intake_err_date": "Enter a valid date",

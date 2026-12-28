@@ -1116,6 +1116,46 @@
         {"path":["consent","perPerson",0,"wakalah","witnessName2"],"key":"intake.err.invalid"}
       ],
       "signers": {"a1":"a1","c1":"a1"}
+    },
+    {
+      "name": "a child of the family older than the mother",
+      "today": "2026-12-25",
+      "phoneCode": "+970",
+      "currency": "ILS",
+      "includeMedical": false,
+      "questions": {},
+      "form": {"familyType":"single_mother","adults":[{"key":"a1","nameAr":"","nameEn":"Person a1","dob":"1985-03-10","gender":"female","idNumber":"","phone":"","maritalStatus":"widowed","muslim":"yes","sayyid":"no","hasWealth":"no","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"","kind":"own","schooling":"","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""}],"children":[{"key":"c1","nameAr":"","nameEn":"Person c1","dob":"1980-01-01","gender":"female","idNumber":"","phone":"","maritalStatus":"","muslim":"yes","sayyid":"","hasWealth":"","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"","kind":"own","schooling":"in_school","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""}],"governorate":"Gaza","area":"Rimal","details":"","housing":"renting","fatherSayyid":"yes","father":{"status":"deceased","explanation":""},"caretaker":{"relationship":"","mother":{"status":"","explanation":""},"careSince":"","expectedLength":"","description":""},"medical":{},"caseWorkerNotes":"","missing":[],"preferredLanguage":"ar","privacyAck":true,"wakalahAck":true,"unticked":[],"wakalah":{},"messaging":{}},
+      "payload": {"familyType":"single_mother","units":[{"key":"main","headKey":"a1","members":[{"key":"a1","nameEn":"Person a1","dob":"1985-03-10","gender":"female","maritalStatus":"widowed","muslim":"yes","sayyid":"no","roleInHousehold":"head","idNumber":"","wealth":{"currency":"ILS","monthlyIncome":"0","cash":"0","gold":"0","silver":"0","otherAssets":"0","owedToThem":"0","debts":"0"}},{"key":"c1","nameEn":"Person c1","dob":"1980-01-01","gender":"female","muslim":"yes","sayyid":"yes","roleInHousehold":"child","idNumber":""}]}],"address":{"governorate":"Gaza","area":"Rimal"},"housing":"renting","children":[{"personKey":"c1","schooling":"in_school"}],"fatherDetails":{"sayyid":"yes","status":{"status":"deceased"}},"missingDocuments":[],"preferredLanguage":"ar","consent":{"privacyNoticeVersion":"v1.1","wakalahWordingVersion":"v0.1","wakalahAcknowledged":true,"privacyAcknowledged":true,"perPerson":[{"personKey":"a1","agreed":true},{"personKey":"c1","agreed":true}]}},
+      "problems": [
+        {"path":["units",0,"members",1,"dob"],"key":"intake.err.childNotYounger"}
+      ],
+      "signers": {"a1":"a1","c1":"c1"}
+    },
+    {
+      "name": "another child living with the family may be older than the mother",
+      "today": "2026-12-25",
+      "phoneCode": "+970",
+      "currency": "ILS",
+      "includeMedical": false,
+      "questions": {},
+      "form": {"familyType":"single_mother","adults":[{"key":"a1","nameAr":"","nameEn":"Person a1","dob":"1985-03-10","gender":"female","idNumber":"","phone":"","maritalStatus":"widowed","muslim":"yes","sayyid":"no","hasWealth":"no","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"","kind":"own","schooling":"","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""}],"children":[{"key":"c1","nameAr":"","nameEn":"Person c1","dob":"1980-01-01","gender":"female","idNumber":"","phone":"","maritalStatus":"","muslim":"yes","sayyid":"","hasWealth":"","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"","kind":"other","schooling":"in_school","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""}],"governorate":"Gaza","area":"Rimal","details":"","housing":"renting","fatherSayyid":"yes","father":{"status":"deceased","explanation":""},"caretaker":{"relationship":"","mother":{"status":"","explanation":""},"careSince":"","expectedLength":"","description":""},"medical":{},"caseWorkerNotes":"","missing":[],"preferredLanguage":"ar","privacyAck":true,"wakalahAck":true,"unticked":[],"wakalah":{},"messaging":{}},
+      "payload": {"familyType":"single_mother","units":[{"key":"main","headKey":"a1","members":[{"key":"a1","nameEn":"Person a1","dob":"1985-03-10","gender":"female","maritalStatus":"widowed","muslim":"yes","sayyid":"no","roleInHousehold":"head","idNumber":"","wealth":{"currency":"ILS","monthlyIncome":"0","cash":"0","gold":"0","silver":"0","otherAssets":"0","owedToThem":"0","debts":"0"}},{"key":"c1","nameEn":"Person c1","dob":"1980-01-01","gender":"female","muslim":"yes","sayyid":"yes","roleInHousehold":"other_child","idNumber":""}]}],"address":{"governorate":"Gaza","area":"Rimal"},"housing":"renting","children":[{"personKey":"c1","schooling":"in_school"}],"fatherDetails":{"sayyid":"yes","status":{"status":"deceased"}},"missingDocuments":[],"preferredLanguage":"ar","consent":{"privacyNoticeVersion":"v1.1","wakalahWordingVersion":"v0.1","wakalahAcknowledged":true,"privacyAcknowledged":true,"perPerson":[{"personKey":"a1","agreed":true},{"personKey":"c1","agreed":true}]}},
+      "problems": [],
+      "signers": {"a1":"a1","c1":"c1"}
+    },
+    {
+      "name": "a child of the family older than the wife",
+      "today": "2026-12-25",
+      "phoneCode": "+970",
+      "currency": "ILS",
+      "includeMedical": false,
+      "questions": {},
+      "form": {"familyType":"two_parents","adults":[{"key":"a1","nameAr":" شخص أول ","nameEn":"Person a1","dob":"1985-03-10","gender":"male","idNumber":" 401234567 ","phone":"0599 123 456","maritalStatus":"married","muslim":"yes","sayyid":"no","hasWealth":"no","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"","kind":"own","schooling":"","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""},{"key":"a2","nameAr":"","nameEn":"Person a2","dob":"1998-01-01","gender":"female","idNumber":"","phone":"","maritalStatus":"married","muslim":"yes","sayyid":"no","hasWealth":"no","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"wife","kind":"own","schooling":"","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""}],"children":[{"key":"c1","nameAr":"","nameEn":"Person c1","dob":"1996-01-01","gender":"female","idNumber":"","phone":"","maritalStatus":"","muslim":"yes","sayyid":"","hasWealth":"","wealth":{"monthlyIncome":"","cash":"","gold":"","silver":"","otherAssets":"","owedToThem":"","debts":""},"relation":"","kind":"own","schooling":"in_school","ownUnit":false,"ownUnitSet":false,"hasChildrenWithThem":false,"attachedTo":""}],"governorate":"Gaza","area":"Rimal","details":" Street 1, floor 2 ","housing":"renting","fatherSayyid":"","father":{"status":"","explanation":""},"caretaker":{"relationship":"","mother":{"status":"","explanation":""},"careSince":"","expectedLength":"","description":""},"medical":{},"caseWorkerNotes":" A note ","missing":[],"preferredLanguage":"ar","privacyAck":true,"wakalahAck":true,"unticked":[],"wakalah":{},"messaging":{}},
+      "payload": {"familyType":"two_parents","units":[{"key":"main","headKey":"a1","members":[{"key":"a1","nameAr":"شخص أول","nameEn":"Person a1","dob":"1985-03-10","gender":"male","phone":"0599 123 456","maritalStatus":"married","muslim":"yes","sayyid":"no","roleInHousehold":"head","idNumber":"401234567","wealth":{"currency":"ILS","monthlyIncome":"0","cash":"0","gold":"0","silver":"0","otherAssets":"0","owedToThem":"0","debts":"0"}},{"key":"a2","nameEn":"Person a2","dob":"1998-01-01","gender":"female","maritalStatus":"married","muslim":"yes","sayyid":"no","roleInHousehold":"spouse","relationToHead":"wife","idNumber":"","wealth":{"currency":"ILS","monthlyIncome":"0","cash":"0","gold":"0","silver":"0","otherAssets":"0","owedToThem":"0","debts":"0"}},{"key":"c1","nameEn":"Person c1","dob":"1996-01-01","gender":"female","muslim":"yes","sayyid":"no","roleInHousehold":"child","idNumber":""}]}],"address":{"governorate":"Gaza","area":"Rimal","details":"Street 1, floor 2"},"housing":"renting","children":[{"personKey":"c1","schooling":"in_school"}],"caseWorkerNotes":"A note","missingDocuments":[],"preferredLanguage":"ar","consent":{"privacyNoticeVersion":"v1.1","wakalahWordingVersion":"v0.1","wakalahAcknowledged":true,"privacyAcknowledged":true,"perPerson":[{"personKey":"a1","agreed":true},{"personKey":"a2","agreed":true},{"personKey":"c1","agreed":true}]}},
+      "problems": [
+        {"path":["units",0,"members",2,"dob"],"key":"intake.err.childNotYounger"}
+      ],
+      "signers": {"a1":"a1","a2":"a2","c1":"c1"}
     }
   ]
 }

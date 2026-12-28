@@ -92,6 +92,26 @@ describe('a family on the waiting list, on its profile', () => {
     expect(screen.queryByRole('link', { name: en.programBacklog.fit })).toBeNull();
   });
 
+  it('under review: the profile says what happens next and who decides; only an approver gets the link to Needs review', async () => {
+    status = 'pending_review';
+    permissions = ['records', 'beneficiaries', 'approve_applications'];
+    mount('ar');
+    const P = ar.review.pendingFamily;
+    expect(await screen.findByText(P.title)).toBeTruthy();
+    for (const step of [P.fit, P.decide, P.after]) expect(screen.getByText(step)).toBeTruthy();
+    expect(screen.getByRole('link', { name: P.open }).getAttribute('href')).toBe(`/review?kind=application&country=${GZ}`);
+    cleanup();
+    permissions = ['records', 'beneficiaries'];
+    mount();
+    expect(await screen.findByText(en.review.pendingFamily.title)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: en.review.pendingFamily.open })).toBeNull();
+    cleanup();
+    status = 'active';
+    mount();
+    await screen.findByText(en.beneficiaries.statuses.active);
+    expect(screen.queryByText(en.review.pendingFamily.title)).toBeNull();
+  });
+
   it('a refusal says why and stays on the profile; in Arabic too', async () => {
     answer = () => new Response(JSON.stringify({ error: 'own_intake' }), { status: 403 });
     mount('ar');
