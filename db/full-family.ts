@@ -17,6 +17,12 @@ export interface FullFamily {
 
 let seq = 0;
 
+/**
+ * The last characters of the family's ID numbers. Not digits on purpose: erase-family.test.ts searches every row of every table for them,
+ * and four digits also turn up by chance in random UUIDs and timestamps. No UUID, hex value or time contains a z or a q.
+ */
+export const ID_LAST4 = 'zq7x';
+
 /** A family with `mark` in every free-text column that can hold something about it, next to a neighbour family without it. */
 export async function seedFullFamily(c: pg.Client, o: { countryId: string; userId: string; programId: string; locationId: string; mark: string }): Promise<FullFamily> {
   const { countryId: country_id, mark } = o;
@@ -27,7 +33,7 @@ export async function seedFullFamily(c: pg.Client, o: { countryId: string; userI
   const nb = await house();
   const person = (household_id: string, role_in_household: string, over: Record<string, unknown> = {}) =>
     add('persons', { country_id, household_id, role_in_household, name_ar: mark, name_en: mark, dob: '1980-02-03', gender: 'male', marital_status: 'married',
-      id_number_enc: Buffer.from(mark), id_last4: '9876', id_hmac: randomBytes(32), details: { note: mark }, ...over });
+      id_number_enc: Buffer.from(mark), id_last4: ID_LAST4, id_hmac: randomBytes(32), details: { note: mark }, ...over });
   const head = await person(h.id, 'head');
   const spouse = await person(h.id, 'spouse', { gender: 'female' });
   const child = await person(h.id, 'child', { dob: '2020-02-03', marital_status: null });
@@ -47,7 +53,7 @@ export async function seedFullFamily(c: pg.Client, o: { countryId: string; userI
   const recipient = await add('distribution_recipients', { country_id, distribution_id: dist.id, household_id: h.id, status: 'denied', denied_reason: mark, override_reason: 'other', override_note: mark });
   const batch = await add('import_batches', { country_id, file_name: 'list.xlsx', sha256: randomBytes(32).toString('hex'), mapping: {}, row_count: 1 });
   await add('import_rows', { batch_id: batch.id, country_id, row_number: 1, household_key: mark, raw: { name: mark }, status: 'imported', messages: [mark], parse_messages: [mark],
-    household_id: h.id, person_id: head.id, id_enc: Buffer.from(mark), id_last4: '9876', id_hmac: randomBytes(32) });
+    household_id: h.id, person_id: head.id, id_enc: Buffer.from(mark), id_last4: ID_LAST4, id_hmac: randomBytes(32) });
   const invitation = await add('invitations', { country_id, name: mark, phone_number_id: phone.id, email: `${mark}@x.org`, language: 'ar', token_hash: randomBytes(32), token_ciphertext: Buffer.from(mark),
     status: 'cancelled', cancel_reason: mark, expires_at: '2026-02-01', household_ids: [h.id] });
   const message = { channel: 'whatsapp', recipient_kind: 'household', country_id, language: 'ar', contact_kind: 'phone', phone_number_id: phone.id, last_error: mark };
