@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeValidatedIntakeSchema, type IntakeInput } from '../schemas/families';
+import { NAMED } from '../schemas/intake-names.fixture';
 import { FORM_QUESTIONS, FormOverridesSchema, LOCK_SOURCES, LOCKED_IDS, isRequiredNow, resolveForm, type FormOverrides } from './catalog';
 
 const byId = (id: string) => FORM_QUESTIONS.find((q) => q.id === id)!;
@@ -33,9 +34,9 @@ describe('form question catalog', () => {
     expect(r.phone!.labelEn).toBe('Mobile number');
   });
 
-  it('staff resolve keeps ID optional as today, and an admin may make it required', () => {
+  it('the ID setting is optional by default, and an admin may make it required on the public form', () => {
     expect(resolveForm({}, 'staff')['member.idNumber']).toMatchObject({ labelEn: 'National ID / passport no.', required: false, locked: true });
-    expect(resolveForm({ 'member.idNumber': { required: true } }, 'staff')['member.idNumber']!.required).toBe(true);
+    expect(resolveForm({ 'member.idNumber': { required: true } }, 'public')['member.idNumber']!.required).toBe(true);
   });
 
   it('override required:false on a default-required locked question is ignored', () => {
@@ -107,9 +108,9 @@ describe('form question catalog', () => {
 
 describe('staff defaults match today\'s staff intake schema', () => {
   type Member = IntakeInput['units'][number]['members'][number];
-  const head = { key: 'h', nameEn: 'Head', dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', maritalStatus: 'married', phone: '0599123456', idNumber: '123456789' } as Member;
-  const wife = { key: 'w', nameEn: 'Wife', dob: '1984-02-02', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'spouse', maritalStatus: 'married' } as Member;
-  const kid = { key: 'k', nameEn: 'Kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' } as Member;
+  const head = { key: 'h', nameArParts: NAMED.nameArParts, nameEnParts: NAMED.nameEnParts, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', maritalStatus: 'married', phone: '0599123456', idNumber: '123456789' } as Member;
+  const wife = { key: 'w', ...NAMED, dob: '1984-02-02', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'spouse', maritalStatus: 'married' } as Member;
+  const kid = { key: 'k', ...NAMED, dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' } as Member;
   const base = (): Record<string, unknown> => ({
     familyType: 'two_parents',
     units: [{ key: 'u1', headKey: 'h', members: [{ ...head }, wife, kid] }],
@@ -128,7 +129,7 @@ describe('staff defaults match today\'s staff intake schema', () => {
     area: (v) => delete (v.address as Record<string, unknown>).area,
     details: (v) => delete (v.address as Record<string, unknown>).details,
     housing: (v) => delete v.housing,
-    'member.name': (v) => delete headOf(v).nameEn,
+    'member.name': (v) => delete headOf(v).nameEnParts,
     'member.dob': (v) => delete headOf(v).dob,
     'member.gender': (v) => delete headOf(v).gender,
     'member.idNumber': (v) => delete headOf(v).idNumber,
@@ -148,14 +149,15 @@ describe('staff defaults match today\'s staff intake schema', () => {
       const v = base();
       drop(v);
       const schemaRequires = !schema.safeParse(v).success;
-      expect(resolveForm({}, 'staff')[id]!.required).toBe(schemaRequires);
+      // the ID setting is for the public form only; staff always enter the ID, or why there is none
+      expect(id === 'member.idNumber' || resolveForm({}, 'staff')[id]!.required).toBe(schemaRequires);
     });
   }
 });
 
 describe('makeValidatedIntakeSchema with a form version', () => {
-  const head = { key: 'h', nameEn: 'Head', dob: '1980-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' };
-  const kid = { key: 'k', nameEn: 'Kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' };
+  const head = { key: 'h', ...NAMED, dob: '1980-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' };
+  const kid = { key: 'k', ...NAMED, dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' };
   const base = (): Record<string, unknown> => ({
     familyType: 'single_mother', units: [{ key: 'u1', headKey: 'h', members: [{ ...head }, { ...kid }] }],
     address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting', children: [], missingDocuments: [], preferredLanguage: 'ar',
@@ -184,7 +186,5 @@ describe('makeValidatedIntakeSchema with a form version', () => {
   it('a question made required must be answered', () => {
     expect(ok(base(), { details: { required: true } })).toBe(false);
     expect(ok({ ...base(), address: { governorate: 'Gaza', area: 'Rimal', details: 'Building 4' } }, { details: { required: true } })).toBe(true);
-    expect(ok(base(), { 'member.idNumber': { required: true } })).toBe(false);
-    expect(makeValidatedIntakeSchema('+970', resolveForm({ 'member.idNumber': { required: true } }, 'staff'), new Set(['h'])).safeParse(base()).success).toBe(true);
   });
 });

@@ -9,9 +9,16 @@ export const SCHOOLING = ['in_school', 'not_in_school', 'too_young', 'university
 export type FamilyType = (typeof FAMILY_TYPES)[number];
 export type Role = (typeof ROLES)[number];
 
+/** The parts of a name, as @bms/shared has them (this page does not load it). */
+export const NAME_PARTS = ['first', 'father', 'grandfather', 'family'] as const;
+export type NamePart = (typeof NAME_PARTS)[number];
+export const MAX_NAME_PART = 60;
+
 export interface Member {
   key: string;
+  /** The name in one piece (an invitation's, or an older draft's): `withHead` moves it into the first box. */
   name?: string;
+  nameParts?: Partial<Record<NamePart, string>>;
   dob?: string;
   gender?: 'male' | 'female';
   role?: Role;

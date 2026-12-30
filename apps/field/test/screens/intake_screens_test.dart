@@ -278,31 +278,64 @@ void main() {
     ) async {
       final form = familyForm();
       form.adults.first
-        ..nameEn = ''
+        ..nameArParts['first'] = ''
         ..dob = ''
         ..muslim = '';
       final id = await draft(tester, form: form, step: 'adult:a1');
       await open(tester, id);
       await tapKey(tester, 'intake-next');
       const at = 'units.0.members.0';
-      expect(find.byKey(const Key('error-$at.nameAr')), findsOneWidget);
+      expect(
+        find.byKey(const Key('error-$at.nameArParts.first')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('error-$at.dob')), findsOneWidget);
       expect(find.byKey(const Key('error-$at.muslim')), findsOneWidget);
       expect(find.byKey(const Key('error-$at.sayyid')), findsNothing);
       final name = tester.widget<EditableText>(
         find
             .descendant(
-              of: find.byKey(const Key('answer-$at.nameAr')),
+              of: find.byKey(const Key('answer-$at.nameArParts.first')),
               matching: find.byType(EditableText),
             )
             .first,
       );
       expect(name.focusNode.hasFocus, isTrue, reason: 'the topmost one');
 
-      await enter(tester, '$at.nameEn', 'Sami');
-      expect(find.byKey(const Key('error-$at.nameAr')), findsNothing);
+      await enter(tester, '$at.nameArParts.first', 'سامي');
+      expect(
+        find.byKey(const Key('error-$at.nameArParts.first')),
+        findsNothing,
+      );
       await tapKey(tester, 'intake-back');
       expect(find.text('Which describes this family?'), findsOneWidget);
+    });
+
+    screenTest('an ID number is needed, or the reason there is none', (
+      tester,
+    ) async {
+      final form = familyForm()..adults.first.idNumber = '';
+      final id = await draft(tester, form: form, step: 'adult:a1');
+      await open(tester, id);
+      const at = 'units.0.members.0.idNumber';
+      await tapKey(tester, 'intake-next');
+      expect(find.byKey(const Key('error-$at')), findsOneWidget);
+      expect(find.textContaining('Enter the ID number'), findsOneWidget);
+      await tapKey(tester, 'no-id');
+      await tapKey(tester, 'intake-next');
+      expect(find.byKey(const Key('error-$at')), findsOneWidget);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byKey(const Key('answer-$at')),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'option-lost');
+      await tapKey(tester, 'intake-next');
+      expect(find.text('Main applicant'), findsNothing);
     });
 
     screenTest("somebody else's empty page does not hide a problem here", (
@@ -328,7 +361,7 @@ void main() {
         await open(tester, id);
         await enter(
           tester,
-          'units.0.members.1.nameEn',
+          'units.0.members.1.nameEnParts.first',
           'Half a na',
           wait: false,
         );

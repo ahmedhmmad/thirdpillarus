@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WakalahText, WakalahWordingVersion } from '@bms/shared';
+import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { withTx } from '../../platform/tx';
 import { requireWordingInUse } from './wakalah-wording.service';
@@ -125,7 +126,7 @@ describe('the wakalah wording', () => {
   it('an intake form that shows the earlier text is refused with the draft kept; with the new text it goes through', async () => {
     const form = (wakalahWordingVersion: string) => ({
       familyType: 'elderly',
-      units: [{ key: 'u1', headKey: 'a', members: [{ key: 'a', nameEn: `Elder ${randomUUID().slice(0, 6)}`, dob: '1940-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' }] }],
+      units: [{ key: 'u1', headKey: 'a', members: [named({ key: 'a', nameEn: `Elder ${randomUUID().slice(0, 6)}`, dob: '1940-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' })] }],
       address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting', children: [],
       consent: {
         privacyNoticeVersion: 'v1.0', wakalahWordingVersion, wakalahAcknowledged: true, privacyAcknowledged: true,

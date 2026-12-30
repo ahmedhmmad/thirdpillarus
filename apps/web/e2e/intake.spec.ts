@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { EG, mockApi } from './helpers';
 
 const intakeMe = {
@@ -8,11 +8,20 @@ const intakeMe = {
 
 const person = (page: Page, i: number) => page.locator('fieldset[data-person]').nth(i);
 
+/** The name in both languages, four parts each. */
+async function fillName(p: Locator, nameAr: string[], nameEn: string[]) {
+  for (const [legend, parts] of [['الاسم (بالعربية)', nameAr], ['الاسم (بالإنجليزية)', nameEn]] as const) {
+    const group = p.getByRole('group', { name: legend });
+    for (const [i, label] of ['الاسم الأول', 'الأب', 'الجد', 'العائلة'].entries()) await group.getByLabel(label).fill(parts[i]!);
+  }
+}
+
 /** Fills a valid single-mother form in Arabic. */
 async function fillSingleMother(page: Page) {
   await page.getByLabel('أم وحيدة مع أطفال').check();
   const mother = person(page, 0);
-  await mother.getByLabel('الاسم (بالإنجليزية)').fill('Fatima');
+  await fillName(mother, ['فاطمة', 'محمود', 'سالم', 'حسن'], ['Fatima', 'Mahmoud', 'Salem', 'Hasan']);
+  await mother.getByLabel('رقم الهوية / جواز السفر').fill('29801010101010');
   await mother.getByLabel('تاريخ الميلاد').fill('1990-01-01');
   await mother.getByRole('group', { name: 'هل هذا الشخص مسلم؟' }).getByRole('radio', { name: 'نعم', exact: true }).check();
   await mother.getByRole('group', { name: 'هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟' }).getByRole('radio', { name: 'لا', exact: true }).check();
@@ -24,7 +33,9 @@ async function fillSingleMother(page: Page) {
   await page.getByRole('group', { name: 'هل أبو الأطفال سيد / شريف (من بني هاشم)؟' }).getByRole('radio', { name: 'لا', exact: true }).check();
   await page.getByRole('button', { name: 'إضافة طفل أو معال' }).click();
   const kid = person(page, 1);
-  await kid.getByLabel('الاسم (بالإنجليزية)').fill('Omar');
+  await fillName(kid, ['عمر', 'خالد', 'يوسف', 'حسن'], ['Omar', 'Khaled', 'Yousef', 'Hasan']);
+  await kid.getByLabel('لا يوجد رقم هوية').check();
+  await kid.getByLabel('لماذا لا يوجد رقم هوية؟').selectOption('never_had');
   await kid.getByLabel('تاريخ الميلاد').fill('2018-05-05');
   await kid.getByLabel('الجنس').selectOption('male');
   await kid.getByRole('group', { name: 'هل هذا الطفل مسلم؟' }).getByRole('radio', { name: 'نعم', exact: true }).check();

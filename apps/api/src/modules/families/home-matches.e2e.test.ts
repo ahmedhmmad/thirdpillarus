@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -55,8 +56,8 @@ describe('possible same home', () => {
   it('the check on intake save records the new family against an existing one', async () => {
     const old = await household('Al Amal bldg, 3rd floor, apt 7', { area: 'Sheikh Radwan' });
     const members = [
-      { key: 'mum', nameEn: 'Intake mum', dob: '1985-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', maritalStatus: 'widowed' },
-      { key: 'kid', nameEn: 'Intake kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' },
+      named({ key: 'mum', nameEn: 'Intake mum', dob: '1985-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', maritalStatus: 'widowed' }),
+      named({ key: 'kid', nameEn: 'Intake kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' }),
     ];
     const payload = {
       familyType: 'single_mother', units: [{ key: 'u1', headKey: 'mum', members }],

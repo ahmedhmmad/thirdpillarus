@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EVACUATION_DATE_FUTURE, EVACUATION_DATE_NOT_EVACUATED, EVACUATION_DATE_REQUIRED, makeValidatedIntakeSchema } from './schemas/families';
+import { NAMED } from './schemas/intake-names.fixture';
 
-const person = (key: string, o: Record<string, unknown>) => ({ key, nameEn: key, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
+const person = (key: string, o: Record<string, unknown>) => ({ key, ...NAMED, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
 const members = [
   person('husband', { roleInHousehold: 'head', maritalStatus: 'married' }),
   person('wife', { roleInHousehold: 'spouse', gender: 'female', maritalStatus: 'married', dob: '1984-02-02' }),

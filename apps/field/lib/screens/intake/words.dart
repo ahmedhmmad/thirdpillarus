@@ -136,6 +136,13 @@ String wealthWord(AppLocalizations t, String field) => switch (field) {
 String wordOf(Choices choices, String id) =>
     choices.where((c) => c.$1 == id).firstOrNull?.$2 ?? '';
 
+String namePartWord(AppLocalizations t, String part) => switch (part) {
+  'first' => t.intake_person_part_first,
+  'father' => t.intake_person_part_father,
+  'grandfather' => t.intake_person_part_grandfather,
+  _ => t.intake_person_part_family,
+};
+
 /// The text of a problem (`intake.err.<code>`).
 String problemText(AppLocalizations t, String key) =>
     switch (key.split('.').last) {
@@ -152,7 +159,9 @@ String problemText(AppLocalizations t, String key) =>
       'idRange' => t.intake_err_idRange,
       'incomeRequired' => t.intake_err_incomeRequired,
       'motherHead' => t.intake_err_motherHead,
-      'name' => t.intake_err_name,
+      'idRequired' => t.intake_err_idRequired,
+      'nameAr' => t.intake_err_nameAr,
+      'nameEn' => t.intake_err_nameEn,
       'needWife' => t.intake_err_needWife,
       'noChildren' => t.intake_err_noChildren,
       'oneHead' => t.intake_err_oneHead,

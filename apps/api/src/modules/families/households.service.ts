@@ -538,6 +538,9 @@ export class HouseholdsService {
       await sql`
         update persons set
           name_ar = ${nameAr}, name_en = ${nameEn},
+          -- a name written in one piece here no longer has the parts given at intake
+          details = details #- (case when name_ar is distinct from ${nameAr} then '{nameParts,ar}' else '{}' end)::text[]
+                            #- (case when name_en is distinct from ${nameEn} then '{nameParts,en}' else '{}' end)::text[],
           dob = ${has('dob') ? body.dob ?? null : cur.dob}::date,
           gender = ${has('gender') ? body.gender ?? null : cur.gender},
           marital_status = ${has('maritalStatus') ? body.maritalStatus ?? null : cur.marital_status},

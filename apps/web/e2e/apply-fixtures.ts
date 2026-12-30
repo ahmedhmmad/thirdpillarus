@@ -16,9 +16,9 @@ export const CONFIG = {
 export const SAVED = {
   familyType: 'single_mother', governorate: 'مدينة غزة', area: 'حي الرمال', housing: 'renting', otherParentStatus: 'deceased',
   members: [
-    { key: 'm1', role: 'head', name: 'فاطمة أبو حسن', dob: '1990-03-04', gender: 'female', idLast4: '4567' },
-    { key: 'm2', role: 'child', name: 'عمر أبو حسن', dob: '2015-05-06', gender: 'male', schooling: 'in_school' },
-    { key: 'm3', role: 'child', name: 'Salma Abu Hasan', dob: '2018-07-08', gender: 'female' },
+    { key: 'm1', role: 'head', nameParts: { first: 'فاطمة', father: 'محمود', grandfather: 'سالم', family: 'أبو حسن' }, dob: '1990-03-04', gender: 'female', idLast4: '4567' },
+    { key: 'm2', role: 'child', nameParts: { first: 'عمر', father: 'خالد', grandfather: 'يوسف', family: 'أبو حسن' }, dob: '2015-05-06', gender: 'male', schooling: 'in_school' },
+    { key: 'm3', role: 'child', nameParts: { first: 'Salma', father: 'Khaled', grandfather: 'Yousef', family: 'Abu Hasan' }, dob: '2018-07-08', gender: 'female' },
   ],
   phone: '0599 123 456', privacyAccepted: true,
 };

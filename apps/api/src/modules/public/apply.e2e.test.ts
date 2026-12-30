@@ -1,3 +1,4 @@
+import { nameParts, whole } from '../../../test/named';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { startHarness } from '../../../test/harness';
@@ -18,9 +19,9 @@ const answers = (over: Record<string, unknown> = {}) => ({
   housing: 'renting',
   otherParentStatus: 'deceased',
   members: [
-    { key: 'm1', name: 'فاطمة أبو حسن', dob: '1990-03-04', gender: 'female', role: 'head' },
-    { key: 'm2', name: 'عمر أبو حسن', dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
-    { key: 'm3', name: 'Salma Abu Hasan', dob: '2018-07-08', gender: 'female', role: 'child' },
+    { key: 'm1', nameParts: nameParts('فاطمة أبو حسن'), dob: '1990-03-04', gender: 'female', role: 'head' },
+    { key: 'm2', nameParts: nameParts('عمر أبو حسن'), dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
+    { key: 'm3', nameParts: nameParts('Salma Abu Hasan'), dob: '2018-07-08', gender: 'female', role: 'child' },
   ],
   phone: '0599 123 456',
   privacyAccepted: true,
@@ -135,7 +136,7 @@ describe('public application form', () => {
 
   it('submits through the normal intake: pending_review, public_link, the system user, its application review item, people and zakat assessments', async () => {
     const v = await visit();
-    await save(v, answers({ members: [{ key: 'm1', name: 'منى خليل', dob: '1988-01-02', gender: 'female', role: 'head', idNumber: '801234567' }, { key: 'm2', name: 'يوسف', dob: '2014-02-03', gender: 'male', role: 'child' }] }));
+    await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('منى خليل'), dob: '1988-01-02', gender: 'female', role: 'head', idNumber: '801234567' }, { key: 'm2', nameParts: nameParts('يوسف'), dob: '2014-02-03', gender: 'male', role: 'child' }] }));
     const res = await submit(v).expect(200);
     const [hh] = await h.admin<{ id: string; status: string; intake_source: string; created_by: string; case_worker_id: string | null; preferred_language: string }>(
       `select id, status, intake_source, created_by, case_worker_id, preferred_language from households where 'TP-' || upper(substr(replace(id::text, '-', ''), 1, 8)) = $1`, [res.body.reference]);
@@ -143,8 +144,8 @@ describe('public application form', () => {
     const people = await h.admin<{ role_in_household: string; id_last4: string | null; sealed: boolean; name_ar: string | null }>(
       `select role_in_household, id_last4, id_number_enc is not null as sealed, name_ar from persons where household_id = $1 order by role_in_household`, [hh!.id]);
     expect(people).toEqual([
-      { role_in_household: 'child', id_last4: null, sealed: false, name_ar: 'يوسف' },
-      { role_in_household: 'head', id_last4: '4567', sealed: true, name_ar: 'منى خليل' },
+      { role_in_household: 'child', id_last4: null, sealed: false, name_ar: whole('يوسف') },
+      { role_in_household: 'head', id_last4: '4567', sealed: true, name_ar: whole('منى خليل') },
     ]);
     const items = await h.admin<{ kind: string; status: string }>(`select kind, status from review_items where household_id = $1 and kind = 'application'`, [hh!.id]);
     expect(items).toEqual([{ kind: 'application', status: 'open' }]);
@@ -154,11 +155,11 @@ describe('public application form', () => {
 
   it('the household lands in the review queue with Source "Public link" (the dashboard row reads public_link)', async () => {
     const v = await visit();
-    await save(v, answers({ members: [{ key: 'm1', name: 'Queue Applicant', dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Queue Applicant'), dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }));
     await submit(v).expect(200);
     const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
     const res = await h.get(`/api/dashboard/recent?countryIds=${gz}`, manager).set('x-country-id', gz).expect(200);
-    const row = (res.body.pendingApplications as Array<{ name: string; source: string; people: number }>).find((r) => r.name === 'Queue Applicant');
+    const row = (res.body.pendingApplications as Array<{ name: string; source: string; people: number }>).find((r) => r.name === whole('Queue Applicant'));
     expect(row).toMatchObject({ source: 'public_link', people: 2 });
   });
 
@@ -198,7 +199,7 @@ describe('public application form', () => {
     const before = await households();
     const visits = await Promise.all(Array.from({ length: 20 }, () => visit(ip)));
     for (let i = 0; i < visits.length; i += 5) {
-      await Promise.all(visits.slice(i, i + 5).map((v, j) => save(v, answers({ members: [{ key: 'm1', name: `Shared ${i + j}`, dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }))));
+      await Promise.all(visits.slice(i, i + 5).map((v, j) => save(v, answers({ members: [{ key: 'm1', nameParts: nameParts(`Shared ${i + j}`), dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }))));
     }
     expect(new Set(visits.map((v) => v.draft)).size).toBe(20);
     const statuses: number[] = [];
@@ -222,7 +223,7 @@ describe('public application form', () => {
 
   it('a single-use token is not spent by a submit that fails for another reason, and those failures do not count against the address', async () => {
     const v = await visit();
-    await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', name: 'Half', role: 'head' }] });
+    await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', nameParts: nameParts('Half'), role: 'head' }] });
     const token = `${TOKEN}#once-${randomUUID()}`;
     const before = await households();
     for (let i = 0; i < 32; i += 1) await submit(v, { token }).expect(422); // more than the 30 an hour that human-check failures may make
@@ -329,7 +330,7 @@ describe('public application form', () => {
   it('ID numbers in the draft are sealed at rest: the raw value is absent from public_drafts.payload', async () => {
     const v = await visit();
     const plain = '801234567';
-    await save(v, answers({ members: [{ key: 'm1', name: 'Sealed Head', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: plain }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Sealed Head'), dob: '1990-01-01', gender: 'female', role: 'head', idNumber: plain }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }));
     const [row] = await h.admin<{ text: string; payload: { answers: { members: Array<Record<string, unknown>> }; _ids: Record<string, { enc: string; last4: string; hmac: string; personId: string }> } }>(
       `select payload::text as text, payload from public_drafts where id = $1`, [v.draft]);
     expect(row!.text).not.toContain(plain);
@@ -339,17 +340,17 @@ describe('public application form', () => {
     // resuming shows the last four, never the number
     const resume = await call('get', '/api/public/apply/GZ/draft', v).expect(200);
     expect(JSON.stringify(resume.body)).not.toContain(plain);
-    expect(resume.body.draft.members[0]).toMatchObject({ name: 'Sealed Head', idLast4: '4567' });
+    expect(resume.body.draft.members[0]).toMatchObject({ nameParts: nameParts('Sealed Head'), idLast4: '4567' });
     // a later save that leaves the field out keeps the sealed number; an empty string clears it
-    const keep = answers({ members: [{ key: 'm1', name: 'Sealed Head', dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] });
+    const keep = answers({ members: [{ key: 'm1', nameParts: nameParts('Sealed Head'), dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] });
     await save(v, keep);
     const [kept] = await h.admin<{ payload: { _ids: Record<string, unknown> } }>(`select payload from public_drafts where id = $1`, [v.draft]);
     expect(Object.keys(kept!.payload._ids)).toEqual(['m1']);
-    await save(v, answers({ members: [{ key: 'm1', name: 'Sealed Head', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Sealed Head'), dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }));
     const [cleared] = await h.admin<{ payload: { _ids: Record<string, unknown> } }>(`select payload from public_drafts where id = $1`, [v.draft]);
     expect(cleared!.payload._ids).toEqual({});
     // a number that cannot be one is refused with the member named
-    const bad = await save(v, answers({ members: [{ key: 'm1', name: 'X', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '12' }] }), 422);
+    const bad = await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('X'), dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '12' }] }), 422);
     expect(bad.body).toMatchObject({ code: 'invalid_id_number', memberKey: 'm1' });
   });
 
@@ -455,7 +456,7 @@ describe('public application form', () => {
   describe('what the family can get wrong', () => {
     it('an incomplete application is 422 application_incomplete naming the fields; no household', async () => {
       const v = await visit();
-      await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', name: 'Half Done', role: 'head' }] });
+      await save(v, { lang: 'en', familyType: 'single_mother', members: [{ key: 'm1', nameParts: nameParts('Half Done'), role: 'head' }] });
       const before = await households();
       const res = await submit(v).expect(422);
       expect(res.body).toMatchObject({ code: 'application_incomplete', message: { en: expect.any(String), ar: expect.any(String) } });
@@ -465,7 +466,7 @@ describe('public application form', () => {
 
     it('answers the staff rules refuse (a single mother who is a man) are 422 application_invalid naming the member field', async () => {
       const v = await visit();
-      await save(v, answers({ members: [{ key: 'm1', name: 'Wrong Head', dob: '1990-01-01', gender: 'male', role: 'head' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+      await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Wrong Head'), dob: '1990-01-01', gender: 'male', role: 'head' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }));
       const res = await submit(v).expect(422);
       expect(res.body).toMatchObject({ code: 'application_invalid' });
       expect(res.body.fields).toContain('members');
@@ -479,7 +480,7 @@ describe('public application form', () => {
     });
 
     it('the same family applying twice makes two households, and the second family sees the same confirmation (no duplicate leak)', async () => {
-      const members = [{ key: 'm1', name: 'Twice Applicant', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '900111222' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }];
+      const members = [{ key: 'm1', nameParts: nameParts('Twice Applicant'), dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '900111222' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }];
       const a = await visit();
       await save(a, answers({ members }));
       const first = await submit(a).expect(200);
@@ -491,7 +492,7 @@ describe('public application form', () => {
     });
 
     it('the reviewer sees that a public application matches a registered family', async () => {
-      const members = [{ key: 'm1', name: 'Reviewer Match', dob: '1991-02-03', gender: 'female', role: 'head', idNumber: '900111222' }, { key: 'm2', name: 'Kid Match', dob: '2016-02-03', gender: 'male', role: 'child' }];
+      const members = [{ key: 'm1', nameParts: nameParts('Reviewer Match'), dob: '1991-02-03', gender: 'female', role: 'head', idNumber: '900111222' }, { key: 'm2', nameParts: nameParts('Kid Match'), dob: '2016-02-03', gender: 'male', role: 'child' }];
       const send = async () => {
         const v = await visit();
         await save(v, answers({ members, phone: '0599 765 432' }));
@@ -507,7 +508,7 @@ describe('public application form', () => {
       const res = await h.get(`/api/review/${second.id}/duplicates`, manager).set('x-country-id', gz).expect(200);
       const hits = (res.body.items as Array<Record<string, unknown>>).filter((x) => x.householdId === first.household_id);
       expect(new Set(hits.map((x) => x.matchedOn))).toEqual(new Set(['id', 'phone', 'name_dob']));
-      expect(hits[0]).toMatchObject({ countryId: gz, refCode: null, status: 'pending_review', personName: 'Reviewer Match' });
+      expect(hits[0]).toMatchObject({ countryId: gz, refCode: null, status: 'pending_review', personName: whole('Reviewer Match') });
       for (const x of res.body.items) expect(Object.keys(x).sort()).toEqual(['countryId', 'householdId', 'matchedOn', 'personName', 'refCode', 'status']);
       expect(JSON.stringify(res.body)).not.toContain('900111222');
       expect((res.body.items as Array<{ householdId: string }>).some((x) => x.householdId === second.household_id)).toBe(false);
@@ -561,10 +562,10 @@ describe('public application form', () => {
   it('no address, token, name or ID number reaches a log line', async () => {
     const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const v = await visit('198.51.100.99');
-    await save(v, answers({ members: [{ key: 'm1', name: 'Logged Applicant', dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '700555444' }, { key: 'm2', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+    await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Logged Applicant'), dob: '1990-01-01', gender: 'female', role: 'head', idNumber: '700555444' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }));
     await submit(v, { token: 'wrong' }, {}).expect(403);
     await submit(v, {}, { origin: 'https://evil.example' }).expect(403);
     const logged = spy.mock.calls.map((c) => String(c[0])).join('\n');
-    for (const secret of ['198.51.100.99', 'Logged Applicant', '700555444', v.csrf, v.draft!, 'wrong']) expect(logged).not.toContain(secret);
+    for (const secret of ['198.51.100.99', 'Applicant', '700555444', v.csrf, v.draft!, 'wrong']) expect(logged).not.toContain(secret);
   });
 });

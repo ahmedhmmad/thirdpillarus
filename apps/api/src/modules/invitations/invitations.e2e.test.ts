@@ -1,3 +1,4 @@
+import { nameParts } from '../../../test/named';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startHarness } from '../../../test/harness';
@@ -15,8 +16,8 @@ interface Visit { ip: string; csrf: string; draft?: string }
 const answers = (phone: string, over: Record<string, unknown> = {}) => ({
   lang: 'ar', familyType: 'single_mother', governorate: 'Gaza City', area: 'Al-Rimal', housing: 'renting', otherParentStatus: 'deceased',
   members: [
-    { key: 'invited', name: 'Mona Saleh', dob: '1990-03-04', gender: 'female', role: 'head' },
-    { key: 'm2', name: 'عمر', dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
+    { key: 'invited', nameParts: nameParts('Mona Saleh'), dob: '1990-03-04', gender: 'female', role: 'head' },
+    { key: 'm2', nameParts: nameParts('عمر'), dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
   ],
   phone, privacyAccepted: true, ...over,
 });

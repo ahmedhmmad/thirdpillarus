@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { named, nameParts, whole } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { INTAKE_FILE_CONTENT_TYPES, type IntakeFileDecl, type IntakeFileKind } from '@bms/shared';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
@@ -8,7 +9,7 @@ import { IntakeService, type ReceivedIntake } from './intake.service';
 type H = Awaited<ReturnType<typeof startHarness>>;
 
 let seq = 0;
-const member = (key: string, o: Record<string, unknown>) => ({ key, nameEn: `${key} family ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
+const member = (key: string, o: Record<string, unknown>) => named({ key, nameEn: `${key} family ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
 /** Two parents, a child, a married 24-year-old son with his wife and child: 2 family units. */
 function form(over: { husbandId?: string; husbandPhone?: string; husbandName?: string; husband?: Record<string, unknown>; sonPhone?: string; agreed?: boolean } = {}) {
   seq += 1;
@@ -216,7 +217,7 @@ describe('staff intake API', () => {
     const second = await draftWith(intake, form({ husbandId: '400000555', husbandName: 'Other Name' }));
     const warn = await submit(intake, second).expect(409);
     expect(warn.body.error).toBe('possible_duplicate');
-    expect(warn.body.matches).toEqual([{ householdId: first.body.householdIds[0], refCode: null, personName: 'First Man', matchedOn: 'id' }]);
+    expect(warn.body.matches).toEqual([{ householdId: first.body.householdIds[0], refCode: null, personName: whole('First Man'), matchedOn: 'id' }]);
     const before = await h.admin<{ n: string }>(`select count(*) as n from households`);
     const ok = await submit(intake, second, { confirmDuplicates: true }).expect(201);
     expect(ok.body.householdIds).toHaveLength(2);
@@ -225,22 +226,22 @@ describe('staff intake API', () => {
   });
 
   it('matches on phone and on normalized name plus date of birth', async () => {
-    await submit(intake, await draftWith(intake, form({ husbandId: '400000601', husbandName: 'أحمد عبدالله', husbandPhone: '0599 777 888' }))).expect(201);
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000601', husbandName: 'أحمد سالم محمود عبدالله', husbandPhone: '0599 777 888' }))).expect(201);
     const byPhone = await submit(intake, await draftWith(intake, form({ husbandId: '400000602', husbandName: 'Unrelated Name', husbandPhone: '+970 599-777-888' }))).expect(409);
     expect(byPhone.body.matches.map((m: { matchedOn: string }) => m.matchedOn)).toContain('phone');
-    const byName = await submit(intake, await draftWith(intake, form({ husbandId: '400000603', husbandName: 'احمد عبد الله' }))).expect(409);
+    const byName = await submit(intake, await draftWith(intake, form({ husbandId: '400000603', husbandName: 'احمد سالم محمود عبد الله' }))).expect(409);
     expect(byName.body.matches.map((m: { matchedOn: string }) => m.matchedOn)).toContain('name_dob');
   });
 
   it('matches name plus date of birth on each name alone: Arabic only or English only against a bilingual person (RF1)', async () => {
-    await submit(intake, await draftWith(intake, form({ husbandId: '400000611', husband: { nameAr: 'محمد أحمد النجار', nameEn: 'Mohammed Ahmad Al-Najjar', dob: '1977-07-07' } }))).expect(201);
-    const arOnly = await submit(intake, await draftWith(intake, form({ husbandId: '400000612', husband: { nameAr: 'محمد احمد النجار', nameEn: undefined, dob: '1977-07-07' } }))).expect(409);
-    expect(arOnly.body.matches).toEqual([expect.objectContaining({ personName: 'محمد أحمد النجار', matchedOn: 'name_dob' })]);
-    const enOnly = await submit(intake, await draftWith(intake, form({ husbandId: '400000613', husband: { nameEn: 'mohammed ahmad al-najjar', dob: '1977-07-07' } }))).expect(409);
-    expect(enOnly.body.matches).toEqual([expect.objectContaining({ personName: 'محمد أحمد النجار', matchedOn: 'name_dob' })]);
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000611', husband: { nameAr: 'محمد أحمد سالم النجار', nameEn: 'Mohammed Ahmad Salem Al-Najjar', dob: '1977-07-07' } }))).expect(201);
+    const arOnly = await submit(intake, await draftWith(intake, form({ husbandId: '400000612', husband: { nameAr: 'محمد احمد سالم النجار', nameEn: undefined, dob: '1977-07-07' } }))).expect(409);
+    expect(arOnly.body.matches).toEqual([expect.objectContaining({ personName: 'محمد أحمد سالم النجار', matchedOn: 'name_dob' })]);
+    const enOnly = await submit(intake, await draftWith(intake, form({ husbandId: '400000613', husband: { nameEn: 'mohammed ahmad salem al-najjar', dob: '1977-07-07' } }))).expect(409);
+    expect(enOnly.body.matches).toEqual([expect.objectContaining({ personName: 'محمد أحمد سالم النجار', matchedOn: 'name_dob' })]);
     // another date of birth, or only the family name, is not a duplicate
-    await submit(intake, await draftWith(intake, form({ husbandId: '400000614', husband: { nameAr: 'محمد أحمد النجار', nameEn: undefined, dob: '1977-07-08' } }))).expect(201);
-    await submit(intake, await draftWith(intake, form({ husbandId: '400000615', husband: { nameAr: 'النجار', nameEn: undefined, dob: '1977-07-07' } }))).expect(201);
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000614', husband: { nameAr: 'محمد أحمد سالم النجار', nameEn: undefined, dob: '1977-07-08' } }))).expect(201);
+    await submit(intake, await draftWith(intake, form({ husbandId: '400000615', husband: { nameAr: 'علي حسن عمر النجار', nameEn: undefined, dob: '1977-07-07' } }))).expect(201);
   });
 
   it('does not match a person from another country', async () => {
@@ -259,7 +260,7 @@ describe('staff intake API', () => {
 
     const both = await h.login(await h.newUser([[gz, 'intake_only'], [eg, 'intake_only']]));
     const warn = await submit(both, await draftWith(both, form({ husbandId: '400000700' }))).expect(409);
-    expect(warn.body.matches).toEqual([{ householdId: egSub.body.householdIds[0], refCode: null, personName: 'Egypt Man', matchedOn: 'id' }]);
+    expect(warn.body.matches).toEqual([{ householdId: egSub.body.householdIds[0], refCode: null, personName: whole('Egypt Man'), matchedOn: 'id' }]);
 
     await submit(intake, await draftWith(intake, form({ husbandId: '400000700' }))).expect(201);
   });
@@ -267,14 +268,14 @@ describe('staff intake API', () => {
   it('keeps a sealed ID when a PUT leaves idNumber out for a member still on the form, and drops removed members', async () => {
     const id = await draftWith(intake, form({ husbandId: '400000710' }));
     const sealedKeys = async () => Object.keys((await h.admin<{ ids: Record<string, unknown> }>(`select payload->'_ids' as ids from intake_submissions where id = $1`, [id]))[0]!.ids).sort();
-    expect(await sealedKeys()).toEqual(['husband']);
+    expect(await sealedKeys()).toEqual(['dil', 'grandchild', 'husband', 'kid', 'son', 'wife']);
     const again = form();
     delete (again.units[0]!.members[0] as Record<string, unknown>).idNumber;
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: again })).expect(200);
-    expect(await sealedKeys()).toEqual(['husband']);
+    expect(await sealedKeys()).toEqual(['dil', 'grandchild', 'husband', 'kid', 'son', 'wife']);
     again.units[0]!.members = again.units[0]!.members.slice(1);
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: again })).expect(200);
-    expect(await sealedKeys()).toEqual([]);
+    expect(await sealedKeys()).toEqual(['dil', 'grandchild', 'kid', 'son', 'wife']);
     const full = form({ husbandId: '400000711' });
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: full })).expect(200);
     delete (full.units[0]!.members[0] as Record<string, unknown>).idNumber;
@@ -294,9 +295,59 @@ describe('staff intake API', () => {
     };
     const bad = await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: withId('12') })).expect(422);
     expect(bad.body).toMatchObject({ error: 'invalid_id_number', memberKey: 'husband' });
-    expect(await ids()).toEqual(['husband']);
+    expect(await ids()).toContain('husband');
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: withId('') })).expect(200);
-    expect(await ids()).toEqual([]);
+    expect(await ids()).toHaveLength(5);
+    expect(await ids()).not.toContain('husband');
+  });
+
+  describe('who each person is', () => {
+    const changed = (key: string, o: Record<string, unknown>, drop: string[] = []) => {
+      const f = form({ husbandId: String(400010000 + seq) });
+      const m = f.units[0]!.members.find((x) => (x as { key: string }).key === key) as Record<string, unknown>;
+      Object.assign(m, o);
+      for (const k of drop) delete m[k];
+      return f;
+    };
+    const refused = async (f: object) => {
+      const res = await submit(intake, await draftWith(intake, f)).expect(422);
+      expect(res.body.error).toBe('validation_failed');
+      return JSON.stringify(res.body);
+    };
+
+    it('refuses a child without an ID number and without a reason', async () => {
+      expect(await refused(changed('kid', {}, ['idNumber']))).toContain('idNumber');
+    });
+
+    it('refuses a name in one language only, a name with a part missing, and a name in one piece', async () => {
+      expect(await refused(changed('wife', {}, ['nameEnParts']))).toContain('nameEn');
+      expect(await refused(changed('wife', { nameArParts: { first: 'منى', father: '', grandfather: 'علي', family: 'حسن' } }))).toContain('father');
+      await refused(changed('wife', { nameEn: 'Mona Khalil', nameAr: 'منى خليل' }, ['nameEnParts', 'nameArParts']));
+    });
+
+    it('keeps the four parts beside the full name, and drops them when the name is edited later', async () => {
+      const ar = nameParts('سلمى أحمد علي حسن');
+      const en = nameParts('Salma Ahmad Ali Hasan');
+      const res = await submit(intake, await draftWith(intake, changed('kid', { nameArParts: ar, nameEnParts: en }))).expect(201);
+      const read = async () => (await h.admin<{ id: string; name_ar: string; name_en: string; parts: unknown }>(
+        `select id, name_ar, name_en, details->'nameParts' as parts from persons where household_id = $1 and role_in_household = 'child'`, [res.body.householdIds[0]]))[0]!;
+      const kid = await read();
+      expect(kid).toMatchObject({ name_ar: 'سلمى أحمد علي حسن', name_en: 'Salma Ahmad Ali Hasan', parts: { ar, en } });
+      const manager = await h.login(await h.newUser([[gz, 'country_manager']]));
+      await inGz(h.patch(`/api/persons/${kid.id}`, manager, { nameEn: 'Salma Hasan' })).expect(200);
+      expect(await read()).toMatchObject({ name_en: 'Salma Hasan', parts: { ar } });
+      expect((await read()).parts).not.toHaveProperty('en');
+    });
+
+    it('no ID number with a reason: registers, marks the ID document missing and opens a review item', async () => {
+      const res = await submit(intake, await draftWith(intake, changed('kid', { noIdReason: 'never_had' }, ['idNumber']))).expect(201);
+      const hh = res.body.householdIds[0] as string;
+      const docs = await h.admin<{ status: string; missing_reason: string }>(
+        `select d.status, d.missing_reason from documents d join persons p on p.id = d.person_id where p.household_id = $1 and p.role_in_household = 'child'`, [hh]);
+      expect(docs).toEqual([{ status: 'missing', missing_reason: 'never_had' }]);
+      const items = await h.admin<{ status: string }>(`select status from review_items where household_id = $1 and kind = 'missing_documents'`, [hh]);
+      expect(items).toEqual([{ status: 'open' }]);
+    });
   });
 
   it('replays the same response for a retried submit with the same Idempotency-Key', async () => {

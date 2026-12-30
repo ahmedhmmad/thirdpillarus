@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { EG, mockApi } from '../helpers';
@@ -14,6 +14,8 @@ const intakeMe = {
   countries: [{ countryId: EG, code: 'EG', roles: ['case_worker'], permissions: ['dashboard', 'intake', 'beneficiaries'] }],
 };
 
+/** One part of the name in one language ("Father's name" is also the end of "Grandfather's name"). */
+const nameBox = (p: Locator, legend: string, part: string) => p.getByRole('group', { name: legend }).getByLabel(new RegExp(`^${part}`));
 const person = (page: Page, i: number) => page.locator('fieldset[data-person]').nth(i);
 
 forEachLook('intake', async ({ page, lang, vp }) => {
@@ -53,7 +55,13 @@ forEachLook('intake', async ({ page, lang, vp }) => {
   await expect(muslimPills).toHaveCount(3);
   await expect(muslimPills.first()).not.toHaveCSS('background-color', NAVY);
 
-  await a1.getByLabel(I.person.nameAr).fill(LONG_AR_NAME);
+  const fillName = async (p: Locator, nameAr: string[], nameEn: string[]) => {
+    for (const [legend, parts] of [[I.person.nameAr, nameAr], [I.person.nameEn, nameEn]] as const) {
+      for (const [i, part] of [I.person.part.first, I.person.part.father, I.person.part.grandfather, I.person.part.family].entries()) await nameBox(p, legend, part).fill(parts[i]!);
+    }
+  };
+  await fillName(a1, ['فاطمة', 'محمود', 'سالم', LONG_AR_NAME.slice(0, 60)], ['Fatima', 'Mahmoud', 'Salem', 'Abu Hasan']);
+  await a1.getByLabel(I.person.idNumber).fill('29801010101010');
   await a1.getByLabel(I.person.dob).fill('1990-01-01');
   await a1.getByRole('group', { name: I.person.muslim }).getByRole('radio', { name: I.tri.yes, exact: true }).check();
   await expect(muslimPills.first()).toHaveCSS('background-color', NAVY);
@@ -66,7 +74,9 @@ forEachLook('intake', async ({ page, lang, vp }) => {
   await page.getByRole('group', { name: I.father.sayyid }).getByRole('radio', { name: I.tri.no, exact: true }).check();
   await page.getByRole('button', { name: I.child.add }).click();
   const kid = person(page, 1);
-  await kid.getByLabel(I.person.nameEn).fill('Omar');
+  await fillName(kid, ['عمر', 'خالد', 'يوسف', 'أبو حسن'], ['Omar', 'Khaled', 'Yousef', 'Abu Hasan']);
+  await kid.getByLabel(I.person.noId).check();
+  await kid.getByLabel(I.person.noIdReason).selectOption('never_had');
   await kid.getByLabel(I.person.dob).fill('2018-05-05');
   await kid.getByLabel(I.person.gender).selectOption('male');
   await kid.getByRole('group', { name: I.person.muslimChild }).getByRole('radio', { name: I.tri.yes, exact: true }).check();
@@ -90,7 +100,7 @@ forEachLook('intake', async ({ page, lang, vp }) => {
   await expectNoClippedText(page, 'input, .tile h3, .table td');
 
   await expectFocusVisible(page, mother);
-  await expectFocusVisible(page, a1.getByLabel(I.person.nameEn));
+  await expectFocusVisible(page, nameBox(a1, I.person.nameEn, I.person.part.first));
   await expectFocusVisible(page, privacy);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `intake-${lang}-${vp}`, { fullPage: true });

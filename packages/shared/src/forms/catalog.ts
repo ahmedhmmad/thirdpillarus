@@ -26,6 +26,10 @@ export type FormQuestion = {
 };
 
 const DUPLICATE: LockReason = { en: 'Used to find families that are already registered.', ar: 'يُستخدم لاكتشاف الأسر المسجلة مسبقًا.' };
+const ID_NUMBER: LockReason = {
+  en: 'Used to find families that are already registered. Staff always enter it, or why there is none; this setting is for the public application.',
+  ar: 'يُستخدم لاكتشاف الأسر المسجلة مسبقًا. يُدخله الموظفون دائمًا أو يذكرون سبب عدم وجوده، وهذا الإعداد يخص طلب التقديم العام.',
+};
 const IDENTITY: LockReason = { en: 'Used to find registered families, and on the digital ID and messages.', ar: 'يُستخدم لاكتشاف الأسر المسجلة، وفي الهوية الرقمية والرسائل.' };
 const ZAKAT: LockReason = { en: 'Used to assess zakat eligibility.', ar: 'يُستخدم لتقييم استحقاق الزكاة.' };
 const ELIGIBILITY: LockReason = { en: 'Used by eligibility rules and reports.', ar: 'تستخدمه قواعد الاستحقاق والتقارير.' };
@@ -54,8 +58,9 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   // locked: plan minimum; packages/shared/src/family-units.ts (head and unit type)
   { id: 'member.gender', section: 'members', forms: ['public', 'staff'], labelEn: 'Sex', labelAr: 'الجنس', required: true, locked: ELIGIBILITY,
     publicDefault: { labelEn: 'Gender' } },
-  // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). Optional on the public form today, and stays so.
-  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: false, locked: DUPLICATE,
+  // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). `required` is the public form's setting only: staff always
+  // enter it, or why there is none (refineIntake). Kept optional here so that an admin can still choose for the public form.
+  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: false, locked: ID_NUMBER,
     publicDefault: { labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)' } },
   { id: 'member.role', section: 'members', forms: ['public', 'staff'], labelEn: 'Relationship to the main applicant', labelAr: 'الصلة بمقدّم الطلب الرئيسي', required: true,
     publicDefault: { labelEn: 'Relationship', labelAr: 'صلة القرابة' } },

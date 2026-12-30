@@ -98,10 +98,24 @@ void main() {
       final draft = (await drafts.open(id, 'u1'))!;
       expect(draft.form.toJson(), form.toJson());
       expect(draft.step, 'children');
-      expect((await row(id)).label, secrets.first);
-      form.adults.first.nameAr = ' اسم ';
+      expect((await row(id)).label, 'سامي أحمد علي الخطيب');
+      form.adults.first.nameArParts = nameOf('');
+      await drafts.save(id, form, step: 'children');
+      expect((await row(id)).label, '${secrets.first} Of Head');
+      form.adults.first.nameArParts['first'] = ' اسم ';
       await drafts.save(id, form, step: 'children');
       expect((await row(id)).label, 'اسم');
+    });
+
+    test('a name saved in one piece waits in the first box, to be divided', () {
+      final old = IntakePerson.fromJson({
+        'key': 'a1',
+        'nameAr': 'عبد الرحمن الخطيب',
+      }, 'a');
+      expect(old.nameArParts['first'], 'عبد الرحمن الخطيب');
+      expect(old.nameArParts['family'], '');
+      expect(old.nameEn, '');
+      expect(old.noId, isFalse);
     });
 
     test('its 14 days count from the last change, not from a look', () async {
@@ -223,7 +237,7 @@ void main() {
         'label',
         'intake',
       });
-      expect(e.payload['label'], secrets.first);
+      expect(e.payload['label'], 'سامي أحمد علي الخطيب');
       expect(e.row.createdAt.toUtc(), h.now);
       final item = e.toSyncItem()!;
       expect(item.keys.toSet(), {'type', 'countryId', 'intake'});

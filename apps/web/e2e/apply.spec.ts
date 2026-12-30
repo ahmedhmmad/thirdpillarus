@@ -5,6 +5,11 @@ import { expectNoPageOverflow, settle } from './visual/visual';
 const PAGE = '/apply.html?country=GZ';
 const WIDTHS = [320, 360, 390, 412, 430] as const;
 
+/** The four parts of a person's name. */
+async function fillName(page: Page, i: number, parts: [string, string, string, string]): Promise<void> {
+  for (const [n, part] of (['first', 'father', 'grandfather', 'family'] as const).entries()) await page.locator(`#name-${part}-${i}`).fill(parts[n]!);
+}
+
 async function fillWholeForm(page: Page, lang: 'ar' | 'en', onStep: () => Promise<void> = () => Promise.resolve()): Promise<void> {
   const L = lang === 'ar'
     ? { next: 'متابعة', send: 'إرسال الطلب', add: '+ إضافة شخص آخر' }
@@ -16,11 +21,11 @@ async function fillWholeForm(page: Page, lang: 'ar' | 'en', onStep: () => Promis
   await page.locator('#otherParentStatus').selectOption('deceased');
   await onStep();
   await page.getByRole('button', { name: L.next }).click();
-  await page.locator('#name-0').fill('Fatima Abu Hasan');
+  await fillName(page, 0, ['Fatima', 'Mahmoud', 'Salem', 'Abu Hasan']);
   await page.locator('#dob-0').fill('1990-03-04');
   await page.locator('#id-0').fill('801234567');
   await page.getByRole('button', { name: L.add }).click();
-  await page.locator('#name-1').fill('Omar');
+  await fillName(page, 1, ['Omar', 'Khaled', 'Yousef', 'Abu Hasan']);
   await page.locator('#dob-1').fill('2015-05-06');
   await page.locator('input[name="gender-1"]').last().check();
   await onStep();
@@ -88,7 +93,8 @@ for (const lang of ['ar', 'en'] as const) {
       await mockApply(page, { draft: { ...SAVED, lang, step: 1 } });
       await page.goto(PAGE);
       await expect(page.getByTestId('apply-page')).toHaveAttribute('data-step', '1');
-      await expect(page.locator('#name-0')).toHaveValue('فاطمة أبو حسن');
+      await expect(page.locator('#name-first-0')).toHaveValue('فاطمة');
+      await expect(page.locator('#name-family-0')).toHaveValue('أبو حسن');
       if (lang === 'ar') {
         const font = await page.evaluate(async () => { await document.fonts.ready; return getComputedStyle(document.querySelector('.apl-h2')!).fontFamily; });
         expect(font).toContain('Noto Naskh Arabic');
