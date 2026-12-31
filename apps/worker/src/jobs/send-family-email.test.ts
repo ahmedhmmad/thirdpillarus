@@ -204,7 +204,7 @@ describe('email.send job: family approval email', () => {
   });
 
   describe('the other emails', () => {
-    const PURPOSES = { application_received: 'application_updates', waiting_list: 'application_updates', not_approved: 'application_updates', distribution_reminder: 'distribution_reminders' } as const;
+    const PURPOSES = { application_received: 'application_updates', waiting_list: 'application_updates', not_approved: 'application_updates', additional_document: 'application_updates', distribution_reminder: 'distribution_reminders' } as const;
     const on = () => setSettings({ familyEmailAllowed: true, familyEmailWordingApproved: true, helpline: '+20 2 555 0100', idDisplay: {} });
     const typeOn = (p: string) => admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,$2,true,'immediate') on conflict (country_id, purpose) do update set enabled = true`, [gz, p]);
     /** Turns a queued approval row into a row of another purpose. */
@@ -248,6 +248,36 @@ describe('email.send job: family approval email', () => {
       expect(await sendEmail(deps(), m.id)).toBe('sent');
       expect(sender.sent[0]!.text).toContain('added to the waiting list for Winter Food.');
       expect(sender.sent[0]!.text).not.toContain('Cash Help');
+    });
+
+    it('the document request lists what is missing with the upload link; nothing missing any more, or a link that ran out: not sent', async () => {
+      sender = new FakeSender();
+      await on();
+      const ask = async (purpose: 'additional_document' | 'application_received', o: { arrived?: boolean; days?: number } = {}) => {
+        const m = await row(purpose);
+        const link = randomUUID();
+        await admin(`insert into upload_links (id, country_id, household_id, token_hash, token_ciphertext, issued_by, issued_at, expires_at)
+          values ($1,$2,$3,sha256($4::bytea),$4::bytea,(select id from users where is_system limit 1), now() - interval '30 days', now() + make_interval(days => $5::int))`, [link, gz, m.household, `tp1.UP${link}`, o.days ?? 14]);
+        if (!o.arrived) await admin(`insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
+          select $1, $2, (select id from persons where household_id = $2 limit 1), id, 'general', 'missing', 'lost' from document_types where name_en = 'Birth Certificate'`, [gz, m.household]);
+        await admin(`update outbox_messages set vars = $2::jsonb where id = $1`, [m.id, JSON.stringify({ linkRef: `upload:${link}` })]);
+        return { ...m, url: `https://bms.example.org/apply/u#tp1.UP${link}` };
+      };
+      const a = await ask('additional_document');
+      expect(await sendEmail(deps(), a.id)).toBe('sent');
+      expect(sender.sent[0]!.text).toContain('Birth Certificate');
+      expect(sender.sent[0]!.text).toContain(a.url);
+      for (const o of [{ arrived: true }, { days: -1 }]) {
+        const m = await ask('additional_document', o);
+        await sendEmail(deps(), m.id);
+        expect(await state(m.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'link_revoked' });
+      }
+      // "Application received" goes either way: with its upload line, or without it
+      const b = await ask('application_received');
+      expect(await sendEmail(deps(), b.id)).toBe('sent');
+      expect(sender.sent.at(-1)!.text).toContain(`Some documents are still needed. You can upload them here: ${b.url}`);
+      expect(await sendEmail(deps(), (await ask('application_received', { arrived: true })).id)).toBe('sent');
+      expect(sender.sent.at(-1)!.text).not.toContain('Some documents');
     });
 
     it('approval shows programs, covered names and what the country allows on the card', async () => {

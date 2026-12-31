@@ -52,11 +52,11 @@ export class TypeSettingsService {
     return new Set(rows.map((r) => r.purpose));
   }
 
-  /** The types this country sends by email, which needs no template. The document request waits for its upload page. */
+  /** The types this country sends by email, which needs no template. */
   private async emails(tx: Kysely<DB>, countryId: string): Promise<(purpose: MessagePurpose) => boolean> {
     const c = (await sql<{ settings: unknown }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
     const s = CountryReachSettingsSchema.safeParse(c?.settings ?? {});
-    return (purpose) => s.success && purpose !== 'additional_document' && familyEmailOn(s.data, purpose);
+    return (purpose) => s.success && familyEmailOn(s.data, purpose);
   }
 
   private async read(tx: Kysely<DB>, countryId: string): Promise<MessageTypeView[]> {

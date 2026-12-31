@@ -45,6 +45,7 @@ import { findDuplicates, type DuplicateHit } from './duplicates';
 import { HomeMatchesService } from './home-matches.service';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
+import { UploadLinksService } from './upload-links.service';
 
 export const ID_TYPE = 'national_id';
 /** What the intake messaging boxes grant: every operational purpose except `invitation` (an invitation is sent before registration, under its own consent). */
@@ -156,6 +157,7 @@ export class IntakeService {
     @Inject(HomeMatchesService) private readonly homeMatches: HomeMatchesService,
     @Inject(ConsentService) private readonly consent: ConsentService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(UploadLinksService) private readonly links: UploadLinksService,
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
@@ -369,7 +371,9 @@ export class IntakeService {
       if (!head) continue;
       const m = { purpose: 'application_received' as const, householdId, personId: head.id, trigger: householdId };
       if (head.phone) await this.outbox.queueHouseholdMessage(tx, { ...m, idempotencyKey: `application_received:${householdId}` });
-      await this.outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `application_received:${householdId}:email` });
+      // the email carries a link to send what the family said it does not have; a file still on its way ('requested') is not missing
+      const missing = (await sql`select 1 from documents where household_id = ${householdId}::uuid and area = 'general' and status = 'missing' limit 1`.execute(tx)).rows.length > 0;
+      await this.outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `application_received:${householdId}:email`, ...(missing ? { makeLink: () => this.links.issue(tx, householdId) } : {}) });
     }
   }
 

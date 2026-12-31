@@ -37,6 +37,10 @@ export interface HouseholdMessage {
   trigger: string;
   /** The one variable the caller owns: a reference to the token behind the link the family opens (`digital:<digital id>`). Never the link itself: the worker unseals the token when it sends. */
   linkRef?: string;
+  /** In place of `linkRef`, for an email only: makes the link when it is known that the email goes, so none is made for nothing. */
+  makeLink?: () => Promise<string>;
+  /** An email sent at once waits this long, so that several changes made together come in one email. */
+  settleMinutes?: number;
   /** A reminder's own send moment (09:00 local on its date) in place of the type's timing; quiet hours still apply. Null: now. */
   notBefore?: Date | null;
   /** Internal fields the worker checks at send time (a reminder's distribution, recipient, version and date): never rendered. */
@@ -157,7 +161,7 @@ export class OutboxService {
     const parsed = CountryReachSettingsSchema.safeParse(p.settings);
     if (!familyEmailOn(parsed.success ? parsed.data : CountryReachSettingsSchema.parse({}), m.purpose)) return null;
     // this email is a link to upload the documents: with none there is nothing to send
-    if (m.purpose === 'additional_document' && !m.linkRef) return null;
+    if (m.purpose === 'additional_document' && !m.linkRef && !m.makeLink) return null;
 
     const purposes = PURPOSE_CONSENT[m.purpose];
     const rows = (await sql<{ address: string }>`
@@ -173,7 +177,9 @@ export class OutboxService {
     const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: { ...m.vars, ...(m.linkRef ? { linkRef: m.linkRef } : {}) } as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address };
     const type = await this.typeSetting(tx, p.country_id, m.purpose);
     if (!type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
-    const s = await this.schedule(tx, p.country_id, type.timing, true, m.notBefore);
+    const from = m.notBefore === undefined && m.settleMinutes && type.timing === 'immediate' ? new Date(this.now().getTime() + m.settleMinutes * 60_000) : m.notBefore;
+    const s = await this.schedule(tx, p.country_id, type.timing, true, from);
+    if (!m.linkRef && m.makeLink) base.vars.linkRef = await m.makeLink();
     return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }
 

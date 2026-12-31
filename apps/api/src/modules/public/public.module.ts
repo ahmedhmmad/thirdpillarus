@@ -10,6 +10,7 @@ import { ApplyController } from './apply.controller';
 import { InvitationOpenController } from './invitation-open.controller';
 import { DigitalIdController } from './digital-id.controller';
 import { DraftsService } from './drafts.service';
+import { UploadLinkController } from './upload-link.controller';
 import { UploadsService } from './uploads.service';
 import { PUBLIC_APP_ORIGIN } from './public.tokens';
 import { FakeTurnstile, LiveTurnstile, TURNSTILE_PORT, turnstileMode, type TurnstilePort } from './turnstile';
@@ -49,7 +50,7 @@ export class PublicModule {
     return {
       module: PublicModule,
       imports: [FamiliesModule],
-      controllers: [DigitalIdController, ApplyController, InvitationOpenController, FormController],
+      controllers: [DigitalIdController, UploadLinkController, ApplyController, InvitationOpenController, FormController],
       providers: [
         { provide: PUBLIC_DB, useFactory: () => createDb({ ...opts.db, role: 'app_public', max: opts.db.max ?? 4 }) },
         { provide: PUBLIC_RATE_KEY, useFactory: () => opts.rateKey ?? publicRateKeyFromEnv() },

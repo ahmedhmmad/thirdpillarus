@@ -31,8 +31,15 @@
 4. **Queueing** `outbox.service.ts`: `queueHouseholdEmail` honours `notBefore` and `vars`; `queueInvitationEmail`; callers for received, waiting list, not approved, document, reminder.
 5. **Settings:** four contact fields and the switch, en and ar.
 
-## Part 2: the upload page (next branch)
-A private link that works for 14 days, for the documents staff asked for. Until it exists, email 5 is not sent and email 2 leaves its upload line out, because both would name a link that does not exist.
+## Part 2: the upload page (branch `feat/family-upload-page`)
+A private link that works for 14 days, `/apply/u#<code>`, for the general documents that are missing.
+- **Under `/apply/`** because that page may already send files to the files bucket: no change to hosting.
+- **Its own table `upload_links` (migration 0125),** not a kind of digital ID: its code can never be read as a family's card. Only the hash and a sealed copy are kept.
+- **What the page shows:** the kind of each missing document and the first name of the person it is for. Never a medical document, and never a file already sent.
+- **A file goes in through the same service as a staff upload:** same types, size limit and storage check, and the "missing documents" review item closes with the last one.
+- **Email 5 goes to the head of the family** and lists everything missing when it is sent. It waits 10 minutes, so papers marked missing together come in one email. It is dropped when nothing is missing any more.
+- **Email 2 has its upload line** only when the family said it does not have a document; a file still on its way is not missing.
+- **An earlier link keeps working** until its 14 days are over, so an earlier email stays true.
 
 ## Review focus
 - An email-only invitation goes by email, and is not reported as "no contact".

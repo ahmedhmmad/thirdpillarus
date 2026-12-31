@@ -160,13 +160,12 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   let link = '';
   if (typeof row.vars.linkRef === 'string' && row.purpose !== 'distribution_reminder') {
     const l = deps.links ? await deps.links.resolve(db, row.id) : ({ ok: false, reason: 'unavailable' } as const);
-    if (!l.ok) {
-      if (l.reason === 'revoked') return suppress('link_revoked');
+    if (l.ok) link = l.link;
+    else if (l.reason === 'unavailable') {
       // not sent: back to the queue, and the job fails so the queue tries again
       await sql`update outbox_messages set status = 'queued', attempts = greatest(attempts - 1, 0), updated_at = now() where id = ${row.id}::uuid and status = 'sending'`.execute(db);
       throw new Error('family email link unavailable');
-    }
-    link = l.link;
+    } else if (row.purpose !== 'application_received') return suppress('link_revoked'); // that one goes without its upload line: nothing is missing any more
   }
   if (!link && LINKED.includes(row.purpose)) return fail(`a '${row.purpose}' email needs a link`);
 

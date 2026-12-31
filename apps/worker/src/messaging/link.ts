@@ -13,7 +13,7 @@ export interface LinkResolver {
 }
 
 /** Where each kind of token is opened (design 5.6). */
-const PATHS: Record<string, string> = { digital: '/id', invitation: '/apply/i' };
+const PATHS: Record<string, string> = { digital: '/id', invitation: '/apply/i', upload: '/apply/u' };
 
 /**
  * Builds the link of one outbox row from its reference: reads the token row's sealed copy (app.outbox_link), unseals it with the ID-number

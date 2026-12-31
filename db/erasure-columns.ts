@@ -73,6 +73,8 @@ export const ROWS_STAY: Record<string, { cleared: string; kept: string }> = {
     cleared: 'revoked_at revoked_by revoke_reason',
     kept: 'id country_id household_id kind distribution_id token_hash issued_by issued_at holder_person_id holder_role token_ciphertext',
   },
+  // names nobody: the family's documents are gone, so the link opens nothing (app.public_upload_link)
+  upload_links: { cleared: '', kept: 'id country_id household_id token_hash token_ciphertext issued_by issued_at expires_at' },
   outbox_messages: {
     cleared: 'status suppress_reason phone_number_id email vars body last_error',
     kept: 'id idempotency_key channel recipient_kind recipient_user_id template provider_id cost_minor attempts created_by created_at updated_at sent_at household_id person_id contact_kind purpose country_id language not_before hold_reason fallback_of est_cost_micros cost_micros reconciled_at claimed_at invitation_id outcome_unknown',
