@@ -50,6 +50,10 @@ type Block =
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 /** Keeps a phone number, code or address in its own direction inside Arabic text. */
 const ltr = (s: string): string => `\u2066${s}\u2069`;
+/** Text a person typed, in its own direction: an English address inside an Arabic line keeps its order. */
+const own = (s: string): string => `\u2068${s}\u2069`;
+/** A phone number never breaks over two lines. */
+const tel = (s: string): string => ltr(s.replace(/\s+/g, '\u00a0'));
 const https = (s: string | undefined): string => (s && /^https:\/\//.test(s) ? s : '');
 
 /** The reference the family was shown when it applied (the page and staff use the same code). */
@@ -78,7 +82,7 @@ function content(i: FamilyEmailInput): Content {
   const pick = (n: Name | undefined): string => ((en ? n?.en || n?.ar : n?.ar || n?.en) ?? '').trim();
   const first = (n: Name | undefined): string => pick(n).split(/\s+/)[0] ?? '';
   const list = (ns: Name[] | undefined, f = pick): string => (ns ?? []).map(f).filter(Boolean).join(w.comma);
-  const phone = i.contact.helpline.trim() ? ltr(i.contact.helpline.trim()) : '';
+  const phone = i.contact.helpline.trim() ? tel(i.contact.helpline.trim()) : '';
   const call = phone ? (en ? ` or call ${phone}` : ` أو اتصلوا على ${phone}`) : '';
   const p = (...lines: string[]): Block => ({ kind: 'text', lines: lines.filter(Boolean) });
   const greetName = first(d.name);
@@ -88,7 +92,7 @@ function content(i: FamilyEmailInput): Content {
     if (!x) return [];
     const hours = x.start ? ltr(x.end ? `${x.start}–${x.end}` : x.start) : '';
     return [
-      { kind: 'distribution', title: pick(x.name), when: [x.date ? dayDate(x.date, lang) : '', hours].filter(Boolean).join(' · '), where: [x.place, x.address].filter(Boolean).join(w.comma), map: https(x.mapUrl) },
+      { kind: 'distribution', title: pick(x.name), when: [x.date ? dayDate(x.date, lang) : '', hours].filter(Boolean).join(' · '), where: [x.place, x.address].filter((v): v is string => !!v).map(own).join(w.comma), map: https(x.mapUrl) },
       p(en ? 'Please bring your National ID Card/Passport & Charity Digital ID. Only adults listed in your family can collect.'
         : 'يرجى إحضار البطاقة الوطنية/جواز السفر والبطاقة الرقمية للمؤسسة. يحق الاستلام فقط للبالغين المسجّلين في أسرتكم.'),
     ];
@@ -222,11 +226,11 @@ export function renderFamilyEmail(i: FamilyEmailInput): RenderedFamilyEmail {
   const closing: Block[] = en
     ? [{ kind: 'text', lines: ['May Allah bless you and your family.'] }, { kind: 'text', lines: ['Wassalamu alaikum wa rahmatullahi wa barakatuh,', 'The Third Pillar Charity team'] }]
     : [{ kind: 'text', lines: ['بارك الله فيكم وفي أسرتكم.'] }, { kind: 'text', lines: ['والسلام عليكم ورحمة الله وبركاته،', 'فريق مؤسسة ثيرد بيلر'] }];
-  const phone = k.helpline.trim() ? ltr(k.helpline.trim()) : '';
+  const phone = k.helpline.trim() ? tel(k.helpline.trim()) : '';
   const help = en ? `Need help? Message us on WhatsApp${phone ? ` or call ${phone}` : ''}` : `هل تحتاجون مساعدة؟ راسلونا عبر واتساب${phone ? ` أو اتصلوا على ${phone}` : ''}`;
   const blocks: Block[] = [{ kind: 'text', lines: [greeting] }, ...c.blocks, ...closing, ...(c.help ? [{ kind: 'text', strong: true, lines: [help] } as Block] : [])];
 
-  const address = [w.org, k.postalAddress.trim(), k.contactEmail.trim() ? ltr(k.contactEmail.trim()) : ''].filter(Boolean).join(' · ');
+  const address = [w.org, k.postalAddress.trim() ? own(k.postalAddress.trim()) : '', k.contactEmail.trim() ? ltr(k.contactEmail.trim()) : ''].filter(Boolean).join(' · ');
   const legal = ([[w.privacy, https(k.privacyUrl.trim())], [w.terms, https(k.termsUrl.trim())]] as const).filter(([, url]) => url);
 
   const row = (inner: string, pad = '8px 28px'): string => `<tr><td style="padding:${pad};font-family:${font};font-size:16px;line-height:1.7;text-align:${align}">${inner}</td></tr>`;

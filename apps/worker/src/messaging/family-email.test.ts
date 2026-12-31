@@ -16,7 +16,7 @@ const data: FamilyEmailInput['data'] = {
 const mail = (purpose: MessagePurpose, language: 'en' | 'ar', over: Partial<FamilyEmailInput> = {}) =>
   renderFamilyEmail({ purpose, language, data, link: ['invitation', 'approval_digital_id', 'additional_document'].includes(purpose) ? LINK : '', contact, baseUrl: 'https://bms.example.org', ...over });
 /** The text part without the marks that keep numbers left to right. */
-const plain = (s: string) => s.replace(/[\u2066\u2069]/g, '');
+const plain = (s: string) => s.replace(/[\u2066\u2068\u2069]/g, '').replace(/\u00a0/g, ' ');
 
 const OPEN = { en: 'Assalamu alaikum wa rahmatullahi wa barakatuh', ar: 'السلام عليكم ورحمة الله وبركاته' };
 const CLOSE = {
@@ -112,6 +112,14 @@ describe('family emails: the owner’s wording', () => {
     expect(m.html).not.toContain('<script>');
     expect(m.html).not.toContain('"><b>');
     expect(m.html).toContain('Food &amp; &quot;Care&quot;');
+  });
+
+  it('an English address and a phone number keep their order inside an Arabic email', () => {
+    const m = mail('approval_digital_id', 'ar');
+    for (const out of [m.html, m.text]) {
+      expect(out).toContain('\u206812 Nile St, Cairo\u2069');
+      expect(out).toContain('\u2066+20\u00a02\u00a0555\u00a00100\u2069');
+    }
   });
 
   it('says nothing sensitive', () => {
