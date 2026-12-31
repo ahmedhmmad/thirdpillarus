@@ -316,11 +316,13 @@ void main() {
     await enter(tester, 'caseWorkerNotes', 'Journey note\nsecond line');
     await next();
 
-    // The wakalah text is ticked to begin with.
+    await tapKey(tester, 'wakalah-ack');
     await tapKey(tester, 'privacy-ack');
     await next();
 
     // The father signs for himself and for the child.
+    await tapKey(tester, 'agrees-$father');
+    await tapKey(tester, 'agrees-$child');
     await tapKey(tester, 'wakalah-$father');
     await tapKey(tester, 'scope-$father-rent');
     await tapKey(tester, 'scope-$father-other');
@@ -353,6 +355,7 @@ void main() {
     await next();
 
     // The mother gives her thumbprint.
+    await tapKey(tester, 'agrees-$mother');
     await tapKey(tester, 'wakalah-$mother');
     await tapKey(tester, 'scope-$mother-rent');
     await pill('consent.perPerson.1.wakalah.consentMethod', 'thumbprint');

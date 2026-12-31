@@ -52,6 +52,8 @@ export function completeApplication(given: Record<string, unknown>, country = { 
     for (const { field } of draftProblems(d, country)) {
       const [top, a, b] = field.split('.') as [string, string, string];
       if (field === 'fatherSayyid') d.fatherSayyid = 'no';
+      else if (field === 'wakalahAccepted') d.wakalahAccepted ??= true;
+      else if (top === 'members' && b === 'agreed') d.members![Number(a)]!.agreed ??= true;
       else if (top === 'documents') d.documents.push({ personKey: a, question: b, state: 'missing', reason: 'being_issued' });
       else if (top === 'answers' && a === 'family') (d.answers.family ??= {})[b] = b === 'ownChildren' ? String(kids) : b === 'otherChildren' ? '0' : b === 'adultsInHome' ? String((d.members ?? []).length - kids) : sample(b);
       else if (top === 'answers' && a === 'people') ((d.answers.people ??= {})[b] ??= {})[field.split('.')[3]!] = sample(field.split('.')[3]!);

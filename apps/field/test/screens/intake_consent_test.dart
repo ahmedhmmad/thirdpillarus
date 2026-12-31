@@ -657,6 +657,7 @@ void main() {
       expect((draft.signedAt, draft.consentVersions), (null, null));
       expect(draft.files.where((f) => f.isConsent), isEmpty);
       expect(draft.form.privacyAck, isFalse);
+      expect(draft.form.agreed, isEmpty);
       expect(draft.form.messaging, isEmpty);
     });
 
@@ -736,7 +737,7 @@ void main() {
           f
             ..housing = ''
             ..privacyAck = false
-            ..unticked = ['a2'];
+            ..agreed.remove('a2');
           f.wakalah['c1']!.scopes = ['school'];
         },
       );

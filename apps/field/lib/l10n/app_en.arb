@@ -1735,7 +1735,7 @@
   "intake_api_formVersionUnknown": "This form changed after the page was opened: the version it was filled in with does not exist for this location. Reload the page, check the answers, then submit again.",
   "intake_api_invalidDocumentType": "A document type is not valid.",
   "intake_api_tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again.",
-  "intake_api_wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to the person, tick it again, then submit.",
+  "intake_api_wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to everyone, tick the boxes again, then submit.",
   "intake_blocked_ack": "Tick the privacy notice and the wakalah to continue.",
   "intake_blocked_consent": "Tick consent for every person to continue.",
   "intake_blocked_fix": "Fix these before submitting:",
@@ -1786,7 +1786,7 @@
     }
   },
   "intake_consent_wakalahFailed": "The wakalah text could not be loaded, so the form cannot be sent yet. Your answers are kept: retry.",
-  "intake_consent_wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to the person, then tick the box again.",
+  "intake_consent_wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to everyone, then tick the boxes again.",
   "@intake_consent_wakalahNew": {
     "placeholders": {
       "version": {}

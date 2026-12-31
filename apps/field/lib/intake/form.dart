@@ -524,7 +524,7 @@ class IntakeForm {
       ..preferredLanguage = _text(j, 'preferredLanguage') == 'en' ? 'en' : 'ar'
       ..privacyAck = _flag(j, 'privacyAck')
       ..wakalahAck = _flag(j, 'wakalahAck')
-      ..unticked = _texts(j['unticked'])
+      ..agreed = _texts(j['agreed'])
       ..wakalah = _byPerson(j['wakalah'], IntakeWakalah.fromJson)
       ..messaging = _byPerson(j['messaging'], IntakeMessaging.fromJson)
       ..answers = answers
@@ -560,18 +560,18 @@ class IntakeForm {
   String preferredLanguage = 'ar';
   bool privacyAck = false;
 
-  /// Ticked to begin with; it counts only once somebody at the form agreed to something (`DraftStore.consented`).
-  bool wakalahAck = true;
+  bool wakalahAck = false;
 
-  /// The keys of those whose consent was unticked: everyone else agrees.
-  List<String> unticked = [];
+  /// The keys of those who agreed: nobody to begin with. Each adult ticks for themselves, the head of the unit for its children.
+  List<String> agreed = [];
   Map<String, IntakeWakalah> wakalah = {};
   Map<String, IntakeMessaging> messaging = {};
 
   List<IntakePerson> get people => [...adults, ...children];
 
   /// Everybody agrees and both texts were acknowledged. Not one of the problems of a form: finishing asks for it apart.
-  bool get consentComplete => unticked.isEmpty && privacyAck && wakalahAck;
+  bool get consentComplete =>
+      people.every((p) => agreed.contains(p.key)) && privacyAck && wakalahAck;
 
   Json toJson() => {
     'familyType': familyType,
@@ -591,7 +591,7 @@ class IntakeForm {
     'preferredLanguage': preferredLanguage,
     'privacyAck': privacyAck,
     'wakalahAck': wakalahAck,
-    'unticked': unticked,
+    'agreed': agreed,
     'wakalah': {for (final e in wakalah.entries) e.key: e.value.toJson()},
     'messaging': {for (final e in messaging.entries) e.key: e.value.toJson()},
   };
@@ -754,7 +754,7 @@ class IntakeForm {
     wakalah.removeWhere((k, _) => keys.contains(k));
     messaging.removeWhere((k, _) => keys.contains(k));
     missing.removeWhere((m) => keys.contains(m.personKey));
-    unticked.removeWhere(keys.contains);
+    agreed.removeWhere(keys.contains);
     for (final p in people) {
       if (keys.contains(p.attachedTo)) p.attachedTo = '';
       if (keys.contains(p.parentKey)) p.parentKey = '';

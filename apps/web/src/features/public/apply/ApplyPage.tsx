@@ -274,9 +274,9 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     if (e.code === 'csrf_invalid' || e.code === 'bad_origin') return setNotice(t(lang, 'csrf'));
     if (e.status === 429) return setNotice(t(lang, 'tooMany'));
     if (e.code === 'wakalah_wording_changed' && e.body.wakalah) {
-      // the family has to read and accept the wording in use now
+      // everyone has to read and accept the wording in use now
       setConfig({ ...config!, wakalah: e.body.wakalah as ApplyConfig['wakalah'] });
-      update({ wakalahAccepted: false });
+      update({ wakalahAccepted: false, members: (draft.members ?? []).map((m) => ({ ...m, agreed: false })) });
       show('no', []);
       go(2);
       return setNotice(t(lang, 'wakalahChanged'));

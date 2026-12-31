@@ -30,14 +30,14 @@ const missing = (personKey: string, question: string) => ({ personKey, question,
 const full: Draft = {
   lang: 'en', familyType: 'single_mother', governorate: 'Gaza City', area: 'Rimal', housing: 'owned', otherParentStatus: 'missing', fatherSayyid: 'no',
   members: [
-    { key: 'a', role: 'head', nameParts: parts('Fatima'), dob: '1990-01-02', gender: 'female', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no' },
-    { key: 'b', role: 'child', relation: 'son', nameParts: parts('Omar'), dob: '2015-03-04', gender: 'male', schooling: 'too_young', muslim: 'yes', hasWealth: 'no' },
+    { key: 'a', role: 'head', nameParts: parts('Fatima'), dob: '1990-01-02', gender: 'female', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no', agreed: true },
+    { key: 'b', role: 'child', relation: 'son', nameParts: parts('Omar'), dob: '2015-03-04', gender: 'male', schooling: 'too_young', muslim: 'yes', hasWealth: 'no', agreed: true },
   ],
   answers: { family: {
     adultsInHome: '1', otherFamilies: '0', buildingName: 'Nasr', buildingNumber: '4', apartment: '2', ownChildren: '1', otherChildren: '0', fatherName: 'Ali Khatib', fatherMissingSince: '2024-01-01', medicalNeed: 'no', aidReceived: 'no',
   } },
   documents: [missing('a', 'photo'), missing('a', 'idDocument'), missing('b', 'photo'), missing('b', 'birthCertificate'), missing('b', 'idDocument')],
-  phone: '0599 123 456', privacyAccepted: true,
+  phone: '0599 123 456', privacyAccepted: true, wakalahAccepted: true,
 };
 const family = (over: Record<string, string>): Draft['answers'] => ({ ...full.answers, family: { ...full.answers!.family, ...over } });
 const ctx: CheckContext = { country: 'GZ', currency: 'ILS', phoneCode: '+970', wakalahVersion: 'v0.1', files: {} };
@@ -193,12 +193,13 @@ describe('the application page', () => {
     expect(await screen.findByText(/Step 3 of 4/)).toBeTruthy();
     put(body, /Mobile number/, '0599 123 456');
     const box = (name: string | RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
-    // the authorization in use is shown; it and each person's consent start ticked, the messages and the privacy notice do not
+    // the authorization in use is shown; nothing starts ticked: each adult ticks for themselves, the applicant for the children
     expect(screen.getByTestId('wakalah-text').textContent).toBe('I authorize Third Pillar.');
-    for (const name of [/I agree to it/, /^Fatima Khatib agrees/, /^Omar Khatib agrees/]) expect(box(name).checked).toBe(true);
+    for (const name of [/I agree to it/, /^Fatima Khatib agrees/, /^Omar Khatib agrees/]) expect(box(name).checked).toBe(false);
     for (const name of ['WhatsApp updates', 'SMS updates', 'I agree to the privacy notice.']) expect(box(name).checked).toBe(false);
     expect(screen.queryByRole('checkbox', { name: 'Email updates' })).toBeNull();
-    fireEvent.click(box(/^Omar Khatib agrees/));
+    fireEvent.click(box(/I agree to it/));
+    fireEvent.click(box(/^Fatima Khatib agrees/));
     next();
     expect(await screen.findByText('You need to accept the privacy notice to send the application.', { selector: '.apl-err' })).toBeTruthy();
     expect(screen.getByText('This agreement is needed to send the application.', { selector: '.apl-err' })).toBeTruthy();
@@ -267,6 +268,11 @@ describe('the application page', () => {
     next();
     expect(screen.getByTestId('apply-page').getAttribute('data-step')).toBe('2');
     fireEvent.click(agree);
+    // everyone agrees to the new text
+    for (const box of screen.getAllByRole('checkbox', { name: /agrees to the authorization/ })) {
+      expect((box as HTMLInputElement).checked).toBe(false);
+      fireEvent.click(box);
+    }
     next();
     fireEvent.click(await screen.findByRole('button', { name: 'Send application' }));
     expect(await screen.findByTestId('reference')).toBeTruthy();

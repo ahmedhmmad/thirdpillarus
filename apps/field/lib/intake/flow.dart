@@ -562,7 +562,8 @@ class IntakeFlow extends ChangeNotifier {
   Future<void> _retake(IntakeNotice why) async {
     form
       ..wakalahAck = false
-      ..privacyAck = false;
+      ..privacyAck = false
+      ..agreed = [];
     form.wakalah.values.forEach(_forgetHow);
     // The boxes for messages were ticked for the words beside them.
     if (versions case final given?
@@ -670,7 +671,7 @@ class IntakeFlow extends ChangeNotifier {
       if (!form.wakalahAck || !form.privacyAck)
         const IntakeGap('consent', kind: IntakeGapKind.notRead),
       for (final p in form.people)
-        if (form.unticked.contains(p.key))
+        if (!form.agreed.contains(p.key))
           IntakeGap(
             'signer:${signerOf[p.key] ?? p.key}',
             person: p,
