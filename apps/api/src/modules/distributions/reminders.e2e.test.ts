@@ -203,6 +203,36 @@ describe('distribution reminders (4c task 5)', () => {
     expect(await liveDays(d.id)).toEqual(late ? [] : [[today, today]]);
   });
 
+  it('a family with email consent gets the reminder by email too, at the same time; moving the date cancels both; email alone is no message problem', async () => {
+    const settings = (on: boolean) => h.admin(`update countries set settings = settings || $2::jsonb where id = $1`, [gz, JSON.stringify({ familyEmailAllowed: on, familyEmailWordingApproved: on })]);
+    await settings(true);
+    try {
+      const both = await family(), only = await family({ phone: false });
+      for (const f of [both, only]) {
+        await withTx(ctx(), (tx) => consent.record(tx, { personId: f.personId, contact: { email: `r${f.personId}@example.org` }, status: 'granted', purposes: ['distribution_reminders'], channels: ['email'], source: 'staff_recorded', recordedBy: staffId }));
+      }
+      const d = await dist({ status: 'pending' });
+      await add(d.id, [both.householdId, only.householdId]);
+      await patch(d.id, { status: 'scheduled' });
+      const of = async (hh: string) => (await live(d.id)).filter((r) => r.household_id === hh);
+      expect((await of(both.householdId)).map((r) => r.channel).sort()).toEqual(['email', 'email', 'whatsapp', 'whatsapp']);
+      expect((await of(only.householdId)).map((r) => r.channel)).toEqual(['email', 'email']);
+      const mail = (await of(only.householdId))[0]!;
+      expect(new Date(mail.not_before).toISOString()).toBe('2099-03-08T07:00:00.000Z');
+      expect(mail.vars).toMatchObject({ distributionId: d.id, reminderDate: '2099-03-08' });
+      expect(await h.admin(`select 1 from review_items where household_id = $1 and kind = 'message_problem'`, [only.householdId])).toHaveLength(0);
+
+      // the email of the first day went out: the same reminder again sends the WhatsApp message, not a second email
+      await h.admin(`update outbox_messages set status = 'sent' where id = $1`, [(await of(both.householdId)).find((r) => r.channel === 'email')!.id]);
+      await patch(d.id, { date: '2099-03-11' });
+      expect((await of(only.householdId)).map((r) => r.vars.scheduleVersion)).toEqual(['3', '3']);
+      await patch(d.id, { date: '2099-03-10' });
+      expect((await of(both.householdId)).map((r) => r.channel).sort()).toEqual(['email', 'whatsapp', 'whatsapp']);
+    } finally {
+      await settings(false);
+    }
+  });
+
   it('type off (the 4c default) -> no rows, and scheduling succeeds', async () => {
     await h.admin(`delete from messaging_type_settings where country_id = $1 and purpose = 'distribution_reminder'`, [gz]);
     const d = await dist();

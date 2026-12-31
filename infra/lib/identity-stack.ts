@@ -78,6 +78,12 @@ export class IdentityStack extends Stack {
       })],
     });
 
+    // Staff and family email: the worker, on the same host, sends from this account's own verified addresses, in this region. Nothing else in SES.
+    new iam.Policy(this, 'HostSendEmail', {
+      roles: [props.hostRole],
+      statements: [new iam.PolicyStatement({ actions: ['ses:SendEmail'], resources: [`arn:${this.partition}:ses:${this.region}:${this.account}:identity/*`] })],
+    });
+
     const providers: cognito.UserPoolClientIdentityProvider[] = [cognito.UserPoolClientIdentityProvider.COGNITO];
     const idpDeps: Construct[] = [];
     if (config.googleClientId) {

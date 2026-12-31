@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { optionalReasonSchema, reasonSchema } from './common';
+import type { MessagePurpose } from './messaging';
 
 export const FieldPolicySchema = z.object({ hubRequired: z.boolean(), supervisorPinRequired: z.boolean() });
 export function fieldPolicy(code: string, settings: Record<string, unknown>): z.output<typeof FieldPolicySchema> {
@@ -28,6 +29,8 @@ export type CountryLockInput = z.output<typeof CountryLockSchema>;
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const bilingualText = z.object({ ar: z.string(), en: z.string() });
+
+const webLink = z.union([z.literal(''), z.string().trim().url().startsWith('https://').max(500)]);
 
 /** What a country's card shows on the digital ID (design 12.2). */
 export const IdDisplaySchema = z.object({
@@ -58,8 +61,19 @@ export const CountryReachSettingsSchema = z.object({
   hourlyCap: z.number().int().min(1).default(200),
   /** The number a family can call (ruling R9): printed on the ID card and shown on public pages and messages. Empty = none set. */
   helpline: z.string().trim().max(40).default(''),
+  /** The family emails (owner's document, 2026-12-30): the footer's details. An empty one is left out of the email. */
+  postalAddress: z.string().trim().max(200).default(''),
+  contactEmail: z.union([z.literal(''), z.string().trim().email().max(320)]).default(''),
+  privacyUrl: webLink.default(''),
+  termsUrl: webLink.default(''),
+  /** The sign-off: until it is on, only the approval email goes. */
+  familyEmailWordingApproved: z.boolean().default(false),
 }).passthrough();
 export type CountryReachSettings = z.output<typeof CountryReachSettingsSchema>;
+
+/** Whether this country sends this message by email at all (its switch per type comes on top). The approval email went before the sign-off existed. */
+export const familyEmailOn = (s: Pick<CountryReachSettings, 'familyEmailAllowed' | 'familyEmailWordingApproved'>, purpose: MessagePurpose): boolean =>
+  s.familyEmailAllowed && (purpose === 'approval_digital_id' || s.familyEmailWordingApproved);
 export type IdDisplay = z.output<typeof IdDisplaySchema>;
 
 /** The keys the Messaging & public section edits, each validated by its own schema in the settings route. */

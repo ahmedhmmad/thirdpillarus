@@ -738,7 +738,7 @@
     }
   },
   "errors_tag_not_found": "This tag does not exist. Reload the tag list; ask a System Admin if it should be there.",
-  "errors_template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
+  "errors_template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on. To send it by email only, a System Admin allows email to families and approves its wording in the country settings.",
   "@errors_template_not_mapped": {
     "placeholders": {
       "purpose": {}

@@ -59,6 +59,8 @@ POOL_ID="$(get /bms/cognito/user-pool-id)"
 CLIENT_ID="$(get /bms/cognito/client-id)"
 # SES sandbox while staging: only verified recipient addresses receive mail.
 SES_FROM="$(get /bms/email-from)"
+# Optional: the address family emails come from and are answered to (a shared inbox staff read). Unset: SES_FROM.
+SES_FAMILY_FROM="$(opt /bms/email-family-from)"
 AUDIT_BUCKET="$(get /bms/audit-bucket)"
 FILES_BUCKET="$(get /bms/files-bucket)"
 # Field app. Optional here: the API itself refuses to start in production without FIELD_SIGNING_KEY (operator creates it with
@@ -91,7 +93,7 @@ esac
 # Open Exchange Rates app id (SecureString) for the worker's daily rates feed. Optional: without it the feed logs rates_feed.off and proposes nothing.
 OXR_APP_ID="$(opt /bms/oxr-app-id)"
 [[ -z "$OXR_APP_ID" || "$OXR_APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "/bms/oxr-app-id must be letters and digits only" >&2; exit 2; }
-for v in OXR_APP_ID TWILIO_MODE ALL_RECIPIENTS ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
+for v in OXR_APP_ID TWILIO_MODE ALL_RECIPIENTS ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM SES_FAMILY_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -124,6 +126,7 @@ fi
   [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"
+  [ -z "$SES_FAMILY_FROM" ] || echo "SES_FAMILY_FROM=$SES_FAMILY_FROM"
   [ -z "$TWILIO_MODE" ] || echo "TWILIO_MODE=$TWILIO_MODE"
   [ -z "$ALLOWED_RECIPIENTS" ] || echo "MESSAGING_ALLOWED_RECIPIENTS=$ALLOWED_RECIPIENTS"
   [ -z "$ALL_RECIPIENTS" ] || echo "MESSAGING_ALL_RECIPIENTS=$ALL_RECIPIENTS"

@@ -36,17 +36,17 @@ describe('message types API (Phase 4c)', () => {
     const res = await types().expect(200);
     expect(res.body).toHaveLength(7);
     const by = Object.fromEntries((res.body as Array<{ purpose: string }>).map((r) => [r.purpose, r]));
-    expect(by.invitation).toEqual({ purpose: 'invitation', enabled: true, timing: 'immediate', templateMapped: false });
-    expect(by.not_approved).toEqual({ purpose: 'not_approved', enabled: false, timing: 'next_morning', templateMapped: false });
+    expect(by.invitation).toEqual({ purpose: 'invitation', enabled: true, timing: 'immediate', templateMapped: false, byEmail: false });
+    expect(by.not_approved).toEqual({ purpose: 'not_approved', enabled: false, timing: 'next_morning', templateMapped: false, byEmail: false });
     expect(by.waiting_list).toMatchObject({ enabled: false, timing: 'immediate', templateMapped: true });
-    expect(by.distribution_reminder).toEqual({ purpose: 'distribution_reminder', enabled: false, timing: 'immediate', repeat: 'none', templateMapped: false });
+    expect(by.distribution_reminder).toEqual({ purpose: 'distribution_reminder', enabled: false, timing: 'immediate', repeat: 'none', templateMapped: false, byEmail: false });
     for (const p of ['waiting_list', 'not_approved', 'additional_document', 'distribution_reminder']) expect(by[p]).toMatchObject({ enabled: false });
   });
 
   it('PUT saves a type, audited messaging_type_changed, and GET shows it', async () => {
     await h.admin(`insert into messaging_mappings (country_id, purpose, language, content_sid) values ($1,'distribution_reminder','ar','HXwait')`, [gz]);
     const res = await put({ purpose: 'distribution_reminder', enabled: true, timing: 'd3', repeat: 'late' }).expect(200);
-    expect(res.body.find((r: { purpose: string }) => r.purpose === 'distribution_reminder')).toEqual({ purpose: 'distribution_reminder', enabled: true, timing: 'd3', repeat: 'late', templateMapped: true });
+    expect(res.body.find((r: { purpose: string }) => r.purpose === 'distribution_reminder')).toEqual({ purpose: 'distribution_reminder', enabled: true, timing: 'd3', repeat: 'late', templateMapped: true, byEmail: false });
     const audit = await h.admin<{ context: Record<string, unknown> }>(`select context from audit_log where action = 'messaging_type_changed' order by id desc limit 1`);
     expect(audit[0]!.context).toMatchObject({ countryId: gz, purpose: 'distribution_reminder', enabled: true, timing: 'd3', repeat: 'late' });
     // switching a type off needs no template
@@ -66,6 +66,20 @@ describe('message types API (Phase 4c)', () => {
     const res = await put({ purpose: 'waiting_list', enabled: true, timing: 'immediate' }).expect(422);
     expect(res.body).toMatchObject({ error: 'template_not_mapped', params: { purpose: 'waiting_list' } });
     expect(await h.admin(`select * from messaging_type_settings`)).toEqual([]);
+  });
+
+  it('a type with no template can be switched on once the country sends it by email; the document request cannot', async () => {
+    const settings = (on: boolean) => h.admin(`update countries set settings = settings || $2::jsonb where id = $1`, [gz, JSON.stringify({ familyEmailAllowed: on, familyEmailWordingApproved: on })]);
+    await h.admin(`delete from messaging_mappings where country_id = $1 and purpose in ('waiting_list', 'additional_document')`, [gz]);
+    await settings(true);
+    try {
+      const on = await put({ countryId: gz, purpose: 'waiting_list', enabled: true, timing: 'immediate' }).expect(200);
+      expect(on.body.find((t: { purpose: string }) => t.purpose === 'waiting_list')).toMatchObject({ enabled: true, templateMapped: false, byEmail: true });
+      expect((await put({ countryId: gz, purpose: 'additional_document', enabled: true, timing: 'immediate' }).expect(422)).body.error).toBe('template_not_mapped');
+    } finally {
+      await settings(false);
+      await h.admin(`delete from messaging_type_settings where country_id = $1 and purpose = 'waiting_list'`, [gz]);
+    }
   });
 
   it('without messaging_settings, GET and PUT are 403', async () => {

@@ -34,7 +34,7 @@ describe('email.send job: family approval email', () => {
   let sender: FakeSender;
   const logs: string[] = [];
   const links = linkResolver({ open: async (enc: Buffer) => enc.toString('utf8') }, 'https://bms.example.org');
-  const deps = (over: Record<string, unknown> = {}) => ({ db, sender, alert: (() => undefined) as AlertHook, log: { error: (m: string) => void logs.push(m), info: (m: string) => void logs.push(m) }, links, ...over });
+  const deps = (over: Record<string, unknown> = {}) => ({ db, sender, alert: (() => undefined) as AlertHook, log: { error: (m: string) => void logs.push(m), info: (m: string) => void logs.push(m) }, links, baseUrl: 'https://bms.example.org', ...over });
   const state = async (id: string) => (await admin<Record<string, any>>(`select * from outbox_messages where id = $1`, [id]))[0]!; // eslint-disable-line @typescript-eslint/no-explicit-any
   const setSettings = (s: object) => admin(`update countries set settings = settings || $2::jsonb where id = $1`, [gz, JSON.stringify(s)]);
 
@@ -73,7 +73,12 @@ describe('email.send job: family approval email', () => {
     const m = await queued({ lang: 'ar' });
     expect(await sendEmail(deps(), m.id)).toBe('sent');
     expect(sender.sent).toHaveLength(1);
-    expect(sender.sent[0]!).toMatchObject({ to: m.email, subject: 'تمت الموافقة على طلبكم – بطاقة العائلة جاهزة' });
+    expect(sender.sent[0]!).toMatchObject({ to: m.email, subject: 'تمت الموافقة على طلبكم', family: true });
+    // the family's code is inside the message, not at a web address
+    expect(sender.sent[0]!.inline).toMatchObject([{ cid: 'family-id-qr', contentType: 'image/png' }]);
+    expect(sender.sent[0]!.inline![0]!.data.length).toBeGreaterThan(200);
+    expect(sender.sent[0]!.html).toContain('cid:family-id-qr');
+    expect(sender.sent[0]!.html).toContain('https://bms.example.org/brand/logo-email-white.png');
     expect(sender.sent[0]!.html).toContain(`https://bms.example.org/id#${m.token}`);
     expect(sender.sent[0]!.html).toContain('GZ-');
     const row = await state(m.id);
@@ -196,5 +201,119 @@ describe('email.send job: family approval email', () => {
     const row = await state(a.id);
     expect(row.status).toBe('failed');
     expect(row.last_error).toBe('send failed: Error'); // the error text could echo the address: only its class is kept
+  });
+
+  describe('the other emails', () => {
+    const PURPOSES = { application_received: 'application_updates', waiting_list: 'application_updates', not_approved: 'application_updates', distribution_reminder: 'distribution_reminders' } as const;
+    const on = () => setSettings({ familyEmailAllowed: true, familyEmailWordingApproved: true, helpline: '+20 2 555 0100', idDisplay: {} });
+    const typeOn = (p: string) => admin(`insert into messaging_type_settings (country_id, purpose, enabled, timing) values ($1,$2,true,'immediate') on conflict (country_id, purpose) do update set enabled = true`, [gz, p]);
+    /** Turns a queued approval row into a row of another purpose. */
+    async function row(purpose: keyof typeof PURPOSES, vars: object = {}) {
+      await typeOn(purpose);
+      const m = await queued({ vars: {} });
+      await admin(`update outbox_messages set purpose = $2, template = $2, vars = $3::jsonb where id = $1`, [m.id, purpose, JSON.stringify(vars)]);
+      await admin(`insert into messaging_consents (country_id, person_id, email, status, purposes, channels, source) select country_id, person_id, email, 'granted', array[$2], '{email}', 'staff_recorded' from outbox_messages where id = $1`, [m.id, PURPOSES[purpose]]);
+      return { ...m, household: (await state(m.id)).household_id as string };
+    }
+    const program = async (name: string) => (await admin<{ id: string }>(`insert into programs (code, name_ar, name_en, one_off) values ($1,$2,$3,true) returning id`, [`P-${randomUUID().slice(0, 8)}`, `${name} ع`, name]))[0]!.id;
+
+    it('wait for the sign-off: until the wording is approved only the approval email goes', async () => {
+      sender = new FakeSender();
+      await on();
+      await setSettings({ familyEmailWordingApproved: false });
+      const m = await row('not_approved');
+      await sendEmail(deps(), m.id);
+      expect(await state(m.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'type_disabled' });
+      expect(await sendEmail(deps(), (await queued()).id)).toBe('sent');
+    });
+
+    it('received shows the reference of the application page; not approved gives no reason; neither has a code attached', async () => {
+      sender = new FakeSender();
+      await on();
+      const a = await row('application_received');
+      expect(await sendEmail(deps(), a.id)).toBe('sent');
+      expect(sender.sent[0]!.subject).toBe(`Application Received (TP-${a.household.replace(/-/g, '').slice(0, 8).toUpperCase()})`);
+      expect(await sendEmail(deps(), (await row('not_approved')).id)).toBe('sent');
+      expect(sender.sent[1]!.subject).toBe('An update on your application');
+      expect(sender.sent.every((x) => !x.inline)).toBe(true);
+    });
+
+    it('waiting list names the programs the family waits for, not the ones it has', async () => {
+      sender = new FakeSender();
+      await on();
+      const m = await row('waiting_list');
+      for (const [name, status] of [['Winter Food', 'waiting_list'], ['Cash Help', 'active']] as const) {
+        await admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,$4)`, [gz, m.household, await program(name), status]);
+      }
+      expect(await sendEmail(deps(), m.id)).toBe('sent');
+      expect(sender.sent[0]!.text).toContain('added to the waiting list for Winter Food.');
+      expect(sender.sent[0]!.text).not.toContain('Cash Help');
+    });
+
+    it('approval shows programs, covered names and what the country allows on the card', async () => {
+      sender = new FakeSender();
+      await on();
+      const m = await queued();
+      const { household_id: hh } = await state(m.id);
+      await admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,'active')`, [gz, hh, await program('Orphan Care')]);
+      await admin(`insert into persons (country_id, household_id, role_in_household, name_en, dob, gender) values ($1,$2,'child','Omar Saleh','2015-01-01','male')`, [gz, hh]);
+      expect(await sendEmail(deps(), m.id)).toBe('sent');
+      expect(sender.sent[0]!.text).toContain('Programs: Orphan Care\nCovers: Omar');
+      const again = await queued();
+      await admin(`update outbox_messages set household_id = $2, person_id = (select person_id from outbox_messages where id = $3), email = (select email from outbox_messages where id = $3) where id = $1`, [again.id, hh, m.id]);
+      await setSettings({ idDisplay: { coveredMembers: false, programs: false } });
+      expect(await sendEmail(deps(), again.id)).toBe('sent');
+      expect(sender.sent[1]!.text).not.toMatch(/Omar|Orphan Care/);
+    });
+
+    it('a reminder names the program, day, hours, place and map; one no longer needed is not sent', async () => {
+      sender = new FakeSender();
+      await on();
+      const m = await row('distribution_reminder');
+      const loc = (await admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','Main St','https://maps.google.com/?q=1,2') returning id`, [gz]))[0]!.id;
+      const p = await program('Winter Food Parcels');
+      const d = (await admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, status, date, start_time, end_time, location_id, fund_rule, currency)
+        values ($1,$2,$3,'Winter','scheduled','2099-03-10','09:00','15:00',$4,'sadaqah_only','ILS') returning id`, [gz, `D-${randomUUID().slice(0, 8)}`, p, loc]))[0]!.id;
+      const r = (await admin<{ id: string }>(`insert into distribution_recipients (distribution_id, country_id, household_id, status) values ($1,$2,$3,'waiting') returning id`, [d, gz, m.household]))[0]!.id;
+      const vars = { distributionId: d, recipientId: r, scheduleVersion: '1', reminderDate: '2099-03-08', distributionDate: '2099-03-10', locationId: loc };
+      await admin(`update outbox_messages set vars = $2::jsonb where id = $1`, [m.id, JSON.stringify(vars)]);
+      expect(await sendEmail(deps(), m.id)).toBe('sent');
+      expect(sender.sent[0]!.subject).toBe('Reminder: Aid Distribution on Tue 10 Mar 2099');
+      expect(sender.sent[0]!.text.replace(/[\u2066\u2068\u2069]/g, '')).toContain('NEXT DISTRIBUTION · Winter Food Parcels\nTue 10 Mar 2099 · 09:00–15:00\nHall, Main St\nGet directions: https://maps.google.com/?q=1,2');
+      const late = await row('distribution_reminder', { ...vars, scheduleVersion: '7' });
+      await sendEmail(deps(), late.id);
+      expect(await state(late.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'reminder_not_needed' });
+    });
+
+    it('an invitation goes with its own consent and link; a held one is not shown as sent; a cancelled one is not sent', async () => {
+      sender = new FakeSender();
+      await on();
+      const invite = async (channels = '{email}') => {
+        const id = randomUUID();
+        await admin(`insert into invitations (id, country_id, name, email, language, token_hash, token_ciphertext, expires_at) values ($1,$2,'Mona Ali','mona@example.org','en',sha256($3::bytea),$3::bytea,'2099-01-15T12:00:00Z')`, [id, gz, `tp1.INV${id}`]);
+        await admin(`insert into invitation_consents (invitation_id, purposes, channels, source, wording_version, recorded_by) values ($1,'{invitation}',$2,'invitation_only','v',(select id from users where is_system limit 1))`, [id, channels]);
+        const box = (await admin<{ id: string }>(`insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind, email, invitation_id)
+          values ($1,'email','household','invitation',$2::jsonb,'queued','invitation',$3,'en','email','mona@example.org',$4) returning id`, [`k:${id}`, JSON.stringify({ linkRef: `invitation:${id}` }), gz, id]))[0]!.id;
+        return { id, box, status: async () => (await admin<{ status: string }>(`select status from invitations where id = $1`, [id]))[0]!.status };
+      };
+      const a = await invite();
+      await setSettings({ messagingPaused: true });
+      await sendEmail(deps(), a.box);
+      expect(await a.status()).toBe('queued');
+      await setSettings({ messagingPaused: false });
+      await admin(`update outbox_messages set not_before = null where id = $1`, [a.box]);
+      expect(await sendEmail(deps(), a.box)).toBe('sent');
+      expect(await a.status()).toBe('sent');
+      expect(sender.sent[0]!.text).toContain('barakatuh Mona Ali,');
+      expect(sender.sent[0]!.text).toContain('works until 15 January 2099.');
+      expect(sender.sent[0]!.text).toContain(`https://bms.example.org/apply/i#tp1.INV${a.id}`);
+      const b = await invite();
+      await admin(`update invitations set status = 'cancelled', cancel_reason = 'test' where id = $1`, [b.id]);
+      await sendEmail(deps(), b.box);
+      expect(await state(b.box)).toMatchObject({ status: 'suppressed', suppress_reason: 'invitation_closed' });
+      const c = await invite('{whatsapp}');
+      await sendEmail(deps(), c.box);
+      expect(await state(c.box)).toMatchObject({ status: 'suppressed', suppress_reason: 'no_consent' });
+    });
   });
 });

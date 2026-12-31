@@ -49,6 +49,7 @@ describe('country messaging settings', () => {
       quietStart: '21:00', quietEnd: '07:00', fallbackHours: 6, familyEmailAllowed: false, digitalIdOnApproval: true, spouseCards: false,
       idDisplay: { photo: false, coveredMembers: true, programs: true, distributionDates: true, distributionLocations: true, beneficiarySince: true },
       messagingPaused: false, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '',
+      postalAddress: '', contactEmail: '', privacyUrl: '', termsUrl: '', familyEmailWordingApproved: false,
     });
   });
   it('keeps other keys and rejects bad values', () => {

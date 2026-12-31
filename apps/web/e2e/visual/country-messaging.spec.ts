@@ -20,7 +20,7 @@ forEachLook('country-messaging', async ({ page, lang, vp }) => {
   await expect(form.getByLabel(T.countries.reach.helpline)).toHaveValue('+970 59 000 0000');
   await expect(form.getByLabel(T.countries.reach.messagingPaused)).not.toBeChecked();
   await expect(form.getByRole('button', { name: T.countries.reach.save })).toHaveCSS('min-height', '44px');
-  await expect(form.locator('.ct-group')).toHaveCount(3);
+  await expect(form.locator('.ct-group')).toHaveCount(4);
   await expectNoPageOverflow(page);
   const alerts = page.getByRole('form', { name: T.countries.alerts.title });
   await expect(alerts.getByLabel(T.countries.alerts.alertOpensPerHour)).toHaveValue('60');
