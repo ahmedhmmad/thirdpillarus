@@ -738,7 +738,7 @@
     }
   },
   "errors_tag_not_found": "This tag does not exist. Reload the tag list; ask a System Admin if it should be there.",
-  "errors_template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on.",
+  "errors_template_not_mapped": "Choose a template for {purpose} under Senders and templates before switching it on. To send it by email only, a System Admin allows email to families and approves its wording in the country settings.",
   "@errors_template_not_mapped": {
     "placeholders": {
       "purpose": {}
@@ -1874,10 +1874,10 @@
   "intake_father_title": "Father's details",
   "intake_files_failed": "The form was accepted, but these files could not be sent. Check the internet connection and retry.",
   "intake_files_later": "Continue without them",
-  "intake_files_sending": "The form was accepted. Sending its files: {left} of {total} left. Keep this page open.",
+  "intake_files_sending": "The form was accepted. Sending its files: {remaining} of {total} left. Keep this page open.",
   "@intake_files_sending": {
     "placeholders": {
-      "left": {},
+      "remaining": {},
       "total": {}
     }
   },

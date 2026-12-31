@@ -738,7 +738,7 @@
     }
   },
   "errors_tag_not_found": "هذا الوسم غير موجود. أعد تحميل قائمة الوسوم؛ واسأل مسؤول النظام إن كان يجب أن يكون موجودًا.",
-  "errors_template_not_mapped": "اختر قالبًا لـ {purpose} في المرسلين والقوالب قبل تشغيلها.",
+  "errors_template_not_mapped": "اختر قالبًا لـ {purpose} في المرسلين والقوالب قبل تشغيلها. ولإرسالها بالبريد الإلكتروني وحده، يسمح مدير النظام بالبريد الإلكتروني للأسر ويعتمد نصوصه في إعدادات الدولة.",
   "@errors_template_not_mapped": {
     "placeholders": {
       "purpose": {}
@@ -1874,10 +1874,10 @@
   "intake_father_title": "بيانات الأب",
   "intake_files_failed": "قُبل النموذج، لكن تعذّر إرسال هذه الملفات. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.",
   "intake_files_later": "المتابعة من دونها",
-  "intake_files_sending": "قُبل النموذج. يجري إرسال ملفاته: بقي {left} من {total}. أبقِ هذه الصفحة مفتوحة.",
+  "intake_files_sending": "قُبل النموذج. يجري إرسال ملفاته: بقي {remaining} من {total}. أبقِ هذه الصفحة مفتوحة.",
   "@intake_files_sending": {
     "placeholders": {
-      "left": {},
+      "remaining": {},
       "total": {}
     }
   },
