@@ -426,7 +426,7 @@
     "viewOnly": "View only. Changing programs or their rules needs the Edit programs permission; a System Admin can give it.",
     "new": "New program",
     "createButton": "Create program",
-    "createHelp": "It starts as Inactive and is offered in {country}. Set it up below, then change Status to Active.",
+    "createHelp": "It starts as a Draft and is offered in {country}. Set it up below, then change Status to Active.",
     "codeHelp": "Lowercase letters, digits and underscores. It cannot be changed later.",
     "catalog": "Program catalog · {country} · {n, plural, one {# program} other {# programs}}",
     "catalogIntro": "Every distribution must be linked to one of these programs. Program rules suggest families after intake; staff approve them.",
@@ -461,14 +461,15 @@
       "medical": "Medical",
       "food": "Food and essentials",
       "education": "Education",
-      "events": "Seasonal and events"
+      "events": "Distributions and events"
     },
     "frequencies": {
       "one_time": "One time",
       "monthly": "Monthly",
       "quarterly": "Every 3 months",
       "every_six_months": "Every 6 months",
-      "yearly": "Once a year"
+      "yearly": "Once a year",
+      "monthly_or_quarterly": "Monthly or every 3 months"
     },
     "amount": {
       "one_time": {
@@ -490,6 +491,10 @@
       "yearly": {
         "household": "{amount} a year",
         "person": "{amount} a year per child"
+      },
+      "monthly_or_quarterly": {
+        "household": "{amount} a month or {quarter} every 3 months",
+        "person": "{amount} a month or {quarter} every 3 months, per child"
       }
     },
     "err": {
@@ -555,8 +560,8 @@
       "personNote": "Each eligible child is paid individually (e.g. one stipend per orphan). The guardian collects and signs for each child as their wakil.",
       "duplicate": "Duplicate program",
       "duplicateSaveFirst": "Save your changes first, then duplicate.",
-      "duplicated": "Copy created with the same rules, partners and amounts. It is Inactive and its schedule is off. Rename it and choose the partner.",
-      "created": "New program created as Inactive. Choose its category, then set its rules, schedule and amounts below. Set Status to Active when it’s ready.",
+      "duplicated": "Copy created with the same rules, partners and amounts. It is a Draft and its schedule is off. Rename it and choose the partner.",
+      "created": "New program created as a Draft. Choose its category, then set its rules, schedule and amounts below. Set Status to Active when it’s ready.",
       "save": "Save settings (logged)",
       "saved": "Settings saved.",
       "noChanges": "No changes to save.",
@@ -573,8 +578,14 @@
         "scheduleLocation": "Choose the location of the scheduled distributions.",
         "scheduleClosed": "The chosen location is closed. Choose an open one, or reopen it on the Locations page.",
         "scheduleTime": "The end time must be after the start time.",
-        "scheduleLate": "The late collection window must be between 0 and 90 days."
-      }
+        "scheduleLate": "The late collection window must be between 0 and 90 days.",
+        "publicName": "Enter the name shown to families in both languages, or leave both empty.",
+        "options": "Preset amounts must be numbers greater than zero, separated by commas, and no more than 12."
+      },
+      "publicEn": "Name shown to families (English)",
+      "publicAr": "Name shown to families (Arabic)",
+      "publicHelp": "Used wherever families can see it, such as the digital ID and the printed sheet. Choose neutral words that do not say why the family is helped. Empty: the program’s own name.",
+      "statusHelp": "Draft: being prepared. Archived: no longer run. Only an Active program is suggested, offered to staff or scheduled."
     },
     "schedule": {
       "title": "Distribution schedule",
@@ -611,12 +622,31 @@
       "nextIncomplete": "Fill in the schedule to see them.",
       "monthDone": "Already created: {months}. Each month is created once. To replace a cancelled one, use New distribution.",
       "nextNone": "None: the date has passed, or no month of the cycle is inside the program’s months.",
-      "inactive": "Nothing is created while the program is Inactive.",
+      "inactive": "Nothing is created while the program is a Draft or Archived. Change Status to Active first.",
       "perFamily": "{amount} per family",
       "perChild": "{amount} per child",
       "lateUntil": "late until +{n, plural, one {# day} other {# days}}",
-      "createdBefore": "created as Pending {n, plural, one {# day} other {# days}} before"
-    }
+      "createdBefore": "created as Pending {n, plural, one {# day} other {# days}} before",
+      "pays": "Each distribution pays",
+      "paysMonthly": "One month, every month",
+      "paysQuarterly": "Three months together, every 3 months",
+      "amountNoteMonth": "For one month. Three months together pay three times this amount.",
+      "options": "Preset amounts",
+      "optionsNote": "Separate them with commas, e.g. 100, 125, 150. Staff pick one for each family, or enter another amount.",
+      "payLocal": "Set in US dollars, paid in {currency} at the exchange rate",
+      "payLocalNote": "Each distribution converts the amount at the latest rate Finance confirmed, rounded to a whole unit.",
+      "payNow": "Now: {amounts}, at the rate confirmed for {date}.",
+      "payAfterSave": "The {currency} amounts show here after you save.",
+      "payNoRate": "There is no confirmed {currency} rate, so the amounts cannot be converted and the schedule creates nothing. Ask Finance to enter and confirm one under Exchange rates."
+    },
+    "amountChoices": "{amounts} or custom",
+    "statuses": {
+      "active": "Active",
+      "draft": "Draft",
+      "archived": "Archived"
+    },
+    "chooseAnyChild": "Any child under 18 can be chosen",
+    "chooseAnyChildHelp": "Off: only children with the Orphan tag. On: every child of the family, for example for a student program."
   },
   "rates": {
     "title": "Rates",
@@ -863,7 +893,8 @@
       "governorate": "Governorate / city",
       "area": "Area / neighbourhood",
       "details": "Street, building, floor, apartment",
-      "housing": "Current living situation"
+      "housing": "Current living situation",
+      "wouldRent": "Would the family rent a home if that were possible?"
     },
     "housing": {
       "renting": "Renting an apartment",
@@ -1375,6 +1406,12 @@
       "nonkin": "Non-related caretaker",
       "no_children": "No children",
       "elderly": "Elderly · lives alone"
+    },
+    "housing": {
+      "title": "Living situation",
+      "notAsked": "Not asked yet",
+      "change": "Change answer",
+      "note": "Housing programs that ask for this are suggested only when the answer is Yes."
     }
   },
   "notifications": {
@@ -1390,9 +1427,10 @@
     "schedule_created": "The schedule created a distribution of {program} for {date}: {count, plural, =0 {no families added} one {# family added} other {# families added}}.",
     "schedule_left_out": "{count, plural, one {# enrolled family was left out fully or partly} other {# enrolled families were left out fully or partly}}: check zakat status, dates of birth and children now 18.",
     "schedule_blocked": {
-      "program_inactive": "The distribution of {program} for {date} was not created: the program is Inactive. A System Admin can switch it on or stop the schedule.",
+      "program_inactive": "The distribution of {program} for {date} was not created: the program is not Active. A System Admin can set it to Active or stop the schedule.",
       "location_closed": "The distribution of {program} for {date} was not created: its location is closed. A System Admin can choose another in Program settings.",
-      "no_amount": "The distribution of {program} for {date} was not created: the program has no amount. A System Admin can enter it in Program settings."
+      "no_amount": "The distribution of {program} for {date} was not created: the program has no amount. A System Admin can enter it in Program settings.",
+      "no_rate": "The distribution of {program} for {date} was not created: there is no confirmed exchange rate to convert its amount. Finance can enter and confirm one under Exchange rates; it is then created the next night."
     }
   },
   "zakat": {
@@ -2099,7 +2137,8 @@
       "by": "Decided by {name}",
       "bySystem": "Closed by the system",
       "empty": "No reviews were completed in this period."
-    }
+    },
+    "placesFullChildren": "{program} has {slots, plural, one {# place} other {# places}} in this country and {active, plural, one {# child is} other {# children are}} already active. You can still approve; to change the places, ask a System Admin."
   },
   "import": {
     "title": "Import families",
@@ -2999,7 +3038,11 @@
     "inbound_not_assignable": "This reply was not found, is already linked to a household, or comes from a number nobody knows (a System Admin assigns those). Reload the replies.",
     "household_country_mismatch": "The household is not in the selected country. Choose a household of this country.",
     "person_not_in_household": "The person is not a living member of this household. Choose a member of the household.",
-    "export_too_large": "One CSV file holds at most {max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part."
+    "export_too_large": "One CSV file holds at most {max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part.",
+    "amount_needs_cash": "This distribution gives no cash, so nobody on it can have a cash amount of their own. Leave the amount empty, or create a distribution that gives cash.",
+    "amount_fixed": "This amount can no longer change: the distribution is no longer Pending, or a phone has already downloaded its list. Take the family off the list, add it again with the right amount, then download the list again on the phones.",
+    "program_fit_any_child": "Confirming {program} needs at least one child under 18. Choose the children to put forward; if a child is missing, a staff member who can edit records can add the child on the family profile.",
+    "would_rent_not_displaced": "This question is only for a displaced family, and this family is recorded with another living situation. Reload the page to see its current record."
   },
   "distributions": {
     "overrideReasons": {
@@ -3220,7 +3263,8 @@
         "noDisclaimer": "Fill in both the English and the Arabic disclaimer.",
         "ineligibleFamilies": "Remove the families marked as not eligible, or change the fund source. {count, plural, one {# family is} other {# families are}} not allowed under this fund source.",
         "noFamilies": "Add at least one family before setting it to {status}, or keep it Pending and add families later.",
-        "noStaff": "Choose at least one assigned staff member: collections from held zakat can only be recorded by assigned staff or a Country Manager."
+        "noStaff": "Choose at least one assigned staff member: collections from held zakat can only be recorded by assigned staff or a Country Manager.",
+        "badOwnAmount": "Enter the cash for {name}: a number greater than zero, or choose “Same as the distribution”."
       },
       "create": "Create distribution",
       "saveChanges": "Save changes",
@@ -3238,7 +3282,19 @@
       "staffHelpOnline": "This does not limit who can record collections online.",
       "staffHelpHeld": "This distribution is paid from held zakat, so only they and Country Managers can record collections. Choose at least one.",
       "staffLeft": "These people no longer have access to distributions in this country: {names}. Untick them to take them off this distribution.",
-      "createdButFamilies": "The distribution was created, but its families were not added. Press Create again to add them (nothing is duplicated), or open the distribution to add them later."
+      "createdButFamilies": "The distribution was created, but its families were not added. Press Create again to add them (nothing is duplicated), or open the distribution to add them later.",
+      "choices": "Amounts of this program",
+      "rateNote": "Converted from US dollars at the rate Finance confirmed for {date}.",
+      "rateMissing": "There is no confirmed {currency} rate, so this program’s amount could not be converted. Ask Finance to enter and confirm one under Exchange rates, or enter the {currency} amount yourself.",
+      "own": {
+        "label": "Cash for {name}",
+        "same": "Same as the distribution",
+        "sameOf": "Same as the distribution ({amount})",
+        "other": "Another amount",
+        "otherFor": "Another amount for {name}",
+        "hint": "Each family can have its own cash amount. After it is saved, change it on the distribution page while the status is Pending.",
+        "listed": "Cash: {amount}"
+      }
     },
     "files": { "group": "Photos and documents of this handover", "family_photo": "Family photo", "document": "Document" },
     "detail": {
@@ -3285,11 +3341,12 @@
           "duplicate": "{n} duplicate",
           "notEligible": "{n} not eligible",
           "denied": "{n} denied"
-        }
+        },
+        "own": "some have their own amount"
       },
       "funding": {
         "title": "Partner funding",
-        "intro": "Each partner’s budget pays for whole families, in the order families collect. Zakat budgets only cover zakat-eligible families. Third Pillar covers whatever is left.",
+        "intro": "Each partner’s share, an amount or a number of families, pays for whole families in the order they collect. Zakat shares only cover zakat-eligible families. Third Pillar covers whatever is left.",
         "planned": "Planned: {unit} × {each} = {total}",
         "soFar": "So far: {unit} × {each} = {total}",
         "unitFamilies": "families",
@@ -3315,7 +3372,15 @@
         "note": "Partners come from this program’s “Funded by” list. The allocation is fixed when the distribution is closed.",
         "saving": "Saving...",
         "save": "Save funding",
-        "over": "Partner budgets add up to more than this distribution. Lower a budget, or the extra will show as unspent."
+        "over": "Partner budgets add up to more than this distribution. Lower a budget, or the extra will show as unspent.",
+        "plannedOwn": "Planned: {unit} = {total} (some have their own amount)",
+        "soFarOwn": "So far: {unit} = {total} (some have their own amount)",
+        "byFor": "How {name} shares the cost",
+        "byAmount": "Amount",
+        "byFamilies": "Families",
+        "familiesFor": "Number of families for {name}",
+        "upTo": "Up to {families}",
+        "badBudget": "Enter the share of {name}: an amount of zero or more, or a whole number of families of 1 or more."
       },
       "staff": {
         "intro": "You can change this list until the distribution is closed, also while it is live. A phone that already holds the distribution must download it again to see the change.",
@@ -3392,7 +3457,11 @@
         "denyOtherNeedsNote": "Write a note that says what the reason is.",
         "confirmDeny": "Confirm denial",
         "cancel": "Cancel",
-        "station": "Station"
+        "station": "Station",
+        "cash": "Cash: {amount}",
+        "changeAmount": "Change amount",
+        "saveAmount": "Save amount",
+        "badAmount": "Enter a number greater than zero."
       },
       "role": {
         "head": "head of household",
@@ -3409,7 +3478,8 @@
         "choose": "Choose",
         "members": "People in the family of {name}",
         "back": "Back to results",
-        "added": "{count, plural, one {{count} added} other {{count} added}}"
+        "added": "{count, plural, one {{count} added} other {{count} added}}",
+        "cash": "the people you add now"
       },
       "sheets": {
         "title": "Signed distribution list",
@@ -5783,6 +5853,10 @@
     "noKidsWaiting": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile; until then the family stays on the waiting list.",
     "locked": "Programs with grey buttons cannot be answered here. An approver denied them, the nightly check has not reached them yet, or it leaves them out because their rules use medical answers or they are open to every family.",
     "noKidsApproved": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or choose Not now.",
-    "noKidsSuggested": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or ask an approver to deny the suggestion in Needs review."
+    "noKidsSuggested": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or ask an approver to deny the suggestion in Needs review.",
+    "anyChildTitle": "Children under 18.",
+    "anyKidsQuestion": "Which children to put forward for this program?",
+    "noKidsAny": "No child under 18 is recorded for this family, so this program cannot be confirmed. Add the child on the family profile first, or choose another answer.",
+    "optional": "Has no rule: decide only if it fits the family."
   }
 }

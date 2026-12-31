@@ -217,6 +217,8 @@ export function makeIntakeInputSchema(countryPhoneCode?: string, asOf?: Date) {
     units: z.array(makeFamilyUnitInputSchema(countryPhoneCode)).min(1),
     address: AddressSchema,
     housing: z.enum(HOUSING),
+    /** Asked of a displaced family only: would it rent a home if helped with the rent? Left out: not asked. */
+    wouldRent: z.boolean().optional(),
     children: z
       .array(z.object({ personKey: keySchema, schooling: z.enum(SCHOOLING).optional() }))
       .default([]),
@@ -453,3 +455,7 @@ export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: 
 export const EvacuationUpdateSchema = z.object({ evacuated: z.boolean(), evacuatedOn: isoDate.optional() }).strict()
   .superRefine((v, ctx) => checkEvacuation(v, [], (path, message) => ctx.addIssue({ code: 'custom', path, message })));
 export type EvacuationUpdate = z.output<typeof EvacuationUpdateSchema>;
+
+/** PATCH /api/households/:id/would-rent. */
+export const WouldRentSchema = z.object({ wouldRent: z.boolean() }).strict();
+export type WouldRentInput = z.output<typeof WouldRentSchema>;

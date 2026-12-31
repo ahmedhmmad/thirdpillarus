@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import { uuidSchema } from './common';
-import { PROGRAM_SHARED_FIELDS } from './program-settings';
+import { PROGRAM_SHARED_FIELDS, PROGRAM_STATUSES } from './program-settings';
 
 export const CreateProgramSchema = z.object({
   code: z.string().trim().regex(/^[a-z0-9_]{2,40}$/, 'lowercase letters, digits and underscores'),
   nameAr: z.string().trim().min(1).max(200),
   nameEn: z.string().trim().min(1).max(200),
   active: z.boolean().default(true),
+  /** Wins over `active`. */
+  status: z.enum(PROGRAM_STATUSES).optional(),
   /** One-time aid (logged in Log assistance's One-off mode, no enrollment needed). Default: monthly. */
   oneOff: z.boolean().default(false),
   /** Offered in these countries from the start. */
@@ -17,12 +19,17 @@ export type CreateProgramInput = z.output<typeof CreateProgramSchema>;
 /**
  * PATCH /api/programs/:id: what every country shares (names, status, category, label colour, who the aid is given to, the usual kind of
  * aid), and what program fit asks on Confirm: `chooseChildren` (which orphan children to put forward) and `extraCashDetails` (purpose and
- * amount requested). `oneOff` sets every country's frequency to one time, or the one-time ones back to monthly.
+ * amount requested). `publicName*`: the name families see instead of the program's own, given in both languages or null in both.
+ * `chooseAnyChild`: any child under 18 can be chosen, not only those tagged Orphan. `oneOff` sets every country's frequency to one time, or the one-time ones back to monthly.
  */
 export const PatchProgramSchema = z.object({
   nameAr: z.string().trim().min(1).max(200), nameEn: z.string().trim().min(1).max(200), active: z.boolean(),
   oneOff: z.boolean(), chooseChildren: z.boolean(), extraCashDetails: z.boolean(), ...PROGRAM_SHARED_FIELDS,
+  status: z.enum(PROGRAM_STATUSES), chooseAnyChild: z.boolean(),
+  publicNameAr: z.string().trim().min(1).max(200).nullable(), publicNameEn: z.string().trim().min(1).max(200).nullable(),
 }).partial()
+  .refine((v) => (v.publicNameAr ?? null) === null === ((v.publicNameEn ?? null) === null) && (v.publicNameAr === undefined) === (v.publicNameEn === undefined),
+    { message: 'give the name shown to families in both languages, or in neither', path: ['publicNameEn'] })
   .refine((v) => Object.keys(v).length > 0, { message: 'nothing to change' });
 export type PatchProgramInput = z.output<typeof PatchProgramSchema>;
 
@@ -60,5 +67,8 @@ export const ProgramMembersViewSchema = z.object({
 });
 export type ProgramMembersView = z.output<typeof ProgramMembersViewSchema>;
 
-/** GET /api/programs/active-counts: families with an active enrollment in the country, by program id. A program with none is left out. */
+/**
+ * GET /api/programs/active-counts: places taken in the country, by program id: families with an active enrollment, or the children they
+ * were enrolled for when the program gives aid to each child. A program with none is left out.
+ */
 export interface ProgramActiveCounts { counts: Record<string, number> }

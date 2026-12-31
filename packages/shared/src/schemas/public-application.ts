@@ -76,6 +76,7 @@ export const PublicDraftSchema = z.object({
   area: text(200).optional(),
   details: text(500).optional(),
   housing: z.enum(HOUSING).optional(),
+  wouldRent: z.boolean().optional(),
   otherParentStatus: z.enum(PARENT_STATUS).optional(),
   otherParentExplanation: text(1000).optional(),
   members: z.array(PublicMemberSchema).max(PUBLIC_MAX_MEMBERS).optional(),
@@ -127,6 +128,7 @@ export function toIntakeInput(d: PublicDraft, wordingVersion: string = PUBLIC_WO
     }],
     address: { governorate: d.governorate, area: d.area, ...(d.details ? { details: d.details } : {}) },
     housing: d.housing,
+    ...(d.housing === 'displaced' && d.wouldRent !== undefined ? { wouldRent: d.wouldRent } : {}),
     children: members.filter((m) => m.role === 'child' && m.schooling).map((m) => ({ personKey: m.key, schooling: m.schooling })),
     ...(parent && d.otherParentStatus
       ? { fatherDetails: { status: { status: d.otherParentStatus, ...(d.otherParentExplanation ? { explanation: d.otherParentExplanation } : {}) } } }

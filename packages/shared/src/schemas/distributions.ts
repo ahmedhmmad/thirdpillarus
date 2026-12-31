@@ -201,14 +201,24 @@ export const EmergencyEditSchema = z
   });
 export type EmergencyEditInput = z.output<typeof EmergencyEditSchema>;
 
-export const AddRecipientsSchema = z.object({ ids: z.array(uuidSchema).min(1).max(200) });
+const amountText = z.string().trim().regex(/^\d{1,15}(\.\d{1,3})?$/, 'expected a positive decimal amount');
+/** `amounts`: the cash of single recipients, by the same id, in the distribution's currency. Left out: the distribution's own amount. */
+export const AddRecipientsSchema = z.object({ ids: z.array(uuidSchema).min(1).max(200), amounts: z.record(uuidSchema, amountText).optional() })
+  .refine((v) => Object.keys(v.amounts ?? {}).every((id) => v.ids.includes(id)), { message: 'an amount belongs to someone in ids', path: ['amounts'] });
 export type AddRecipientsInput = z.output<typeof AddRecipientsSchema>;
+
+/** PUT .../recipients/:rid/amount: the cash of one recipient; null goes back to the distribution's amount. */
+export const RecipientAmountSchema = z.object({ amount: amountText.nullable() }).strict();
+export type RecipientAmountInput = z.output<typeof RecipientAmountSchema>;
 
 export const StationSchema = z.object({ name: text(100) });
 export type StationInput = z.output<typeof StationSchema>;
 
 export const FundingSchema = z.object({
-  rows: z.array(z.object({ partnerId: uuidSchema, budget: MoneySchema, fund: z.enum(['zakat', 'sadaqah']) })).max(50),
+  /** A partner pays up to an amount (`budget`) or up to a number of families (`families`): one of the two. */
+  rows: z.array(z.object({
+    partnerId: uuidSchema, budget: MoneySchema.optional(), families: z.number().int().min(1).max(1_000_000).optional(), fund: z.enum(['zakat', 'sadaqah']),
+  }).refine((r) => (r.budget === undefined) !== (r.families === undefined), { message: 'give an amount or a number of families, not both', path: ['budget'] })).max(50),
 });
 export type FundingInput = z.output<typeof FundingSchema>;
 
