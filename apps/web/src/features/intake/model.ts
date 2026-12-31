@@ -121,8 +121,8 @@ export interface IntakeForm {
   preferredLanguage: 'ar' | 'en';
   privacyAck: boolean;
   wakalahAck: boolean;
-  /** Keys of people whose consent was unticked (everyone else agrees by default). */
-  unticked: string[];
+  /** Keys of the people who agreed: nobody to begin with. Each adult ticks for themselves, the head of the unit for its children. */
+  agreed: string[];
   wakalah: Record<string, WakalahForm>;
   /** personKey -> the messaging boxes ticked for that person (staff confirm the person agreed; nothing ticked records nothing). */
   messaging: Record<string, { whatsapp: boolean; sms: boolean }>;
@@ -146,7 +146,7 @@ export function initialForm(): IntakeForm {
     caretaker: { relationship: '', mother: { status: '', explanation: '' }, careSince: '', expectedLength: '', description: '' },
     medical: {}, caseWorkerNotes: '', preferredLanguage: 'ar', privacyAck: false,
     // the wakalah and each person's consent start ticked (the owner's decision, 2026-12-30); both are still required
-    wakalahAck: true, unticked: [], wakalah: {}, messaging: {},
+    wakalahAck: false, agreed: [], wakalah: {}, messaging: {},
   };
 }
 
@@ -211,7 +211,7 @@ export function removePerson(f: IntakeForm, key: string): IntakeForm {
   const clean = (p: PersonForm): PersonForm => ({ ...p, attachedTo: p.attachedTo === key ? '' : p.attachedTo, parentKey: p.parentKey === key ? '' : p.parentKey, father: p.father.sameAs === key ? { ...p.father, sameAs: '' } : p.father });
   return {
     ...f, medical, adults: f.adults.filter((p) => p.key !== key).map(clean), children: f.children.filter((p) => p.key !== key).map(clean),
-    unticked: f.unticked.filter((k) => k !== key), aid: f.aid.map((a) => (a.givenTo === key ? { ...a, givenTo: '' } : a)),
+    agreed: f.agreed.filter((k) => k !== key), aid: f.aid.map((a) => (a.givenTo === key ? { ...a, givenTo: '' } : a)),
   };
 }
 
@@ -346,9 +346,9 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
       perPerson: allPeople(f).map((p) => {
         const wakalah = wakalahPayload(f.wakalah[p.key]);
         // a box only counts for a person with a phone: the consent is recorded on that number
-        const box = p.phone.trim() && !f.unticked.includes(p.key) ? f.messaging[p.key] : undefined;
+        const box = p.phone.trim() && f.agreed.includes(p.key) ? f.messaging[p.key] : undefined;
         const messaging = box && (box.whatsapp || box.sms) ? { whatsapp: box.whatsapp, sms: box.sms, wordingVersion: STAFF_INTAKE_WHATSAPP_WORDING.version } : undefined;
-        return { personKey: p.key, agreed: !f.unticked.includes(p.key), ...(wakalah ? { wakalah } : {}), ...(messaging ? { messaging } : {}) };
+        return { personKey: p.key, agreed: f.agreed.includes(p.key), ...(wakalah ? { wakalah } : {}), ...(messaging ? { messaging } : {}) };
       }),
     },
   });
@@ -416,7 +416,8 @@ export function planUnits(f: IntakeForm, currency: string, country: string): Pla
 }
 
 /** Whether every person's consent is ticked, and both acknowledgements. */
-export const consentComplete = (f: IntakeForm): boolean => f.unticked.length === 0 && f.privacyAck && f.wakalahAck;
+export const everyoneAgreed = (f: IntakeForm): boolean => allPeople(f).every((p) => f.agreed.includes(p.key));
+export const consentComplete = (f: IntakeForm): boolean => everyoneAgreed(f) && f.privacyAck && f.wakalahAck;
 
 /** An edit of the whole form: a patch, or a function of the latest form (so quick successive edits never use a stale copy). */
 export type FormPatch = Partial<IntakeForm> | ((f: IntakeForm) => Partial<IntakeForm>);

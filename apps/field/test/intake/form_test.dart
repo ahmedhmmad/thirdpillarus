@@ -46,11 +46,11 @@ void main() {
         final wife = f.adults.last.key;
         f
           ..medical = {wife: IntakeMedical()}
-          ..unticked = [wife]
+          ..agreed = [wife]
           ..chooseFamilyType('single_mother');
         expect(f.adults.single.gender, 'female');
         expect(f.medical, isEmpty);
-        expect(f.unticked, isEmpty);
+        expect(f.agreed, isEmpty);
       },
     );
 
@@ -97,7 +97,7 @@ void main() {
       f.wakalah[p.key] = IntakeWakalah(on: true);
       f.messaging[p.key] = IntakeMessaging(sms: true);
       f.missing.add(MissingDocument(personKey: p.key));
-      f.unticked.add(p.key);
+      f.agreed.add(p.key);
     }
     f.removePerson(gone.key);
     expect(jsonEncode(f.toJson()), isNot(contains(gone.key)));
@@ -106,7 +106,7 @@ void main() {
     expect(f.wakalah.keys, left);
     expect(f.messaging.keys, left);
     expect(f.missing.map((m) => m.personKey), left);
-    expect(f.unticked, left);
+    expect(f.agreed, left);
 
     f.removePerson(f.adults.single.key);
     expect(f.adults, hasLength(1), reason: 'the applicant stays');
@@ -132,7 +132,7 @@ void main() {
       'area': 5,
       'medical': ['not', 'a', 'map'],
       'wakalah': {'someone': 7},
-      'unticked': [1, 'a1'],
+      'agreed': [1, 'a1'],
       'adults': [
         {...f.adults.single.toJson(), 'later': true},
         'not a person',
@@ -142,7 +142,7 @@ void main() {
     expect(read.area, '');
     expect(read.medical, isEmpty);
     expect(read.wakalah, isEmpty);
-    expect(read.unticked, ['a1']);
+    expect(read.agreed, ['a1']);
     expect(read.adults.single.key, f.adults.single.key);
     expect(IntakeForm.fromJson(const {}).adults, isEmpty);
   });
@@ -177,6 +177,8 @@ void main() {
         {'personKey': 'c1', 'documentTypeId': uuid(999), 'reason': 'lost'},
       ],
       'wakalahAck': false,
+      // Everyone was ticked beforehand then, so it says nothing about who agreed.
+      'unticked': <String>[],
     };
     List<String> fieldsOf(String type) => [
       for (final (n, _, _, field) in documentTypes)
@@ -199,6 +201,7 @@ void main() {
         isFalse,
         reason: 'what was not ticked then is not ticked now',
       );
+      expect(f.agreed, isEmpty, reason: 'nobody ticked for themselves');
       expect(f.missing, hasLength(4));
 
       f.placeMissing(fieldsOf);
@@ -228,9 +231,10 @@ void main() {
     });
   });
 
-  test('a new form has the wakalah text ticked, and nothing else', () {
+  test('a new form has nothing ticked: everybody agrees for themselves', () {
     final f = IntakeForm.initial();
-    expect((f.wakalahAck, f.privacyAck), (true, false));
+    expect((f.wakalahAck, f.privacyAck), (false, false));
+    expect(f.agreed, isEmpty);
     expect(f.wakalah, isEmpty);
     expect(f.messaging, isEmpty);
     expect(f.consentComplete, isFalse);

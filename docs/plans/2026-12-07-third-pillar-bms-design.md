@@ -678,7 +678,7 @@ One list of questions decides what the three forms ask, when, and what must be a
 - **Names:** the first and family name are required in Arabic or English. The father's name is optional. This replaces the four-part name in both languages.
 - **Egypt only:** whether the person came from Gaza; if so, the date of arrival and the visa. **Not asked in Gaza:** medical evacuation.
 - **ID number:** required for adults, or a reason why there is none. A child needs the ID document, or a reason.
-- **Consent:** the wakalah and each person's consent start ticked and must stay ticked to send the form *(owner's decision, 2026-12-31)*. Messages by SMS and WhatsApp are never ticked beforehand.
+- **Consent:** nothing starts ticked. Each adult ticks for themselves, the head of the family unit ticks for its children as their guardian, and the wakalah and the privacy notice are ticked too; all are required to send the form *(owner's decision, 2026-12-31, as in the document for the scholar; it replaces "start ticked" of the same day)*. A person added later has not agreed yet, and when the wakalah text changes everyone agrees again. Messages by SMS and WhatsApp are never ticked beforehand.
 - **Where answers are kept:** with the household (home, address, living situation), the person, their relations (parents, caretaker), the medical record, and outside aid. Medical answers are kept only in the medical record. Staff without the medical permission can say only that somebody needs support.
 - **Later work:** a married child whose own form is completed later opens an `application_needed` review item.
 - **Files from intake-only staff:** they can't open a family, so for 24 hours the person who sent the form can add the files it promised, and nothing else.

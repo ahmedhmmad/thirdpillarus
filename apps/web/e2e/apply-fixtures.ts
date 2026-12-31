@@ -22,9 +22,9 @@ const missing = (personKey: string, question: string) => ({ personKey, question,
 export const SAVED = {
   familyType: 'single_mother', governorate: 'مدينة غزة', area: 'حي الرمال', housing: 'renting', otherParentStatus: 'missing', fatherSayyid: 'no',
   members: [
-    { key: 'm1', role: 'head', nameParts: { first: 'فاطمة', father: 'محمود', family: 'أبو حسن' }, dob: '1990-03-04', gender: 'female', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no' },
-    { key: 'm2', role: 'child', relation: 'son', nameParts: { first: 'عمر', father: 'خالد', family: 'أبو حسن' }, dob: '2015-05-06', gender: 'male', schooling: 'in_school', muslim: 'yes', hasWealth: 'no' },
-    { key: 'm3', role: 'child', relation: 'daughter', nameParts: { first: 'Salma', father: 'Khaled', family: 'Abu Hasan' }, dob: '2018-07-08', gender: 'female', schooling: 'too_young', muslim: 'yes', hasWealth: 'no' },
+    { key: 'm1', role: 'head', nameParts: { first: 'فاطمة', father: 'محمود', family: 'أبو حسن' }, dob: '1990-03-04', gender: 'female', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no', agreed: true },
+    { key: 'm2', role: 'child', relation: 'son', nameParts: { first: 'عمر', father: 'خالد', family: 'أبو حسن' }, dob: '2015-05-06', gender: 'male', schooling: 'in_school', muslim: 'yes', hasWealth: 'no', agreed: true },
+    { key: 'm3', role: 'child', relation: 'daughter', nameParts: { first: 'Salma', father: 'Khaled', family: 'Abu Hasan' }, dob: '2018-07-08', gender: 'female', schooling: 'too_young', muslim: 'yes', hasWealth: 'no', agreed: true },
   ],
   answers: {
     family: {
@@ -34,7 +34,7 @@ export const SAVED = {
     people: { m2: { grade: 'g4' } },
   },
   documents: [missing('m1', 'photo'), missing('m1', 'idDocument'), ...['m2', 'm3'].flatMap((k) => ['photo', 'birthCertificate', 'idDocument'].map((q) => missing(k, q)))],
-  phone: '0599 123 456', privacyAccepted: true,
+  phone: '0599 123 456', privacyAccepted: true, wakalahAccepted: true,
 };
 
 /** The first step of a mother's application: the home, the address, their rented flat and the children's father. */

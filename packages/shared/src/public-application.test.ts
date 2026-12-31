@@ -10,8 +10,8 @@ const GZ: PublicFormContext = { country: 'GZ', currency: 'ILS', phoneCode: '+970
 const EG: PublicFormContext = { country: 'EG', currency: 'EGP', phoneCode: '+20', wakalahVersion: 'v0.1' };
 const named = (first: string) => (/[؀-ۿ]/.test(first) ? { first, father: 'محمد', family: 'الخطيب' } : { first, father: 'Ali', family: 'Khatib' });
 const doc = (personKey: string, question: string, reason?: 'lost') => (reason ? { personKey, question, state: 'missing' as const, reason } : { personKey, question, state: 'file' as const });
-const mother: PublicMember = { key: 'a', nameParts: named('فاطمة'), dob: '1990-03-04', gender: 'female', role: 'head', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no' };
-const omar: PublicMember = { key: 'b', nameParts: named('Omar'), dob: '2015-05-06', gender: 'male', role: 'child', relation: 'son', schooling: 'in_school', muslim: 'yes', hasWealth: 'no' };
+const mother: PublicMember = { key: 'a', nameParts: named('فاطمة'), dob: '1990-03-04', gender: 'female', role: 'head', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no', agreed: true };
+const omar: PublicMember = { key: 'b', nameParts: named('Omar'), dob: '2015-05-06', gender: 'male', role: 'child', relation: 'son', schooling: 'in_school', muslim: 'yes', hasWealth: 'no', agreed: true };
 const draft = (over: Partial<PublicDraft> = {}): PublicDraft => ({
   lang: 'ar', familyType: 'single_mother', governorate: 'Gaza City', area: 'Rimal', housing: 'renting', otherParentStatus: 'missing', fatherSayyid: 'no',
   members: [mother, omar],
@@ -20,7 +20,7 @@ const draft = (over: Partial<PublicDraft> = {}): PublicDraft => ({
     people: { b: { grade: 'g4' } },
   },
   documents: [doc('a', 'photo'), doc('a', 'idDocument', 'lost'), doc('b', 'photo'), doc('b', 'birthCertificate'), doc('b', 'idDocument', 'lost')],
-  phone: '0599 123 456', privacyAccepted: true, ...over,
+  phone: '0599 123 456', privacyAccepted: true, wakalahAccepted: true, ...over,
 });
 const family = (over: Record<string, string>): PublicDraft['answers'] => ({ ...draft().answers, family: { ...draft().answers!.family, ...over } });
 const kid = (over: Partial<PublicMember>): PublicMember => ({ ...omar, ...over });

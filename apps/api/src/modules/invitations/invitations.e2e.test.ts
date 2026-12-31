@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startHarness } from '../../../test/harness';
 import { INVITATION_WORDING_VERSION } from '@bms/shared';
+import { completeApplication } from '../public/public-fixtures';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
 type Session = Awaited<ReturnType<H['login']>>;
@@ -13,7 +14,7 @@ const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 /** The family's phone: its address and the cookies it holds. */
 interface Visit { ip: string; csrf: string; draft?: string }
 
-const answers = (phone: string, over: Record<string, unknown> = {}) => ({
+const answers = (phone: string, over: Record<string, unknown> = {}) => completeApplication({
   lang: 'ar', familyType: 'single_mother', governorate: 'Gaza City', area: 'Al-Rimal', housing: 'renting', otherParentStatus: 'deceased',
   members: [
     { key: 'invited', nameParts: nameParts('Mona Saleh'), dob: '1990-03-04', gender: 'female', role: 'head' },
@@ -68,7 +69,7 @@ describe('invitations', () => {
     return body ? r.send(body) : r;
   };
   const saveDraft = (v: Visit, body: object) => call('post', '/api/public/apply/GZ/draft', v, body);
-  const submit = (v: Visit) => call('post', '/api/public/apply/GZ/submit', v, { submitKey: randomUUID(), turnstileToken: TOKEN });
+  const submit = (v: Visit) => call('post', '/api/public/apply/GZ/submit', v, { submitKey: randomUUID(), turnstileToken: TOKEN, wakalahVersion: 'v0.1' });
   const drafts = async () => (await h.admin<{ n: number }>(`select count(*)::int as n from public_drafts`))[0]!.n;
 
   beforeAll(async () => {

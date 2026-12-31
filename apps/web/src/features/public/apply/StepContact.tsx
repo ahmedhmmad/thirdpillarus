@@ -23,11 +23,11 @@ export function StepContact({ lang, draft, errors, update, blur, config, label }
       <section className="apl-card" aria-labelledby="apl-h-wakalah">
         <h2 id="apl-h-wakalah" className="apl-h2">{t(lang, 'wakalahTitle')}</h2>
         <div className="apl-text" role="region" aria-labelledby="apl-h-wakalah" tabIndex={0} data-testid="wakalah-text">{config.wakalah[lang]}</div>
-        <Check id="wakalah" field="wakalahAccepted" checked={draft.wakalahAccepted !== false} lang={lang} error={errors.wakalahAccepted} onChange={(v) => { update({ wakalahAccepted: v }); blur(); }}>{t(lang, 'wakalahAgree')}</Check>
+        <Check id="wakalah" field="wakalahAccepted" checked={draft.wakalahAccepted === true} lang={lang} error={errors.wakalahAccepted} onChange={(v) => { update({ wakalahAccepted: v }); blur(); }}>{t(lang, 'wakalahAgree')}</Check>
         <h3 className="apl-h3">{t(lang, 'consentPeople')}</h3>
         <p className="apl-note">{t(lang, 'consentPeopleHelp')}</p>
         {members.map((m, i) => (
-          <Check key={m.key} id={`agreed-${i}`} field={`members.${i}.agreed`} checked={m.agreed !== false} lang={lang} error={errors[`members.${i}.agreed`]}
+          <Check key={m.key} id={`agreed-${i}`} field={`members.${i}.agreed`} checked={m.agreed === true} lang={lang} error={errors[`members.${i}.agreed`]}
             onChange={(v) => { update({ members: members.map((x) => (x === m ? { ...x, agreed: v } : x)) }); blur(); }}>
             {t(lang, 'personAgrees', { name: personLabel(draft, m, lang) })}
           </Check>

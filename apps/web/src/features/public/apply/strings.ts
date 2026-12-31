@@ -124,7 +124,7 @@ const S = {
     // consent
     wakalahTitle: 'Authorization (wakalah)',
     wakalahAgree: 'I have read this authorization and I agree to it.',
-    wakalahChanged: 'The authorization text has changed. Read the new text, tick the box, then send again. Your answers are saved.',
+    wakalahChanged: 'The authorization text has changed. Read the new text, tick the boxes, then send again. Your answers are saved.',
     consentPeople: 'Consent of each person',
     consentPeopleHelp: 'Each adult agrees for themselves. You agree for the children, as their guardian.',
     personAgrees: '{name} agrees to the authorization and the privacy notice',
@@ -337,7 +337,7 @@ const S = {
     wholeFamily: 'الأسرة كلها',
     wakalahTitle: 'الوكالة',
     wakalahAgree: 'قرأت هذه الوكالة وأوافق عليها.',
-    wakalahChanged: 'تغيّر نص الوكالة. اقرأ النص الجديد وعلّم المربع، ثم أرسل من جديد. إجاباتك محفوظة.',
+    wakalahChanged: 'تغيّر نص الوكالة. اقرأ النص الجديد وعلّم المربعات، ثم أرسل من جديد. إجاباتك محفوظة.',
     consentPeople: 'موافقة كل شخص',
     consentPeopleHelp: 'يوافق كل بالغ عن نفسه. وتوافق أنت عن الأطفال بصفتك وليًّا لهم.',
     personAgrees: '{name}: موافقة على الوكالة وإشعار الخصوصية',
