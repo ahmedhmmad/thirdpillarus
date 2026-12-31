@@ -302,7 +302,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 - `wakalah_authorizations`: per person, with wording version, signer, witness, validity dates and revocation.
   - **Scope** is an enumerated set of uses (from the mockup's wakalah form scopes), and each use maps to allowed event types and methods (`wakalah_scope_uses`). The hard check compares the event's type and method against this mapping.
 - `medical_needs` and `medical_records`: kept apart for restricted access.
-- `outside_aid_entries` (Phase 5).
+- `outside_aid_entries` (Phase 5). From the registration form it also keeps how often the aid came and the person it was for.
 
 ### Programs
 - `programs`, `program_countries`, `enrollments`
@@ -670,6 +670,18 @@ The app follows the user's setting, with full RTL. Its ARB files are exported fr
   - Only by a holder of the locked **zakat settings** permission (System Admin or Sharia Reviewer, §3), with a reason and a reference. Each change creates a new version.
   - **Before saving,** a preview shows how many households become eligible or ineligible, and how many of those hold a balance.
   - **After saving,** past events keep their eligibility. Eligibility is recalculated from the change date. Households that lose eligibility while holding a balance appear in Needs review.
+
+### Registration form fields (added 2026-12-31, owner's list)
+One list of questions decides what the three forms ask, when, and what must be answered: `packages/shared/src/forms/intake-questions.ts`. The staff form, the phone app and the public form all read it, and the server checks the same rules again.
+- **Required** means the form can't be sent until it is answered. When something is missing, the form lists each field still needed, and whose it is.
+- **A required document** can be attached, or marked "I don't have this now" with a reason. Both count as answered. The files are sent after the form is accepted. Until a file arrives, its document shows as expected on the family's page.
+- **Names:** the first and family name are required in Arabic or English. The father's name is optional. This replaces the four-part name in both languages.
+- **Egypt only:** whether the person came from Gaza; if so, the date of arrival and the visa. **Not asked in Gaza:** medical evacuation.
+- **ID number:** required for adults, or a reason why there is none. A child needs the ID document, or a reason.
+- **Consent:** nothing starts ticked. Each adult ticks for themselves, the head of the family unit ticks for its children as their guardian, and the wakalah and the privacy notice are ticked too; all are required to send the form *(owner's decision, 2026-12-31, as in the document for the scholar; it replaces "start ticked" of the same day)*. A person added later has not agreed yet, and when the wakalah text changes everyone agrees again. Messages by SMS and WhatsApp are never ticked beforehand.
+- **Where answers are kept:** with the household (home, address, living situation), the person, their relations (parents, caretaker), the medical record, and outside aid. Medical answers are kept only in the medical record. Staff without the medical permission can say only that somebody needs support.
+- **Later work:** a married child whose own form is completed later opens an `application_needed` review item.
+- **Files from intake-only staff:** they can't open a family, so for 24 hours the person who sent the form can add the files it promised, and nothing else.
 
 ### Wakalah wording (added 2026-12-25, owner's decision)
 The text is no longer fixed in the code. It is edited and approved in the zakat settings, tab "Wakalah wording".

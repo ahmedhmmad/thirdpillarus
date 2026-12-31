@@ -43,5 +43,5 @@ export function originOk(origin: string | string[] | undefined, allowed: string)
 }
 
 export const csrfCookie = (value: string): string => `${PUBLIC_CSRF_COOKIE}=${value}; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=${DRAFT_DAYS * 86400}`;
-export const draftCookie = (id: string): string => `${DRAFT_COOKIE}=${id}; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=${DRAFT_DAYS * 86400}`;
+export const draftCookie = (id: string, seconds = DRAFT_DAYS * 86400): string => `${DRAFT_COOKIE}=${id}; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=${seconds}`;
 export const clearedDraftCookie = (): string => `${DRAFT_COOKIE}=; Path=${PUBLIC_COOKIE_PATH}; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;

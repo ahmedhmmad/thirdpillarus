@@ -15,6 +15,8 @@ const form = (familyType: IntakeInput['familyType'], members: Member[], extra: P
   housing: 'renting',
   children: [],
   missingDocuments: [],
+  documents: [],
+  answers: { family: {}, people: {}, aid: [] },
   preferredLanguage: 'ar',
   consent: { privacyNoticeVersion: 'v1', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: members.map((m) => ({ personKey: m.key, agreed: true, messaging: { whatsapp: false, sms: false, email: false } })) },
   ...extra,

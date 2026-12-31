@@ -130,3 +130,8 @@
 .hh-viewer h2:focus { outline: none; }
 .hh-viewer img { align-self: center; max-inline-size: 100%; max-block-size: 75vh; object-fit: contain; }
 .hh-viewer iframe { inline-size: 100%; block-size: 75vh; border: 0; }
+
+/* What the registration form said: a question over its answer, in columns. */
+.hh-answers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--sp-10) var(--sp-16); margin: 0; }
+.hh-answers dt { font-size: var(--fs-small); font-weight: 600; color: var(--c-slate-2); }
+.hh-answers dd { margin: 0; overflow-wrap: anywhere; }

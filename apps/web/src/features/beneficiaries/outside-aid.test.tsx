@@ -42,21 +42,28 @@ describe('outside aid on the profile', () => {
     expect(await screen.findByText('Red Crescent')).toBeTruthy();
     expect(screen.getByText('150.50 USD')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(en.outsideAid.organisation, { selector: 'input' }), { target: { value: 'UNRWA' } });
-    fireEvent.change(screen.getByLabelText(en.outsideAid.aidType), { target: { value: 'Cash' } });
+    fireEvent.change(screen.getByLabelText(en.outsideAid.aidType), { target: { value: 'cash' } });
     fireEvent.change(screen.getByLabelText(en.outsideAid.fromDate), { target: { value: '2026-02-01' } });
     fireEvent.click(screen.getByRole('button', { name: en.outsideAid.save }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]!.path).toBe(`/api/households/${HH}/outside-aid`);
     expect(posts[0]!.headers.get('x-country-id')).toBe(GZ);
-    expect(posts[0]!.body).toMatchObject({ organisation: 'UNRWA', aidType: 'Cash', fromDate: '2026-02-01', amount: null, currency: null });
+    expect(posts[0]!.body).toMatchObject({ organisation: 'UNRWA', aidType: 'cash', fromDate: '2026-02-01', amount: null, currency: null });
     expect(await screen.findByText('UNRWA')).toBeTruthy();
+  });
+
+  it('shows what the registration form said: the type in words, how often, and who it was for', async () => {
+    items = [{ ...items[0]!, id: 'e2', aidType: 'cash', frequency: 'monthly', givenToName: { ar: null, en: 'Huda Nassar' } }];
+    mount('en');
+    expect(await screen.findByText(/^Cash.* · Huda Nassar$/)).toBeTruthy();
+    expect(screen.getByText(/^150\.50 USD · .*[Mm]onth/)).toBeTruthy();
   });
 
   it('an end date before the start date is refused on screen and nothing is sent', async () => {
     mount('en');
     await screen.findByText('Red Crescent');
     fireEvent.change(screen.getByLabelText(en.outsideAid.organisation, { selector: 'input' }), { target: { value: 'X' } });
-    fireEvent.change(screen.getByLabelText(en.outsideAid.aidType), { target: { value: 'Y' } });
+    fireEvent.change(screen.getByLabelText(en.outsideAid.aidType), { target: { value: 'other' } });
     fireEvent.change(screen.getByLabelText(en.outsideAid.fromDate), { target: { value: '2026-02-01' } });
     fireEvent.change(screen.getByLabelText(en.outsideAid.toDateOptional), { target: { value: '2026-01-01' } });
     fireEvent.click(screen.getByRole('button', { name: en.outsideAid.save }));

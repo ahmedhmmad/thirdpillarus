@@ -732,6 +732,7 @@
     "title": "New beneficiary intake",
     "sub": "Full intake · everyone living in this home. The ID is assigned on approval.",
     "country": "Country workspace",
+    "formLanguage": "Form language",
     "choose": "Choose...",
     "chooseOne": "Choose one",
     "remove": "Remove",
@@ -827,7 +828,18 @@
       "father_in_law": "Father-in-law",
       "mother_in_law": "Mother-in-law",
       "other_male_relative": "Other male relative",
-      "other_female_relative": "Other female relative"
+      "other_female_relative": "Other female relative",
+      "son_in_law": "Son-in-law",
+      "daughter_in_law": "Daughter-in-law",
+      "son": "Son",
+      "daughter": "Daughter",
+      "stepchild": "Stepchild",
+      "grandchild": "Grandchild",
+      "niece_nephew": "Niece or nephew",
+      "sibling": "Brother or sister",
+      "cousin": "Cousin",
+      "other_child_relative": "Other relative",
+      "not_related": "Not related"
     },
     "wealth": {
       "ask": "Does this person have any income or assets?",
@@ -897,7 +909,8 @@
       "abandoned": "Left the children, no contact",
       "unknown": "Unknown",
       "other": "Other",
-      "explain": "Please explain"
+      "explain": "Please explain",
+      "divorced": "Divorced"
     },
     "caretaker": {
       "title": "Parents' status and care arrangement",
@@ -924,7 +937,13 @@
         "critical": "Critical, needs help now"
       }
     },
+    "files": {
+      "sending": "The form was accepted. Sending its files: {remaining} of {total} left. Keep this page open.",
+      "failed": "The form was accepted, but these files could not be sent. Check the internet connection and retry.",
+      "later": "Continue without them"
+    },
     "docs": {
+      "removeFile": "Remove {name}",
       "help": "Mark a required document the family cannot supply now. A reviewer will follow it up.",
       "add": "Mark a document as missing",
       "person": "Person",
@@ -943,7 +962,7 @@
       "label": "Case worker notes"
     },
     "consent": {
-      "wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to the person, then tick the box again.",
+      "wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to everyone, then tick the boxes again.",
       "wakalahFailed": "The wakalah text could not be loaded, so the form cannot be sent yet. Your answers are kept: retry.",
       "wakalahAck": "I have read the wakalah and agree to it (wording {version})",
       "privacyTitle": "How we use your information",
@@ -1017,7 +1036,7 @@
       "invalidDocumentType": "A document type is not valid.",
       "formVersionUnknown": "This form changed after the page was opened: the version it was filled in with does not exist for this location. Reload the page, check the answers, then submit again.",
       "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again.",
-      "wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to the person, tick it again, then submit."
+      "wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to everyone, tick the boxes again, then submit."
     },
     "err": {
       "evacuatedRequired": "Answer Yes or No: was this person medically evacuated? Tags and program rules need the answer for every person with medical needs.",
@@ -1025,9 +1044,9 @@
       "evacuatedOnNotEvacuated": "Remove the evacuation date, or answer Yes to medically evacuated.",
       "evacuatedOnFuture": "The evacuation date cannot be in the future. Check the date with the family.",
       "required": "Required",
-      "nameAr": "Fill in the name in Arabic: first name, father, grandfather and family",
-      "nameEn": "Fill in the name in English: first name, father, grandfather and family",
-      "idRequired": "Enter the ID number: it is needed to find families that are already registered. If the person has none, tick \"No ID number\" and choose the reason",
+      "nameAr": "Enter the name: at least the first name and the family name, in Arabic or in English",
+      "nameEn": "The name in English is not complete: enter the first name and the family name, or leave all of it empty",
+      "idRequired": "Enter the ID or passport number: it is needed to find families that are already registered. If the person has none, tick \"No ID number\" and choose the reason",
       "date": "Enter a valid date",
       "phone": "Enter a valid phone number",
       "idRange": "The ID number must have 5 to 32 digits or letters",
@@ -1041,7 +1060,7 @@
       "oneHead": "Exactly one adult must be the applicant",
       "elderlyAlone": "An elderly person lives alone: no other people",
       "childRequired": "Add at least one child",
-      "childNotYounger": "A son or daughter must be younger than the parents. Check the dates of birth of the child and of the parents. If this is not their child, choose \"Another child living with the family\".",
+      "childNotYounger": "A son or daughter must be younger than the parents. Check the dates of birth of the child and of the parents. If this is not their child, choose another relationship to the main applicant.",
       "noChildren": "This family type has no children",
       "twoParentHead": "The applicant of a two-parent family is a married man",
       "needWife": "A two-parent family needs the wife",
@@ -1053,7 +1072,13 @@
       "otherProject": "Say which project",
       "witnesses": "Verbal consent needs two witness names",
       "validUntilPast": "The end date is in the past",
-      "scopes": "Choose at least one scope"
+      "scopes": "Choose at least one scope",
+      "dateFuture": "This date cannot be in the future",
+      "count": "Enter a whole number (0 if none)",
+      "adultsCount": "There are more adults on this form than the number given. Correct the number, or remove the extra adult",
+      "childrenCount": "The children on this form differ from the numbers given (own children and other children). Correct the numbers, or add or remove a child",
+      "medicalWho": "Choose at least one person who needs medical support, or answer No",
+      "aidList": "Add the aid the family received, or answer No"
     }
   },
   "homeMatches": {
@@ -1243,6 +1268,7 @@
       "edit": "Edit details",
       "newId": "New ID number (leave empty to keep the current one)",
       "deceased": "Deceased",
+      "email": "Email",
       "deceasedTag": "deceased",
       "open": "Details",
       "close": "Close"
@@ -1664,9 +1690,9 @@
         "staff_deactivated": "The account of the staff member who registered the family was closed before this registration arrived.",
         "country_locked": "The country was locked when this registration arrived.",
         "clock_gap": "The clock of the phone was wrong, so the signing date may not be exact.",
-        "medical_not_saved": "The medical answers were not saved, because the staff member no longer had the medical permission. Someone who has it can ask the family again and add them to the record."
+        "medical_not_saved": "The medical answers were not saved, because the staff member does not have the medical permission. Someone who has it can ask the family again and add them to the record."
       },
-      "filesWaiting": "Photos and signatures still on the phone: {n}. They are added to the record when the phone sends them."
+      "filesWaiting": "Photos, documents and signatures that have not arrived yet: {n}. They are added to the record when they are sent."
     },
     "programsUnavailable": "The program list is not available to your role, so approval cannot be completed here. Ask a system administrator.",
     "meetingTitle": "Assessment Meeting",
@@ -5077,7 +5103,7 @@
       "removePhotoBody": "The photo is deleted from this phone.",
       "showArabic": "Show in Arabic",
       "showEnglish": "Show in English",
-      "docsHelp": "Take a photo of the papers the family shows you. If a required paper is not here now, mark it as missing.",
+      "docsHelp": "Take a photo of each paper the family shows you. If one is not here now, choose \"I don't have this now\" and say why.",
       "docAdd": "Take a document photo",
       "docWhich": "Which document is it?",
       "docSaved": "Photo saved",
@@ -5120,7 +5146,26 @@
       "documentPhotos": "Document photos: {n}",
       "missingDocuments": "Documents marked as missing: {n}",
       "checking": "Checking whether the wakalah text changed…",
-      "backToList": "Back to the list"
+      "backToList": "Back to the list",
+      "aidTitle": "Aid from other charities",
+      "aidN": "Aid {n}",
+      "aidAdd": "Add aid the family received",
+      "aidFor": "Who was it for?",
+      "aidFamily": "The whole family",
+      "nameHelp": "The name in one language is enough: the first name and the family name, and the father's name if it is known.",
+      "medicalNotAsked": "You do not hold the medical permission, so the details are not asked here. The reviewer will see that someone needs medical support. To write the details yourself, ask a System Admin for the permission.",
+      "parentOf": "Which adult on this form is this child's own parent?",
+      "parentNone": "None of them",
+      "ownFatherTitle": "The child's own father",
+      "ownFatherSayyid": "Is this child's own father Sayyid / Sharif (Banu Hashim)?",
+      "ownFatherStatus": "The father's current status",
+      "sameFather": "Has this child the same father as someone already described?",
+      "sameFatherNo": "No, describe him here",
+      "sameFatherFamily": "Yes, the father of the family's children",
+      "docTake": "Take a photo",
+      "docTakeMore": "Take another photo",
+      "docNotNow": "I don't have this now",
+      "docNoType": "No document type is set up for this paper, so no photo of it can be added. Choose \"I don't have this now\", and ask a System Admin to add the type."
     },
     "pin": {
       "setup": "Supervisor PIN",

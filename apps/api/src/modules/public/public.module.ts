@@ -10,6 +10,7 @@ import { ApplyController } from './apply.controller';
 import { InvitationOpenController } from './invitation-open.controller';
 import { DigitalIdController } from './digital-id.controller';
 import { DraftsService } from './drafts.service';
+import { UploadsService } from './uploads.service';
 import { PUBLIC_APP_ORIGIN } from './public.tokens';
 import { FakeTurnstile, LiveTurnstile, TURNSTILE_PORT, turnstileMode, type TurnstilePort } from './turnstile';
 import { PUBLIC_DB, PublicDb } from './public-db';
@@ -56,6 +57,7 @@ export class PublicModule {
         { provide: TURNSTILE_PORT, inject: [DB_TOKEN], useFactory: (db: Kysely<DB>) => opts.turnstile ?? turnstileFromEnv(db, opts.secretStore, opts.db.url) },
         PublicDb,
         DraftsService,
+        UploadsService,
         ConsentService,
         RateLimitService,
       ],

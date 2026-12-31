@@ -8,7 +8,8 @@ import { NumberInput, TextInput } from '../../ui/inputs';
 import { Assessment } from '../zakat/Assessment';
 import { Wakalah } from '../zakat/Wakalah';
 import { check, duplicatesOf, EField, errorKey, Problem, type DuplicateMatch } from './errors';
-import { nameOf, type Member } from './types';
+import { AnswerLines } from './FormAnswers';
+import { nameOf, type Household, type Member } from './types';
 import { ZakatStatus } from './zakat';
 
 export const ID_VISIBLE_MS = 30_000;
@@ -199,18 +200,27 @@ export function PersonEditor({ mode, countryId, phoneCode, member, householdId, 
 }
 
 /** One member's detail: ID number (on request), edit form, wakalah and zakat assessments. Edit controls need `records_edit`. */
-export function PersonPanel({ member, members, countryId, phoneCode, currency, canEdit, canAssess, canReadAssessments, onChanged, onClose }: {
-  member: Member; members: Member[]; countryId: string; phoneCode: string | undefined; currency: string; canEdit: boolean; canAssess: boolean; canReadAssessments: boolean; onChanged: () => void; onClose: () => void;
+export function PersonPanel({ member, members, relations = [], countryId, phoneCode, currency, canEdit, canAssess, canReadAssessments, onChanged, onClose }: {
+  member: Member; members: Member[]; relations?: Household['relations']; countryId: string; phoneCode: string | undefined; currency: string; canEdit: boolean; canAssess: boolean; canReadAssessments: boolean; onChanged: () => void; onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
   const minors = members.filter((x) => x.id !== member.id && !x.deceased && x.dob && ageOn(x.dob, new Date()) < 18);
+  // what the form said about this person, and about their father when he is not a member
+  const fathers = (relations ?? []).filter((r) => r.personId === member.id && r.relation === 'father' && !r.relatedPersonId && r.status);
+  const rows: Array<[string, string]> = [
+    ...(member.relationToHead ? [[t('intake.person.relation'), t(`intake.relation.${member.relationToHead}`, { defaultValue: member.relationToHead })] as [string, string]] : []),
+    ...(member.schooling ? [[t('intake.child.schooling'), t(`intake.schooling.${member.schooling}`, { defaultValue: t('beneficiaries.other') })] as [string, string]] : []),
+    ...(member.email ? [[t('beneficiaries.person.email'), member.email] as [string, string]] : []),
+    ...fathers.map((r) => [t('field.intake.ownFatherStatus'), t(`intake.parentStatus.${r.status}`, { defaultValue: t('beneficiaries.other') })] as [string, string]),
+  ];
   return (
     <section className="card emphasis hh-panel" aria-label={nameOf(member, i18n.language)} data-testid="person-panel">
       {/* HouseholdView.dc.html's selected-person aside: name, zakat status tile, ID, then the person's records. */}
       <h3 dir="auto">{nameOf(member, i18n.language)}</h3>
       <p className="tile hh-zakat-tile"><span className="hh-label">{t('beneficiaries.col.zakat')}</span> <ZakatStatus status={member.determination?.status} expired={member.determination?.expired ?? false} /></p>
       <RevealId key={member.id} personId={member.id} countryId={countryId} last4={member.idLast4} />
+      <AnswerLines rows={rows} answers={{ ...fathers[0]?.details?.answers, ...member.answers }} />
       {canEdit && !editing && <div className="hh-actions"><button type="button" onClick={() => setEditing(true)}>{t('beneficiaries.person.edit')}</button></div>}
       {canEdit && editing && <PersonEditor mode="edit" countryId={countryId} phoneCode={phoneCode} member={member} onDone={() => { setEditing(false); onChanged(); }} onCancel={() => setEditing(false)} />}
       <Wakalah member={member} minors={minors} countryId={countryId} canEdit={canEdit} onChanged={onChanged} />

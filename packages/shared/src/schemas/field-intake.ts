@@ -51,7 +51,8 @@ export const IntakeKitSchema = z.discriminatedUnion('wipe', [
     /** One version covers both boxes: the payload has one `wordingVersion` per person. */
     messaging: z.object({ version: label, whatsapp: bothLanguages, sms: bothLanguages }),
     /** Active types of the area 'general' only. */
-    documentTypes: z.array(z.object({ id: uuidSchema, nameEn: z.string(), nameAr: z.string() })),
+    /** `fields`: the upload fields of the form this type is for (IntakeQuestion.field). */
+    documentTypes: z.array(z.object({ id: uuidSchema, nameEn: z.string(), nameAr: z.string(), fields: z.array(z.string()) })),
   }),
 ]);
 export type IntakeKit = z.output<typeof IntakeKitSchema>;

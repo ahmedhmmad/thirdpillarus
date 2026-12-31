@@ -2,15 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
+  addressLine,
   ageOn,
   INTAKE_FLAGS,
+  INTAKE_QUESTION,
+  intakeFamilyFacts,
+  intakePersonFacts,
+  isAsked,
+  keptAnswers,
+  Money,
   makeValidatedIntakeSchema,
   resolveForm,
   roleInUnit,
   splitFamilyUnits,
   todayUtc,
   unitFamilyType,
+  type CurrencyCode,
+  type IntakeAnswers,
   type IntakeInput,
+  type IntakeQuestion,
   type ConsentSource,
   type FormOverrides,
   type IntakeFileDecl,
@@ -57,7 +67,14 @@ export interface SubmitOptions {
   deferReceived?: boolean;
   /** The form version the answers were given in (null or omitted: none, today's form). Its required flags apply, and each household records it. */
   formVersion?: number | null;
+  /** The medical section, for a form that does not keep it in its draft. Checked like the draft's own, never stored in the submission. */
+  medical?: unknown;
+  /** The applicant's address for the approval email. */
+  email?: string;
 }
+
+/** A document the form has attached: its place in the family's record, waiting for the file. */
+export interface IntakeUpload { personKey: string; question: string; personId: string; documentTypeId: string; documentId: string }
 
 /** `submit` and `receive` meet here. */
 interface RegisterOptions extends SubmitOptions {
@@ -102,6 +119,7 @@ export type DuplicateMatch = Pick<DuplicateHit, 'householdId' | 'refCode' | 'per
 /** What submit created, by form key, for the services that attach to it after the units exist (assessments, wakalah, review items). */
 export interface CreatedIntake {
   input: IntakeInput;
+  country: { code: string; currency: CurrencyCode };
   units: Array<{ planned: PlannedUnit; householdId: string }>;
   /** member key -> person id */
   personIds: Map<string, string>;
@@ -112,6 +130,13 @@ class PossibleDuplicateError extends ConflictException {
     super({ error: 'possible_duplicate', matches });
   }
 }
+
+/** The home-sharing answer the same-home check reads: nobody else, relatives, or others too. */
+function homeSharesWith(family: IntakeAnswers): 'none' | 'related' | 'unrelated' | undefined {
+  if (family.sharingWith) return family.sharingWith === 'relatives' ? 'related' : 'unrelated';
+  return typeof family.otherFamilies === 'string' && Number(family.otherFamilies) === 0 ? 'none' : undefined;
+}
+const saysMedicalNeed = (payload: Record<string, unknown>): boolean => (payload.answers as { family?: { medicalNeed?: unknown } } | undefined)?.family?.medicalNeed === 'yes';
 
 /** Removes every `idNumber` key at any depth. */
 function stripIdNumbers(v: unknown): unknown {
@@ -186,15 +211,15 @@ export class IntakeService {
     return { id: rows.rows[0]!.id };
   }
 
-  async submit(ctx: RequestCtx, countryId: string, id: string, confirmDuplicates: boolean, opts: SubmitOptions = {}): Promise<{ householdIds: string[] }> {
+  async submit(ctx: RequestCtx, countryId: string, id: string, confirmDuplicates: boolean, opts: SubmitOptions = {}): Promise<{ householdIds: string[]; uploads: IntakeUpload[] }> {
     return withTx(ctx, async (tx) => {
       const draft = await this.lockDraft(tx, ctx, countryId, id);
       if (draft.status !== 'draft') throw new ConflictException({ error: 'already_submitted' });
       const { _ids, ...rest } = draft.payload;
       const sealed = (_ids ?? {}) as SealedIds;
       const at = new Date();
-      const input = await this.validated(tx, countryId, rest, sealed, { ...opts, at });
-      // The public form asks no wakalah (wakalahDeferred); everyone else accepted a text, which must be the one in use. The draft stays.
+      const input = await this.validated(tx, ctx, countryId, opts.medical === undefined ? rest : { ...rest, medical: opts.medical }, sealed, { ...opts, at });
+      // On the public form staff record the wakalah later (wakalahDeferred); everyone else accepted a text, which must be the one in use. The draft stays.
       if (!input.consent.wakalahDeferred) await requireWordingInUse(tx, input.consent.wakalahWordingVersion);
 
       const planned = splitFamilyUnits(input, at);
@@ -203,8 +228,8 @@ export class IntakeService {
         if (matches.length > 0) throw new PossibleDuplicateError(matches);
       }
 
-      const { householdIds } = await this.register(tx, ctx, countryId, id, input, planned, sealed, { ...opts, at });
-      return { householdIds };
+      const { householdIds, uploads } = await this.register(tx, ctx, countryId, id, input, planned, sealed, { ...opts, at });
+      return { householdIds, uploads };
     });
   }
 
@@ -227,7 +252,7 @@ export class IntakeService {
     const { medical } = r.payload;
     const savesMedical = holdsMedical(ctx, countryId);
     const people = (medical as { persons?: unknown } | null | undefined)?.persons;
-    const lost = !savesMedical && Array.isArray(people) && people.length > 0;
+    const lost = !savesMedical && ((Array.isArray(people) && people.length > 0) || saysMedicalNeed(r.payload));
     const flags = INTAKE_FLAGS.filter((f) => r.flags.includes(f) || (f === 'medical_not_saved' && lost));
     const stored = await this.storable(r.payload); // without the medical answers, so the submission never holds them
     const { _ids, ...rest } = stored;
@@ -242,7 +267,7 @@ export class IntakeService {
       if (first.rows.length === 0) return this.replay(tx, ctx, r.id);
 
       const opts: RegisterOptions = { formVersion: r.formVersion, at: r.signedAt, received: true };
-      const input = await this.validated(tx, countryId, savesMedical && medical !== undefined ? { ...rest, medical } : rest, sealed, opts);
+      const input = await this.validated(tx, ctx, countryId, savesMedical && medical !== undefined ? { ...rest, medical } : rest, sealed, opts);
       await requireWordingInUse(tx, input.consent.wakalahWordingVersion, r.signedAt);
       const planned = splitFamilyUnits(input, r.signedAt);
       await this.checkFiles(tx, r.files, input, wakalahsGiven(input, planned, r.signedAt));
@@ -292,11 +317,11 @@ export class IntakeService {
   }
 
   /** Reads the answers against the form they were given in, on the day they were given; somebody without a consent tick is refused. */
-  private async validated(tx: Kysely<DB>, countryId: string, answers: Record<string, unknown>, sealed: SealedIds, opts: RegisterOptions): Promise<IntakeInput> {
-    const phone = await sql<{ phone_code: string }>`select phone_code from countries where id = ${countryId}::uuid`.execute(tx);
+  private async validated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, answers: Record<string, unknown>, sealed: SealedIds, opts: RegisterOptions): Promise<IntakeInput> {
+    const country = (await sql<{ code: string; phone_code: string }>`select code, phone_code from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
     const formVersion = opts.formVersion ?? null;
     const resolved = formVersion === null ? undefined : resolveForm(await this.formOverrides(tx, countryId, formVersion), opts.intakeSource ? 'public' : 'staff');
-    const input = makeValidatedIntakeSchema(phone.rows[0]?.phone_code, resolved, new Set(Object.keys(sealed)), opts.at).parse(answers);
+    const input = makeValidatedIntakeSchema(country.phone_code, resolved, new Set(Object.keys(sealed)), opts.at, { country: country.code, medical: holdsMedical(ctx, countryId) }).parse(answers);
     const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
     if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
     return input;
@@ -305,22 +330,26 @@ export class IntakeService {
   /** Creates the households of a checked form, with everything that hangs on them, and marks the submission submitted. In the caller's transaction. */
   private async register(
     tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, input: IntakeInput, planned: PlannedUnit[], sealed: SealedIds, opts: RegisterOptions,
-  ): Promise<{ householdIds: string[]; created: CreatedIntake; wakalahs: Array<GivenWakalah & { id: string }> }> {
+  ): Promise<{ householdIds: string[]; created: CreatedIntake; wakalahs: Array<GivenWakalah & { id: string }>; uploads: IntakeUpload[] }> {
     const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
-    const wakalahs = await this.afterUnitsCreated(tx, ctx, countryId, created, sealed, opts);
+    const { wakalahs, uploads } = await this.afterUnitsCreated(tx, ctx, countryId, created, sealed, opts);
     await this.recordMedical(tx, ctx, countryId, created);
+    await this.recordOutsideAid(tx, countryId, created);
     // possible same home: the new households against the others of the country (Phase 5b Task 7)
     await this.homeMatches.checkHouseholds(tx, countryId, created.units.map((u) => u.householdId));
 
     const householdIds = created.units.map((u) => u.householdId);
     for (const h of householdIds) await retagHousehold(tx, ctx, h);
     if (!opts.deferReceived) await this.queueApplicationReceived(tx, householdIds);
-    // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy.
+    // RF4: the medical answers now live in medical_needs (behind app.can_medical); the submission keeps no copy, not even of the yes or no.
+    // A yes from somebody who may not record more is flagged, so that a person who may asks the family.
+    const lost = !holdsMedical(ctx, countryId) && input.answers.family.medicalNeed === 'yes';
     await sql`
       update intake_submissions set status = 'submitted', submitted_at = now(), updated_at = now(), household_ids = ${householdIds}::uuid[],
-             payload = payload - 'medical'
+             payload = ((payload - 'medical') #- '{answers,family,medicalNeed}') || jsonb_build_object('_uploads', ${JSON.stringify(uploads)}::jsonb),
+             flags = case when ${lost}::boolean and not ('medical_not_saved' = any (flags)) then flags || 'medical_not_saved'::text else flags end
       where id = ${id}::uuid`.execute(tx);
-    return { householdIds, created, wakalahs };
+    return { householdIds, created, wakalahs, uploads };
   }
 
   /**
@@ -348,11 +377,11 @@ export class IntakeService {
    *  - Task 10 (done below): the wakalah each person gave, per person; a minor's is signed by the unit head with on_behalf_of_minor
    *  - Task 13 (done below): review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents` when a required document is marked missing)
    */
-  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake, sealed: SealedIds, opts: RegisterOptions): Promise<Array<GivenWakalah & { id: string }>> {
+  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake, sealed: SealedIds, opts: RegisterOptions): Promise<{ wakalahs: Array<GivenWakalah & { id: string }>; uploads: IntakeUpload[] }> {
     await this.assessEveryone(tx, ctx, created, opts.at);
     const wakalahs = await this.recordWakalah(tx, ctx, countryId, created, opts.at);
-    await this.openReviews(tx, countryId, created, sealed, opts.received === true);
-    return wakalahs;
+    const uploads = await this.openReviews(tx, countryId, created, sealed, opts);
+    return { wakalahs, uploads };
   }
 
   /** Refuses a document type that is unknown or medical, and one switched off unless the phone could not know it. */
@@ -362,40 +391,90 @@ export class IntakeService {
   }
 
   /**
-   * One `application` item per unit, a `safeguarding_visit` item for a non-related caretaker unit, and a `missing_documents` item for each unit
-   * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only). A person
-   * without an ID number is missing the ID document, for the reason given.
+   * One `application` item per unit, a `safeguarding_visit` item for a non-related caretaker unit, a `missing_documents` item for each unit
+   * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only), and an
+   * `application_needed` item for each married child whose family form is completed later. A person without an ID number is missing the ID
+   * document, for the reason given. A document the form has attached gets a 'requested' slot, which the file fills: until then it shows on
+   * the family's page and on the application.
    */
-  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake, sealed: SealedIds, inactiveTypes: boolean): Promise<void> {
-    const missing = created.input.missingDocuments;
+  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake, sealed: SealedIds, opts: RegisterOptions): Promise<IntakeUpload[]> {
+    const { input } = created;
     const unitOf = new Map(created.units.flatMap((u) => u.planned.members.map((m) => [m.key, u.householdId] as const)));
     const withMissing = new Set<string>();
-    const mark = async (personKey: string, documentTypeId: string, reason: string) => {
-      const householdId = unitOf.get(personKey)!;
-      await sql`
+    const slot = async (personKey: string, documentTypeId: string, status: 'missing' | 'requested', reason: string | null): Promise<string> => {
+      const personId = created.personIds.get(personKey)!;
+      const row = (await sql<{ id: string }>`
         insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
-        values (${countryId}::uuid, ${householdId}::uuid, ${created.personIds.get(personKey)!}::uuid, ${documentTypeId}::uuid, 'general', 'missing', ${reason})
-        on conflict do nothing`.execute(tx);
-      withMissing.add(householdId);
+        values (${countryId}::uuid, ${unitOf.get(personKey)!}::uuid, ${personId}::uuid, ${documentTypeId}::uuid, 'general', ${status}, ${reason})
+        on conflict do nothing returning id`.execute(tx)).rows[0];
+      return row?.id ?? (await sql<{ id: string }>`
+        select id from documents where person_id = ${personId}::uuid and document_type_id = ${documentTypeId}::uuid and status in ('missing', 'requested', 'pending_upload')`.execute(tx)).rows[0]!.id;
     };
-    for (const d of missing) {
-      await this.generalType(tx, d.documentTypeId, d.personKey, inactiveTypes);
+    const mark = async (personKey: string, documentTypeId: string | undefined, reason: string) => {
+      if (documentTypeId) await slot(personKey, documentTypeId, 'missing', reason);
+      withMissing.add(unitOf.get(personKey)!); // no document type is set for the question: the review item alone
+    };
+    for (const d of input.missingDocuments) {
+      await this.generalType(tx, d.documentTypeId, d.personKey, opts.received === true);
       await mark(d.personKey, d.documentTypeId, d.reason);
     }
-    const noId = created.input.units.flatMap((u) => u.members).filter((m) => m.noIdReason && !sealed[m.key]);
-    if (noId.length > 0) {
-      const type = (await sql<{ id: string }>`
-        select t.id from upload_field_defaults f join document_types t on t.id = f.document_type_id where f.field = 'id_document' and t.area = 'general'`.execute(tx)).rows[0];
-      for (const m of noId) {
-        if (type) await mark(m.key, type.id, m.noIdReason!);
-        else withMissing.add(unitOf.get(m.key)!); // no ID document type is set: the review item alone
+
+    const types = new Map((await sql<{ field: string; id: string }>`
+      select f.field, t.id from upload_field_defaults f join document_types t on t.id = f.document_type_id where t.area = 'general' and t.active`.execute(tx)).rows.map((t) => [t.field, t.id]));
+    const uploads: IntakeUpload[] = [];
+    for (const d of input.documents) {
+      const q = INTAKE_QUESTION.get(d.question);
+      if (q?.type !== 'file' || !unitOf.has(d.personKey) || !this.asked(created, q, d.personKey, opts.at)) continue;
+      const type = types.get(q.field!);
+      if (d.state === 'missing') await mark(d.personKey, type, d.reason!);
+      else {
+        const documentTypeId = type ?? types.get('other_documents');
+        if (!documentTypeId) { withMissing.add(unitOf.get(d.personKey)!); continue; }
+        const documentId = await slot(d.personKey, documentTypeId, 'requested', null);
+        uploads.push({ personKey: d.personKey, question: q.id, personId: created.personIds.get(d.personKey)!, documentTypeId, documentId });
       }
     }
+    const members = input.units.flatMap((u) => u.members);
+    for (const m of members) if (m.noIdReason && !sealed[m.key]) await mark(m.key, types.get('id_document'), m.noIdReason);
+
     for (const u of created.units) {
       const refs = { countryId, householdId: u.householdId };
       await openReviewItem(tx, 'application', refs);
-      if (unitFamilyType(u.planned, created.input.familyType) === 'nonkin') await openReviewItem(tx, 'safeguarding_visit', refs);
+      if (unitFamilyType(u.planned, input.familyType) === 'nonkin') await openReviewItem(tx, 'safeguarding_visit', refs);
       if (withMissing.has(u.householdId)) await openReviewItem(tx, 'missing_documents', refs);
+    }
+    for (const m of members) {
+      const a = this.personAnswers(created, m, opts.at);
+      if (a.completion !== 'later') continue;
+      await sql`
+        insert into review_items (country_id, kind, household_id, person_id, note)
+        values (${countryId}::uuid, 'application_needed', ${unitOf.get(m.key)!}::uuid, ${created.personIds.get(m.key)!}::uuid, ${a.followUpNote ?? null}) on conflict do nothing`.execute(tx);
+    }
+    return uploads;
+  }
+
+  private asked(created: Pick<CreatedIntake, 'input' | 'country'>, q: IntakeQuestion, personKey: string, at: Date): boolean {
+    const { input, country } = created;
+    if (q.scope === 'family') return isAsked(q, intakeFamilyFacts(input, country.code));
+    const m = input.units.flatMap((u) => u.members).find((x) => x.key === personKey)!;
+    return isAsked(q, intakePersonFacts(input, m, country.code, at));
+  }
+
+  private personAnswers(created: Pick<CreatedIntake, 'input' | 'country'>, m: IntakeInput['units'][number]['members'][number], at: Date): IntakeAnswers {
+    return keptAnswers('person', intakePersonFacts(created.input, m, created.country.code, at), created.input.answers.people[m.key]);
+  }
+
+  /** The aid the family gets elsewhere, on the main household. Aid that was given once, or has stopped, ended on the day it was last received. */
+  private async recordOutsideAid(tx: Kysely<DB>, countryId: string, created: CreatedIntake): Promise<void> {
+    if (created.input.answers.family.aidReceived !== 'yes') return;
+    for (const entry of created.input.answers.aid) {
+      const a = keptAnswers('aid', entry, entry) as Record<string, string>;
+      const ended = a.frequency === 'one_time' || a.stillReceiving === 'no';
+      const givenTo = typeof entry.givenTo === 'string' ? created.personIds.get(entry.givenTo) : undefined;
+      await sql`
+        insert into outside_aid_entries (country_id, household_id, organisation, aid_type, amount, currency, from_date, to_date, frequency, given_to_person_id)
+        values (${countryId}::uuid, ${created.units[0]!.householdId}::uuid, ${a.organisation!.slice(0, 200)}, ${a.aidType}, ${a.amount}::numeric, ${created.country.currency},
+                ${a.receivedOn}::date, ${ended ? a.receivedOn : null}::date, ${a.frequency}, ${givenTo ?? null}::uuid)`.execute(tx);
     }
   }
 
@@ -406,12 +485,18 @@ export class IntakeService {
     if (!holdsMedical(ctx, countryId)) throw new ForbiddenException({ error: 'medical_forbidden' });
     for (const m of entries) {
       const personId = created.personIds.get(m.personKey)!;
-      const conditions = m.condition ? [m.condition] : [];
+      const a = keptAnswers('medical', { ...m.answers, country: created.country.code }, m.answers);
+      const text = (id: string) => (typeof a[id] === 'string' ? (a[id] as string) : null);
+      const cost = text('monthlyCost') === null ? null : Money.parse(text('monthlyCost')!, created.country.currency).minor.toString();
+      const more = { ...(a.doctor ? { doctor: a.doctor } : {}), ...(a.medication ? { medication: a.medication } : {}) };
       await sql`
-        insert into medical_needs (country_id, person_id, conditions, urgency, evacuated, evacuated_on)
-        values (${countryId}::uuid, ${personId}::uuid, ${conditions}::text[], ${m.urgency}, ${m.evacuated === true}, ${m.evacuated === true ? m.evacuatedOn ?? null : null}::date)
-        on conflict (person_id) do update set conditions = excluded.conditions, urgency = excluded.urgency,
-          evacuated = excluded.evacuated, evacuated_on = excluded.evacuated_on`.execute(tx);
+        insert into medical_needs (country_id, person_id, conditions, diagnosis, treatment, urgency, mobility, evacuated, evacuated_on, monthly_cost_minor, monthly_cost_currency, details)
+        values (${countryId}::uuid, ${personId}::uuid, ${Array.isArray(a.conditions) ? a.conditions : []}::text[], ${m.condition || null}, ${text('treatment')}, ${m.urgency}, ${text('mobility')},
+                ${m.evacuated === true}, ${m.evacuated === true ? m.evacuatedOn ?? null : null}::date, ${cost}::bigint, ${cost === null ? null : created.country.currency},
+                ${Object.keys(more).length > 0 ? JSON.stringify(more) : null}::jsonb)
+        on conflict (person_id) do update set conditions = excluded.conditions, diagnosis = excluded.diagnosis, treatment = excluded.treatment, urgency = excluded.urgency,
+          mobility = excluded.mobility, evacuated = excluded.evacuated, evacuated_on = excluded.evacuated_on, monthly_cost_minor = excluded.monthly_cost_minor,
+          monthly_cost_currency = excluded.monthly_cost_currency, details = excluded.details`.execute(tx);
     }
   }
 
@@ -531,6 +616,17 @@ export class IntakeService {
     const schooling = new Map(input.children.map((c) => [c.personKey, c.schooling]));
     const personIds = new Map<string, string>();
     const units: CreatedIntake['units'] = [];
+    const c = (await sql<{ code: string; currency: CurrencyCode }>`select code, trim(currency) as currency from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const form = { input, country: c };
+    const family = keptAnswers('family', intakeFamilyFacts(input, c.code), input.answers.family);
+    const part = (inBlock: (block: IntakeQuestion['block']) => boolean) => Object.fromEntries(Object.entries(family).filter(([id]) => inBlock(INTAKE_QUESTION.get(id)!.block)));
+    const line = addressLine(family);
+    const address = { ...input.address, ...part((b) => b === 'address'), ...(line ? { details: line } : {}) };
+    // the medical yes or no is not kept here: it would tell people without `medical` that the family has medical records
+    const housingAnswers = part((b) => !['address', 'father', 'medical', 'aid'].includes(b));
+    const sharesWith = homeSharesWith(family);
+    const housing = { type: input.housing, ...(sharesWith ? { sharesWith } : {}), ...(Object.keys(housingAnswers).length > 0 ? { answers: housingAnswers } : {}) };
+    const applicant = input.units[0]!.headKey;
 
     for (const unit of planned) {
       // whoever registers a family follows it up, except the public form's system user: nobody does until a manager assigns someone
@@ -538,7 +634,7 @@ export class IntakeService {
         insert into households (country_id, status, family_type, intake_source, preferred_language, case_worker_id, address, housing, form_version)
         values (${countryId}::uuid, 'pending_review', ${unitFamilyType(unit, input.familyType)}, ${opts.intakeSource ?? 'staff'}, ${input.preferredLanguage},
                 (select u.id from users u where u.id = ${userId}::uuid and not u.is_system),
-                ${JSON.stringify(input.address)}::jsonb, ${JSON.stringify({ type: input.housing })}::jsonb, ${opts.formVersion ?? null}::int)
+                ${JSON.stringify(address)}::jsonb, ${JSON.stringify(housing)}::jsonb, ${opts.formVersion ?? null}::int)
         returning id`.execute(tx);
       const householdId = h.rows[0]!.id;
       units.push({ planned: unit, householdId });
@@ -548,10 +644,14 @@ export class IntakeService {
         const personId = s?.personId ?? randomUUID();
         personIds.set(m.key, personId);
         const consent = input.consent.perPerson.find((c) => c.personKey === m.key);
+        // what was said about a child's father is kept with the relation (addRelations)
+        const answers = Object.fromEntries(Object.entries(this.personAnswers(form, m, opts.at)).filter(([id]) => INTAKE_QUESTION.get(id)!.block !== 'father'));
         const details = {
           ...(m.nameArParts || m.nameEnParts ? { nameParts: { ...(m.nameArParts ? { ar: m.nameArParts } : {}), ...(m.nameEnParts ? { en: m.nameEnParts } : {}) } } : {}),
           ...(m.relationToHead ? { relationToHead: m.relationToHead } : {}),
           ...(schooling.get(m.key) ? { schooling: schooling.get(m.key) } : {}),
+          ...(Object.keys(answers).length > 0 ? { answers } : {}),
+          ...(m.key === applicant && opts.email ? { email: opts.email } : {}),
           consent: { agreed: consent?.agreed === true, privacyNoticeVersion: input.consent.privacyNoticeVersion, wakalahWordingVersion: input.consent.wakalahWordingVersion },
         };
         await sql`
@@ -572,12 +672,12 @@ export class IntakeService {
         insert into household_links (country_id, household_id, linked_household_id, reason)
         values (${countryId}::uuid, ${u.householdId}::uuid, ${main.householdId}::uuid, ${u.planned.linkReason})`.execute(tx);
     }
-    for (const u of units) await this.addRelations(tx, countryId, input, u.planned, personIds);
+    for (const u of units) await this.addRelations(tx, countryId, form, u.planned, personIds, opts.at);
 
     if (input.caseWorkerNotes) {
       await sql`insert into case_notes (country_id, household_id, body) values (${countryId}::uuid, ${main.householdId}::uuid, ${input.caseWorkerNotes})`.execute(tx);
     }
-    return { input, units, personIds };
+    return { input, country: c, units, personIds };
   }
 
   private async addContact(tx: Kysely<DB>, countryId: string, personId: string, e164: string, consent: object): Promise<string> {
@@ -609,7 +709,18 @@ export class IntakeService {
   }
 
   /** Parent and guardian relations of each child in the unit; a parent who is not in the form is a row with status only. */
-  private async addRelations(tx: Kysely<DB>, countryId: string, input: IntakeInput, unit: PlannedUnit, personIds: Map<string, string>): Promise<void> {
+  private async addRelations(tx: Kysely<DB>, countryId: string, form: Pick<CreatedIntake, 'input' | 'country'>, unit: PlannedUnit, personIds: Map<string, string>, at: Date): Promise<void> {
+    const { input } = form;
+    const fatherBlock = (a: IntakeAnswers): IntakeAnswers => Object.fromEntries(Object.entries(a).filter(([id]) => INTAKE_QUESTION.get(id)!.block === 'father'));
+    const familyFather = fatherBlock(keptAnswers('family', intakeFamilyFacts(input, form.country.code), input.answers.family));
+    /** The questions about a child's own father; for the father of another child, the answers given there. */
+    const ownFatherAnswers = (key: string): IntakeAnswers => {
+      const same = input.children.find((c) => c.personKey === key)?.sameFatherAs;
+      if (same === 'family') return familyFather;
+      const m = input.units.flatMap((u) => u.members).find((x) => x.key === (same ?? key));
+      return m ? fatherBlock(this.personAnswers(form, m, at)) : {};
+    };
+    const withAnswers = (a: IntakeAnswers) => (Object.keys(a).length > 0 ? { answers: a } : {});
     const byKey = new Map(unit.members.map((m) => [m.key, m]));
     const head = byKey.get(unit.headKey)!;
     const spouse = unit.members.find((m) => m.key !== head.key && roleInUnit(unit, m) === 'spouse');
@@ -626,8 +737,8 @@ export class IntakeService {
 
     const addFather = async (personKey: string, f: IntakeInput['children'][number]['father']) => {
       if (!f) return;
-      const { sayyid, status, ...more } = f;
-      await add(personKey, 'father', null, status?.status ?? null, { ...more, ...(sayyid ? { sayyid } : {}), ...(status?.explanation ? { explanation: status.explanation } : {}) });
+      const { sayyid, status } = f;
+      await add(personKey, 'father', null, status?.status ?? null, { ...(sayyid ? { sayyid } : {}), ...(status?.explanation ? { explanation: status.explanation } : {}), ...withAnswers(ownFatherAnswers(personKey)) });
     };
 
     for (const kid of kids) {
@@ -647,7 +758,7 @@ export class IntakeService {
         else if (unit.kind === 'main' && input.fatherDetails?.status) {
           const other = parentRelation(head) === 'mother' ? 'father' : 'mother';
           const d = input.fatherDetails;
-          await add(kid.key, other, null, d.status!.status, { ...(d.sayyid ? { sayyid: d.sayyid } : {}), ...(d.status!.explanation ? { explanation: d.status!.explanation } : {}) });
+          await add(kid.key, other, null, d.status!.status, { ...(d.sayyid ? { sayyid: d.sayyid } : {}), ...(d.status!.explanation ? { explanation: d.status!.explanation } : {}), ...withAnswers(familyFather) });
         } else if (unit.kind === 'split' && head.gender === 'female') await addFather(kid.key, own?.father);
       }
     }

@@ -62,8 +62,8 @@ const TURNSTILE = 'https://challenges.cloudflare.com';
 /** Enforced CSP of /id: no third party at all. */
 // blob: only for the holder's portrait, which the page fetches from the API and shows from memory.
 const ID_CSP = [...SELF_CSP.map((d) => (d.startsWith('img-src') ? "img-src 'self' data: blob:" : d)), "script-src 'self'", "connect-src 'self'"].join('; ');
-/** Enforced CSP of /apply/*: Cloudflare Turnstile may load its script and frame, nothing else. */
-const APPLY_CSP = [...SELF_CSP, `script-src 'self' ${TURNSTILE}`, `frame-src ${TURNSTILE}`, "connect-src 'self'"].join('; ');
+/** Enforced CSP of /apply/*: Cloudflare Turnstile may load its script and frame, and the family's documents go straight to the files bucket. Nothing else. */
+const applyCsp = (files: string) => [...SELF_CSP, `script-src 'self' ${TURNSTILE}`, `frame-src ${TURNSTILE}`, `connect-src 'self' ${files}`].join('; ');
 /** Staff app: report-only for now (nothing is blocked, violations are visible in the browser console). */
 // The files bucket: family documents are shown inside the page (pictures as images, PDFs in a frame) from short-lived links.
 const staffCspReportOnly = (files: string) =>
@@ -76,6 +76,7 @@ export class EdgeStack extends Stack {
   constructor(scope: Construct, id: string, props: EdgeStackProps) {
     super(scope, id, props);
     const { config, data } = props;
+    const filesOrigin = `https://${data.filesBucket.bucketRegionalDomainName}`;
 
     // Lives here (not in the data stack) so the OAC bucket policy does not create a cross-stack cycle.
     this.webBucket = new s3.Bucket(this, 'WebBucket', {
@@ -130,7 +131,7 @@ export class EdgeStack extends Stack {
       customHeadersBehavior: {
         customHeaders: [
           { header: 'Cache-Control', value: 'no-cache', override: true },
-          { header: 'Content-Security-Policy-Report-Only', value: staffCspReportOnly(`https://${data.filesBucket.bucketRegionalDomainName}`), override: true },
+          { header: 'Content-Security-Policy-Report-Only', value: staffCspReportOnly(filesOrigin), override: true },
         ],
       },
     });
@@ -147,7 +148,7 @@ export class EdgeStack extends Stack {
           ],
         },
       });
-    const applyHeaders = publicPolicy('ApplyPageHeaders', APPLY_CSP);
+    const applyHeaders = publicPolicy('ApplyPageHeaders', applyCsp(filesOrigin));
     const idHeaders = publicPolicy('IdPageHeaders', ID_CSP);
     const publicPageFn = new cloudfront.Function(this, 'PublicPageRewrite', {
       code: cloudfront.FunctionCode.fromInline(PUBLIC_PAGE_FUNCTION),

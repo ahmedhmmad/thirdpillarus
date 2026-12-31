@@ -18,6 +18,7 @@ void main() {
   IntakeContext contextOf(Map<String, dynamic> v, {bool settings = true}) =>
       IntakeContext(
         today: DateTime.parse('${v['today']}T12:00:00Z'),
+        country: v['country'] as String,
         phoneCode: v['phoneCode'] as String,
         currency: v['currency'] as String,
         includeMedical: v['includeMedical'] as bool,
@@ -28,7 +29,7 @@ void main() {
         versions: Map<String, String>.from(file['versions'] as Map),
       );
 
-  test('there are vectors', () => expect(vectors.length, greaterThan(70)));
+  test('there are vectors', () => expect(vectors.length, greaterThan(85)));
 
   for (final v in vectors) {
     group(v['name'] as String, () {

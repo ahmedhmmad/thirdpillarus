@@ -41,5 +41,8 @@ export interface OutsideAidEntry {
   fromDate: string;
   toDate: string | null;
   note: string | null;
+  /** From the registration form: how often it came, and the person it was for (null: the whole family). */
+  frequency: string | null;
+  givenToName: { ar: string | null; en: string | null } | null;
   createdAt: string;
 }

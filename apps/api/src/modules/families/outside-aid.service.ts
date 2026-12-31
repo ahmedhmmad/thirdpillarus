@@ -4,11 +4,12 @@ import type { CreateOutsideAidInput, OutsideAidEntry, UpdateOutsideAidInput } fr
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 
-interface Row { id: string; organisation: string; aid_type: string; amount: string | null; currency: string | null; from_date: string; to_date: string | null; note: string | null; created_at: Date }
-const COLS = sql`id, organisation, aid_type, amount::text as amount, currency::text as currency, from_date::text as from_date, to_date::text as to_date, note, created_at`;
+interface Row { id: string; organisation: string; aid_type: string; amount: string | null; currency: string | null; from_date: string; to_date: string | null; note: string | null; frequency: string | null; given_to: { ar: string | null; en: string | null } | null; created_at: Date }
+const COLS = sql`id, organisation, aid_type, amount::text as amount, currency::text as currency, from_date::text as from_date, to_date::text as to_date, note, frequency,
+  (select jsonb_build_object('ar', p.name_ar, 'en', p.name_en) from persons p where p.id = given_to_person_id) as given_to, created_at`;
 const shape = (r: Row): OutsideAidEntry => ({
   id: r.id, organisation: r.organisation, aidType: r.aid_type, amount: r.amount, currency: r.currency,
-  fromDate: r.from_date, toDate: r.to_date, note: r.note, createdAt: r.created_at.toISOString(),
+  fromDate: r.from_date, toDate: r.to_date, note: r.note, frequency: r.frequency, givenToName: r.given_to, createdAt: r.created_at.toISOString(),
 });
 
 /** A record of another country answers 404 (RLS and the country filter). The to-date may not come before the from-date. */

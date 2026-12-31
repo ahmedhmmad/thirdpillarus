@@ -20,7 +20,7 @@ const paths = (v: unknown, sealed?: Set<string>, as: FormName = 'staff') => {
   return a;
 };
 
-describe('the name in four parts, in Arabic and in English', () => {
+describe('the name in parts, in Arabic or in English', () => {
   it('builds the full names from the parts, whatever name was sent beside them', () => {
     const m = makeValidatedIntakeSchema('+970').parse(form({ ...elder, nameAr: 'اسم آخر' })).units[0]!.members[0]!;
     expect(m).toMatchObject({ key: 'e', nameAr: 'فاطمة محمد عبد الرحمن الخطيب', nameEn: 'Fatima Mohammed Abd Al-Rahman Al-Khatib', nameArParts: ar });
@@ -28,19 +28,25 @@ describe('the name in four parts, in Arabic and in English', () => {
   });
 
   it('refuses a missing or blank part, and names it', () => {
-    expect(paths(form({ ...elder, nameArParts: { ...ar, grandfather: ' ' }, nameEnParts: { first: 'Fatima', father: 'M', family: 'K' } }))).toEqual(['nameArParts.grandfather', 'nameEnParts.grandfather']);
+    expect(paths(form({ ...elder, nameArParts: { ...ar, family: ' ' }, nameEnParts: { father: 'M', family: 'K' } }))).toEqual(['nameArParts.family', 'nameEnParts.first']);
     expect(paths(form({ ...elder, nameEnParts: { ...en, first: 'x'.repeat(61) } }))).toEqual(['nameEnParts.first']);
   });
 
-  it('refuses staff entry with one language only, or with a name in one piece', () => {
-    expect(paths(form(without('nameEnParts')))).toEqual(['nameEnParts']);
-    expect(paths(form({ ...without('nameArParts', 'nameEnParts'), nameAr: 'فاطمة', nameEn: 'Fatima' }))).toEqual(['nameArParts', 'nameEnParts']);
+  it('needs neither the father nor the second language', () => {
+    const short = { first: 'فاطمة', family: 'الخطيب' };
+    expect(paths(form({ ...without('nameEnParts'), nameArParts: short }))).toEqual([]);
+    expect(paths(form(without('nameArParts')))).toEqual([]);
+    expect(makeValidatedIntakeSchema('+970').parse(form({ ...elder, nameArParts: short })).units[0]!.members[0]!.nameAr).toBe('فاطمة الخطيب');
   });
 
-  it('asks the public form for one language and no ID number', () => {
+  it('refuses a name in one piece', () => {
+    expect(paths(form({ ...without('nameArParts', 'nameEnParts'), nameAr: 'فاطمة', nameEn: 'Fatima' }))).toEqual(['nameArParts']);
+  });
+
+  it('asks the public form for one language too', () => {
     const phone = '0599123456';
     const online = { wakalahAcknowledged: false, wakalahDeferred: true };
-    expect(paths(form({ ...without('nameEnParts', 'idNumber'), phone }, online), undefined, 'public')).toEqual([]);
+    expect(paths(form({ ...without('nameEnParts'), phone }, online), undefined, 'public')).toEqual([]);
     expect(paths(form({ ...without('nameArParts', 'nameEnParts'), phone, nameAr: 'فاطمة' }, online), undefined, 'public')).toEqual(['nameArParts']);
   });
 });
@@ -54,21 +60,21 @@ describe('the ID number', () => {
 
   it('counts when it is already sealed', () => expect(paths(form(without('idNumber')), new Set(['e']))).toEqual([]));
 
-  it('is required of a child too', () => {
+  it('is not asked of a child: the ID document is', () => {
     const v = form(elder);
     v.familyType = 'single_mother';
     v.units[0]!.members.push({ ...without('idNumber'), key: 'k', dob: '2015-01-01', roleInHousehold: 'child' });
     v.consent.perPerson.push({ personKey: 'k', agreed: true });
     const r = makeValidatedIntakeSchema('+970').safeParse({ ...v, fatherDetails: { status: { status: 'deceased' } } });
-    expect(r.success ? [] : r.error.issues.map((i) => i.path.join('.'))).toEqual(['units.0.members.1.idNumber']);
+    expect(r.success ? [] : r.error.issues.map((i) => i.path.join('.'))).toEqual([]);
   });
 
-  it('is required of staff whatever the form settings say: the setting is for the public form', () => {
-    for (const required of [false, true]) {
-      const settings = resolveForm({ 'member.idNumber': { required } }, 'staff');
-      const without1 = makeValidatedIntakeSchema('+970', settings).safeParse(form(without('idNumber')));
-      expect(without1.success ? [] : without1.error.issues.map((i) => i.path.join('.'))).toEqual(['units.0.members.0.idNumber']);
-      expect(resolveForm({ 'member.idNumber': { required } }, 'public')['member.idNumber']!.required).toBe(required);
+  it('is required of everybody whatever the form settings say', () => {
+    for (const as of ['staff', 'public'] as const) {
+      const settings = resolveForm({ 'member.idNumber': { required: false } }, as);
+      const r = makeValidatedIntakeSchema('+970', settings).safeParse(form(without('idNumber')));
+      expect(r.success ? [] : r.error.issues.map((i) => i.path.join('.'))).toEqual(['units.0.members.0.idNumber']);
     }
+    expect(resolveForm({ 'member.idNumber': { required: false } }, 'public')['member.idNumber']!.required).toBe(true);
   });
 });

@@ -34,15 +34,15 @@ void main() {
   IntakeForm family() {
     final form = familyForm();
     form.adults[0]
-      ..nameArParts = nameOf('سامي أحمد علي الخطيب')
-      ..nameEnParts = nameOf('Sami Ahmad Ali Al-Khatib')
+      ..nameArParts = nameOf('سامي أحمد الخطيب')
+      ..nameEnParts = nameOf('Sami Ahmad Al-Khatib')
       ..phone = '0591234567';
     form.adults[1]
-      ..nameArParts = nameOf('هدى محمود خليل الخطيب')
-      ..nameEnParts = nameOf('Huda Mahmoud Khalil Al-Khatib');
+      ..nameArParts = nameOf('هدى محمود الخطيب')
+      ..nameEnParts = nameOf('Huda Mahmoud Al-Khatib');
     form.children[0]
-      ..nameArParts = nameOf('يوسف سامي أحمد الخطيب')
-      ..nameEnParts = nameOf('Yousef Sami Ahmad Al-Khatib');
+      ..nameArParts = nameOf('يوسف سامي الخطيب')
+      ..nameEnParts = nameOf('Yousef Sami Al-Khatib');
     return form;
   }
 
@@ -157,12 +157,12 @@ void main() {
     });
 
     screenTest('the family type ($lang)', (tester) async {
-      await page(tester, lang, 800, family(), 'family_type');
+      await page(tester, lang, 1000, family(), 'family_type');
       await golden('family_type', lang);
     });
 
     screenTest('a person ($lang)', (tester) async {
-      await page(tester, lang, 1350, family(), 'adult:a1');
+      await page(tester, lang, 1980, family(), 'adult:a1');
       await golden('person', lang);
     });
 
@@ -177,26 +177,66 @@ void main() {
         ..phone = '99'
         ..muslim = ''
         ..hasWealth = 'yes';
-      await page(tester, lang, 2560, form, 'adult:a2');
+      await page(tester, lang, 3480, form, 'adult:a2');
       await tapKey(tester, 'intake-next');
       await golden('person_errors', lang);
     });
 
+    screenTest('the address ($lang)', (tester) async {
+      final form = family();
+      form.answers
+        ..remove('apartment')
+        ..remove('rent');
+      await page(tester, lang, 1350, form, 'address');
+      await tapKey(tester, 'intake-next');
+      await golden('address', lang);
+    });
+
+    screenTest('a child with a father of their own ($lang)', (tester) async {
+      final form = family();
+      final child = form.children.single;
+      form
+        ..answers['ownChildren'] = '0'
+        ..answers['otherChildren'] = '1'
+        ..chooseChildRelation(child.key, 'stepchild');
+      child
+        ..parentKey = 'a2'
+        ..father.sayyid = 'no'
+        ..father.status.status = 'deceased';
+      await page(tester, lang, 3120, form, 'child:c1');
+      await golden('child', lang);
+    });
+
+    screenTest('medical needs ($lang)', (tester) async {
+      await page(tester, lang, 2060, family(), 'medical');
+      await golden('medical', lang);
+    });
+
+    screenTest('aid from others ($lang)', (tester) async {
+      final form = family()
+        ..answers['aidReceived'] = 'yes'
+        ..aid = [
+          {
+            'organisation': lang == 'ar' ? 'جمعية تجربة' : 'Test charity',
+            'aidType': 'food',
+            'frequency': 'monthly',
+            'amount': '120',
+            'receivedOn': '2026-11-02',
+          },
+        ];
+      await page(tester, lang, 1300, form, 'aid');
+      await golden('aid', lang);
+    });
+
     screenTest('the children ($lang)', (tester) async {
       final form = family()..chooseFamilyType('single_mother');
-      await page(tester, lang, 900, form, 'children');
+      await page(tester, lang, 1200, form, 'children');
       await golden('children', lang);
     });
 
     screenTest('the documents ($lang)', (tester) async {
-      final form = family()
-        ..missing = [
-          MissingDocument(
-            personKey: 'c1',
-            documentTypeId: uuid(900),
-            reason: 'being_issued',
-          ),
-        ];
+      final form = family();
+      form.children.single.docs.remove('photo');
       final id = await draft(tester, form, 'documents');
       await tester.runAsync(() async {
         await h.services.intakeFiles.add(
@@ -205,9 +245,10 @@ void main() {
           'document',
           await paper(),
           documentTypeId: uuid(900),
+          question: 'idDocument',
         );
       });
-      await opened(tester, lang, 1250, id);
+      await opened(tester, lang, 1940, id);
       await golden('documents', lang);
     });
 
@@ -239,7 +280,7 @@ void main() {
       form.wakalah
         ..remove('c1')
         ..['a1']!.consentMethod = 'thumbprint';
-      await page(tester, lang, 1560, form, 'signer:a1');
+      await page(tester, lang, 1660, form, 'signer:a1');
       await golden('thumbprint', lang);
     });
 

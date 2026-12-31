@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ageOn, splitFamilyUnits } from './family-units';
 import { resolveForm, type ResolvedQuestion } from './forms/catalog';
-import { makeValidatedIntakeSchema, type IntakeInput } from './schemas/families';
+import { intakeProblems, makeValidatedIntakeSchema, type IntakeInput } from './schemas/families';
 import { STAFF_INTAKE_PRIVACY_VERSION } from './schemas/field-intake';
 import { STAFF_INTAKE_WHATSAPP_WORDING } from './schemas/public-application';
 import file from './intake-vectors.json';
 
 interface Person { key: string; idNumber: string }
 interface Vector {
-  name: string; today: string; phoneCode: string; currency: string; includeMedical: boolean; questions: Record<string, ResolvedQuestion>;
+  name: string; today: string; phoneCode: string; country: string; currency: string; includeMedical: boolean; questions: Record<string, ResolvedQuestion>;
   form: { adults: Person[]; children: Person[] }; payload: Record<string, unknown>;
   problems: Array<{ path: Array<string | number>; key: string }>; signers: Record<string, string>;
 }
@@ -23,7 +23,9 @@ function withTypedIds(v: Vector): unknown {
   for (const m of payload.units.flatMap((u) => u.members)) m.idNumber ??= typed.get(m.key)!;
   return payload;
 }
-const parse = (v: Vector) => makeValidatedIntakeSchema(v.phoneCode, { ...file.defaultQuestions, ...v.questions } as Record<string, ResolvedQuestion>, undefined, dayOf(v)).safeParse(withTypedIds(v));
+const resolvedOf = (v: Vector) => ({ ...file.defaultQuestions, ...v.questions }) as Record<string, ResolvedQuestion>;
+const listOf = (v: Vector) => ({ country: v.country, medical: v.includeMedical });
+const parse = (v: Vector) => makeValidatedIntakeSchema(v.phoneCode, resolvedOf(v), undefined, dayOf(v), listOf(v)).safeParse(withTypedIds(v));
 const paths = (list: Array<{ path: Array<string | number> }>) => [...new Set(list.map((p) => p.path.join('.')))].sort();
 
 describe('intake vectors', () => {
@@ -33,11 +35,12 @@ describe('intake vectors', () => {
     expect(file.versions).toMatchObject({ privacy: STAFF_INTAKE_PRIVACY_VERSION, messaging: STAFF_INTAKE_WHATSAPP_WORDING.version });
   });
 
-  it('the schema accepts exactly the vectors with no problems', () => {
+  it('the schema accepts exactly the vectors with no problems, and intakeProblems lists them all', () => {
     for (const v of vectors) {
       const r = parse(v);
       expect(r.success, v.name).toBe(v.problems.length === 0);
-      expect(r.success ? [] : paths(r.error.issues), v.name).toEqual(paths(v.problems));
+      const found = intakeProblems(withTypedIds(v), { phoneCode: v.phoneCode, resolved: resolvedOf(v), asOf: dayOf(v), list: listOf(v) });
+      expect(paths(found), v.name).toEqual(paths(v.problems).map((p) => (p === 'familyType' ? 'familyType' : p)));
     }
   });
 

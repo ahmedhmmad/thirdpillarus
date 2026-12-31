@@ -37,6 +37,9 @@ export async function startTestDb(): Promise<TestDb> {
   applyContainerDefaults();
   const container = await new PostgreSqlContainer('postgres:16')
     .withLabels({ [RUN_LABEL]: process.env.BMS_TEST_RUN ?? 'none' })
+    // The module's own health check runs pg_isready four times a second for as long as the container lives. Nothing here waits for it, and on a
+    // busy machine a check that times out kills a server process (SIGPIPE), which puts the whole database in recovery mode.
+    .withHealthCheck({ test: ['NONE'] as unknown as ['CMD', string] }) // Docker's "no check"; the library's type leaves it out
     // Log-based wait only: the default internal-port check hangs on Podman.
     .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
     .start();

@@ -16,5 +16,7 @@ export * from './messaging/keys';
 export * from './messaging/next-morning';
 export * from './messaging/segments';
 export * from './forms/catalog';
+export * from './forms/intake-questions';
+export * from './forms/intake-answers';
 export * from './rules';
 export * from './homes';

@@ -13,6 +13,7 @@ class AddressStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final Ask(:t, :flow) = ask;
     final form = flow.form;
+    final facts = flow.facts.family;
     return IntakeCard(
       children: [
         ask.text(
@@ -27,14 +28,14 @@ class AddressStep extends StatelessWidget {
           ask.words('area', t.intake_address_area),
           form.area,
           (v) => flow.edit((f) => f.area = v),
-          required: flow.asks('area', usually: true),
+          required: flow.asks('area'),
         ),
-        ask.text(
-          'address.details',
-          ask.words('details', t.intake_address_details),
-          form.details,
-          (v) => flow.edit((f) => f.details = v),
-          required: flow.asks('details', usually: false),
+        ...ask.questions(
+          'family',
+          facts,
+          form.answers,
+          'answers.family',
+          'address',
         ),
         ask.select(
           'housing',
@@ -42,7 +43,14 @@ class AddressStep extends StatelessWidget {
           form.housing,
           housings(t),
           (v) => flow.edit((f) => f.housing = v),
-          required: flow.asks('housing', usually: true),
+          required: flow.asks('housing'),
+        ),
+        ...ask.questions(
+          'family',
+          facts,
+          form.answers,
+          'answers.family',
+          'housing',
         ),
       ],
     );

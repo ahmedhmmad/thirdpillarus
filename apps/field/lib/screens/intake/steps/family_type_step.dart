@@ -41,28 +41,41 @@ class FamilyTypeStep extends StatelessWidget {
     flow.edit((f) => f.chooseFamilyType(type));
   }
 
-  static bool _started(IntakePerson p) => [
-    p.nameAr,
-    p.nameEn,
-    p.dob,
-    p.idNumber,
-    p.phone,
-    p.muslim,
-    p.sayyid,
-    p.hasWealth,
-  ].any((v) => v.trim().isNotEmpty);
+  static bool _started(IntakePerson p) =>
+      [
+        p.nameAr,
+        p.nameEn,
+        p.dob,
+        p.idNumber,
+        p.phone,
+        p.muslim,
+        p.sayyid,
+        p.hasWealth,
+      ].any((v) => v.trim().isNotEmpty) ||
+      p.answers.isNotEmpty ||
+      p.docs.isNotEmpty;
 
   @override
-  Widget build(BuildContext context) =>
-      ask.group('familyType', ask.t.intake_chooseOne, [
-        for (final (id, text) in familyTypes(ask.t))
-          _TypeCard(
-            key: Key('type-$id'),
-            text: text,
-            chosen: ask.flow.form.familyType == id,
-            onTap: () => _choose(context, id),
-          ),
-      ], required: true);
+  Widget build(BuildContext context) => PageCards([
+    ask.group('familyType', ask.t.intake_chooseOne, [
+      for (final (id, text) in familyTypes(ask.t))
+        _TypeCard(
+          key: Key('type-$id'),
+          text: text,
+          chosen: ask.flow.form.familyType == id,
+          onTap: () => _choose(context, id),
+        ),
+    ], required: true),
+    IntakeCard(
+      children: ask.questions(
+        'family',
+        ask.flow.facts.family,
+        ask.flow.form.answers,
+        'answers.family',
+        'home',
+      ),
+    ),
+  ]);
 }
 
 class _TypeCard extends StatelessWidget {

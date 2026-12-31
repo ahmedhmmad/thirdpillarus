@@ -1,3 +1,4 @@
+import { completeIntake } from '../schemas/intake-complete.fixture';
 import { describe, expect, it } from 'vitest';
 import { makeValidatedIntakeSchema, type IntakeInput } from '../schemas/families';
 import { NAMED } from '../schemas/intake-names.fixture';
@@ -26,17 +27,16 @@ describe('form question catalog', () => {
     expect([...LOCKED_IDS].sort()).toEqual([...found].sort());
   });
 
-  it('public resolve keeps ID optional with today\'s label', () => {
+  it('the public form asks for the ID number in its own words', () => {
     const r = resolveForm({}, 'public');
-    expect(r['member.idNumber']).toMatchObject({ labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)', required: false, locked: true });
+    expect(r['member.idNumber']).toMatchObject({ labelEn: 'National ID or passport number', labelAr: 'رقم الهوية أو جواز السفر', required: true, locked: true });
     expect(r.details).toMatchObject({ labelEn: 'Address details (optional)', required: false });
     expect(r.email).toMatchObject({ labelEn: 'Email (optional)', required: false });
     expect(r.phone!.labelEn).toBe('Mobile number');
   });
 
-  it('the ID setting is optional by default, and an admin may make it required on the public form', () => {
-    expect(resolveForm({}, 'staff')['member.idNumber']).toMatchObject({ labelEn: 'National ID / passport no.', required: false, locked: true });
-    expect(resolveForm({ 'member.idNumber': { required: true } }, 'public')['member.idNumber']!.required).toBe(true);
+  it('no country can make the ID number optional', () => {
+    for (const form of ['staff', 'public'] as const) expect(resolveForm({ 'member.idNumber': { required: false } }, form)['member.idNumber']!.required).toBe(true);
   });
 
   it('override required:false on a default-required locked question is ignored', () => {
@@ -121,7 +121,7 @@ describe('staff defaults match today\'s staff intake schema', () => {
     preferredLanguage: 'ar',
     consent: { privacyNoticeVersion: 'v1', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: ['h', 'w', 'k'].map((personKey) => ({ personKey, agreed: true, messaging: { whatsapp: false, sms: false, email: false } })) },
   });
-  const schema = makeValidatedIntakeSchema('+970');
+  const schema = makeValidatedIntakeSchema('+970', undefined, undefined, undefined, { country: 'GZ', medical: false });
   const headOf = (v: Record<string, unknown>) => (v.units as Array<{ members: Record<string, unknown>[] }>)[0]!.members[0]!;
   const without: Record<string, (v: Record<string, unknown>) => void> = {
     familyType: (v) => delete v.familyType,
@@ -129,7 +129,7 @@ describe('staff defaults match today\'s staff intake schema', () => {
     area: (v) => delete (v.address as Record<string, unknown>).area,
     details: (v) => delete (v.address as Record<string, unknown>).details,
     housing: (v) => delete v.housing,
-    'member.name': (v) => delete headOf(v).nameEnParts,
+    'member.name': (v) => { delete headOf(v).nameEnParts; delete headOf(v).nameArParts; },
     'member.dob': (v) => delete headOf(v).dob,
     'member.gender': (v) => delete headOf(v).gender,
     'member.idNumber': (v) => delete headOf(v).idNumber,
@@ -141,16 +141,15 @@ describe('staff defaults match today\'s staff intake schema', () => {
   };
 
   it('the full payload is valid', () => {
-    expect(schema.safeParse(base()).success).toBe(true);
+    expect(schema.safeParse(completeIntake(base(), { country: 'GZ' })).success).toBe(true);
   });
 
   for (const [id, drop] of Object.entries(without)) {
     it(`${id}: staff default required equals the schema`, () => {
-      const v = base();
+      const v = completeIntake(base(), { country: 'GZ' });
       drop(v);
       const schemaRequires = !schema.safeParse(v).success;
-      // the ID setting is for the public form only; staff always enter the ID, or why there is none
-      expect(id === 'member.idNumber' || resolveForm({}, 'staff')[id]!.required).toBe(schemaRequires);
+      expect(resolveForm({}, 'staff')[id]!.required).toBe(schemaRequires);
     });
   }
 });
@@ -164,7 +163,7 @@ describe('makeValidatedIntakeSchema with a form version', () => {
     fatherDetails: { status: { status: 'deceased' } },
     consent: { privacyNoticeVersion: 'v1', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: ['h', 'k'].map((personKey) => ({ personKey, agreed: true })) },
   });
-  const ok = (v: Record<string, unknown>, o: FormOverrides = {}) => makeValidatedIntakeSchema('+970', resolveForm(o, 'staff')).safeParse(v).success;
+  const ok = (v: Record<string, unknown>, o: FormOverrides = {}) => makeValidatedIntakeSchema('+970', resolveForm(o, 'staff'), undefined, undefined, { country: 'GZ', medical: false }).safeParse(completeIntake(v, { country: 'GZ' })).success;
 
   it('no overrides: the same answers as without a version', () => {
     const v = base();
@@ -183,8 +182,10 @@ describe('makeValidatedIntakeSchema with a form version', () => {
     (v.consent as { perPerson: object[] }).perPerson.push({ personKey: 'k2', agreed: true });
     expect(ok(v, o)).toBe(true);
   });
-  it('a question made required must be answered', () => {
-    expect(ok(base(), { details: { required: true } })).toBe(false);
-    expect(ok({ ...base(), address: { governorate: 'Gaza', area: 'Rimal', details: 'Building 4' } }, { details: { required: true } })).toBe(true);
+  it('an answer that a country made optional may be left out, and no other', () => {
+    const v = completeIntake(base(), { country: 'GZ' });
+    v.children = [];
+    const at = (o: FormOverrides) => makeValidatedIntakeSchema('+970', resolveForm(o, 'staff'), undefined, undefined, { country: 'GZ', medical: false }).safeParse(v).success;
+    expect([at({}), at({ 'member.schooling': { required: false } })]).toEqual([false, true]);
   });
 });

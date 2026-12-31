@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { draftProblems, INTAKE_CHOICES, INTAKE_QUESTION, type PublicDraft } from '@bms/shared';
 import type { startHarness } from '../../../test/harness';
 
 export type H = Awaited<ReturnType<typeof startHarness>>;
@@ -32,4 +33,32 @@ export async function families(h: H, country: string, n: number): Promise<Family
   const out: Family[] = [];
   for (let i = 0; i < n; i += 5) out.push(...(await Promise.all(Array.from({ length: Math.min(5, n - i) }, () => family(h, country)))));
   return out;
+}
+
+/** Answers what a test's application leaves out, from the form's own list of problems. What the test gives, or leaves out on purpose (name, date of birth, address), stays. */
+export function completeApplication(given: Record<string, unknown>, country = { country: 'GZ', currency: 'ILS', phoneCode: '+970' }): Record<string, unknown> {
+  const d = structuredClone(given) as PublicDraft;
+  const sample = (id: string): string | string[] => {
+    const q = INTAKE_QUESTION.get(id)!;
+    if (q.type === 'multi') return [Object.keys(INTAKE_CHOICES[q.choices!]!)[0]!];
+    if (q.type === 'choice') return q.choices === 'yesNo' ? 'no' : Object.keys(INTAKE_CHOICES[q.choices!]!)[0]!;
+    return { text: 'Test', phone: '0599000000', count: '1', amount: '0', date: '2020-01-01' }[q.type as 'text'];
+  };
+  const PERSON: Record<string, unknown> = { idNumber: 'lost', maritalStatus: 'single', muslim: 'yes', sayyid: 'no', hasWealth: 'no', schooling: 'too_young', phone: '0599000001', relation: 'other_male_relative' };
+  for (let round = 0; round < 6; round += 1) {
+    d.answers ??= {};
+    d.documents ??= [];
+    const kids = (d.members ?? []).filter((m) => m.role === 'child').length;
+    for (const { field } of draftProblems(d, country)) {
+      const [top, a, b] = field.split('.') as [string, string, string];
+      if (field === 'fatherSayyid') d.fatherSayyid = 'no';
+      else if (field === 'wakalahAccepted') d.wakalahAccepted ??= true;
+      else if (top === 'members' && b === 'agreed') d.members![Number(a)]!.agreed ??= true;
+      else if (top === 'documents') d.documents.push({ personKey: a, question: b, state: 'missing', reason: 'being_issued' });
+      else if (top === 'answers' && a === 'family') (d.answers.family ??= {})[b] = b === 'ownChildren' ? String(kids) : b === 'otherChildren' ? '0' : b === 'adultsInHome' ? String((d.members ?? []).length - kids) : sample(b);
+      else if (top === 'answers' && a === 'people') ((d.answers.people ??= {})[b] ??= {})[field.split('.')[3]!] = sample(field.split('.')[3]!);
+      else if (top === 'members' && b && b in PERSON) Object.assign(d.members![Number(a)]!, { [b === 'idNumber' ? 'noIdReason' : b]: PERSON[b] });
+    }
+  }
+  return d as unknown as Record<string, unknown>;
 }

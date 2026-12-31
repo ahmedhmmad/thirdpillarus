@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import { INTAKE_FILE_CONTENT_TYPES, type IntakeFileDecl, type IntakeFileKind } from '@bms/shared';
+import { completeIntake } from './complete';
 import { named } from './named';
 import { FIELD_CLIENT, type startHarness } from './harness';
 
@@ -10,22 +11,22 @@ type Terms = Record<string, unknown>;
 export const sha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 
 /** The answers of a mother and her two sons, as the phone sends them. `wakalah`: by person key. */
-export function motherForm(idNumber: string, over: { wakalah?: Record<string, Terms>; phone?: string } = {}) {
+export function motherForm(idNumber: string, over: { wakalah?: Record<string, Terms>; phone?: string; medical?: { persons: Array<{ personKey: string; condition: string; urgency?: string; evacuated?: boolean }> } } = {}) {
   const person = (key: string, o: object) => named({ key, nameEn: `${key} Probe${idNumber}`, muslim: 'yes', sayyid: 'no', gender: 'male', ...o });
   const members = [
     person('mother', { dob: '1985-04-04', gender: 'female', roleInHousehold: 'head', maritalStatus: 'widowed', idNumber, phone: over.phone ?? '' }),
     person('elder', { dob: '2012-05-05', roleInHousehold: 'child' }),
     person('younger', { dob: '2016-06-06', roleInHousehold: 'child' }),
   ];
-  return {
+  return completeIntake({
     familyType: 'single_mother', units: [{ key: 'u1', headKey: 'mother', members }],
     address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting', fatherDetails: { status: { status: 'deceased' } },
-    children: [{ personKey: 'elder', schooling: 'in_school' }],
+    children: [{ personKey: 'elder', schooling: 'in_school' }], ...(over.medical ? { medical: over.medical } : {}),
     consent: {
       privacyNoticeVersion: 'v1.0', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true,
       perPerson: members.map((m) => ({ personKey: m.key, agreed: true, ...(over.wakalah?.[m.key] ? { wakalah: over.wakalah[m.key] } : {}) })),
     },
-  };
+  }, { country: 'GZ' });
 }
 
 /** A file as the phone declares it with the registration. */

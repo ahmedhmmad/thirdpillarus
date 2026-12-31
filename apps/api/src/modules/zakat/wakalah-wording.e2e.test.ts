@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WakalahText, WakalahWordingVersion } from '@bms/shared';
+import { completeIntake } from '../../../test/complete';
 import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { withTx } from '../../platform/tx';
@@ -124,7 +125,7 @@ describe('the wakalah wording', () => {
   });
 
   it('an intake form that shows the earlier text is refused with the draft kept; with the new text it goes through', async () => {
-    const form = (wakalahWordingVersion: string) => ({
+    const form = (wakalahWordingVersion: string) => completeIntake({
       familyType: 'elderly',
       units: [{ key: 'u1', headKey: 'a', members: [named({ key: 'a', nameEn: `Elder ${randomUUID().slice(0, 6)}`, dob: '1940-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' })] }],
       address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting', children: [],
@@ -132,7 +133,7 @@ describe('the wakalah wording', () => {
         privacyNoticeVersion: 'v1.0', wakalahWordingVersion, wakalahAcknowledged: true, privacyAcknowledged: true,
         perPerson: [{ personKey: 'a', agreed: true, wakalah: { scopes: ['rent'], consentMethod: 'signature' } }],
       },
-    });
+    }, { country: 'GZ' });
     const { id } = (await inGz(h.post('/api/intake/drafts', intakeOnly, { payload: form('v0.1') })).expect(201)).body as { id: string };
     const submit = () => inGz(h.post(`/api/intake/drafts/${id}/submit`, intakeOnly, {})).set('Idempotency-Key', randomUUID());
     expect((await submit().expect(409)).body).toMatchObject({ error: 'wakalah_wording_changed', params: { current: 'v1.0', sent: 'v0.1' } });

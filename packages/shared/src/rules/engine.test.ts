@@ -73,9 +73,9 @@ describe('rule questions', () => {
   it('resolveForm locks a used question and keeps it required by default', async () => {
     const { resolveForm } = await import('../forms/catalog');
     const use = { kind: 'tag' as const, nameEn: 'Urgent', nameAr: 'عاجل' };
-    const r = resolveForm({ 'medical.urgency': { required: false } }, 'staff', { 'medical.urgency': [use] });
-    expect(r['medical.urgency']).toMatchObject({ locked: true, required: true, usedBy: [use] });
-    expect(resolveForm({ 'medical.urgency': { required: false } }, 'staff')['medical.urgency']).toMatchObject({ locked: false, required: false });
+    const r = resolveForm({ housing: { required: false } }, 'staff', { housing: [use] });
+    expect(r.housing).toMatchObject({ locked: true, required: true, usedBy: [use] });
+    expect(resolveForm({ housing: { required: false } }, 'staff').housing).toMatchObject({ locked: false, required: false });
   });
 });
 

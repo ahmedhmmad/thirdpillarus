@@ -4,6 +4,7 @@ import '../../../handover/photo.dart';
 import '../../../intake/flow.dart';
 import '../../../intake/form.dart';
 import '../../../intake/intake_files.dart';
+import '../../../intake/questions.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../theme.dart';
 import '../../../widgets/notice_banner.dart';
@@ -19,11 +20,17 @@ Future<void> takeIntakePhoto(
   String person,
   String kind, {
   String? documentTypeId,
+  String? question,
 }) async {
   final t = AppLocalizations.of(context);
   String? wrong;
   try {
-    await flow.photo(person, kind, documentTypeId: documentTypeId);
+    await flow.photo(
+      person,
+      kind,
+      documentTypeId: documentTypeId,
+      question: question,
+    );
   } on ReceiptPhotoTooLarge {
     wrong = t.field_intake_photoTooLarge;
   } on IntakeFilesFull {
@@ -36,10 +43,13 @@ Future<void> takeIntakePhoto(
   if (wrong != null && context.mounted) await showNotice(context, wrong);
 }
 
-/// The papers of each person: photos of those the family shows, and the reason for those it cannot show now.
+/// The papers of each person, question by question: a photo, or why there is none now.
 class DocumentsStep extends StatelessWidget {
   const DocumentsStep(this.ask, {super.key});
   final Ask ask;
+
+  /// These may be several papers or pictures.
+  static const _several = {'damagePhotos', 'otherDocuments'};
 
   String _type(String? id) {
     final Ask(:t, :flow, :context) = ask;
@@ -48,57 +58,34 @@ class DocumentsStep extends StatelessWidget {
         t.field_intake_docOldType;
   }
 
-  Future<String?> _which(
-    BuildContext context, {
-    Set<String> without = const {},
-  }) => pickOne(
-    context,
-    title: ask.t.field_intake_docWhich,
-    options: [
-      for (final d in ask.flow.kit.documentTypes)
-        if (!without.contains(d.id)) (d.id, _type(d.id)),
-    ],
-  );
-
-  Future<void> _photo(BuildContext context, IntakePerson p) async {
-    final type = await _which(context);
-    if (type == null || !context.mounted) return;
-    await takeIntakePhoto(
-      context,
-      ask.flow,
-      p.key,
-      'document',
-      documentTypeId: type,
-    );
-  }
-
-  Future<void> _missing(BuildContext context, IntakePerson p) async {
-    final type = await _which(
-      context,
-      without: {
-        for (final m in ask.flow.form.missing)
-          if (m.personKey == p.key) m.documentTypeId,
-      },
-    );
-    if (type == null || !context.mounted) return;
+  Future<void> _notNow(
+    BuildContext context,
+    IntakePerson p,
+    IntakeQuestion q,
+  ) async {
     final reason = await pickOne(
       context,
       title: ask.t.intake_docs_reason,
-      options: missingReasons(ask.t),
+      options: [
+        for (final r in missingReasons(ask.t))
+          if (r.$1 != 'never_had' || q.neverHad) r,
+      ],
     );
     if (reason == null) return;
     ask.flow.edit(
-      (f) => f.missing.add(
-        MissingDocument(personKey: p.key, documentTypeId: type, reason: reason),
-      ),
+      (_) => p.docs[q.id] = IntakeDoc(state: 'missing', reason: reason),
     );
   }
 
-  Future<void> _remove(BuildContext context, IntakeFileRef file) async {
+  Future<void> _remove(
+    BuildContext context,
+    IntakeFileRef file,
+    String name,
+  ) async {
     final t = ask.t;
     if (await askDelete(
       context,
-      title: t.field_intake_docRemove(_type(file.documentTypeId)),
+      title: t.field_intake_docRemove(name),
       body: t.field_intake_removePhotoBody,
       yes: t.intake_remove,
     )) {
@@ -106,56 +93,116 @@ class DocumentsStep extends StatelessWidget {
     }
   }
 
+  Widget _photo(BuildContext context, IntakeFileRef f, String name) =>
+      _Document(
+        key: Key('document-${f.id}'),
+        title: ask.t.field_intake_docSaved,
+        note: _type(f.documentTypeId),
+        preview: IntakePreview(files: ask.flow.services.intakeFiles, id: f.id),
+        remove: ask.t.field_intake_docRemove(name),
+        onRemove: () => _remove(context, f, name),
+      );
+
+  Widget _question(
+    BuildContext context,
+    IntakePerson p,
+    IntakeQuestion q,
+    Facts facts,
+  ) {
+    final Ask(:t, :flow) = ask;
+    final label = q.label.of(isArabic(context) ? 'ar' : 'en');
+    final answer = p.docs[q.id];
+    final photos = [
+      for (final f in flow.files)
+        if (f.personKey == p.key && f.question == q.id) f,
+    ];
+    final type = flow.kit.typeFor(q);
+    final missing = photos.isEmpty && answer?.state == 'missing';
+    return ask.group('documents.${p.key}.${q.id}', label, [
+      for (final f in photos) _photo(context, f, label),
+      if (missing)
+        _Document(
+          title: t.field_intake_docNotNow,
+          note: t.field_intake_docMissing(
+            wordOf(missingReasons(t), answer!.reason),
+          ),
+          remove: '${t.intake_remove}: $label',
+          onRemove: () => flow.edit((_) => p.docs.remove(q.id)),
+        )
+      else ...[
+        if (type == null)
+          IntakeHint(t.field_intake_docNoType)
+        else if (photos.isEmpty || _several.contains(q.id))
+          IntakeSecondary(
+            key: Key('photo-${p.key}-${q.id}'),
+            label: photos.isEmpty
+                ? t.field_intake_docTake
+                : t.field_intake_docTakeMore,
+            icon: Icons.photo_camera_outlined,
+            onPressed: () => takeIntakePhoto(
+              context,
+              flow,
+              p.key,
+              'document',
+              documentTypeId: type.id,
+              question: q.id,
+            ),
+          ),
+        if (photos.isEmpty)
+          IntakeAdd(
+            key: Key('missing-${p.key}-${q.id}'),
+            label: t.field_intake_docNotNow,
+            onPressed: () => _notNow(context, p, q),
+          ),
+      ],
+    ], required: q.isNeeded(facts));
+  }
+
   @override
   Widget build(BuildContext context) {
     final Ask(:t, :flow) = ask;
     final form = flow.form;
-    final none = flow.kit.documentTypes.isEmpty;
+    final facts = flow.facts;
+    List<Widget> person(int i, IntakePerson p) {
+      final asked = [
+        if (i == 0)
+          for (final q in askedNow('family', facts.family))
+            if (q.isFile) (q, facts.family),
+        for (final q in askedNow('person', facts.person(p.key)))
+          if (q.isFile) (q, facts.person(p.key)),
+      ];
+      final shown = {for (final (q, _) in asked) q.id};
+      return [
+        for (final (q, on) in asked) _question(context, p, q, on),
+        // Photos and notes that no question here asks for are sent too, so they are shown.
+        for (final f in flow.files)
+          if (f.personKey == p.key &&
+              !f.isConsent &&
+              !shown.contains(f.question))
+            _photo(context, f, _type(f.documentTypeId)),
+        for (final m in form.missing)
+          if (m.personKey == p.key)
+            _Document(
+              title: _type(m.documentTypeId),
+              note: t.field_intake_docMissing(
+                wordOf(missingReasons(t), m.reason),
+              ),
+              remove: '${t.intake_remove}: ${_type(m.documentTypeId)}',
+              onRemove: () => flow.edit((f) => f.missing.remove(m)),
+            ),
+      ];
+    }
+
     return PageCards([
       IntakeHint(t.field_intake_docsHelp),
-      if (none) NoticeBanner(text: t.field_intake_docNoTypes),
-      for (final p in form.people)
+      if (flow.kit.documentTypes.isEmpty)
+        NoticeBanner(text: t.field_intake_docNoTypes),
+      for (final (i, p) in form.people.indexed)
         IntakeCard(
           key: Key('documents-${p.key}'),
           title: personName(t, form, p),
           tile: true,
-          children: [
-            for (final f in flow.files)
-              if (f.personKey == p.key && !f.isConsent)
-                _Document(
-                  title: _type(f.documentTypeId),
-                  note: t.field_intake_docSaved,
-                  preview: IntakePreview(
-                    files: flow.services.intakeFiles,
-                    id: f.id,
-                  ),
-                  remove: t.field_intake_docRemove(_type(f.documentTypeId)),
-                  onRemove: () => _remove(context, f),
-                ),
-            for (final m in form.missing)
-              if (m.personKey == p.key)
-                _Document(
-                  title: _type(m.documentTypeId),
-                  note: t.field_intake_docMissing(
-                    wordOf(missingReasons(t), m.reason),
-                  ),
-                  remove: '${t.intake_remove}: ${_type(m.documentTypeId)}',
-                  onRemove: () => flow.edit((f) => f.missing.remove(m)),
-                ),
-            if (!none) ...[
-              IntakeSecondary(
-                key: Key('photo-${p.key}'),
-                label: t.field_intake_docAdd,
-                icon: Icons.photo_camera_outlined,
-                onPressed: () => _photo(context, p),
-              ),
-              IntakeAdd(
-                key: Key('missing-${p.key}'),
-                label: t.intake_docs_add,
-                onPressed: () => _missing(context, p),
-              ),
-            ],
-          ],
+          children: person(i, p),
         ),
     ]);
   }
@@ -163,6 +210,7 @@ class DocumentsStep extends StatelessWidget {
 
 class _Document extends StatelessWidget {
   const _Document({
+    super.key,
     required this.title,
     required this.note,
     required this.remove,

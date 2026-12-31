@@ -16,6 +16,7 @@ import '../../widgets/notice_dialog.dart';
 import 'ask.dart';
 import 'parts.dart';
 import 'steps/address_step.dart';
+import 'steps/aid_step.dart';
 import 'steps/children_step.dart';
 import 'steps/consent_step.dart';
 import 'steps/documents_step.dart';
@@ -228,6 +229,7 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
     IntakeStep.children =>
       flow.person == null ? ChildrenStep(ask) : PersonStep(ask, flow.person!),
     IntakeStep.medical => MedicalStep(ask),
+    IntakeStep.aid => AidStep(ask),
     IntakeStep.documents => DocumentsStep(ask),
     IntakeStep.notes => NotesStep(ask),
     IntakeStep.consent =>
@@ -338,10 +340,17 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
         if (key == 'units' && flow.step != IntakeStep.children)
           problemText(t, value),
     };
-    final starred = const {
-      IntakeStep.adults,
-      IntakeStep.address,
-      IntakeStep.children,
+    // Several answers to correct are named at the top too: they may be far apart.
+    final fields = {
+      for (final path in flow.errors.keys)
+        ?fieldName(t, flow, [
+          for (final part in path.split('.')) int.tryParse(part) ?? part,
+        ]),
+    };
+    final starred = !const {
+      IntakeStep.notes,
+      IntakeStep.consent,
+      IntakeStep.finish,
     }.contains(flow.step);
     return Column(
       children: [
@@ -389,6 +398,15 @@ class _IntakeFlowScreenState extends State<IntakeFlowScreen>
                   key: const Key('page-error'),
                   tone: NoticeTone.danger,
                   text: text,
+                ),
+              if (fields.length > 1)
+                NoticeBanner(
+                  key: const Key('page-fields'),
+                  tone: NoticeTone.danger,
+                  text: [
+                    t.field_intake_missingTitle,
+                    for (final field in fields) '• $field',
+                  ].join('\n'),
                 ),
               if (starred) IntakeHint(t.field_intake_requiredNote),
               _page(ask, flow),

@@ -5,6 +5,7 @@ import { Logger } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SyncResultSchema } from '@bms/shared';
 import { startHarness, type Session } from '../../../test/harness';
+import { completeIntake } from '../../../test/complete';
 import { fileOf, intakeItem, intakePhone, motherForm, type IntakeItem, type IntakePhone } from '../../../test/intake-phone';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -119,13 +120,13 @@ describe('field sync of registrations', () => {
 
   it('a sender who holds medical gets the answers saved through this route, with no flag; without it they are left out and flagged', async () => {
     const medical = { persons: [{ personKey: 'elder', condition: 'Asthma probe', urgency: 'urgent', evacuated: false }] };
-    const withMedical = () => intakeItem(gz, { ...motherForm(idNo()), medical });
+    const withMedical = () => intakeItem(gz, motherForm(idNo(), { medical }));
     const p = await phone([[gz, 'case_worker']]);
     await p.override(gz, 'medical', 'grant');
     const saved = withMedical();
     expect(await answer(p, saved)).toEqual({ status: 'accepted' });
-    const needs = async (x: IntakeItem) => h.admin(`select m.conditions from medical_needs m join persons q on q.id = m.person_id where q.household_id = any($1)`, [(await stored(x))!.household_ids]);
-    expect(await needs(saved)).toEqual([{ conditions: ['Asthma probe'] }]);
+    const needs = async (x: IntakeItem) => h.admin(`select m.diagnosis from medical_needs m join persons q on q.id = m.person_id where q.household_id = any($1)`, [(await stored(x))!.household_ids]);
+    expect(await needs(saved)).toEqual([{ diagnosis: 'Asthma probe' }]);
     await h.admin(`delete from user_permission_overrides where user_id = $1`, [p.u.id]);
     const left = withMedical();
     expect(await answer(p, left)).toEqual({ status: 'accepted', flags: ['medical_not_saved'] });
@@ -171,13 +172,13 @@ describe('field sync of registrations', () => {
   it('a locked country: what the phone holds is accepted and flagged, with the medical answers of a sender who holds medical', async () => {
     const p = await phone([[gz, 'case_worker'], [wb, 'intake_only']]);
     await p.override(gz, 'medical', 'grant');
-    const x = intakeItem(gz, { ...motherForm(idNo()), medical: { persons: [{ personKey: 'elder', condition: 'Locked probe', urgency: 'urgent', evacuated: false }] } });
+    const x = intakeItem(gz, motherForm(idNo(), { medical: { persons: [{ personKey: 'elder', condition: 'Locked probe', urgency: 'urgent', evacuated: false }] } }));
     await locked(async () => {
       expect(await answer(await p.signIn(), x)).toEqual({ status: 'accepted', flags: ['needs_review'] });
     });
     const s = (await stored(x))!;
     expect(s.flags).toEqual(['country_locked']);
-    expect(await h.admin(`select m.conditions from medical_needs m join persons q on q.id = m.person_id where q.household_id = any($1)`, [s.household_ids])).toEqual([{ conditions: ['Locked probe'] }]);
+    expect(await h.admin(`select m.diagnosis from medical_needs m join persons q on q.id = m.person_id where q.household_id = any($1)`, [s.household_ids])).toEqual([{ diagnosis: 'Locked probe' }]);
   });
 
   it('an ended sign-in sends only registrations of locked countries; the others answer retry', async () => {
@@ -260,12 +261,12 @@ describe('field sync of registrations', () => {
     const everyone = [f.units[0]!.members[0]!, ...kids];
     const general = (await h.admin<{ id: string }>(`select id from document_types where name_en = 'Birth Certificate'`))[0]!.id;
     const files = Array.from({ length: 60 }, (_, i) => fileOf(everyone[i % 20]!.key, i < 20 ? 'consent_strokes' : 'document', Buffer.from(String(i)), i < 20 ? undefined : general));
-    const x = intakeItem(gz, {
-      ...f, units: [{ ...f.units[0]!, members: everyone }], children: kids.map((k) => ({ personKey: k.key, schooling: 'in_school' })), caseWorkerNotes: 'ملاحظة '.repeat(714), // 4998 of the 5000 characters
+    const x = intakeItem(gz, completeIntake({
+      ...f, answers: undefined, documents: undefined, units: [{ ...f.units[0]!, members: everyone }], children: kids.map((k) => ({ personKey: k.key, schooling: 'in_school' })), caseWorkerNotes: 'ملاحظة '.repeat(714), // 4998 of the 5000 characters
       medical: { persons: everyone.map((m) => ({ personKey: m.key, condition: 'حالة '.repeat(100).trim(), urgency: 'urgent', evacuated: false })) },
       consent: { ...f.consent, perPerson: everyone.map((m) => ({ personKey: m.key, agreed: true, messaging: { whatsapp: true, sms: true, email: false, wordingVersion: '2026-12-v1' },
         wakalah: { scopes: ['orphan', 'rent', 'school', 'other'], otherProject: name, consentMethod: 'verbal_witness', witnessName: name, witnessName2: name } })) },
-    }, { files });
+    }, { country: 'GZ' }), { files });
     expect(await answer(p, x)).toEqual({ status: 'accepted', flags: ['medical_not_saved'] });
     expect(await h.admin(`select count(*)::int as n from intake_files where submission_id = $1`, [x.intake.id])).toEqual([{ n: 60 }]);
   });

@@ -22,6 +22,7 @@ import { ProfileCaseWorker } from './CaseWorkerSelect';
 import { ConsentBlock } from './ConsentBlock';
 import { DigitalIdBlock } from './DigitalIdBlock';
 import { Documents } from './Documents';
+import { HomeAnswers } from './FormAnswers';
 import { ErasureNotice, ErasureRequest } from './ErasureBlock';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
@@ -291,11 +292,12 @@ export function Household() {
                 </TableWrap>
                 {canEdit && !adding && <div className="hh-actions"><button type="button" onClick={() => setAdding(true)}>{t('beneficiaries.member.add')}</button></div>}
               </div>
-              {sel && <PersonPanel key={sel.id} member={sel} members={h.members} countryId={countryId} phoneCode={phoneCode} currency={currency} canEdit={canEdit} canAssess={canAssess} canReadAssessments={canReadAssessments} onChanged={changed} onClose={() => setSelected(null)} />}
+              {sel && <PersonPanel key={sel.id} member={sel} members={h.members} relations={h.relations} countryId={countryId} phoneCode={phoneCode} currency={currency} canEdit={canEdit} canAssess={canAssess} canReadAssessments={canReadAssessments} onChanged={changed} onClose={() => setSelected(null)} />}
             </div>
             {canEdit && adding && <PersonEditor mode="add" countryId={countryId} phoneCode={phoneCode} householdId={h.id} onDone={() => { setAdding(false); changed(); }} onCancel={() => setAdding(false)} />}
             {canEdit && <ChangeHead household={h} countryId={countryId} onChanged={changed} />}
             {canEdit && <ApplicationNeeded household={h} countryId={countryId} />}
+            <HomeAnswers household={h} />
             <section className="card" aria-labelledby="hh-links">
               <h2 id="hh-links">{t('beneficiaries.links.title')}</h2>
               {h.links.length === 0 ? <p className="hh-muted">{t('beneficiaries.links.none')}</p> : (

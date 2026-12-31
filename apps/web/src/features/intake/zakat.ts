@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { assessAdult, assessChild, todayUtc, WealthAnswersSchema, type Assessment, type Prices, type Tri, type ZakatSettings } from '@bms/shared';
 import { api } from '../../api/client';
-import { fatherSayyidOf, wealthPayload, type IntakeForm, type PersonForm } from './model';
+import { fatherSayyidOf, ownFatherSayyid, wealthPayload, type IntakeForm, type PersonForm } from './model';
 
 interface RateRow { usdPerUnit: string }
 
@@ -93,10 +93,10 @@ export function adultBadge(p: PersonForm, inputs: ZakatInputs, currency: string)
 
 export function childBadge(p: PersonForm, f: IntakeForm, guardian: Assessment | null, inputs: ZakatInputs, currency: string): Badge {
   if (inputs.status === 'unavailable') return { kind: 'neutral' };
-  // Another child in a parents' home: the form does not hold their own father's answer here, so the preview never borrows the applicant's.
+  // Another child in a parents' home follows their own father, on the form or as described there; the preview never borrows the applicant's answer.
   const caretaker = f.familyType === 'kin' || f.familyType === 'nonkin';
   const other = p.kind === 'other' && !caretaker;
-  const father = other ? 'unsure' : fatherSayyidOf(f);
+  const father = other ? ownFatherSayyid(f, p) || 'unsure' : fatherSayyidOf(f);
   const { incomplete, answers } = answersOf(p, true, currency, father);
   if (inputs.settings && inputs.prices && incomplete) return review('incomplete');
   try {

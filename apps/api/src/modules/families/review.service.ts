@@ -221,7 +221,10 @@ export class ReviewService {
                   where s.country_id = h.country_id and s.created_by = h.created_by and s.status = 'submitted' and h.id = any (s.household_ids) limit 1) end, '{}'::text[]) as flags,
                case when r.kind = 'application' then (
                  select count(*)::int from intake_files f join persons fp on fp.id = f.person_id
-                  where fp.household_id = h.id and f.uploaded_at is null and f.kind <> 'consent_strokes') else 0 end as files_waiting,
+                  where fp.household_id = h.id and f.uploaded_at is null and f.kind <> 'consent_strokes')
+                 + (select count(*)::int from documents d where d.household_id = h.id and d.area = 'general' and d.status in ('requested', 'pending_upload')
+                      and not exists (select 1 from intake_files f where f.person_id = d.person_id and f.document_type_id = d.document_type_id and f.uploaded_at is null))
+                 else 0 end as files_waiting,
                pg.id as pg_id, pg.name_ar as pg_ar, pg.name_en as pg_en, pg.choose_children as pg_kids, pg.extra_cash_details as pg_cash,
                exists (select 1 from program_fit_decisions f where f.household_id = r.household_id and f.program_id = r.program_id and f.decision = 'confirm') as pg_ready,
                au.id as a_id, au.name_ar as a_ar, au.name_en as a_en, du.id as d_id, du.name_ar as d_ar, du.name_en as d_en

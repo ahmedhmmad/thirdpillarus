@@ -26,8 +26,10 @@ export class IntakeKitService {
       const country = (await sql<{ code: string; phone_code: string; currency: CurrencyCode }>`
         select code, phone_code, trim(currency) as currency from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
       const wording = await wordingInUse(tx);
-      const documentTypes = (await sql<{ id: string; nameEn: string; nameAr: string }>`
-        select id, name_en as "nameEn", name_ar as "nameAr" from document_types where active and area = 'general' order by name_en, id`.execute(tx)).rows;
+      const documentTypes = (await sql<{ id: string; nameEn: string; nameAr: string; fields: string[] }>`
+        select t.id, t.name_en as "nameEn", t.name_ar as "nameAr",
+               coalesce((select array_agg(f.field order by f.field) from upload_field_defaults f where f.document_type_id = t.id), '{}') as fields
+        from document_types t where t.active and t.area = 'general' order by t.name_en, t.id`.execute(tx)).rows;
       return {
         wipe: null,
         issuedAt: issued.toISOString(),

@@ -2,7 +2,7 @@ import { nameParts, whole } from '../../../test/named';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { startHarness } from '../../../test/harness';
-import type { H } from './public-fixtures';
+import { completeApplication, type H } from './public-fixtures';
 
 const ORIGIN = 'http://localhost:5173';
 const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
@@ -11,7 +11,7 @@ const TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
 interface Visit { ip: string; csrf: string; draft?: string }
 
 /** The answers of a complete application: a mother with two children in Gaza. */
-const answers = (over: Record<string, unknown> = {}) => ({
+const answers = (over: Record<string, unknown> = {}) => completeApplication({
   lang: 'ar',
   familyType: 'single_mother',
   governorate: 'Gaza City',
@@ -56,8 +56,8 @@ describe('public application form', () => {
     if (cookie) v.draft = cookie.split(';')[0]!.split('=')[1]!;
     return res;
   };
-  const submit = (v: Visit, o: { key?: string; token?: string } = {}, h2: Parameters<typeof headers>[1] = {}) =>
-    call('post', '/api/public/apply/GZ/submit', v, { submitKey: o.key ?? randomUUID(), turnstileToken: o.token ?? TOKEN }, h2);
+  const submit = (v: Visit, o: { key?: string; token?: string; medical?: object; wakalah?: string } = {}, h2: Parameters<typeof headers>[1] = {}) =>
+    call('post', '/api/public/apply/GZ/submit', v, { submitKey: o.key ?? randomUUID(), turnstileToken: o.token ?? TOKEN, wakalahVersion: o.wakalah ?? 'v0.1', ...(o.medical ? { medical: o.medical } : {}) }, h2);
   const households = async () => (await h.admin<{ n: number }>(`select count(*)::int as n from households where intake_source = 'public_link'`))[0]!.n;
 
   beforeAll(async () => {
@@ -379,11 +379,12 @@ describe('public application form', () => {
     await h.admin(`update messaging_config set turnstile_site_key = '0x4AAA-site-key' where id = 1`);
     const res = await h.withOrigin(h.http().get('/api/public/apply/gz/config')).set('x-bms-client-ip', freshIp()).expect(200);
     expect(res.body).toMatchObject({
-      country: { code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', phoneCode: '+970' },
+      country: { code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', phoneCode: '+970', currency: 'ILS' },
       languages: ['ar', 'en'],
       applicationsOpen: true,
       turnstileSiteKey: '0x4AAA-site-key',
       familyEmailAllowed: false,
+      wakalah: { version: 'v0.1', en: expect.stringContaining('wakil'), ar: expect.any(String) },
       consent: { version: '2026-12-v1', whatsapp: { en: expect.any(String), ar: expect.any(String) }, sms: expect.anything(), email: expect.anything(), privacy: expect.anything() },
     });
     await h.withOrigin(h.http().get('/api/public/apply/ZZ/config')).set('x-bms-client-ip', freshIp()).expect(404);
@@ -460,16 +461,18 @@ describe('public application form', () => {
       const before = await households();
       const res = await submit(v).expect(422);
       expect(res.body).toMatchObject({ code: 'application_incomplete', message: { en: expect.any(String), ar: expect.any(String) } });
-      expect(res.body.fields).toEqual(expect.arrayContaining(['governorate', 'area', 'housing', 'otherParentStatus', 'members.0.dob', 'members.0.gender', 'phone', 'privacyAccepted']));
+      expect(res.body.fields).toEqual(expect.arrayContaining(['governorate', 'area', 'housing', 'otherParentStatus', 'members', 'members.0.dob', 'members.0.idNumber', 'members.0.hasWealth', 'phone', 'privacyAccepted',
+        'answers.family.adultsInHome', 'answers.family.medicalNeed', 'documents.m1.photo', 'documents.m1.idDocument']));
+      expect(res.body.problems).toContainEqual({ field: 'privacyAccepted', code: 'mustAccept' });
       expect(await households()).toBe(before);
     });
 
-    it('answers the staff rules refuse (a single mother who is a man) are 422 application_invalid naming the member field', async () => {
+    it('answers the staff rules refuse (a child older than the mother) are 422 application_invalid naming the field', async () => {
       const v = await visit();
-      await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Wrong Head'), dob: '1990-01-01', gender: 'male', role: 'head' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' }] }));
+      await save(v, answers({ members: [{ key: 'm1', nameParts: nameParts('Young Head'), dob: '1990-01-01', gender: 'female', role: 'head' }, { key: 'm2', nameParts: nameParts('Kid'), dob: '1985-01-01', gender: 'male', role: 'child' }] }));
       const res = await submit(v).expect(422);
       expect(res.body).toMatchObject({ code: 'application_invalid' });
-      expect(res.body.fields).toContain('members');
+      expect(res.body.fields).toEqual(['members.1.dob']);
     });
 
     it('a phone number that is not valid in the country is named as phone', async () => {
@@ -524,7 +527,7 @@ describe('public application form', () => {
     it('a submit key that is not a UUID is 422', async () => {
       const v = await visit();
       await save(v);
-      await call('post', '/api/public/apply/GZ/submit', v, { submitKey: 'again', turnstileToken: TOKEN }).expect(422);
+      await call('post', '/api/public/apply/GZ/submit', v, { submitKey: 'again', turnstileToken: TOKEN, wakalahVersion: 'v0.1' }).expect(422);
     });
 
     it('a second submit with another key for an application that was already sent is 409', async () => {
@@ -534,6 +537,142 @@ describe('public application form', () => {
       // the response cleared the cookie, as a browser would: a client that kept it still cannot make a second household from it
       const res = await submit(v).expect(409);
       expect(res.body.code).toBe('already_submitted');
+    });
+  });
+
+  describe('the wakalah wording and the medical answers', () => {
+    const familyOf = async (reference: string) => (await h.admin<{ id: string }>(`select id from households where 'TP-' || upper(substr(replace(id::text, '-', ''), 1, 8)) = $1`, [reference]))[0]!.id;
+
+    it('a submit that shows another wording than the one in use is 409 with the text in use; nothing is made', async () => {
+      const v = await visit();
+      await save(v);
+      const before = await households();
+      const res = await submit(v, { wakalah: 'v0.0' }).expect(409);
+      expect(res.body).toMatchObject({ code: 'wakalah_wording_changed', message: { en: expect.stringContaining('Read the new text'), ar: expect.any(String) }, wakalah: { version: 'v0.1', en: expect.any(String), ar: expect.any(String) } });
+      expect(await households()).toBe(before);
+      await submit(v).expect(200);
+    });
+
+    it('records the version the family accepted, and that staff still take the wakalah of each person', async () => {
+      const v = await visit();
+      await save(v);
+      const hh = await familyOf((await submit(v).expect(200)).body.reference);
+      const [s] = await h.admin<{ consent: Record<string, unknown> }>(`select payload -> 'consent' as consent from intake_submissions where $1::uuid = any (household_ids)`, [hh]);
+      expect(s!.consent).toMatchObject({ wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, wakalahDeferred: true });
+    });
+
+    it('medical answers go straight to the medical records: not into the draft, not into the submission', async () => {
+      const v = await visit();
+      const sick = answers();
+      (sick.answers as { family: Record<string, string> }).family.medicalNeed = 'yes';
+      await save(v, { ...sick, medical: { persons: [] } }, 422);
+      await save(v, sick);
+      expect((await submit(v).expect(422)).body).toMatchObject({ code: 'application_incomplete', fields: ['medical'] });
+      const medical = { persons: [{ personKey: 'm2', condition: 'Asthma-e2e', answers: { conditions: ['chronic'], treatment: 'yes', doctor: 'Dr Test' } }] };
+      const hh = await familyOf((await submit(v, { medical }).expect(200)).body.reference);
+      const rows = await h.admin<{ diagnosis: string; conditions: string[]; treatment: string }>(`select m.diagnosis, m.conditions, m.treatment from medical_needs m join persons p on p.id = m.person_id where p.household_id = $1`, [hh]);
+      expect(rows).toEqual([{ diagnosis: 'Asthma-e2e', conditions: ['chronic'], treatment: 'yes' }]);
+      const [kept] = await h.admin<{ n: number }>(`select (select count(*) from intake_submissions where payload::text like '%Asthma-e2e%')::int + (select count(*) from public_drafts where payload::text like '%Asthma-e2e%')::int as n`);
+      expect(kept!.n).toBe(0);
+    });
+
+    it('the email is kept for the approval email even when the email box is not ticked, and only where family email is allowed', async () => {
+      const send = async () => {
+        const v = await visit();
+        await save(v, answers({ email: 'approval@example.org', emailOptIn: false }));
+        const hh = await familyOf((await submit(v).expect(200)).body.reference);
+        return (await h.admin<{ email: string | null }>(`select details ->> 'email' as email from persons where household_id = $1 and role_in_household = 'head'`, [hh]))[0]!.email;
+      };
+      expect(await send()).toBeNull();
+      await h.admin(`update countries set settings = settings || '{"familyEmailAllowed": true}'::jsonb where id = $1`, [gz]);
+      expect(await send()).toBe('approval@example.org');
+    });
+  });
+
+  describe('the files of an application', () => {
+    const PNG = Buffer.from('not really a picture');
+    const withFiles = (...files: Array<[string, string]>) => {
+      const a = answers({ housing: 'damaged' }) as { documents: Array<{ personKey: string; question: string; state: string; reason?: string }> };
+      a.documents = [...a.documents.filter((d) => !files.some(([k, q]) => d.personKey === k && d.question === q)), ...files.map(([personKey, question]) => ({ personKey, question, state: 'file' }))];
+      return a;
+    };
+    /** Sends an application that promises files; the visit keeps its cookie and submit key. */
+    const sent = async (...files: Array<[string, string]>) => {
+      const v = await visit();
+      await save(v, withFiles(...files));
+      const key = randomUUID();
+      const res = await submit(v, { key }).expect(200);
+      return { v, key, res };
+    };
+    const ask = (v: Visit, body: object) => call('post', '/api/public/apply/GZ/upload', v, { contentType: 'image/png', size: PNG.length, ...body });
+    const confirm = (v: Visit, body: object) => call('post', '/api/public/apply/GZ/upload/confirm', v, body);
+    const put = (uploadUrl: string, body = PNG) => h.files.put(decodeURIComponent(uploadUrl.replace('memory://put/', '').split('?')[0]!), body, 'image/png');
+    const status = async (id: string) => (await h.admin<{ status: string }>(`select status from documents where id = $1`, [id]))[0]!.status;
+
+    it('the submit names the files to send and keeps the cookie for two hours; each file fills its slot; the last one clears the cookie', async () => {
+      const { v, key, res } = await sent(['m1', 'photo'], ['m2', 'birthCertificate']);
+      expect(res.body.uploads).toEqual(expect.arrayContaining([{ personKey: 'm1', question: 'photo' }, { personKey: 'm2', question: 'birthCertificate' }]));
+      expect(res.body.uploads).toHaveLength(2);
+      expect(JSON.stringify(res.body)).not.toMatch(/personId|documentTypeId|documentId/);
+      expect(String(res.headers['set-cookie'])).toMatch(/bms_draft=[0-9a-f-]{36};.*Max-Age=7200/);
+      expect((await submit(v, { key }).expect(200)).body).toEqual(res.body); // a repeated submit names them too
+      const a = (await ask(v, { submitKey: key, personKey: 'm1', question: 'photo' }).expect(200)).body as { documentId: string; uploadUrl: string };
+      expect((await confirm(v, { submitKey: key, documentId: a.documentId }).expect(409)).body).toMatchObject({ code: 'upload_not_arrived', message: { en: expect.any(String), ar: expect.any(String) } });
+      put(a.uploadUrl);
+      await confirm(v, { submitKey: key, documentId: a.documentId }).expect(200);
+      expect(await status(a.documentId)).toBe('uploaded');
+      expect((await ask(v, { submitKey: key, personKey: 'm1', question: 'photo' }).expect(409)).body.code).toBe('upload_complete');
+      const b = (await ask(v, { submitKey: key, personKey: 'm2', question: 'birthCertificate' }).expect(200)).body as { documentId: string; uploadUrl: string };
+      put(b.uploadUrl);
+      const last = await confirm(v, { submitKey: key, documentId: b.documentId, last: true }).expect(200);
+      expect(String(last.headers['set-cookie'])).toMatch(/bms_draft=;.*Max-Age=0/);
+    });
+
+    it('several photos of the damage, up to five; an application without files clears the cookie at once', async () => {
+      const { v, key } = await sent(['m1', 'damagePhotos']);
+      const ids = new Set<string>();
+      for (let i = 0; i < 5; i += 1) {
+        const a = (await ask(v, { submitKey: key, personKey: 'm1', question: 'damagePhotos' }).expect(200)).body as { documentId: string; uploadUrl: string };
+        put(a.uploadUrl);
+        await confirm(v, { submitKey: key, documentId: a.documentId }).expect(200);
+        ids.add(a.documentId);
+      }
+      expect(ids.size).toBe(5);
+      await ask(v, { submitKey: key, personKey: 'm1', question: 'damagePhotos' }).expect(409);
+      const none = await visit();
+      await save(none);
+      const res = await submit(none).expect(200);
+      expect(res.body.uploads).toEqual([]);
+      expect(String(res.headers['set-cookie'])).toMatch(/Max-Age=0/);
+    });
+
+    it('nothing else can be written: not another question or person, another key or browser, another kind of file, or after two hours', async () => {
+      const { v, key } = await sent(['m1', 'photo']);
+      const other = await sent(['m1', 'photo']);
+      const good = { submitKey: key, personKey: 'm1', question: 'photo' };
+      expect((await ask(v, { ...good, question: 'idDocument' }).expect(404)).body.code).toBe('upload_not_expected');
+      await ask(v, { ...good, personKey: 'm2' }).expect(404);
+      expect((await ask(v, { ...good, submitKey: randomUUID() }).expect(410)).body.code).toBe('upload_closed');
+      await ask({ ...v, draft: other.v.draft! }, good).expect(410);
+      const noCookie = { ...v };
+      delete noCookie.draft;
+      await ask(noCookie, good).expect(410);
+      await ask(v, { ...good, contentType: 'text/html' }).expect(422);
+      await ask(v, { ...good, size: 11 * 1024 * 1024 }).expect(422);
+      await ask(v, { ...good, documentTypeId: randomUUID() }).expect(422);
+      for (const o of [{ origin: 'https://evil.example' }, { csrf: null }]) await call('post', '/api/public/apply/GZ/upload', v, { ...good, contentType: 'image/png', size: 5 }, o).expect(403);
+      const theirs = (await ask(other.v, { submitKey: other.key, personKey: 'm1', question: 'photo' }).expect(200)).body as { documentId: string };
+      await confirm(v, { submitKey: key, documentId: theirs.documentId }).expect(404);
+      await h.admin(`update public_drafts set submitted_at = now() - interval '121 minutes' where id = $1`, [v.draft]);
+      expect((await ask(v, good).expect(410)).body.message.en).toContain('Your application was sent');
+      await confirm(v, { submitKey: key }).expect(410);
+    });
+
+    it('opening the page again after sending starts a new application', async () => {
+      const { v } = await sent(['m1', 'photo']);
+      const res = await call('get', '/api/public/apply/GZ/draft', v).expect(200);
+      expect(res.body.draft).toBeNull();
+      expect(String(res.headers['set-cookie'])).toMatch(/bms_draft=;/);
     });
   });
 
