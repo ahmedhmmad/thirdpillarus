@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Session } from '../../../test/harness';
+import { completeIntake } from '../../../test/complete';
 import { nameParts } from '../../../test/named';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -24,7 +25,7 @@ describe('the full name in exports and printed documents', () => {
     manager = await h.login(await h.newUser([[gz, 'country_manager']]));
     finance = await h.login(await h.newUser([[gz, 'finance']]));
     const draft = await inC(h.post('/api/intake/drafts', worker, {})).expect(201);
-    const payload = {
+    const payload = completeIntake({
       familyType: 'elderly',
       units: [{ key: 'u1', headKey: 'a1', members: [{
         key: 'a1', nameArParts: nameParts(AR), nameEnParts: nameParts(EN), idNumber: '801234567',
@@ -32,7 +33,7 @@ describe('the full name in exports and printed documents', () => {
       }] }],
       address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting', children: [],
       consent: { privacyNoticeVersion: 'v1.0', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: [{ personKey: 'a1', agreed: true }] },
-    };
+    }, { country: 'GZ' });
     await inC(h.put(`/api/intake/drafts/${draft.body.id}`, worker, { payload })).expect(200);
     household = (await idem(h.post(`/api/intake/drafts/${draft.body.id}/submit`, worker, {})).expect(201)).body.householdIds[0];
     await h.admin(`update households set status = 'active', ref_code = 'TP-GZ-90001' where id = $1`, [household]);

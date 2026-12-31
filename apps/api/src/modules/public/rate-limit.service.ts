@@ -14,12 +14,14 @@ export const PUBLIC_LIMITS = {
   newDraftsPerHour: { window: 3600, limit: 300 },
   draftSavesPerMinute: { window: 60, limit: 60 },
   submitsPerHour: { window: 3600, limit: 200 },
+  /** Files of an application that was sent (requests and confirmations), per application. */
+  uploadsPerHour: { window: 3600, limit: 600 },
   humanCheckFailuresPerHour: { window: 3600, limit: 30 },
   /** Signed-in staff intake (the published form read and the submit), per user: never the public form's per-address limit. */
   staffIntakePerMinute: { window: 60, limit: 120 },
 } as const;
 
-export type LimitKind = 'ip' | 'token' | 'invalid' | 'apply_ip' | 'new_draft' | 'draft' | 'submit' | 'human_fail' | 'staff_intake';
+export type LimitKind = 'ip' | 'token' | 'invalid' | 'apply_ip' | 'new_draft' | 'draft' | 'submit' | 'upload' | 'human_fail' | 'staff_intake';
 
 /** The counter key of a subject: HMAC-SHA256 with the server's key, hex. Without the key a stored key reveals nothing, whatever the address space. */
 export const counterKey = (secret: string, kind: LimitKind, subject: string): string => createHmac('sha256', secret).update(`${kind}:${subject}`, 'utf8').digest('hex');
@@ -32,6 +34,7 @@ const CONFIG: Record<LimitKind, { window: number; limit: number }> = {
   new_draft: PUBLIC_LIMITS.newDraftsPerHour,
   draft: PUBLIC_LIMITS.draftSavesPerMinute,
   submit: PUBLIC_LIMITS.submitsPerHour,
+  upload: PUBLIC_LIMITS.uploadsPerHour,
   human_fail: PUBLIC_LIMITS.humanCheckFailuresPerHour,
   staff_intake: PUBLIC_LIMITS.staffIntakePerMinute,
 };

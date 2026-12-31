@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { completeIntake } from '../../../test/complete';
 import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 
@@ -54,17 +55,18 @@ describe('possible same home', () => {
   afterAll(() => h?.stop());
 
   it('the check on intake save records the new family against an existing one', async () => {
-    const old = await household('Al Amal bldg, 3rd floor, apt 7', { area: 'Sheikh Radwan' });
+    const old = await household('Al Amal, bldg 12, 3rd floor, apt 7', { area: 'Sheikh Radwan' });
     const members = [
       named({ key: 'mum', nameEn: 'Intake mum', dob: '1985-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', maritalStatus: 'widowed' }),
       named({ key: 'kid', nameEn: 'Intake kid', dob: '2015-03-03', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child' }),
     ];
-    const payload = {
+    const payload = completeIntake({
       familyType: 'single_mother', units: [{ key: 'u1', headKey: 'mum', members }],
-      address: { governorate: 'Gaza', area: 'Sheikh Radwan', details: 'Al-Amal building, Floor 3, flat 7' }, housing: 'renting',
+      address: { governorate: 'Gaza', area: 'Sheikh Radwan' }, housing: 'renting',
+      answers: { family: { buildingName: 'Al-Amal', buildingNumber: '12', floor: '3', apartment: '7' } },
       children: [{ personKey: 'kid', schooling: 'in_school' }], fatherDetails: { status: { status: 'deceased' } },
       consent: { privacyNoticeVersion: 'v1.0', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: members.map((m) => ({ personKey: m.key, agreed: true })) },
-    };
+    }, { country: 'GZ' });
     const d = await inGz(h.post('/api/intake/drafts', worker, {})).expect(201);
     await inGz(h.put(`/api/intake/drafts/${d.body.id}`, worker, { payload })).expect(200);
     const res = await inGz(h.post(`/api/intake/drafts/${d.body.id}/submit`, worker, {})).set('Idempotency-Key', randomUUID());

@@ -92,7 +92,7 @@ describe('field intake journey', () => {
     expect(SyncBatchSchema.parse(batch)).toEqual(batch);
     const item = batch.items[0];
     const { intake } = item;
-    const known = new Set(leaves(makeValidatedIntakeSchema(was.phoneCode, was.form.questions, undefined, new Date(intake.signedAt)).parse(intake.payload)));
+    const known = new Set(leaves(makeValidatedIntakeSchema(was.phoneCode, was.form.questions, undefined, new Date(intake.signedAt), { country: was.countryCode, medical: true }).parse(intake.payload)));
     expect(leaves(intake.payload).filter((x) => !known.has(x))).toEqual([]); // the server has a place for every answer
     expect(sync!.contentType).toMatch(/^application\/json/);
     expect(intake.formVersion).toBe(was.form.version);
@@ -112,18 +112,22 @@ describe('field intake journey', () => {
     const household = s!.household_ids[0]!;
     expect((await h.admin(`select status, intake_source, family_type, case_worker_id, address, housing ->> 'type' as housing from households where id = $1`, [household]))[0]).toEqual({
       status: 'pending_review', intake_source: 'staff', family_type: 'two_parents', case_worker_id: phone.u.id, 
-      address: { governorate: 'Journey Governorate', area: 'Journey Area', details: 'Journey Street 5' }, housing: 'renting',
+      address: { governorate: 'Journey Governorate', area: 'Journey Area', buildingName: 'Journey Street', buildingNumber: '5', apartment: '7', details: 'Journey Street, building 5, flat 7' }, housing: 'renting',
     });
     const people = await h.admin<{ id: string; name_en: string; dob: string; role: string }>(`select id, name_en, dob::text as dob, role_in_household as role from persons where household_id = $1 order by dob`, [household]);
     expect(people.map((p) => [p.name_en, p.dob, p.role])).toEqual([
-      ['Sami Ahmad Ali Journeytest', '1985-04-05', 'head'], ['Huda Mahmoud Khalil Journeytest', '1988-09-30', 'spouse'], ['Nour Sami Ahmad Journeytest', '2018-02-03', 'child'],
+      ['Sami Ahmad Journeytest', '1985-04-05', 'head'], ['Huda Mahmoud Journeytest', '1988-09-30', 'spouse'], ['Nour Sami Journeytest', '2018-02-03', 'child'],
     ]);
     const [father, mother, child] = people.map((p) => p.id) as [string, string, string];
     expect(await h.admin(`select person_id from medical_needs where person_id = any($1)`, [people.map((p) => p.id)])).toEqual([{ person_id: child }]);
-    expect(await h.admin(`select person_id, status, missing_reason from documents where person_id = any($1) order by missing_reason`, [people.map((p) => p.id)])).toEqual([
-      { person_id: child, status: 'missing', missing_reason: 'being_issued' }, // no ID number yet
-      { person_id: mother, status: 'missing', missing_reason: 'lost' },
+    const slots = await h.admin<{ person_id: string; status: string; missing_reason: string | null }>(`select person_id, status, missing_reason from documents where person_id = any($1)`, [people.map((p) => p.id)]);
+    const who = (id: string) => (id === father ? 'father' : id === mother ? 'mother' : 'child');
+    expect(slots.map((d) => `${who(d.person_id)} ${d.status} ${d.missing_reason ?? '-'}`).sort()).toEqual([
+      'child missing never_had', 'child missing other', 'child requested -', // the ID, the portrait, and the birth certificate it has a photo of
+      'father missing other', 'father requested -',
+      'mother missing lost', 'mother missing other',
     ]);
+    expect(await h.admin(`select organisation, aid_type, frequency from outside_aid_entries where household_id = $1`, [household])).toEqual([{ organisation: 'Journey charity', aid_type: 'food', frequency: 'monthly' }]);
 
     // The files, request by request as the phone sent them.
     const get = (p: string, who = manager) => inC(h.get(p, who));

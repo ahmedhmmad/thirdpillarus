@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { HttpException, Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  PUBLIC_MAX_DRAFT_BYTES, PUBLIC_WORDING_VERSION, PublicDraftSchema, draftProblems, makeValidatedIntakeSchema, resolveForm, toIntakeInput, type FormOverrides, type PublicDraft,
+  PUBLIC_EMAIL, PUBLIC_MAX_DRAFT_BYTES, PUBLIC_WORDING_VERSION, PublicDraftSchema, draftProblems, toIntakeInput,
+  type FormOverrides, type PublicDraft, type PublicFormContext, type PublicProblemCode, type PublicSubmitInput, type PublicUploadSlot,
 } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { ID_NUMBERS, canonicalIdNumber, type IdNumbers } from '../../platform/id-number';
 import { runInRequestTx, type RequestCtx } from '../../platform/tx';
-import { ID_TYPE, IntakeService, type SealedId, type SealedIds } from '../families/intake.service';
+import { ID_TYPE, IntakeService, type IntakeUpload, type SealedId, type SealedIds } from '../families/intake.service';
 import { completeInvitationForDraft } from '../invitations/invitation-submit';
 import { ConsentService } from '../messaging/consent.service';
-import { PublicDb, type DraftWrite } from './public-db';
+import { wordingInUse } from '../zakat/wakalah-wording.service';
+import { PublicDb, type ApplyConfigRow, type DraftWrite } from './public-db';
 import type { HumanCheck } from './turnstile';
 
 /** The non-login "Public application" system user (migration 0055): created_by of everything a submit writes. */
@@ -26,9 +28,14 @@ export type LoadedDraft = { state: 'ok'; answers: PublicDraft; lastSavedAt: stri
 
 export interface SubmitResult {
   householdIds: string[];
+  /** The files the application has attached: the page sends them next. */
+  uploads: PublicUploadSlot[];
   /** True when this answer came from an earlier request with the same submit key. */
   replay: boolean;
 }
+
+/** Answers that are not there yet; any other problem is an answer that cannot be right. */
+const MISSING: ReadonlySet<PublicProblemCode> = new Set(['required', 'mustAccept', 'mustAgree', 'medicalWho', 'aidList', 'needChild', 'needSpouse']);
 
 /** A refusal the controller maps to a bilingual body: `code` picks the text. */
 export class DraftRefusal extends HttpException {
@@ -112,34 +119,40 @@ export class DraftsService {
    * too, as the system user: sealing, units, assessments, review items. Duplicates are not refused: whoever decides the application sees them
    * in its decision panel (ReviewService.duplicates), and the family sees the same confirmation either way.
    */
-  async submit(draftId: string, country: { id: string; phoneCode: string; familyEmailAllowed: boolean }, submitKey: string, verifyHuman: () => Promise<HumanCheck>): Promise<SubmitResult> {
-    const ctx: RequestCtx = { userId: PUBLIC_APPLICATION_USER_ID, countryIds: [country.id], requestId: randomUUID() };
+  async submit(draftId: string, country: ApplyConfigRow, body: PublicSubmitInput, verifyHuman: () => Promise<HumanCheck>): Promise<SubmitResult> {
+    // The family's medical answers are written once, here, as the system user: it may do so in this transaction and nowhere else.
+    const ctx: RequestCtx = { userId: PUBLIC_APPLICATION_USER_ID, countryIds: [country.countryId], medicalCountryIds: [country.countryId], requestId: randomUUID() };
+    const { submitKey } = body;
     return runInRequestTx(this.apiDb, ctx, async (tx) => {
       await sql`select pg_advisory_xact_lock(hashtextextended(${draftId}, 0))`.execute(tx);
       const row = (await sql<{ payload: StoredDraft; submit_key: string | null; submitted_at: Date | null; household_ids: string[]; last_saved_at: Date; form_version: number | null }>`
         select payload, submit_key, submitted_at, household_ids, last_saved_at, form_version from public_drafts
-        where id = ${draftId}::uuid and country_id = ${country.id}::uuid`.execute(tx)).rows[0];
+        where id = ${draftId}::uuid and country_id = ${country.countryId}::uuid`.execute(tx)).rows[0];
       if (!row) throw new DraftRefusal(410, 'draft_expired');
       if (row.submitted_at) {
-        if (row.submit_key === submitKey) return { householdIds: row.household_ids, replay: true };
+        if (row.submit_key === submitKey) return { householdIds: row.household_ids, uploads: slots(await uploadsOf(tx, row.household_ids)), replay: true };
         throw new DraftRefusal(409, 'already_submitted');
       }
       if (stale(row.last_saved_at)) throw new DraftRefusal(410, 'draft_expired');
 
       const answers = PublicDraftSchema.parse(row.payload.answers ?? {});
+      const form: PublicFormContext = { country: country.code, currency: country.currency, phoneCode: country.phoneCode, wakalahVersion: body.wakalahVersion, medical: body.medical };
       // the draft's own form version (a draft from before versions has none: today's form), even if a newer one was published since
-      const resolved = row.form_version === null ? undefined : resolveForm(await formOverrides(tx, country.id, row.form_version), 'public');
-      if (resolved && !country.familyEmailAllowed) resolved.email = { ...resolved.email!, required: false }; // the page does not ask it then
-      const missing = draftProblems(answers, resolved);
-      if (missing.length > 0) throw new DraftRefusal(422, 'application_incomplete', { fields: missing });
+      const overrides = row.form_version === null ? {} : await formOverrides(tx, country.countryId, row.form_version);
+      const problems = draftProblems(answers, { ...form, overrides, familyEmailAllowed: country.familyEmailAllowed });
+      if (problems.length > 0) {
+        const code = problems.every((p) => MISSING.has(p.code)) ? 'application_incomplete' : 'application_invalid';
+        throw new DraftRefusal(422, code, { fields: problems.map((p) => p.field), problems });
+      }
+      // the family accepts the text it read: another one in use now has to be read first
+      const wording = await wordingInUse(tx);
+      if (wording.label !== body.wakalahVersion) {
+        throw new DraftRefusal(409, 'wakalah_wording_changed', { wakalah: { version: wording.label, ar: wording.textAr.statement, en: wording.textEn.statement } });
+      }
       const members = new Set((answers.members ?? []).map((m) => m.key));
       const sealed = Object.fromEntries(Object.entries(row.payload._ids ?? {}).filter(([k]) => members.has(k)));
-
-      const shaped = toIntakeInput(answers, PUBLIC_WORDING_VERSION);
-      const parsed = makeValidatedIntakeSchema(country.phoneCode, resolved, new Set(Object.keys(sealed))).safeParse(shaped);
-      if (!parsed.success) {
-        throw new UnprocessableEntityException({ code: 'application_invalid', fields: [...new Set(parsed.error.issues.map((i) => publicField(i.path)))] });
-      }
+      const { medical, ...shaped } = toIntakeInput(answers, form, PUBLIC_WORDING_VERSION);
+      const email = country.familyEmailAllowed ? answers.email?.trim() : undefined;
 
       // The human check comes last of the cheap checks and under the draft's lock: a request that would be refused anyway (an incomplete
       // answer) or that is a repeat of one already sent never spends the single-use token, and a concurrent double tap waits here and then
@@ -148,21 +161,23 @@ export class DraftsService {
       if (human === 'failed') throw new DraftRefusal(403, 'human_check_failed');
       if (human === 'unavailable') throw new DraftRefusal(503, 'human_check_unavailable');
 
-      const { id } = await this.intake.createSealedDraft(tx, country.id, shaped, sealed);
-      const { householdIds } = await this.intake.submit(ctx, country.id, id, true, { intakeSource: 'public_link', consentSource: 'public_form', deferReceived: true, formVersion: row.form_version });
+      const { id } = await this.intake.createSealedDraft(tx, country.countryId, shaped, sealed);
+      const { householdIds, uploads } = await this.intake.submit(ctx, country.countryId, id, true, {
+        intakeSource: 'public_link', consentSource: 'public_form', deferReceived: true, formVersion: row.form_version, ...(medical ? { medical } : {}), ...(email ? { email } : {}),
+      });
       if (country.familyEmailAllowed) await this.recordEmailConsent(tx, householdIds, answers);
       await completeInvitationForDraft(tx, this.consent, draftId, householdIds);
       // the consent of the form, the email box and an invitation's carry-over is all in place now
       await this.intake.queueApplicationReceived(tx, householdIds);
       await sql`select app.public_draft_finish(${draftId}::uuid, ${submitKey}, ${householdIds}::uuid[])`.execute(tx);
-      return { householdIds, replay: false };
+      return { householdIds, uploads: slots(uploads), replay: false };
     });
   }
 
   /** The email box: one event on the address, for the head, only when the box is ticked and the country allows family email. */
   private async recordEmailConsent(tx: Kysely<DB>, householdIds: string[], a: PublicDraft): Promise<void> {
     const email = a.email?.trim();
-    if (a.emailOptIn !== true || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+    if (a.emailOptIn !== true || !email || !PUBLIC_EMAIL.test(email)) return;
     const head = (await sql<{ id: string }>`
       select id from persons where household_id = any (${householdIds}::uuid[]) and role_in_household = 'head' order by created_at, id limit 1`.execute(tx)).rows[0];
     if (!head) return;
@@ -180,17 +195,12 @@ async function formOverrides(tx: Kysely<DB>, countryId: string, version: number)
   return r.rows[0]?.overrides ?? {};
 }
 
-/** An intake path as the page's field name: `units.0.members.2.dob` is the third member's date of birth. */
-function publicField(path: ReadonlyArray<string | number>): string {
-  if (path[0] === 'units' && path[2] === 'members' && typeof path[3] === 'number') {
-    const field = String(path[4] ?? '');
-    if (field === 'phone') return 'phone';
-    if (field === 'nameArParts' || field === 'nameEnParts') return `members.${path[3]}.nameParts.${path[5] ?? 'first'}`;
-    return `members.${path[3]}.${{ nameAr: 'nameParts.first', nameEn: 'nameParts.first', roleInHousehold: 'role' }[field] ?? field}`.replace(/\.$/, '');
-  }
-  if (path[0] === 'units') return 'members';
-  if (path[0] === 'address') return String(path[1] ?? 'governorate');
-  if (path[0] === 'fatherDetails') return 'otherParentStatus';
-  if (path[0] === 'consent') return 'privacyAccepted';
-  return String(path[0] ?? 'application');
+/** What the page is told: which question of which person. The person, the document and its type stay here. */
+const slots = (uploads: PublicUploadSlot[]): PublicUploadSlot[] => uploads.map(({ personKey, question }) => ({ personKey, question }));
+
+/** The documents a sent application has attached (IntakeService writes the list with the submission). */
+export async function uploadsOf(tx: Kysely<DB>, householdIds: string[]): Promise<IntakeUpload[]> {
+  const r = await sql<{ uploads: IntakeUpload[] | null }>`
+    select payload -> '_uploads' as uploads from intake_submissions where status = 'submitted' and household_ids = ${householdIds}::uuid[]`.execute(tx);
+  return r.rows[0]?.uploads ?? [];
 }

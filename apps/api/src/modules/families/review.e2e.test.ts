@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
+import { completeIntake } from '../../../test/complete';
 import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
@@ -55,7 +56,7 @@ describe('review queue', () => {
   // ---- the intake form (a copy of the two-parent shape of the intake tests, minus the married son)
   let seq = 0;
   const member = (key: string, o: Record<string, unknown>) => named({ key, nameEn: `${key} rev ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
-  function form(o: { nonkin?: boolean; missing?: Array<{ personKey: string; documentTypeId: string; reason: string }> } = {}) {
+  function form(o: { nonkin?: boolean; papers?: boolean; unsure?: boolean; missing?: Array<{ personKey: string; documentTypeId: string; reason: string }> } = {}) {
     seq += 1;
     const members = o.nonkin
       ? [member('carer', { roleInHousehold: 'head', gender: 'female', maritalStatus: 'single' }), member('kid', { roleInHousehold: 'other_child', dob: '2015-03-03' })]
@@ -64,7 +65,8 @@ describe('review queue', () => {
           member('wife', { roleInHousehold: 'spouse', gender: 'female', maritalStatus: 'married', dob: '1984-02-02' }),
           member('kid', { roleInHousehold: 'child', dob: '2015-03-03' }),
         ];
-    return {
+    if (o.unsure) members[0]!.sayyid = 'unsure';
+    const whole = completeIntake({
       familyType: o.nonkin ? 'nonkin' : 'two_parents',
       units: [{ key: 'u1', headKey: members[0]!.key, members }],
       address: { governorate: 'Gaza', area: 'Rimal' },
@@ -75,7 +77,9 @@ describe('review queue', () => {
         : {}),
       ...(o.missing ? { missingDocuments: o.missing } : {}),
       consent: { privacyNoticeVersion: 'v1.0', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: members.map((m) => ({ personKey: m.key, agreed: true })) },
-    };
+    }, { country: 'GZ' });
+    // every paper attached: nothing is missing
+    return o.papers ? { ...whole, documents: (whole as unknown as { documents: object[] }).documents.map((d) => ({ ...d, state: 'file', reason: undefined })) } : whole;
   }
   async function submitIntake(s: Session, payload: object) {
     const d = await inGz(h.post('/api/intake/drafts', s, {})).expect(201);
@@ -168,7 +172,7 @@ describe('review queue', () => {
     });
 
     it('a nonkin household cannot be approved or waitlisted until the safeguarding item is done', async () => {
-      const ids = await submitIntake(intakeW, form({ nonkin: true }));
+      const ids = await submitIntake(intakeW, form({ nonkin: true, papers: true }));
       const items = await itemsOf(ids[0]!);
       expect(items.map((i) => i.kind).filter((k) => k !== 'zakat_review')).toEqual(['application', 'safeguarding_visit']);
       const app = items.find((i) => i.kind === 'application')!;
@@ -532,16 +536,16 @@ describe('review queue', () => {
 
   describe('wiring: where the review items come from', () => {
     it('intake opens an application item per unit and nothing else for a plain family', async () => {
-      const ids = await submitIntake(intakeW, form());
+      const ids = await submitIntake(intakeW, form({ papers: true }));
       const items = (await itemsOf(ids[0]!)).filter((i) => i.kind !== 'zakat_review');
       expect(items).toEqual([expect.objectContaining({ kind: 'application', status: 'open' })]);
     });
 
     it('intake with a required document marked missing opens a missing_documents item and a missing slot', async () => {
       const birth = await typeId('Birth Certificate');
-      const ids = await submitIntake(intakeW, form({ missing: [{ personKey: 'kid', documentTypeId: birth, reason: 'lost' }] }));
+      const ids = await submitIntake(intakeW, form({ papers: true, missing: [{ personKey: 'kid', documentTypeId: birth, reason: 'lost' }] }));
       expect((await itemsOf(ids[0]!)).map((i) => i.kind).filter((k) => k !== 'zakat_review')).toEqual(['application', 'missing_documents']);
-      const docs = await h.admin<{ status: string; missing_reason: string; area: string }>(`select status, missing_reason, area from documents where household_id = $1`, [ids[0]]);
+      const docs = await h.admin<{ status: string; missing_reason: string; area: string }>(`select status, missing_reason, area from documents where household_id = $1 and status = 'missing'`, [ids[0]]);
       expect(docs).toEqual([{ status: 'missing', missing_reason: 'lost', area: 'general' }]);
     });
 
@@ -773,7 +777,7 @@ describe('review queue', () => {
 
     it('the person who created the intake does not decide its zakat review either (own_intake)', async () => {
       await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'zakat_review','grant')`, [intakeWId, gz]);
-      const ids = await submitIntake(intakeW, form());
+      const ids = await submitIntake(intakeW, form({ unsure: true }));
       const item = (await itemsOf(ids[0]!)).filter((i) => i.kind === 'zakat_review')[0]!;
       const res = await inGz(h.post(`/api/review/${item.id}/zakat`, intakeW, { outcome: 'eligible', reason: 'mine' })).expect(403);
       expect(res.body.error).toBe('own_intake');

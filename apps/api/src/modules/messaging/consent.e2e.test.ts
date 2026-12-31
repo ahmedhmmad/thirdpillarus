@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveConsent, type ConsentEvent } from '@bms/messaging';
 import { CHANNELS, CONSENT_PURPOSES, type Channel, type ConsentPurpose } from '@bms/shared';
+import { completeIntake } from '../../../test/complete';
 import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
@@ -16,7 +17,7 @@ const member = (key: string, o: Record<string, unknown>) => named({ key, nameEn:
 function form(phone: string, messaging?: Record<string, unknown>) {
   seq += 1;
   const members = [member('head', { maritalStatus: 'single', phone })];
-  return {
+  return completeIntake({
     familyType: 'no_children',
     units: [{ key: 'u1', headKey: 'head', members }],
     address: { governorate: 'Gaza', area: 'Rimal' },
@@ -26,7 +27,7 @@ function form(phone: string, messaging?: Record<string, unknown>) {
       privacyNoticeVersion: 'v1.0', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true,
       perPerson: [{ personKey: 'head', agreed: true, ...(messaging ? { messaging } : {}) }],
     },
-  };
+  }, { country: 'GZ' });
 }
 
 describe('messaging consent', () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { completeIntake } from '../../../test/complete';
 import { named, nameParts, whole } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { INTAKE_FILE_CONTENT_TYPES, type IntakeFileDecl, type IntakeFileKind } from '@bms/shared';
@@ -38,6 +39,9 @@ function form(over: { husbandId?: string; husbandPhone?: string; husbandName?: s
   };
 }
 
+/** With every required answer the test leaves out. */
+const completed = (payload: object, country = 'GZ') => completeIntake(payload as ReturnType<typeof form>, { country });
+
 describe('staff intake API', () => {
   let h: H;
   let gz: string;
@@ -55,7 +59,7 @@ describe('staff intake API', () => {
 
   const draftWith = async (s: Session, payload: object) => {
     const d = await inGz(h.post('/api/intake/drafts', s, {})).expect(201);
-    await inGz(h.put(`/api/intake/drafts/${d.body.id}`, s, { payload })).expect(200);
+    await inGz(h.put(`/api/intake/drafts/${d.body.id}`, s, { payload: completed(payload) })).expect(200);
     return d.body.id as string;
   };
   const submit = (s: Session, id: string, body: object = {}, key: string = randomUUID()) =>
@@ -93,7 +97,7 @@ describe('staff intake API', () => {
     const rel = (child: string, relation: string) => rels.find((r) => r.child.startsWith(child) && r.relation === relation)?.parent?.split(' ')[0];
     expect([rel('kid', 'father'), rel('kid', 'mother'), rel('grandchild', 'father'), rel('grandchild', 'mother')]).toEqual(['Husband', 'wife', 'son', 'dil']);
     const contacts = await h.admin<{ e164: string }>(`select p.e164 from person_contacts c join phone_numbers p on p.id = c.phone_number_id where c.country_id = $1`, [gz]);
-    expect(contacts.map((c) => c.e164)).toEqual(['+970599111222']);
+    expect(contacts.map((c) => c.e164)).toContain('+970599111222');
     const notes = await h.admin<{ body: string; household_id: string }>(`select body, household_id from case_notes where household_id = any($1)`, [res.body.householdIds]);
     expect(notes).toEqual([{ body: 'Visited, verified documents.', household_id: res.body.householdIds[0] }]);
     const sub = await h.admin<{ status: string; household_ids: string[]; payload: string }>(`select status, household_ids, payload::text as payload from intake_submissions where id = $1`, [id]);
@@ -119,9 +123,9 @@ describe('staff intake API', () => {
     const res = await submit(medic, id).expect(201);
     const [sub] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
     expect(sub!.payload).not.toContain('Diabetes probe');
-    const rows = await h.admin<{ conditions: string[]; urgency: string; household_id: string }>(
-      `select m.conditions, m.urgency, p.household_id from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
-    expect(rows).toEqual([expect.objectContaining({ conditions: ['Diabetes probe'], urgency: 'urgent' })]);
+    const rows = await h.admin<{ conditions: string[]; diagnosis: string; urgency: string; household_id: string }>(
+      `select m.conditions, m.diagnosis, m.urgency, p.household_id from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1::uuid[])`, [res.body.householdIds]);
+    expect(rows).toEqual([expect.objectContaining({ conditions: ['cancer'], diagnosis: 'Diabetes probe', urgency: 'urgent' })]);
   });
 
   describe('medical evacuation (Phase 5b)', () => {
@@ -158,9 +162,16 @@ describe('staff intake API', () => {
       expect(JSON.stringify(r.body)).toContain('the evacuation date is required when the person was evacuated');
     });
 
-    it('refuses a missing answer, a date for someone not evacuated, and a future date', async () => {
+    it('is not asked in Gaza, but in Egypt a missing answer is refused; so is a date for someone not evacuated, and a future date', async () => {
       const medic = await medicSession();
-      expect(JSON.stringify((await submitFails(medic, withMedical('400008814', {}))).body)).toContain('required');
+      await submit(medic, await draftWith(medic, withMedical('400008814', {}))).expect(201);
+      const u = await h.newUser([[eg, 'case_worker']]);
+      await h.admin(`insert into user_permission_overrides (user_id, country_id, permission, effect) values ($1,$2,'medical','grant')`, [u.id, eg]);
+      const egMedic = await h.login(u);
+      const d = await h.post('/api/intake/drafts', egMedic, {}).set('x-country-id', eg).expect(201);
+      await h.put(`/api/intake/drafts/${d.body.id}`, egMedic, { payload: completed(withMedical('400008817', {}), 'EG') }).set('x-country-id', eg).expect(200);
+      const missing = await h.post(`/api/intake/drafts/${d.body.id}/submit`, egMedic, {}).set('x-country-id', eg).set('Idempotency-Key', randomUUID()).expect(422);
+      expect(missing.body.issues).toEqual([expect.objectContaining({ path: ['medical', 'persons', 0, 'evacuated'], message: 'required' })]);
       expect(JSON.stringify((await submitFails(medic, withMedical('400008815', { evacuated: false, evacuatedOn: '2026-01-01' }))).body)).toContain('only for a person who was evacuated');
       expect(JSON.stringify((await submitFails(medic, withMedical('400008816', { evacuated: true, evacuatedOn: '2999-01-01' }))).body)).toContain('cannot be in the future');
     });
@@ -247,7 +258,7 @@ describe('staff intake API', () => {
   it('does not match a person from another country', async () => {
     const egUser = await h.login(await h.newUser([[eg, 'intake_only']]));
     const d = await h.post('/api/intake/drafts', egUser, {}).set('x-country-id', eg).expect(201);
-    await h.put(`/api/intake/drafts/${d.body.id}`, egUser, { payload: form({ husbandId: '400000555' }) }).set('x-country-id', eg).expect(200);
+    await h.put(`/api/intake/drafts/${d.body.id}`, egUser, { payload: completed(form({ husbandId: '400000555' }), 'EG') }).set('x-country-id', eg).expect(200);
     const res = await h.post(`/api/intake/drafts/${d.body.id}/submit`, egUser, {}).set('x-country-id', eg).set('Idempotency-Key', randomUUID());
     expect(res.status).toBe(201);
   });
@@ -255,7 +266,7 @@ describe('staff intake API', () => {
   it('matches an ID across all of the user\'s countries, and leaks nothing to a user who lacks that country', async () => {
     const egUser = await h.login(await h.newUser([[eg, 'intake_only']]));
     const d = await h.post('/api/intake/drafts', egUser, {}).set('x-country-id', eg).expect(201);
-    await h.put(`/api/intake/drafts/${d.body.id}`, egUser, { payload: form({ husbandId: '400000700', husbandName: 'Egypt Man' }) }).set('x-country-id', eg).expect(200);
+    await h.put(`/api/intake/drafts/${d.body.id}`, egUser, { payload: completed(form({ husbandId: '400000700', husbandName: 'Egypt Man' }), 'EG') }).set('x-country-id', eg).expect(200);
     const egSub = await h.post(`/api/intake/drafts/${d.body.id}/submit`, egUser, {}).set('x-country-id', eg).set('Idempotency-Key', randomUUID()).expect(201);
 
     const both = await h.login(await h.newUser([[gz, 'intake_only'], [eg, 'intake_only']]));
@@ -276,7 +287,7 @@ describe('staff intake API', () => {
     again.units[0]!.members = again.units[0]!.members.slice(1);
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: again })).expect(200);
     expect(await sealedKeys()).toEqual(['dil', 'grandchild', 'kid', 'son', 'wife']);
-    const full = form({ husbandId: '400000711' });
+    const full = completed(form({ husbandId: '400000711' }));
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: full })).expect(200);
     delete (full.units[0]!.members[0] as Record<string, unknown>).idNumber;
     await inGz(h.put(`/api/intake/drafts/${id}`, intake, { payload: full })).expect(200);
@@ -315,13 +326,20 @@ describe('staff intake API', () => {
       return JSON.stringify(res.body);
     };
 
-    it('refuses a child without an ID number and without a reason', async () => {
-      expect(await refused(changed('kid', {}, ['idNumber']))).toContain('idNumber');
+    it('refuses an adult without an ID number and without a reason; a child needs none, but the document or why it is not here', async () => {
+      expect(await refused(changed('wife', {}, ['idNumber']))).toContain('idNumber');
+      await submit(intake, await draftWith(intake, changed('kid', {}, ['idNumber']))).expect(201);
+      const bare = completed(changed('kid', {}, ['idNumber'])) as unknown as { documents: Array<{ personKey: string; question: string }> };
+      const d = await inGz(h.post('/api/intake/drafts', intake, {})).expect(201);
+      await inGz(h.put(`/api/intake/drafts/${d.body.id}`, intake, { payload: { ...bare, documents: bare.documents.filter((x) => x.personKey !== 'kid' || x.question !== 'idDocument') } })).expect(200);
+      expect((await submit(intake, d.body.id).expect(422)).body.issues).toEqual([expect.objectContaining({ path: ['documents', 'kid', 'idDocument'], message: 'required' })]);
     });
 
-    it('refuses a name in one language only, a name with a part missing, and a name in one piece', async () => {
-      expect(await refused(changed('wife', {}, ['nameEnParts']))).toContain('nameEn');
-      expect(await refused(changed('wife', { nameArParts: { first: 'منى', father: '', grandfather: 'علي', family: 'حسن' } }))).toContain('father');
+    it('takes a name in one language, without the father; refuses one without the family name, and a name in one piece', async () => {
+      const f = changed('wife', { nameArParts: { first: 'منى', family: 'حسن' } }, ['nameEnParts']);
+      const res = await submit(intake, await draftWith(intake, f)).expect(201);
+      expect(await h.admin(`select name_ar, name_en from persons where household_id = $1 and role_in_household = 'spouse'`, [res.body.householdIds[0]])).toEqual([{ name_ar: 'منى حسن', name_en: null }]);
+      expect(await refused(changed('wife', { nameArParts: { first: 'منى', father: 'علي' } }, ['nameEnParts']))).toContain('family');
       await refused(changed('wife', { nameEn: 'Mona Khalil', nameAr: 'منى خليل' }, ['nameEnParts', 'nameArParts']));
     });
 
@@ -344,7 +362,7 @@ describe('staff intake API', () => {
       const hh = res.body.householdIds[0] as string;
       const docs = await h.admin<{ status: string; missing_reason: string }>(
         `select d.status, d.missing_reason from documents d join persons p on p.id = d.person_id where p.household_id = $1 and p.role_in_household = 'child'`, [hh]);
-      expect(docs).toEqual([{ status: 'missing', missing_reason: 'never_had' }]);
+      expect(docs).toContainEqual({ status: 'missing', missing_reason: 'never_had' });
       const items = await h.admin<{ status: string }>(`select status from review_items where household_id = $1 and kind = 'missing_documents'`, [hh]);
       expect(items).toEqual([{ status: 'open' }]);
     });
@@ -449,9 +467,9 @@ describe('staff intake API', () => {
       const rows = await status(res.body.householdIds);
       expect(rows).toHaveLength(6);
       expect(byName(rows, 'Husband')).toMatchObject({ outcome: 'eligible', dstatus: 'eligible' });
-      expect(byName(rows, 'wife')).toMatchObject({ outcome: 'needs_review', reasons: ['wealth_missing'] });
+      expect(byName(rows, 'wife')).toMatchObject({ outcome: 'eligible' });
       expect(byName(rows, 'kid')).toMatchObject({ outcome: 'eligible', reasons: ['follows_guardian'] });
-      expect(byName(rows, 'grandchild')).toMatchObject({ outcome: 'needs_review', reasons: ['follows_guardian', 'wealth_missing'] }); // follows the son, whose wealth is not known
+      expect(byName(rows, 'grandchild')).toMatchObject({ outcome: 'eligible', reasons: ['follows_guardian'] }); // follows the son
       const order = rows.map((r) => r.name.split(' ')[0]);
       expect(order.indexOf('Husband')).toBeLessThan(order.indexOf('kid'));
       expect(order.indexOf('son')).toBeLessThan(order.indexOf('grandchild'));
@@ -480,8 +498,8 @@ describe('staff intake API', () => {
       expect(await register('400009011', { parentKey: 'wife', father: { sayyid: 'yes', status: { status: 'deceased' } } }))
         .toMatchObject({ outcome: 'not_eligible_banu_hashim' });
     });
-    it("needs a review when the form does not name the father, whatever the stepfather's answer", async () => {
-      expect(await register('400009012', { parentKey: 'wife' })).toMatchObject({ outcome: 'needs_review', reasons: ['unsure_answer'] });
+    it("needs a review when the father's descent is not known, whatever the stepfather's answer", async () => {
+      expect(await register('400009012', { parentKey: 'wife', father: { sayyid: 'unsure', status: { status: 'unknown' } } })).toMatchObject({ outcome: 'needs_review', reasons: ['unsure_answer'] });
     });
     it('refuses a parent who is not an adult of the form', async () => {
       const f = form({ husbandId: '400009013' });
@@ -577,7 +595,7 @@ describe('staff intake API', () => {
         ...u, device,
         receive: (r, o = {}) => h.app.get(IntakeService).receive(
           { userId: u.id, countryIds: [gz], requestId: randomUUID(), medicalCountryIds: o.medical ? [gz] : [] }, gz,
-          { id: randomUUID(), deviceId: device, signedAt: new Date(Date.now() - HOUR), formVersion: null, files: [], flags: [], ...r } as ReceivedIntake),
+          { id: randomUUID(), deviceId: device, signedAt: new Date(Date.now() - HOUR), formVersion: null, files: [], flags: [], ...r, payload: 'consent' in r.payload ? completed(r.payload) : r.payload } as ReceivedIntake),
       };
     };
     const file = (personKey: string, kind: IntakeFileKind, over: Partial<IntakeFileDecl> = {}): IntakeFileDecl =>
@@ -762,7 +780,7 @@ describe('staff intake API', () => {
       const payload = { ...form({ husbandId: '410000015' }), medical: { persons: [{ personKey: 'wife', condition: 'Saved phone probe', urgency: 'urgent', evacuated: false }] } };
       const r = await phone.receive({ id, payload }, { medical: true });
       expect(r.flags).toEqual([]);
-      expect(await h.admin(`select m.conditions from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([{ conditions: ['Saved phone probe'] }]);
+      expect(await h.admin(`select m.conditions, m.diagnosis from medical_needs m join persons p on p.id = m.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([{ conditions: ['cancer'], diagnosis: 'Saved phone probe' }]);
       const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
       for (const secret of ['410000015', 'idNumber', 'Saved phone probe']) expect(row!.payload).not.toContain(secret);
       const log = await h.admin(`select before, after from audit_log where table_name in ('intake_submissions', 'intake_files') and request_id in (select request_id from audit_log where row_id = $1)`, [id]);
@@ -777,7 +795,7 @@ describe('staff intake API', () => {
       try {
         const photo = both('410000016', general);
         const r = await phone.receive(photo);
-        expect(await h.admin(`select d.document_type_id, d.status from documents d join persons p on p.id = d.person_id where p.household_id = any($1)`, [r.householdIds])).toEqual([{ document_type_id: general, status: 'missing' }]);
+        expect(await h.admin(`select d.document_type_id, d.status from documents d join persons p on p.id = d.person_id where p.household_id = any($1) and d.document_type_id = $2`, [r.householdIds, general])).toEqual([{ document_type_id: general, status: 'missing' }]);
         const [f] = await h.admin<{ s3_key: string; person_id: string }>(`select s3_key, person_id, document_type_id, wakalah_ids from intake_files where id = $1`, [photo.files[0]!.id]);
         expect(f).toEqual({ s3_key: `docs/${gz}/${f!.person_id}/${photo.files[0]!.id}`, person_id: f!.person_id, document_type_id: general, wakalah_ids: [] });
         // on the web the same type is refused, as before

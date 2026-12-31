@@ -16,6 +16,8 @@ export interface PublicCard {
   nextDistributions: Array<{ name: string; date?: string; start?: string; end?: string; location?: { name: string; address: string } }>;
 }
 
+export interface WakalahShown { version: string; ar: string; en: string }
+
 /** What the application page needs to start (app.public_apply_config). */
 export interface ApplyConfigRow {
   countryId: string;
@@ -23,12 +25,15 @@ export interface ApplyConfigRow {
   nameAr: string;
   nameEn: string;
   phoneCode: string;
+  currency: string;
   familyEmailAllowed: boolean;
   applicationsOpen: boolean;
   pausedMessage: { ar: string; en: string };
   /** settings.helpline, null when none is set. */
   helpline: string | null;
   turnstileSiteKey: string | null;
+  /** The wakalah wording in use: its version and the statement the form shows. */
+  wakalah: WakalahShown;
 }
 
 /** app.public_draft_get: the draft's state, and its payload while it is live. */
