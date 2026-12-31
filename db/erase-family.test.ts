@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { sql } from 'kysely';
 import { startTestDb, type TestDb } from '@bms/test-db';
-import { insertRow, seedFamilyExtras, seedFullFamily, type FamilyExtras, type FullFamily } from './full-family';
+import { ID_LAST4, insertRow, seedFamilyExtras, seedFullFamily, type FamilyExtras, type FullFamily } from './full-family';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const CM = 'aaaaaaaa-0000-0000-0000-000000000001';
@@ -189,13 +189,14 @@ describe('deleting a family (0117, 0118)', () => {
         zakat: await q(`select id, outcome, reasons from zakat_assessments where person_id = $1`, [f.headId]),
       });
       const before = await money();
+      expect(await holding(ID_LAST4)).toEqual(expect.arrayContaining(['persons', 'import_rows'])); // the search does find it before
       const { id, r } = await erase(f.householdId);
       expect(r.result).toBe('erased');
       expect(await money()).toEqual(before);
       // the wakalah stays whole, with its witnesses: it is the authority for past payments
       expect(await holding(mark)).toEqual(['wakalah_authorizations']);
       expect(await holding(e164)).toEqual([]);
-      expect(await holding('9876')).toEqual([]);
+      expect(await holding(ID_LAST4)).toEqual([]);
       expect(await q(`select name_ar, name_en, dob, gender, details, role_in_household from persons where id = $1`, [f.headId])).toEqual([{ name_ar: 'محذوف', name_en: 'Removed', dob: null, gender: null, details: null, role_in_household: 'head' }]);
       const hh = await one(`select * from households where id = $1`, [f.householdId]);
       expect(hh).toMatchObject({ status: 'inactive', address: null, housing: null, head_sort_name: null, family_type: null });
