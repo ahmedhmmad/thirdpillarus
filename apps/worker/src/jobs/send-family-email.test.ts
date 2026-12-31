@@ -279,7 +279,7 @@ describe('email.send job: family approval email', () => {
       await admin(`update outbox_messages set vars = $2::jsonb where id = $1`, [m.id, JSON.stringify(vars)]);
       expect(await sendEmail(deps(), m.id)).toBe('sent');
       expect(sender.sent[0]!.subject).toBe('Reminder: Aid Distribution on Tue 10 Mar 2099');
-      expect(sender.sent[0]!.text.replace(/[\u2066\u2069]/g, '')).toContain('NEXT DISTRIBUTION · Winter Food Parcels\nTue 10 Mar 2099 · 09:00–15:00\nHall, Main St\nGet directions: https://maps.google.com/?q=1,2');
+      expect(sender.sent[0]!.text.replace(/[\u2066\u2068\u2069]/g, '')).toContain('NEXT DISTRIBUTION · Winter Food Parcels\nTue 10 Mar 2099 · 09:00–15:00\nHall, Main St\nGet directions: https://maps.google.com/?q=1,2');
       const late = await row('distribution_reminder', { ...vars, scheduleVersion: '7' });
       await sendEmail(deps(), late.id);
       expect(await state(late.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'reminder_not_needed' });
