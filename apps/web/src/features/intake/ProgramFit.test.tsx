@@ -22,7 +22,7 @@ const FIT: ProgramFit = {
   orphanChildren: [{ personId: 'k1', nameEn: 'Omar', nameAr: null, ageYears: 13 }],
   openSuggestions: [],
   decidable: [],
-  outsideAid: [{ id: 'a1', organisation: 'Red Crescent', aidType: 'Food parcel', amount: null, currency: null, fromDate: '2026-01-10', toDate: null, note: null, createdAt: '2026-01-10T00:00:00Z' }],
+  outsideAid: [{ id: 'a1', organisation: 'Red Crescent', aidType: 'Food parcel', frequency: null, givenToName: null, amount: null, currency: null, fromDate: '2026-01-10', toDate: null, note: null, createdAt: '2026-01-10T00:00:00Z' }],
 };
 let calls: Array<{ method: string; path: string; body: unknown }>;
 let fit: ProgramFit;

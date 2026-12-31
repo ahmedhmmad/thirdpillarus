@@ -996,6 +996,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/intake/drafts/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntakeController_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/intake/drafts/{id}/files/{documentId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["IntakeController_fileArrived"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/intake/form": {
         parameters: {
             query?: never;
@@ -4059,6 +4091,16 @@ export interface components {
             /** @description The published form version the form was filled in with (400 form_version_unknown when this location has no such version) */
             formVersion?: number | null;
         };
+        FileRequestDoc: {
+            /** @description The person, by the key used on the form */
+            personKey: string;
+            /** @description The question the form answered with a file */
+            question: string;
+            /** @enum {string} */
+            contentType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
+            /** @description Size in bytes */
+            size: number;
+        };
         PersonDoc: {
             nameAr?: string | null;
             nameEn?: string | null;
@@ -6543,6 +6585,44 @@ export interface operations {
                 "application/json": components["schemas"]["SubmitDoc"];
             };
         };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntakeController_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileRequestDoc"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    IntakeController_fileArrived: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             201: {
                 headers: {
@@ -13109,6 +13189,7 @@ export interface operations {
                             id: string;
                             nameEn: string;
                             nameAr: string;
+                            fields: string[];
                         }[];
                     };
                 };

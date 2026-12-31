@@ -6,13 +6,16 @@ import { describe, expect, it } from 'vitest';
 const sources = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sources(join(dir, e.name)) : /\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []));
 
+/** The parts of the shared contract the application form is made of, each by its path: the shared index would bring the whole package. */
+const SHARED = ['schemas/public-application', 'schemas/families', 'schemas/documents', 'forms/catalog', 'forms/intake-questions', 'forms/intake-answers'].map((p) => `@bms/shared/src/${p}`);
+
 describe('the public pages stay apart from the staff app', () => {
-  it('import only React, the QR library and their own files (this folder and apply/)', () => {
+  it('import only React, the QR library, the application form\'s shared rules and their own files (this folder and apply/)', () => {
     const bad: string[] = [];
     for (const f of sources(__dirname)) {
       for (const m of readFileSync(f, 'utf8').matchAll(/(?:from|import)\s+'([^']+)'/g)) {
         const spec = m[1]!;
-        const ok = spec.startsWith('./') || spec === 'react' || spec === 'react-dom/client' || spec === 'qrcode' || spec === '../../styles/fonts.css' || spec === '../../styles/tokens.css'
+        const ok = SHARED.includes(spec) || spec.startsWith('./') || spec === 'react' || spec === 'react-dom/client' || spec === 'qrcode' || spec === '../../styles/fonts.css' || spec === '../../styles/tokens.css'
           || (spec.startsWith('../') && !spec.startsWith('../../') && f.includes(`${join(__dirname, 'apply')}`)); // apply/ reaches only the files of this folder
         if (!ok) bad.push(`${f.slice(__dirname.length + 1)}: ${spec}`);
       }

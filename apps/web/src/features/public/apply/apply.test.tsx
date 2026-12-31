@@ -1,11 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplyPage, countryFromPath, detectLang } from './ApplyPage';
-import { dobValid, firstProblemStep, idValid, phoneValid, validateStep, withHead } from './model';
+import { fieldLabel, prepared, problemsOf, stepOf, type CheckContext } from './model';
 import type { ApplyConfig, Draft } from './types';
 
 const config = (over: Partial<ApplyConfig> = {}): ApplyConfig => ({
-  country: { code: 'GZ', nameAr: 'غزة', nameEn: 'Gaza', phoneCode: '+970' },
+  country: { code: 'GZ', nameAr: 'غزة', nameEn: 'Gaza', phoneCode: '+970', currency: 'ILS' },
   languages: ['ar', 'en'],
   applicationsOpen: true,
   pausedMessage: null,
@@ -19,19 +19,28 @@ const config = (over: Partial<ApplyConfig> = {}): ApplyConfig => ({
     email: { en: 'Email updates', ar: 'تحديثات البريد' },
     declineNote: { en: 'Optional.', ar: 'اختياري.' },
   },
+  wakalah: { version: 'v0.1', en: 'I authorize Third Pillar.', ar: 'أوكّل ثيرد بيلر.' },
   csrfToken: 'c'.repeat(43),
   ...over,
 });
 
-const parts = (first: string) => ({ first, father: 'Ali', grandfather: 'Omar', family: 'Khatib' });
+const parts = (first: string) => ({ first, father: 'Ali', family: 'Khatib' });
+const missing = (personKey: string, question: string) => ({ personKey, question, state: 'missing' as const, reason: 'lost' as const });
+/** Every answer the form needs: a mother and her son, their documents all "not right now". */
 const full: Draft = {
-  lang: 'en', familyType: 'single_mother', governorate: 'Gaza City', area: 'Rimal', housing: 'renting', otherParentStatus: 'deceased',
+  lang: 'en', familyType: 'single_mother', governorate: 'Gaza City', area: 'Rimal', housing: 'owned', otherParentStatus: 'missing', fatherSayyid: 'no',
   members: [
-    { key: 'a', role: 'head', nameParts: parts('Fatima'), dob: '1990-01-02', gender: 'female' },
-    { key: 'b', role: 'child', nameParts: parts('Omar'), dob: '2015-03-04', gender: 'male' },
+    { key: 'a', role: 'head', nameParts: parts('Fatima'), dob: '1990-01-02', gender: 'female', idLast4: '4567', maritalStatus: 'widowed', muslim: 'yes', sayyid: 'no', hasWealth: 'no' },
+    { key: 'b', role: 'child', relation: 'son', nameParts: parts('Omar'), dob: '2015-03-04', gender: 'male', schooling: 'too_young', muslim: 'yes', hasWealth: 'no' },
   ],
+  answers: { family: {
+    adultsInHome: '1', otherFamilies: '0', buildingName: 'Nasr', buildingNumber: '4', apartment: '2', ownChildren: '1', otherChildren: '0', fatherName: 'Ali Khatib', fatherMissingSince: '2024-01-01', medicalNeed: 'no', aidReceived: 'no',
+  } },
+  documents: [missing('a', 'photo'), missing('a', 'idDocument'), missing('b', 'photo'), missing('b', 'birthCertificate'), missing('b', 'idDocument')],
   phone: '0599 123 456', privacyAccepted: true,
 };
+const family = (over: Record<string, string>): Draft['answers'] => ({ ...full.answers, family: { ...full.answers!.family, ...over } });
+const ctx: CheckContext = { country: 'GZ', currency: 'ILS', phoneCode: '+970', wakalahVersion: 'v0.1', files: {} };
 
 interface Call { url: string; method: string; headers: Record<string, string>; body?: unknown; credentials?: string }
 let calls: Call[];
@@ -51,7 +60,7 @@ const happy = (cfg: ApplyConfig = config(), saved: Draft | null = null) => (c: C
   if (c.url.endsWith('/config')) return { body: cfg };
   if (c.url.endsWith('/draft') && c.method === 'GET') return { body: { draft: saved } };
   if (c.url.endsWith('/draft')) return { body: { saved: true, savedAt: 'now' } };
-  if (c.url.endsWith('/submit')) return { body: { reference: 'TP-1A2B3C4D', households: 1 } };
+  if (c.url.endsWith('/submit')) return { body: { reference: 'TP-1A2B3C4D', households: 1, uploads: [] } };
   return { status: 404, body: {} };
 };
 
@@ -67,7 +76,6 @@ const open = async (props: { initialLang?: 'ar' | 'en' } = { initialLang: 'en' }
   render(<ApplyPage countryCode="GZ" {...props} />);
   await waitFor(() => expect(document.querySelector('.apl-progress')).toBeTruthy());
 };
-const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const next = () => fireEvent.click(screen.getByRole('button', { name: /Continue|متابعة/ }));
 
 describe('helpers', () => {
@@ -82,32 +90,29 @@ describe('helpers', () => {
     expect(detectLang(['en-GB'])).toBe('en');
     expect(detectLang([])).toBe('ar');
   });
-  it('checks dates, phones and ID numbers the way the server does', () => {
-    expect(dobValid('2015-02-29')).toBe(false);
-    expect(dobValid('2016-02-29')).toBe(true);
-    expect(dobValid('2999-01-01')).toBe(false);
-    expect(phoneValid('٠٥٩٩ ١٢٣ ٤٥٦')).toBe(true);
-    expect(phoneValid('abc')).toBe(false);
-    expect(idValid('٨٠١٢٣٤٥٦٧')).toBe(true);
-    expect(idValid('1234')).toBe(false);
-  });
   it('a name in one piece (an invitation, or an older draft) waits in the first box for the family to divide', () => {
-    const [head] = withHead({ members: [{ key: 'a', role: 'head', name: 'Mona Saleh' }] }).members!;
+    const [head] = prepared({ members: [{ key: 'a', role: 'head', name: 'Mona Saleh' }] }).members!;
     expect(head).toEqual({ key: 'a', role: 'head', nameParts: { first: 'Mona Saleh' } });
   });
-  it('step rules: a mother needs a child, a two-parent family needs the wife, an elderly person is alone', () => {
-    const base: Draft = { ...full, members: [{ key: 'a', role: 'head', nameParts: parts('F'), dob: '1990-01-02', gender: 'female' }] };
-    expect(validateStep(1, base).members).toBe('needChild');
-    expect(validateStep(1, { ...full, familyType: 'two_parents' }).members).toBe('needSpouse');
-    expect(validateStep(1, { ...full, familyType: 'elderly' }).members).toBe('noChildren');
-    expect(validateStep(1, full)).toEqual({});
-    const noFather = [{ ...full.members![0]!, nameParts: { ...parts('F'), father: ' ' } }, full.members![1]!];
-    expect(validateStep(1, { ...full, members: noFather })).toEqual({ 'members.0.nameParts.father': 'required' });
-    const older = full.members!.map((m) => (m.role === 'child' ? { ...m, dob: '1985-01-01' } : m));
-    expect(validateStep(1, { ...full, members: older })).toEqual({ 'members.1.dob': 'childNotYounger' });
-    expect(validateStep(2, { ...full, privacyAccepted: false }).privacyAccepted).toBe('mustAccept');
-    expect(firstProblemStep({ ...full, housing: undefined })?.step).toBe(0);
-    expect(firstProblemStep(full)).toBeNull();
+  it('a two-parent family starts with the wife', () => {
+    expect(prepared({ familyType: 'two_parents' }).members!.map((m) => [m.role, m.relation, m.gender])).toEqual([['head', undefined, 'male'], ['spouse', 'wife', 'female']]);
+  });
+  it('a finished form has no problems; a file that is no longer in the page is asked again', () => {
+    expect(problemsOf(full, ctx)).toEqual([]);
+    const d: Draft = { ...full, documents: [{ personKey: 'a', question: 'photo', state: 'file' }, ...full.documents!.slice(1)] };
+    expect(problemsOf(d, ctx)).toEqual([{ field: 'documents.a.photo', code: 'fileAgain' }]);
+    expect(problemsOf(d, { ...ctx, files: { 'a.photo': [1] } })).toEqual([]);
+    // a document no longer asked for (the family does not rent any more) is not asked again
+    expect(problemsOf({ ...full, documents: [...full.documents!, { personKey: 'a', question: 'lease', state: 'file' }] }, ctx)).toEqual([]);
+  });
+  it('each problem is put right on one step, and has a name a person can read, in both languages', () => {
+    const steps = { area: 0, 'answers.family.rent': 0, 'documents.a.lease': 0, 'answers.family.ownChildren': 1, 'answers.family.medicalNeed': 1, 'members.0.dob': 1, 'documents.a.photo': 1, 'answers.aid.0.amount': 1, medical: 1, 'members.0.agreed': 2, phone: 2, wakalahAccepted: 2 };
+    for (const [field, step] of Object.entries(steps)) expect(stepOf({ field }), field).toBe(step);
+    expect(stepOf({ field: 'answers.family.adultsInHome', code: 'adultsCount' })).toBe(1);
+    const label = (_id: string, today: string) => today;
+    expect(fieldLabel('members.1.dob', full, 'en', label)).toBe('Omar Ali Khatib: Date of birth');
+    expect(fieldLabel('documents.b.birthCertificate', full, 'en', label)).toBe('Omar Ali Khatib: Birth certificate (scan or photo)');
+    for (const { field } of problemsOf({ members: [{ key: 'a', role: 'head' }] }, ctx)) for (const lang of ['en', 'ar'] as const) expect(fieldLabel(field, { members: [{ key: 'a', role: 'head' }] }, lang, label), field).not.toMatch(/\w\.\w|^[a-z]+[A-Z]/);
   });
 });
 
@@ -129,58 +134,142 @@ describe('the application page', () => {
     expect(calls.every((c) => c.credentials === 'same-origin')).toBe(true);
   });
 
-  it('does not move on while a question is unanswered, and says which', async () => {
+  it('does not move on while a question is unanswered, and lists exactly which, each a way to its question', async () => {
     await open();
     next();
-    expect(await screen.findAllByText('Please answer this question.')).not.toHaveLength(0);
+    const list = await screen.findByTestId('still-needed');
+    const named = within(list).getAllByRole('button').map((b) => b.textContent);
+    expect(named).toEqual(expect.arrayContaining(['Which describes your household?', 'Governorate or city', 'Area or neighbourhood', 'Where does your family live now?', 'How many adults live in this home, including the main applicant?', 'Building or street name']));
+    expect(named).not.toContain('Floor'); // optional
+    expect(list.textContent).toContain(`Still needed (${named.length})`);
     expect(screen.getByTestId('apply-page').getAttribute('data-step')).toBe('0');
+    fireEvent.click(within(list).getByRole('button', { name: 'Area or neighbourhood' }));
+    await waitFor(() => expect(document.activeElement?.id).toBe('area'));
+    // an answer leaves the list when it is finished
+    fireEvent.change(screen.getByLabelText('Area or neighbourhood'), { target: { value: 'Rimal' } });
+    fireEvent.blur(screen.getByLabelText('Area or neighbourhood'));
+    expect(within(screen.getByTestId('still-needed')).queryByRole('button', { name: 'Area or neighbourhood' })).toBeNull();
   });
 
-  it('goes through the four steps and sends with the CSRF value, a fresh submit key and the test token (no site key)', async () => {
+  it('goes through the four steps and sends with the CSRF value, a fresh submit key, the wording shown and the test token (no site key)', async () => {
     await open();
+    const answer = (scope: HTMLElement, legend: RegExp, name: string) => fireEvent.click(within(within(scope).getByRole('group', { name: legend })).getByRole('radio', { name }));
+    const put = (scope: HTMLElement, label: string | RegExp, value: string) => { const el = within(scope).getByLabelText(label); fireEvent.change(el, { target: { value } }); fireEvent.blur(el); };
+    const body = document.body;
     fireEvent.click(screen.getByRole('radio', { name: /A mother caring for children/ }));
-    type(/Governorate or city/, 'Gaza City');
-    type(/Area or neighbourhood/, 'Rimal');
-    type(/Where does your family live now/, 'renting');
-    type(/What happened to the children’s father/, 'deceased');
+    for (const [label, value] of [[/How many adults/, '1'], [/How many other families/, '0'], ['Governorate or city', 'Gaza City'], ['Area or neighbourhood', 'Rimal'], [/Where does your family live now/, 'owned'], ['Building or street name', 'Nasr'], ['Building number', '4'],
+      ['Apartment / unit number', '2'], [/What happened to the children’s father/, 'missing'], [/Father’s full name/, 'Ali Khatib'], [/Missing since/, '2024-01-01']] as const) put(body, label, value);
+    answer(body, /Is the father Sayyid/, 'No');
     next();
     expect(await screen.findByText(/Step 2 of 4/)).toBeTruthy();
-    // the head is already there; a mother's gender is not asked
-    expect(screen.queryByRole('radio', { name: 'Male' })).toBeNull();
-    const fillName = (scope: ReturnType<typeof within>, first: string) => {
-      for (const [label, value] of [['First name', first], ["Father's name", 'Ali'], ["Grandfather's name", 'Omar'], ['Family name', 'Khatib']] as const) fireEvent.change(scope.getByLabelText(label), { target: { value } });
+    const person = (el: HTMLElement, first: string, dob: string) => {
+      put(el, 'First name', first);
+      put(el, 'Family name', 'Khatib');
+      put(el, 'Date of birth', dob);
+      answer(el, /Muslim/, 'Yes');
+      answer(el, /income or assets/, 'No');
+      for (const box of within(el).queryAllByRole('checkbox', { name: 'I don’t have this right now' })) fireEvent.click(box);
+      for (const why of within(el).getAllByLabelText(/Why is it missing/)) fireEvent.change(why, { target: { value: 'lost' } });
     };
-    fillName(within(document.body), 'Fatima');
-    type(/Date of birth/, '1990-01-02');
-    fireEvent.click(screen.getByRole('button', { name: '+ Add another person' }));
-    const child = screen.getByRole('region', { name: 'Person 2' });
-    fillName(within(child), 'Omar');
-    fireEvent.change(within(child).getByLabelText('Date of birth'), { target: { value: '2015-03-04' } });
-    fireEvent.click(within(child).getByRole('radio', { name: 'Male' }));
+    const me = screen.getByRole('region', { name: 'You (the head of the household)' });
+    // a mother's sex is not asked, and the father's name is optional
+    expect(within(me).queryByRole('radio', { name: 'Male' })).toBeNull();
+    expect(within(me).getByLabelText("Father's name (optional)")).toBeTruthy();
+    person(me, 'Fatima', '1990-01-02');
+    put(me, 'National ID or passport number', '801234567');
+    put(me, 'Marital status', 'widowed');
+    answer(me, /Sayyid/, 'No');
+    put(body, /Your own children/, '1');
+    put(body, /Other children living with you/, '0');
+    fireEvent.click(screen.getByRole('button', { name: '+ Add a child' }));
+    const kid = screen.getByRole('region', { name: 'Person 2' });
+    put(kid, 'Relationship', 'son');
+    expect(within(kid).queryByRole('radio', { name: 'Male' })).toBeNull(); // a son
+    person(kid, 'Omar', '2015-03-04');
+    put(kid, 'In school?', 'too_young');
+    answer(body, /medical condition/, 'No');
+    answer(body, /received aid/, 'No');
     next();
     expect(await screen.findByText(/Step 3 of 4/)).toBeTruthy();
-    type(/Mobile number/, '0599 123 456');
-    // consent boxes start unticked, the privacy box is required
-    for (const name of ['WhatsApp updates', 'SMS updates']) expect((screen.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(false);
+    put(body, /Mobile number/, '0599 123 456');
+    const box = (name: string | RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+    // the authorization in use is shown; it and each person's consent start ticked, the messages and the privacy notice do not
+    expect(screen.getByTestId('wakalah-text').textContent).toBe('I authorize Third Pillar.');
+    for (const name of [/I agree to it/, /^Fatima Khatib agrees/, /^Omar Khatib agrees/]) expect(box(name).checked).toBe(true);
+    for (const name of ['WhatsApp updates', 'SMS updates', 'I agree to the privacy notice.']) expect(box(name).checked).toBe(false);
     expect(screen.queryByRole('checkbox', { name: 'Email updates' })).toBeNull();
+    fireEvent.click(box(/^Omar Khatib agrees/));
     next();
-    expect(await screen.findByText('You need to accept the privacy notice to send the application.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'I agree to the privacy notice.' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp updates' }));
+    expect(await screen.findByText('You need to accept the privacy notice to send the application.', { selector: '.apl-err' })).toBeTruthy();
+    expect(screen.getByText('This agreement is needed to send the application.', { selector: '.apl-err' })).toBeTruthy();
+    fireEvent.click(box(/^Omar Khatib agrees/));
+    fireEvent.click(box('I agree to the privacy notice.'));
+    fireEvent.click(box('WhatsApp updates'));
     next();
     expect(await screen.findByText(/Step 4 of 4/)).toBeTruthy();
-    expect(screen.getByText('Fatima Ali Omar Khatib')).toBeTruthy();
+    expect(screen.getByText('Fatima Khatib')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
     expect((await screen.findByTestId('reference')).textContent).toBe('TP-1A2B3C4D');
+    expect(screen.queryByTestId('files')).toBeNull();
     const submit = calls.find((c) => c.url.endsWith('/submit'))!;
     expect(submit.headers['x-bms-csrf']).toBe('c'.repeat(43));
-    expect(submit.body).toEqual({ submitKey: expect.stringMatching(/^[0-9a-f-]{36}$/), turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    expect(submit.body).toEqual({ submitKey: expect.stringMatching(/^[0-9a-f-]{36}$/), turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', wakalahVersion: 'v0.1' });
     // the last save carried every answer, the ticked box and not the unticked one
     const saves = calls.filter((c) => c.url.endsWith('/draft') && c.method === 'POST');
     expect(saves.length).toBeGreaterThan(0);
-    expect(saves.at(-1)!.body).toMatchObject({ familyType: 'single_mother', phone: '0599 123 456', privacyAccepted: true, whatsapp: true, members: [{ role: 'head', gender: 'female' }, { role: 'child', gender: 'male' }] });
+    expect(saves.at(-1)!.body).toMatchObject({
+      familyType: 'single_mother', phone: '0599 123 456', privacyAccepted: true, whatsapp: true, fatherSayyid: 'no', members: [{ role: 'head', gender: 'female', idLast4: '4567' }, { role: 'child', relation: 'son', gender: 'male' }],
+      answers: { family: { adultsInHome: '1', medicalNeed: 'no' } },
+    });
+    expect((saves.at(-1)!.body as Draft).documents).toHaveLength(5);
     expect(saves.at(-1)!.body).not.toHaveProperty('sms');
     expect(saves.every((c) => c.headers['x-bms-csrf'] === 'c'.repeat(43))).toBe(true);
+  }, 20_000);
+
+  it('the medical answers go up with the application only, never in a saved draft, and are asked again after a reload', async () => {
+    responder = happy(config(), { ...full, step: 3, answers: family({ medicalNeed: 'yes' }) });
+    await open();
+    // resumed at review, but this part is no longer known: back to its step
+    expect(screen.getByTestId('apply-page').getAttribute('data-step')).toBe('1');
+    next();
+    expect(within(await screen.findByTestId('still-needed')).getByRole('button').textContent).toBe('Who needs medical support?');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Omar Ali Khatib' }));
+    const part = screen.getByRole('group', { name: 'Omar Ali Khatib' });
+    fireEvent.change(within(part).getByLabelText('Condition / diagnosis'), { target: { value: 'Asthma-secret' } });
+    fireEvent.blur(within(part).getByLabelText('Condition / diagnosis'));
+    fireEvent.click(within(within(part).getByRole('group', { name: /Type of condition/ })).getAllByRole('checkbox')[0]!);
+    const treatment = within(part).getByLabelText(/Currently receiving treatment/) as HTMLSelectElement;
+    fireEvent.change(treatment, { target: { value: treatment.options[1]!.value } });
+    expect(within(part).queryByRole('group', { name: /evacuated/ })).toBeNull(); // not asked in Gaza
+    next();
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send application' }));
+    expect(await screen.findByTestId('reference')).toBeTruthy();
+    const { medical } = calls.find((c) => c.url.endsWith('/submit'))!.body as { medical: { persons: unknown[] } };
+    expect(medical.persons).toEqual([{ personKey: 'b', condition: 'Asthma-secret', answers: { conditions: [expect.any(String)], treatment: treatment.options[1]!.value } }]);
+    const saves = calls.filter((c) => c.url.endsWith('/draft') && c.method === 'POST');
+    expect(saves.length).toBeGreaterThan(0);
+    expect(JSON.stringify(saves.map((c) => c.body))).not.toContain('Asthma-secret');
+    expect(JSON.stringify(saves.map((c) => c.body))).not.toContain('"treatment"');
+  });
+
+  it('a changed authorization is shown, has to be accepted, and is then sent with its new version', async () => {
+    responder = happy(config(), { ...full, step: 3 });
+    await open();
+    const base = responder;
+    responder = (c) => (c.url.endsWith('/submit') && (c.body as { wakalahVersion: string }).wakalahVersion !== 'v0.2'
+      ? { status: 409, body: { code: 'wakalah_wording_changed', wakalah: { version: 'v0.2', en: 'The new text.', ar: 'النص الجديد.' } } } : base(c));
+    fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
+    expect(await screen.findByText(/The authorization text has changed/)).toBeTruthy();
+    expect(screen.getByTestId('wakalah-text').textContent).toBe('The new text.');
+    const agree = screen.getByRole('checkbox', { name: /I agree to it/ }) as HTMLInputElement;
+    expect(agree.checked).toBe(false);
+    next();
+    expect(screen.getByTestId('apply-page').getAttribute('data-step')).toBe('2');
+    fireEvent.click(agree);
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send application' }));
+    expect(await screen.findByTestId('reference')).toBeTruthy();
   });
 
   it('a double tap on Send makes one request (the button is busy), and a retry after a failure reuses the submit key', async () => {
@@ -215,7 +304,7 @@ describe('the application page', () => {
     responder = happy(config(), { ...full, step: 1, members: [{ ...full.members![0]!, idLast4: '4567' }, full.members![1]!] });
     await open();
     expect(await screen.findByText('ID number saved (ends in 4567)')).toBeTruthy();
-    expect(screen.queryByLabelText(/ID number/)).toBeNull();
+    expect(document.querySelector('#id-0')).toBeNull();
   });
 
   it('saves on blur and shows Saving then Saved; an ID number goes up once and is then dropped from memory', async () => {
@@ -290,11 +379,12 @@ describe('the application page', () => {
     responder = (c) => (c.url.endsWith('/submit') ? { status: 403, body: { code: 'human_check_failed' } } : base(c));
     fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
     expect(await screen.findByText('We could not confirm that you are a person. Please try again.')).toBeTruthy();
-    responder = (c) => (c.url.endsWith('/submit') ? { status: 422, body: { code: 'application_invalid', fields: ['members.1.dob'] } } : base(c));
+    responder = (c) => (c.url.endsWith('/submit') ? { status: 422, body: { code: 'application_invalid', fields: ['members.1.dob'], problems: [{ field: 'members.1.dob', code: 'dobInvalid' }] } } : base(c));
     fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
     expect(await screen.findByText(/Step 2 of 4/)).toBeTruthy();
     expect(screen.getByText('Some answers are not valid. Please check the marked questions.')).toBeTruthy();
-    expect(screen.getByText('Enter a real date of birth.')).toBeTruthy();
+    expect(screen.getByText('Enter a real date of birth.', { selector: '.apl-err' })).toBeTruthy();
+    expect(within(screen.getByTestId('still-needed')).getByRole('button').textContent).toBe('Omar Ali Khatib: Date of birth');
   });
 
   it('resets the human check after every failed send (its token is single use) and says when applications cannot be sent', async () => {
@@ -316,7 +406,7 @@ describe('the application page', () => {
     expect(await screen.findByText('Applications cannot be sent right now. Please try again later.')).toBeTruthy();
     expect(reset).toHaveBeenCalledTimes(1);
     expect((calls.find((c) => c.url.endsWith('/submit'))!.body as { turnstileToken: string }).turnstileToken).toBe('tok-1');
-    responder = (c) => (c.url.endsWith('/submit') ? { status: 422, body: { code: 'application_invalid', fields: ['phone'] } } : base(c));
+    responder = (c) => (c.url.endsWith('/submit') ? { status: 422, body: { code: 'application_invalid', fields: ['phone'], problems: [{ field: 'phone', code: 'phoneInvalid' }] } } : base(c));
     onToken('tok-2');
     await waitFor(() => expect(send().disabled).toBe(false));
     fireEvent.click(send());
@@ -353,12 +443,8 @@ describe('the published form settings', () => {
   });
 
   it('an optional question can be left empty', async () => {
-    responder = withForm(null, 3, { area: { required: false } });
+    responder = withForm({ ...full, area: undefined, step: 0 }, 3, { area: { required: false } });
     await open();
-    fireEvent.click(screen.getByRole('radio', { name: /A mother caring for children/ }));
-    type(/Governorate or city/, 'Gaza City');
-    type(/Where does your family live now/, 'renting');
-    type(/What happened to the children’s father/, 'deceased');
     next();
     expect(await screen.findByText(/Step 2 of 4/)).toBeTruthy();
   });
@@ -368,7 +454,7 @@ describe('the published form settings', () => {
     await open();
     fireEvent.change(screen.getByLabelText(/Area or neighbourhood/), { target: { value: '' } });
     next();
-    expect(await screen.findAllByText('Please answer this question.')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Please answer this question.')).toHaveLength(1);
   });
 });
 
@@ -432,5 +518,112 @@ describe('an invitation link (/apply/i#token)', () => {
     render(<ApplyPage initialLang="en" />);
     expect(await screen.findByText('This link is not valid')).toBeTruthy();
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('files', () => {
+  const SLOTS = [{ personKey: 'a', question: 'photo' }, { personKey: 'b', question: 'birthCertificate' }];
+  let puts: Array<{ url: string; type: string; size: number }>;
+  let putStatus: (n: number) => number;
+  beforeEach(() => {
+    puts = [];
+    putStatus = () => 200;
+    vi.stubGlobal('XMLHttpRequest', class {
+      status = 0; url = ''; type = ''; upload: { onprogress?: (e: unknown) => void } = {}; onload?: () => void; onerror?: () => void;
+      open(_m: string, url: string) { this.url = url; }
+      setRequestHeader(_k: string, v: string) { this.type = v; }
+      send(f: File) {
+        puts.push({ url: this.url, type: this.type, size: f.size });
+        this.status = putStatus(puts.length);
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
+        setTimeout(() => (this.status ? this.onload?.() : this.onerror?.()), 0);
+      }
+    });
+  });
+  const api = (over: (c: Call) => ReturnType<typeof responder> | null = () => null) => {
+    const base = happy(config(), { ...full, step: 1 });
+    return (c: Call) => over(c) ?? (c.url.endsWith('/submit') ? { body: { reference: 'TP-1A2B3C4D', households: 1, uploads: SLOTS } }
+      : c.url.endsWith('/upload') ? { body: { documentId: `d-${(c.body as { question: string }).question}`, uploadUrl: 'https://files.test/put' } }
+      : c.url.endsWith('/upload/confirm') ? { body: { ok: true } } : base(c));
+  };
+  const choose = (id: string, file: File) => fireEvent.change(document.querySelector(`#documents-${id}`)!, { target: { files: [file] } });
+  const photo = new File(['1234'], 'me.jpg', { type: 'image/jpeg' });
+  const paper = new File(['123456'], 'birth.pdf', { type: 'application/pdf' });
+  const pick = async () => {
+    await open();
+    const boxes = screen.getAllByRole('checkbox', { name: 'I don’t have this right now' });
+    fireEvent.click(boxes[0]!); // the head's photo
+    fireEvent.click(boxes[3]!); // the child's birth certificate
+    choose('a-photo', photo);
+    choose('b-birthCertificate', paper);
+  };
+  const sendIt = async () => {
+    next();
+    next();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send application' }));
+  };
+
+  it('a portrait is a picture and no file is over 10 MB; "not right now" needs a reason', async () => {
+    responder = api();
+    await open();
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'I don’t have this right now' })[0]!);
+    choose('a-photo', paper);
+    expect(await screen.findByText('Choose a picture (JPG, PNG or WebP).')).toBeTruthy();
+    const big = new File(['x'], 'big.jpg', { type: 'image/jpeg' });
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
+    choose('a-photo', big);
+    expect(await screen.findByText('This file is larger than 10 MB. Choose a smaller one.')).toBeTruthy();
+    choose('a-photo', photo);
+    expect(await screen.findByText('me.jpg')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove me.jpg' }));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'I don’t have this right now' })[0]!);
+    next();
+    const list = await screen.findByTestId('still-needed');
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fatima Ali Khatib: Portrait photo for the digital ID and printed card']);
+  });
+
+  it('go up after the application, one after the other, and the server is told when they are done', async () => {
+    responder = api();
+    await pick();
+    await sendIt();
+    expect(await screen.findByText('All your files have arrived.')).toBeTruthy();
+    expect(puts).toEqual([{ url: 'https://files.test/put', type: 'image/jpeg', size: 4 }, { url: 'https://files.test/put', type: 'application/pdf', size: 6 }]);
+    const { submitKey } = calls.find((c) => c.url.endsWith('/submit'))!.body as { submitKey: string };
+    expect(calls.filter((c) => c.url.endsWith('/upload')).map((c) => c.body)).toEqual([
+      { submitKey, ...SLOTS[0], contentType: 'image/jpeg', size: 4 }, { submitKey, ...SLOTS[1], contentType: 'application/pdf', size: 6 },
+    ]);
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/upload/confirm')).map((c) => c.body)).toEqual([
+      { submitKey, documentId: 'd-photo' }, { submitKey, documentId: 'd-birthCertificate' }, { submitKey, last: true },
+    ]));
+    // the names of the files never leave the page
+    expect(JSON.stringify(calls.map((c) => c.body))).not.toMatch(/me\.jpg|birth\.pdf/);
+  });
+
+  it('a file that does not arrive is tried again, then the family is told plainly and can try once more', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    responder = api();
+    putStatus = (n) => (n <= 3 ? 0 : 200);
+    await pick();
+    await sendIt();
+    await screen.findByTestId('files');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(await screen.findByText(/Your application was sent, but these files did not arrive\. Try again/)).toBeTruthy();
+    expect(puts).toHaveLength(4); // three tries of the first, then the second
+    expect(calls.some((c) => (c.body as { last?: boolean } | undefined)?.last)).toBe(false);
+    const leaving = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(leaving);
+    expect(leaving.defaultPrevented).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await screen.findByText('All your files have arrived.')).toBeTruthy();
+    expect(puts).toHaveLength(5);
+  });
+
+  it('after the time for sending files, it says that staff will ask for them', async () => {
+    responder = api((c) => (c.url.endsWith('/upload') ? { status: 410, body: { code: 'upload_closed' } } : null));
+    await pick();
+    await sendIt();
+    expect(await screen.findByText(/can no longer be sent from this page/)).toBeTruthy();
+    expect(puts).toHaveLength(0);
   });
 });

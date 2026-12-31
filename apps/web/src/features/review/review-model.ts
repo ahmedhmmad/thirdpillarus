@@ -1,7 +1,7 @@
 import { ApiError } from '../../api/client';
 import type { operations } from '../../api/schema';
 import { canSeeDistributions, canSeeMoney } from '../../app/nav';
-import { DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type HeldDecision, type OutsideAidReview, type ProgramMatch, type SuggestedProgram } from '@bms/shared';
+import { choiceLabel, DUPLICATE_OUTCOMES, DUPLICATE_REASONS, type DuplicateOutcome, type DuplicateReason, type HeldDecision, type OutsideAidReview, type ProgramMatch, type SuggestedProgram } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { apiErrorText, refusal } from '../../api/error-text';
 import { formatDate, formatDay, localeFor, type Lang } from '../../i18n/format';
@@ -59,7 +59,7 @@ export const isLate = (i: { createdAt: string; outsideAid?: OutsideAidReview | n
 
 /** "Outside aid last reviewed 20 Nov 2025 · review due 20 Nov 2026 (in 14 days) · receives Food parcels (Zakat committee)". */
 function aidText(a: OutsideAidReview, t: TFunction, lang: Lang): string {
-  const list = a.current?.map((e) => t('review.aid.entry', { type: e.aidType, from: e.organisation })).join(lang === 'ar' ? '، ' : ', ');
+  const list = a.current?.map((e) => t('review.aid.entry', { type: choiceLabel('aidType', e.aidType, lang === 'ar' ? 'ar' : 'en'), from: e.organisation })).join(lang === 'ar' ? '، ' : ', ');
   return [
     a.reviewedOn ? t('review.aid.last', { date: formatDay(a.reviewedOn, lang) }) : t('review.aid.never'),
     a.days < 0 ? t('review.aid.past', { date: formatDay(a.dueOn, lang) }) : t('review.aid.due', { date: formatDay(a.dueOn, lang), n: a.days }),

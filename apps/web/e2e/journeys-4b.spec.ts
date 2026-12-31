@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import en from '../../../packages/shared/src/i18n/en.json' with { type: 'json' };
-import { mockApply, SAVED } from './apply-fixtures';
+import { fillHousehold, mockApply, SAVED } from './apply-fixtures';
 import { adminMe, countries, EG, GZ, mockApi } from './helpers';
 
 /**
@@ -41,11 +41,7 @@ test.describe('journey 1: invitation, two sessions on a 360 px phone, approval, 
     const first = await mockApply(phone);
     await phone.goto(`/apply.html?country=i#${LINK}`);
     await expect(phone.getByTestId('apply-page')).toHaveAttribute('data-step', '0');
-    await phone.locator('input[name="familyType"]').first().check();
-    await phone.locator('#governorate').fill('Gaza City');
-    await phone.locator('#area').fill('Rimal');
-    await phone.locator('#housing').selectOption('renting');
-    await phone.locator('#otherParentStatus').selectOption('deceased');
+    await fillHousehold(phone);
     await phone.getByRole('button', { name: 'Continue' }).click();
     await expect(phone.getByTestId('apply-page')).toHaveAttribute('data-step', '1');
     expect(first.some((s) => s.method === 'POST' && s.path.endsWith('/draft'))).toBe(true);

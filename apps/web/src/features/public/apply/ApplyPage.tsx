@@ -4,10 +4,13 @@ import { StepContact } from './StepContact';
 import { StepHousehold } from './StepHousehold';
 import { StepMembers } from './StepMembers';
 import { StepReview } from './StepReview';
-import { Submitted } from './Submitted';
+import { StillNeeded } from './StillNeeded';
+import { Submitted, type FileToSend } from './Submitted';
 import { ApplyError, TEST_TOKEN, getConfig, getDraft, getForm, openInvitation, submitApplication } from './api';
-import { firstProblemStep, headGenderFor, labelIn, last4, stepOfField, validateStep, withHead, type Errors } from './model';
-import { t, tt } from './strings';
+import { INTAKE_QUESTION } from '@bms/shared/src/forms/intake-questions';
+import { docKey, errorsOf, fieldLabel, labelIn, last4, prepared, problemsOf, stepOf, withEntry, type CheckContext, type Problem } from './model';
+import type { MedicalPerson, StepProps } from './step';
+import { t, tt, type StringKey } from './strings';
 import { useTurnstile } from './turnstile';
 import type { ApplyConfig, Bilingual, Draft, FormOverrides, Lang } from './types';
 import { useSaver } from './useSaver';
@@ -20,7 +23,7 @@ type Phase =
   | { kind: 'expired' }
   | { kind: 'invitation'; why: 'replaced' | 'inviteExpired' | 'inviteSubmitted' }
   | { kind: 'ready' }
-  | { kind: 'done'; reference: string };
+  | { kind: 'done'; reference: string; submitKey: string; files: FileToSend[] };
 
 /** `/apply/GZ` and `/apply/GZ/` give GZ. Dev and preview servers do not rewrite `/apply/*` to this page (CloudFront does), so `?country=GZ` on `/apply.html` also works. */
 export function countryFromPath(pathname: string, search = ''): string {
@@ -38,20 +41,6 @@ export function detectLang(languages: readonly string[]): Lang {
   return (languages[0] ?? '').toLowerCase().startsWith('en') ? 'en' : 'ar';
 }
 
-/** What the household type settles about people, applied after every change so the family is not asked twice. */
-function normalize(d: Draft): Draft {
-  const withHeads = withHead(d);
-  const headGender = headGenderFor(d.familyType);
-  return {
-    ...withHeads,
-    members: (withHeads.members ?? []).map((m) => {
-      if (m.role === 'head' && headGender) return { ...m, gender: headGender };
-      if (m.role === 'spouse' && d.familyType === 'two_parents') return { ...m, gender: 'female' };
-      return m;
-    }),
-  };
-}
-
 export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; countryCode?: string }) {
   const invite = isInvitationPath(typeof location === 'undefined' ? '' : location.pathname, typeof location === 'undefined' ? '' : location.search);
   const [invited, setInvited] = useState<string | null>(null); // the country an invitation opened
@@ -64,7 +53,14 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   /** The form version's settings: a resumed draft's own version, or the published one for a new application ({}: today's form). */
   const [overrides, setOverrides] = useState<FormOverrides>({});
   const [step, setStep] = useState(0);
-  const [errors, setErrors] = useState<Errors>({});
+  /** What is still needed, once the family has asked to go on: of this step, or of the whole form after Send. */
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const checked = useRef<'no' | 'step' | 'all'>('no');
+  /** The files and the medical answers live here only, in this page's memory. */
+  const [files, setFilesState] = useState<Record<string, File[]>>({});
+  const [medical, setMedicalState] = useState<MedicalPerson[]>([]);
+  const filesNow = useRef(files);
+  const medicalNow = useRef(medical);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef<Draft>({});
@@ -90,7 +86,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     else if (e.code === 'invalid_id_number') {
       const i = (latest.current.members ?? []).findIndex((m) => m.key === e.body.memberKey);
       setStep(1);
-      if (i >= 0) setErrors({ [`members.${i}.idNumber`]: 'idInvalid' });
+      if (i >= 0) setProblems([{ field: `members.${i}.idNumber`, code: 'idInvalid' }]);
     }
   }, []);
 
@@ -103,12 +99,17 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
       ...cur,
       members: (cur.members ?? []).map((m) => {
         if (sentIds.get(m.key) === undefined || m.idNumber !== sentIds.get(m.key)) return m;
-        const { idNumber, ...rest } = m;
+        const { idNumber = '', ...rest } = m;
         return idNumber.trim() === '' ? { ...rest, idLast4: undefined } : { ...rest, idLast4: last4(idNumber) };
       }),
     };
     setDraft(next);
   }, [setDraft]);
+
+  const checkOf = (cfg: ApplyConfig, o: FormOverrides): CheckContext => ({
+    country: cfg.country.code, currency: cfg.country.currency, phoneCode: cfg.country.phoneCode, wakalahVersion: cfg.wakalah.version,
+    medical: { persons: medicalNow.current }, overrides: o, familyEmailAllowed: cfg.familyEmailAllowed, files: filesNow.current,
+  });
 
   const saver = useSaver({ cc, csrf, latest, onSaved, onRefused });
   const touch = saver.touch;
@@ -142,7 +143,6 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
         form = { version: saved.formVersion ?? null, overrides: saved.overrides ?? {} };
         if (saved.draft) {
           start = { ...saved.draft, lang: saved.draft.lang ?? lang };
-          setStep(Math.min(saved.draft.step ?? 0, 3));
           if (saved.draft.lang) setLang(saved.draft.lang);
         }
       } else {
@@ -151,7 +151,14 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
       }
       if (form.version !== null) start = { ...start, formVersion: form.version };
       setOverrides(form.overrides);
-      setDraft(normalize(start));
+      // files do not survive a reload: the ones the family may leave out are forgotten, the others are asked again
+      const hadFiles = (start.documents ?? []).some((d) => d.state === 'file');
+      start = prepared({ ...start, ...(start.documents ? { documents: start.documents.filter((d) => d.state !== 'file' || INTAKE_QUESTION.get(d.question)?.need) } : {}) });
+      setDraft(start);
+      // the step they were on, or an earlier one that now has something to answer (an older draft, a file, the medical part)
+      const saved = Math.min(start.step ?? 0, 3);
+      setStep(Math.min(saved, ...problemsOf(start, checkOf(cfg, form.overrides)).map(stepOf)));
+      if (hadFiles) setNotice(t(start.lang ?? lang, 'filesAgain'));
       if (earlierExpired) setNotice(t(inviteLang ?? lang, 'earlierExpired'));
       setPhase({ kind: 'ready' });
     } catch (e) {
@@ -166,11 +173,22 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   }, [pathCc, invite]);
   useEffect(() => { void open(); }, [open]);
 
-  const update = useCallback((patch: Partial<Draft>): void => {
-    const next = normalize({ ...latest.current, ...patch });
-    setDraft(next);
-    setErrors((prev) => (Object.keys(prev).length === 0 ? prev : pruned(prev, patch)));
-  }, [setDraft]);
+  const update = useCallback((patch: Partial<Draft>): void => setDraft(prepared({ ...latest.current, ...patch })), [setDraft]);
+
+  const findProblems = (of: 'step' | 'all'): Problem[] => (config ? problemsOf(latest.current, checkOf(config, overrides)).filter((p) => of === 'all' || stepOf(p) === step) : []);
+  /** An answer is finished: save it, and look again at what is still needed (not at every keystroke). */
+  const blur = (): void => {
+    touch();
+    if (checked.current !== 'no') setProblems(findProblems(checked.current));
+  };
+  const setFiles = (key: string, list: File[]): void => {
+    filesNow.current = withEntry(filesNow.current, key, list.length > 0 ? list : undefined);
+    setFilesState(filesNow.current);
+  };
+  const setMedical = (people: MedicalPerson[]): void => {
+    medicalNow.current = people;
+    setMedicalState(people);
+  };
 
   const switchLang = (): void => {
     const next: Lang = lang === 'ar' ? 'en' : 'ar';
@@ -179,51 +197,64 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     touch();
   };
 
-  // email is asked only where the country allows family email: required or not, it is not asked elsewhere
-  const rules: FormOverrides = config?.familyEmailAllowed || !overrides.email ? overrides : { ...overrides, email: { ...overrides.email, required: false } };
   const label = (id: string, today: string): string => labelIn(overrides, id, lang, today);
 
   const turnstile = useTurnstile(phase.kind === 'ready' && step === 3 ? config?.turnstileSiteKey ?? null : null, turnstileHost);
 
   const go = (to: number): void => {
-    setErrors({});
+    if (checked.current !== 'all') show('no', []);
     setNotice(null);
     setStep(to);
     update({ step: to });
     void saver.flushNow();
     window.scrollTo?.(0, 0);
   };
+  const show = (of: 'no' | 'step' | 'all', list: Problem[]): void => {
+    checked.current = of;
+    setProblems(list);
+  };
+  /** The list of what is still needed is right above the buttons; each entry leads to its question. */
+  const openField = (p: Problem): void => {
+    if (stepOf(p) !== step) go(stepOf(p));
+    focusField(p.field);
+  };
 
   const next = (): void => {
-    const e = validateStep(step, latest.current, true, rules);
-    if (Object.keys(e).length > 0) {
-      setErrors(e);
-      focusFirstError();
-      return;
-    }
-    go(step + 1);
+    const missing = findProblems('step');
+    if (missing.length === 0) return go(step + 1);
+    show('step', missing);
+    requestAnimationFrame(() => document.getElementById('still-needed')?.focus());
+  };
+
+  /** Back to the first step with something to put right, with the whole list. */
+  const sendBack = (list: Problem[], text: StringKey): void => {
+    go(Math.min(...list.map(stepOf)));
+    show('all', list);
+    setNotice(t(lang, text));
   };
 
   const send = async (): Promise<void> => {
     if (sending || !config) return;
     setNotice(null);
-    const problem = firstProblemStep(latest.current, rules);
-    if (problem) {
-      setStep(problem.step);
-      setErrors(problem.errors);
-      setNotice(t(lang, 'checkAnswers'));
-      focusFirstError();
-      return;
-    }
+    const missing = findProblems('all');
+    if (missing.length > 0) return sendBack(missing, 'checkAnswers');
     const token = turnstile.required ? turnstile.token : TEST_TOKEN;
     if (!token) return;
     setSending(true);
     try {
       if (!(await saver.flushNow())) return void setNotice(t(lang, 'sendFailed'));
       submitKey.current ??= crypto.randomUUID();
-      const r = await submitApplication(cc, csrf.current, submitKey.current, token);
+      const sent = latest.current;
+      const r = await submitApplication(cc, csrf.current, {
+        submitKey: submitKey.current, turnstileToken: token, wakalahVersion: config.wakalah.version,
+        ...(sent.answers?.family?.medicalNeed === 'yes' ? { medical: { persons: medicalNow.current } } : {}),
+      });
+      const toSend = r.uploads.flatMap((slot) => (filesNow.current[docKey(slot.personKey, slot.question)] ?? []).map((file) => ({ slot, file, label: { en: fieldLabel(`documents.${docKey(slot.personKey, slot.question)}`, sent, 'en', label), ar: fieldLabel(`documents.${docKey(slot.personKey, slot.question)}`, sent, 'ar', label) } })));
+      setMedical([]);
+      filesNow.current = {};
+      setFilesState({});
       setDraft({});
-      setPhase({ kind: 'done', reference: r.reference });
+      setPhase({ kind: 'done', reference: r.reference, submitKey: submitKey.current, files: toSend });
       window.scrollTo?.(0, 0);
     } catch (e) {
       handleSubmitError(e);
@@ -242,20 +273,26 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     if (e.code === 'human_check_failed') return setNotice(t(lang, 'humanFailed'));
     if (e.code === 'csrf_invalid' || e.code === 'bad_origin') return setNotice(t(lang, 'csrf'));
     if (e.status === 429) return setNotice(t(lang, 'tooMany'));
+    if (e.code === 'wakalah_wording_changed' && e.body.wakalah) {
+      // the family has to read and accept the wording in use now
+      setConfig({ ...config!, wakalah: e.body.wakalah as ApplyConfig['wakalah'] });
+      update({ wakalahAccepted: false });
+      show('no', []);
+      go(2);
+      return setNotice(t(lang, 'wakalahChanged'));
+    }
     if (e.code === 'application_incomplete' || e.code === 'application_invalid') {
-      const fields = Array.isArray(e.body.fields) ? (e.body.fields as string[]) : [];
-      const errs: Errors = {};
-      for (const f of fields) errs[f] = f === 'members' ? 'onePerson' : f === 'privacyAccepted' ? 'mustAccept' : f.endsWith('dob') ? 'dobInvalid' : f === 'phone' ? 'phoneInvalid' : 'required';
-      setStep(fields.length ? Math.min(...fields.map(stepOfField)) : 0);
-      setErrors(errs);
-      return setNotice(t(lang, e.code === 'application_invalid' ? 'invalidFields' : 'checkAnswers'));
+      const text = (code: string): StringKey => (typeof (tt('en') as Record<string, unknown>)[code] === 'string' ? code as StringKey : 'invalid');
+      const list = (Array.isArray(e.body.problems) ? e.body.problems as Array<{ field: string; code: string }> : []).map((p) => ({ field: p.field, code: text(p.code) }));
+      if (list.length > 0) return sendBack(list, e.code === 'application_invalid' ? 'invalidFields' : 'checkAnswers');
+      return setNotice(t(lang, 'invalidFields'));
     }
     setNotice(t(lang, 'sendFailed'));
   };
 
   const restart = (): void => {
     submitKey.current = null;
-    setErrors({});
+    show('no', []);
     setStep(0);
     void open(true);
   };
@@ -284,7 +321,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
     if (phase.kind === 'closed') return <ApplicationsClosed lang={lang} kind="closed" message={phase.message} helpline={config?.helpline} />;
     if (phase.kind === 'invitation') return <ApplicationsClosed lang={lang} kind={phase.why} helpline={config?.helpline} />;
     if (phase.kind === 'expired') return <ApplicationsClosed lang={lang} kind="expired" onRestart={restart} />;
-    if (phase.kind === 'done') return <Submitted lang={lang} reference={phase.reference} />;
+    if (phase.kind === 'done') return <Submitted lang={lang} reference={phase.reference} cc={cc} csrf={csrf} submitKey={phase.submitKey} files={phase.files} />;
     return null;
   })();
 
@@ -294,7 +331,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
 
   const names = tt(lang).steps;
   const pct = Math.round(((step + 1) / 4) * 100);
-  const common = { lang, draft, errors, update, blur: touch, label };
+  const common: StepProps = { lang, draft, errors: errorsOf(problems), update, blur, label, form: checkOf(config, overrides), files, setFiles, medical, setMedical };
   return (
     <main className="apl" data-testid="apply-page" data-step={step}>
       {header}
@@ -312,9 +349,10 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
         {step === 0 ? <StepHousehold {...common} /> : null}
         {step === 1 ? <StepMembers {...common} /> : null}
         {step === 2 ? <StepContact {...common} config={config} /> : null}
-        {step === 3 ? <StepReview lang={lang} draft={draft} label={label} goTo={go} turnstileHost={turnstileHost} checking={turnstile.required && !turnstile.token && !turnstile.failed} checkFailed={turnstile.failed} notice={notice} /> : null}
+        {step === 3 ? <StepReview {...common} goTo={go} turnstileHost={turnstileHost} checking={turnstile.required && !turnstile.token && !turnstile.failed} checkFailed={turnstile.failed} notice={notice} /> : null}
+        <StillNeeded lang={lang} problems={problems} name={(f) => fieldLabel(f, draft, lang, label)} onOpen={openField} />
         <div className="apl-nav">
-          {step > 0 ? <button type="button" className="apl-secondary" onClick={() => go(step - 1)}>{t(lang, 'back')}</button> : <span />}
+          {step > 0 ? <button type="button" className="apl-secondary" onClick={() => { show('no', []); go(step - 1); }}>{t(lang, 'back')}</button> : <span />}
           {step < 3 ? (
             <button type="button" className="apl-primary" onClick={next}>{t(lang, 'next')}</button>
           ) : (
@@ -329,20 +367,12 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   );
 }
 
-/** An answer being corrected clears its own error (and only that one). */
-function pruned(errors: Errors, patch: Partial<Draft>): Errors {
-  const out: Errors = { ...errors };
-  for (const k of Object.keys(patch)) {
-    delete out[k];
-    if (k === 'members') for (const e of Object.keys(out)) if (e.startsWith('members')) delete out[e];
-  }
-  return out;
-}
-
-function focusFirstError(): void {
+/** Goes to a field on the page (its first control, or the message itself). */
+function focusField(field: string): void {
   requestAnimationFrame(() => {
-    const el = document.querySelector<HTMLElement>('[data-invalid="true"] input, [data-invalid="true"] select, [data-invalid="true"] textarea');
-    el?.focus();
+    const el = [...document.querySelectorAll<HTMLElement>('[data-field]')].find((x) => x.dataset.field === field);
+    const control = el?.querySelector<HTMLElement>('input, select, textarea') ?? el;
+    control?.focus();
+    el?.scrollIntoView?.({ block: 'center' });
   });
 }
-

@@ -1,12 +1,12 @@
 import { Check, Field } from './fields';
-import type { Errors } from './model';
+import { personLabel } from './model';
+import type { StepProps } from './step';
 import { phoneExample, t, tt } from './strings';
-import type { ApplyConfig, Draft, Lang } from './types';
+import type { ApplyConfig } from './types';
 
-export function StepContact({ lang, draft, errors, update, blur, config, label }: {
-  lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void; config: ApplyConfig; label: (id: string, today: string) => string;
-}) {
+export function StepContact({ lang, draft, errors, update, blur, config, label }: StepProps & { config: ApplyConfig }) {
   const c = config.consent;
+  const members = draft.members ?? [];
   return (
     <>
       <section className="apl-card" aria-labelledby="apl-h-2">
@@ -20,9 +20,22 @@ export function StepContact({ lang, draft, errors, update, blur, config, label }
           </Field>
         ) : null}
       </section>
+      <section className="apl-card" aria-labelledby="apl-h-wakalah">
+        <h2 id="apl-h-wakalah" className="apl-h2">{t(lang, 'wakalahTitle')}</h2>
+        <div className="apl-text" role="region" aria-labelledby="apl-h-wakalah" tabIndex={0} data-testid="wakalah-text">{config.wakalah[lang]}</div>
+        <Check id="wakalah" field="wakalahAccepted" checked={draft.wakalahAccepted !== false} lang={lang} error={errors.wakalahAccepted} onChange={(v) => { update({ wakalahAccepted: v }); blur(); }}>{t(lang, 'wakalahAgree')}</Check>
+        <h3 className="apl-h3">{t(lang, 'consentPeople')}</h3>
+        <p className="apl-note">{t(lang, 'consentPeopleHelp')}</p>
+        {members.map((m, i) => (
+          <Check key={m.key} id={`agreed-${i}`} field={`members.${i}.agreed`} checked={m.agreed !== false} lang={lang} error={errors[`members.${i}.agreed`]}
+            onChange={(v) => { update({ members: members.map((x) => (x === m ? { ...x, agreed: v } : x)) }); blur(); }}>
+            {t(lang, 'personAgrees', { name: personLabel(draft, m, lang) })}
+          </Check>
+        ))}
+      </section>
       <section className="apl-card" aria-labelledby="apl-h-consent">
         <h2 id="apl-h-consent" className="apl-h2">{t(lang, 'consentTitle')}</h2>
-        <Check id="privacy" checked={draft.privacyAccepted === true} lang={lang} error={errors.privacyAccepted} onChange={(v) => { update({ privacyAccepted: v }); blur(); }}>
+        <Check id="privacy" field="privacyAccepted" checked={draft.privacyAccepted === true} lang={lang} error={errors.privacyAccepted} onChange={(v) => { update({ privacyAccepted: v }); blur(); }}>
           {c.privacy[lang]}
         </Check>
         <h3 className="apl-h3">{t(lang, 'messagesTitle')}</h3>
@@ -36,5 +49,3 @@ export function StepContact({ lang, draft, errors, update, blur, config, label }
     </>
   );
 }
-
-

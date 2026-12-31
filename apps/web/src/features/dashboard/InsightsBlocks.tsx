@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import type { InsightsFigures } from '@bms/shared';
+import { choiceLabel, type InsightsFigures } from '@bms/shared';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { formatNumber, type Lang } from '../../i18n/format';
@@ -80,7 +80,7 @@ export function OutsideAid({ aid, lang }: { aid: InsightsFigures['outsideAid']; 
         {r.byType.length === 0 ? <p className="dash-empty">{t('dashboard.outsideAid.byTypeNone')}</p> : r.byType.map((x) => (
           <div key={x.type} className="dash-share">
             <span className="dash-share-top">
-              <span className="dash-share-label" dir="auto">{x.type}</span>
+              <span className="dash-share-label" dir="auto">{choiceLabel('aidType', x.type, lang)}</span>
               <span className="dash-share-n">{t('dashboard.outsideAid.byTypeHouseholds', { n: n(x.households) })}</span>
             </span>
             <div className="progress" role="presentation" style={{ '--pct': `${barPct(x.households, max)}%` } as CSSProperties}><span /></div>
