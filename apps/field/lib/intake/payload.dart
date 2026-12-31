@@ -178,13 +178,13 @@ String _childSayyid(IntakeForm f) =>
     ? f.adults.firstOrNull?.sayyid ?? ''
     : f.fatherSayyid;
 
-/// Blank amounts are 0, except the income: a blank one goes up blank and is refused, so nobody has 0 by oversight.
+/// Blank amounts are 0, except the income and the cash: a blank one goes up blank and is refused, so nobody has 0 by oversight.
 Map<String, String>? _wealth(IntakePerson p, String currency) {
   if (p.hasWealth != 'yes' && p.hasWealth != 'no') return null;
   String amount(String field) {
     final typed = p.wealth[field]!.trim();
     if (p.hasWealth == 'no') return '0';
-    if (field == 'monthlyIncome' && typed.isEmpty) return '';
+    if (askedAmounts.contains(field) && typed.isEmpty) return '';
     final latin = normalizeDigits(typed);
     return latin.isEmpty ? '0' : latin;
   }

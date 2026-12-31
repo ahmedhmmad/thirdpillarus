@@ -856,8 +856,8 @@
         "no_rate": "no confirmed rates",
         "unsure_answer": "an answer is not sure",
         "wealth_missing": "wealth not answered",
-        "guardian_missing": "guardian not known",
-        "guardian_wealth_unknown": "guardian wealth unknown",
+        "guardian_missing": "parent not assessed yet",
+        "guardian_wealth_unknown": "parent's wealth unknown",
         "incomplete": "answers incomplete",
         "expired": "expired"
       }
@@ -1033,6 +1033,7 @@
       "idRange": "The ID number must have 5 to 32 digits or letters",
       "amount": "Enter a number, 0 or more",
       "incomeRequired": "Enter the monthly income: it is required when the person has income or assets (enter 0 if none this month).",
+      "cashRequired": "Enter the cash on hand and in bank: it is required when the person has income or assets (enter 0 if none).",
       "invalid": "This answer is not valid",
       "consent": "A person has no consent entry",
       "wakalahAck": "The wakalah must be acknowledged",
@@ -1430,7 +1431,7 @@
       "months": "{n, plural, one {# month} other {# months}}",
       "childRule": "Children rule",
       "childRules": {
-        "follow_guardian": "Children follow their guardian's status",
+        "follow_guardian": "Children follow the father or mother they live with; with a caretaker they have their own status",
         "own_wealth_only": "Children are assessed on their own wealth only"
       },
       "reason": "Reason for this version",

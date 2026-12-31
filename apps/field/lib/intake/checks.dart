@@ -226,7 +226,10 @@ class _Checks {
     for (final field in wealthFields) {
       final v = wealth[field] as String;
       if (v.isEmpty) {
-        _bad([...at, field], 'incomeRequired');
+        _bad([
+          ...at,
+          field,
+        ], field == 'cash' ? 'cashRequired' : 'incomeRequired');
       } else if (!amount.hasMatch(v)) {
         _bad([...at, field], 'amount');
       }

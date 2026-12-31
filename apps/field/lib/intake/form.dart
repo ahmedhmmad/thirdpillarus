@@ -68,6 +68,9 @@ const wealthFields = [
   'debts',
 ];
 
+/// The amounts that must be typed: a blank one is refused, never read as 0.
+const askedAmounts = ['monthlyIncome', 'cash'];
+
 const adultRelations = [
   'wife',
   'co_wife',

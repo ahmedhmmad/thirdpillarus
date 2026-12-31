@@ -438,12 +438,26 @@ export class IntakeService {
     const entries = created.units.flatMap((u) =>
       u.planned.members.map((m) => {
         const role = roleInUnit(u.planned, m);
-        return { m, personId: created.personIds.get(m.key)!, child: (role === 'child' || role === 'other_child') && ageOn(m.dob, at) < 18 };
+        return { m, unit: u.planned, personId: created.personIds.get(m.key)!, child: (role === 'child' || role === 'other_child') && ageOn(m.dob, at) < 18 };
       }),
     );
     for (const e of [...entries.filter((x) => !x.child), ...entries.filter((x) => x.child)]) {
-      await this.zakat.assess(tx, ctx, e.personId, { muslim: e.m.muslim, sayyid: e.m.sayyid, wealth: e.m.wealth ?? null }, 'intake');
+      const sayyid = e.child ? this.childSayyid(created.input, e.unit, e.m) : e.m.sayyid;
+      await this.zakat.assess(tx, ctx, e.personId, { muslim: e.m.muslim, sayyid, wealth: e.m.wealth ?? null }, 'intake');
     }
+  }
+
+  /**
+   * The Sayyid answer of a child is their own father's. The forms send the applicant's (or the one father the form asks about) for every
+   * child, so for a child of somebody else it counts only when the form names that father; without it a reviewer decides.
+   */
+  private childSayyid(input: IntakeInput, unit: PlannedUnit, m: UnitMember): UnitMember['sayyid'] {
+    const own = input.children.find((c) => c.personKey === m.key);
+    const parent = unit.members.find((x) => x.key === own?.parentKey);
+    if (parent?.gender === 'male') return parent.sayyid;
+    if (unit.kind === 'main') return input.caretaker || roleInUnit(unit, m) !== 'other_child' ? m.sayyid : own?.father?.sayyid ?? 'unsure';
+    const father = unit.members.find((x) => x.gender === 'male' && (x.key === unit.headKey || roleInUnit(unit, x) === 'spouse'));
+    return father?.sayyid ?? own?.father?.sayyid ?? 'unsure';
   }
 
   private async lockDraft(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string) {
@@ -610,13 +624,23 @@ export class IntakeService {
     const parentRelation = (m: UnitMember) => (m.gender === 'male' ? 'father' : 'mother') as 'father' | 'mother';
     const caretaker = unit.kind === 'main' ? input.caretaker : undefined;
 
+    const addFather = async (personKey: string, f: IntakeInput['children'][number]['father']) => {
+      if (!f) return;
+      const { sayyid, status, ...more } = f;
+      await add(personKey, 'father', null, status?.status ?? null, { ...more, ...(sayyid ? { sayyid } : {}), ...(status?.explanation ? { explanation: status.explanation } : {}) });
+    };
+
     for (const kid of kids) {
+      const own = input.children.find((c) => c.personKey === kid.key);
       if (caretaker) {
         await add(kid.key, 'guardian', head, null, { relationship: caretaker.relationship ?? null, related: caretaker.related });
         await add(kid.key, 'father', null, caretaker.fatherStatus?.status ?? null, caretaker.fatherStatus?.explanation ? { explanation: caretaker.fatherStatus.explanation } : undefined);
         await add(kid.key, 'mother', null, caretaker.motherStatus?.status ?? null, caretaker.motherStatus?.explanation ? { explanation: caretaker.motherStatus.explanation } : undefined);
       } else if (roleInUnit(unit, kid) === 'other_child') {
         await add(kid.key, 'guardian', head, null);
+        const parent = own?.parentKey ? byKey.get(own.parentKey) : undefined;
+        if (parent) await add(kid.key, parentRelation(parent), parent, null);
+        if (parent?.gender !== 'male') await addFather(kid.key, own?.father);
       } else {
         await add(kid.key, parentRelation(head), head, null);
         if (spouse && parentRelation(spouse) !== parentRelation(head)) await add(kid.key, parentRelation(spouse), spouse, null);
@@ -624,7 +648,7 @@ export class IntakeService {
           const other = parentRelation(head) === 'mother' ? 'father' : 'mother';
           const d = input.fatherDetails;
           await add(kid.key, other, null, d.status!.status, { ...(d.sayyid ? { sayyid: d.sayyid } : {}), ...(d.status!.explanation ? { explanation: d.status!.explanation } : {}) });
-        }
+        } else if (unit.kind === 'split' && head.gender === 'female') await addFather(kid.key, own?.father);
       }
     }
   }

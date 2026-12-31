@@ -93,11 +93,14 @@ export function adultBadge(p: PersonForm, inputs: ZakatInputs, currency: string)
 
 export function childBadge(p: PersonForm, f: IntakeForm, guardian: Assessment | null, inputs: ZakatInputs, currency: string): Badge {
   if (inputs.status === 'unavailable') return { kind: 'neutral' };
-  const father = fatherSayyidOf(f);
+  // Another child in a parents' home: the form does not hold their own father's answer here, so the preview never borrows the applicant's.
+  const caretaker = f.familyType === 'kin' || f.familyType === 'nonkin';
+  const other = p.kind === 'other' && !caretaker;
+  const father = other ? 'unsure' : fatherSayyidOf(f);
   const { incomplete, answers } = answersOf(p, true, currency, father);
   if (inputs.settings && inputs.prices && incomplete) return review('incomplete');
   try {
-    const a = assessChild(answers, guardian, tri(father), f.familyType !== 'nonkin', inputs.settings, inputs.prices);
+    const a = assessChild(answers, guardian, tri(father), !caretaker && !other, inputs.settings, inputs.prices);
     return incomplete && a.outcome === 'eligible' ? review('incomplete') : toBadge(a);
   } catch {
     return review('incomplete');

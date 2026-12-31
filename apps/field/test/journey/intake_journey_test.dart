@@ -242,6 +242,7 @@ void main() {
     await pill('$at.sayyid', 'no');
     await pill('$at.hasWealth', 'yes');
     await enter(tester, '$at.wealth.monthlyIncome', '٧٥٠٫٥');
+    await enter(tester, '$at.wealth.cash', '0');
     await enter(tester, '$at.wealth.debts', '1200');
     await next();
 

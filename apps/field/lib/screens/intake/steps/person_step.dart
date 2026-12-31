@@ -272,7 +272,7 @@ class PersonStep extends StatelessWidget {
                 p.wealth[field] ?? '',
                 (v) => set(() => p.wealth[field] = v),
                 kind: IntakeInput.amount,
-                required: field == 'monthlyIncome',
+                required: askedAmounts.contains(field),
               ),
         ],
       ),
