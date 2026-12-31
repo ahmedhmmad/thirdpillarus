@@ -62,7 +62,7 @@
         "member.idNumber": {
           "labelEn": "National ID / passport no.",
           "labelAr": "رقم الهوية / جواز السفر",
-          "required": false,
+          "required": true,
           "locked": true
         },
         "member.role": {
@@ -74,13 +74,13 @@
         "member.schooling": {
           "labelEn": "Schooling",
           "labelAr": "التعليم",
-          "required": false,
+          "required": true,
           "locked": false
         },
         "member.maritalStatus": {
           "labelEn": "Marital status",
           "labelAr": "الحالة الاجتماعية",
-          "required": false,
+          "required": true,
           "locked": false
         },
         "member.muslim": {
@@ -98,7 +98,7 @@
         "phone": {
           "labelEn": "Phone number",
           "labelAr": "رقم الهاتف",
-          "required": false,
+          "required": true,
           "locked": true
         },
         "email": {
@@ -110,7 +110,7 @@
         "member.hasWealth": {
           "labelEn": "Does this person have any income or assets?",
           "labelAr": "هل لدى هذا الشخص دخل أو أصول؟",
-          "required": false,
+          "required": true,
           "locked": true
         },
         "wealth.monthlyIncome": {
@@ -130,31 +130,31 @@
         "wealth.gold": {
           "labelEn": "Total value of gold",
           "labelAr": "القيمة الإجمالية للذهب",
-          "required": true,
+          "required": false,
           "locked": true
         },
         "wealth.silver": {
           "labelEn": "Total value of silver",
           "labelAr": "القيمة الإجمالية للفضة",
-          "required": true,
+          "required": false,
           "locked": true
         },
         "wealth.otherAssets": {
           "labelEn": "Other wealth and assets",
           "labelAr": "ثروة وأصول أخرى",
-          "required": true,
+          "required": false,
           "locked": true
         },
         "wealth.owedToThem": {
           "labelEn": "Money owed to them",
           "labelAr": "أموال مستحقة له",
-          "required": true,
+          "required": false,
           "locked": true
         },
         "wealth.debts": {
           "labelEn": "Debts they owe",
           "labelAr": "ديون عليه",
-          "required": true,
+          "required": false,
           "locked": true
         },
         "wealth.rent": {
@@ -166,13 +166,13 @@
         "medical.condition": {
           "labelEn": "Condition / diagnosis",
           "labelAr": "الحالة / التشخيص",
-          "required": false,
+          "required": true,
           "locked": true
         },
         "medical.urgency": {
           "labelEn": "Urgency",
           "labelAr": "درجة الاستعجال",
-          "required": true,
+          "required": false,
           "locked": false
         },
         "medical.evacuated": {
@@ -241,57 +241,90 @@
       {
         "id": "1c256e77-b20e-40a4-b5f3-5f6bdf9cbc42",
         "nameEn": "Birth Certificate",
-        "nameAr": "شهادة الميلاد"
+        "nameAr": "شهادة الميلاد",
+        "fields": [
+          "birth_certificate"
+        ]
       },
       {
         "id": "19bab096-5345-4e29-ad9a-49223ffd2135",
         "nameEn": "Death Certificate",
-        "nameAr": "شهادة الوفاة"
+        "nameAr": "شهادة الوفاة",
+        "fields": [
+          "death_certificate"
+        ]
       },
       {
         "id": "580097cc-e5bf-43a0-a548-a67d2fc46a24",
         "nameEn": "Guardianship Document",
-        "nameAr": "وثيقة الوصاية"
+        "nameAr": "وثيقة الوصاية",
+        "fields": [
+          "guardianship"
+        ]
       },
       {
         "id": "ae07a7ca-d9dc-448a-8183-b22f33495837",
         "nameEn": "Lease Agreement",
-        "nameAr": "عقد الإيجار"
+        "nameAr": "عقد الإيجار",
+        "fields": [
+          "lease"
+        ]
       },
       {
         "id": "99501485-4b03-4bec-8762-901c247ed3e7",
         "nameEn": "MOU",
-        "nameAr": "مذكرة تفاهم"
+        "nameAr": "مذكرة تفاهم",
+        "fields": [
+          "partner_mou"
+        ]
       },
       {
         "id": "dbb1037f-e4f7-457a-ba9c-d0998afa83e3",
         "nameEn": "National ID/Passport",
-        "nameAr": "الهوية الوطنية / جواز السفر"
+        "nameAr": "الهوية الوطنية / جواز السفر",
+        "fields": [
+          "id_document"
+        ]
       },
       {
         "id": "6334b5b2-a1da-48f0-bf78-d9f7a7dc4ab1",
         "nameEn": "Other Document",
-        "nameAr": "وثيقة أخرى"
+        "nameAr": "وثيقة أخرى",
+        "fields": [
+          "other_documents"
+        ]
       },
       {
         "id": "5e49f9ef-85cf-478b-bb36-f14d363f3f5e",
         "nameEn": "Partner Legal Document",
-        "nameAr": "وثيقة قانونية للشريك"
+        "nameAr": "وثيقة قانونية للشريك",
+        "fields": [
+          "partner_legal"
+        ]
       },
       {
         "id": "ac331851-fb23-4a81-b3e4-a27c28cb806b",
         "nameEn": "Photo for ID Card",
-        "nameAr": "صورة للبطاقة الشخصية"
+        "nameAr": "صورة للبطاقة الشخصية",
+        "fields": [
+          "portrait_photo"
+        ]
       },
       {
         "id": "a3eda431-2288-4f85-86b7-817ed73433fa",
         "nameEn": "Project Proposal",
-        "nameAr": "مقترح مشروع"
+        "nameAr": "مقترح مشروع",
+        "fields": [
+          "project_proposal"
+        ]
       },
       {
         "id": "b0876d64-400e-48f2-8314-8d5e6530e282",
         "nameEn": "Visa Document",
-        "nameAr": "وثيقة التأشيرة"
+        "nameAr": "وثيقة التأشيرة",
+        "fields": [
+          "visa"
+        ]
       }
     ]
   },

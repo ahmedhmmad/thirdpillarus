@@ -15,6 +15,15 @@ import 'queue_support.dart' show uuid;
 const gaza = '11111111-1111-4111-8111-111111111111';
 const egypt = '11111111-1111-4111-8111-111111111112';
 
+/// The document types of the kit: number, names, and the upload field each is for. There is none for a guardianship.
+const documentTypes = [
+  (900, 'ID card', 'بطاقة هوية', 'id_document'),
+  (901, 'Portrait', 'صورة شخصية', 'portrait_photo'),
+  (902, 'Birth paper', 'ورقة ميلاد', 'birth_certificate'),
+  (903, 'Death paper', 'ورقة وفاة', 'death_certificate'),
+  (904, 'Other paper', 'ورقة أخرى', 'other_documents'),
+];
+
 /// `GET /api/field/intake/kit` (`IntakeKitSchema` of the shared code).
 Map<String, Object?> kitJson({
   String country = gaza,
@@ -23,6 +32,7 @@ Map<String, Object?> kitJson({
   bool medical = true,
   String wakalah = 'v1.0',
   String? approvedAt = '2026-12-01T08:00:00.000Z',
+  bool fields = true,
 }) {
   Map<String, Object?> wording(String lang) => {
     for (final field in const [
@@ -77,7 +87,13 @@ Map<String, Object?> kitJson({
       'sms': both('sms'),
     },
     'documentTypes': [
-      {'id': uuid(900), 'nameEn': 'ID card', 'nameAr': 'بطاقة هوية'},
+      for (final (n, en, ar, field) in documentTypes)
+        {
+          'id': uuid(n),
+          'nameEn': en,
+          'nameAr': ar,
+          if (fields) 'fields': [field],
+        },
     ],
   };
 }
@@ -109,6 +125,8 @@ Future<void> putKit(
   bool medical = true,
   String wakalah = 'v1.0',
   String? approvedAt = '2026-12-01T08:00:00.000Z',
+  bool fields = true,
+  String code = 'GZ',
 }) {
   final time = at ?? DateTime.utc(2026, 12, 20, 9);
   return db
@@ -124,6 +142,8 @@ Future<void> putKit(
               medical: medical,
               wakalah: wakalah,
               approvedAt: approvedAt,
+              fields: fields,
+              code: code,
             ),
           ),
           issuedAt: time,
@@ -221,7 +241,7 @@ Future<int> queueIntake(
       );
 }
 
-/// Four words as the four parts of a name; '' leaves every part blank.
+/// Three words as the three parts of a name; '' leaves every part blank.
 Map<String, String> nameOf(String whole) {
   final words = whole.split(' ');
   return {
@@ -244,10 +264,17 @@ IntakeForm familyForm() {
   ) as Map<String, dynamic>;
   final form = IntakeForm.fromJson(vector['form'] as Map<String, dynamic>);
   form.adults.first
-    ..nameArParts = nameOf('سامي أحمد علي الخطيب')
-    ..nameEnParts = nameOf('${secrets[0]} Of Head')
+    ..nameArParts = nameOf('سامي أحمد الخطيب')
+    ..nameEnParts = nameOf('${secrets[0]} Head')
     ..idNumber = secrets[1];
-  form.medical['c1'] = IntakeMedical(condition: secrets[2], evacuated: 'no');
+  form.answers['medicalNeed'] = 'yes';
+  form.medical['c1'] = IntakeMedical(
+    condition: secrets[2],
+    answers: {
+      'conditions': ['chronic'],
+      'treatment': 'no',
+    },
+  );
   for (final key in ['a1', 'c1']) {
     form.wakalah[key] = IntakeWakalah(
       on: true,
@@ -260,7 +287,7 @@ IntakeForm familyForm() {
 
 Uint8List fileBytes(int n) => Uint8List.fromList([1, 2, 3, n]);
 
-/// A registration with every answer, the father's signature and the ID card of the mother, ready to be finished.
+/// A registration with every answer, the father's signature and the portrait of the mother, ready to be finished.
 Future<String> readyDraft(AppServices s, {IntakeForm? form}) async {
   final kit = (await currentKit(s))!;
   final session = (await s.db.currentSession())!;
@@ -273,7 +300,8 @@ Future<String> readyDraft(AppServices s, {IntakeForm? form}) async {
     'a2',
     'document',
     fileBytes(3),
-    documentTypeId: uuid(900),
+    documentTypeId: uuid(901),
+    question: 'photo',
   );
   await s.intakeDrafts.consented(id, kit);
   return id;

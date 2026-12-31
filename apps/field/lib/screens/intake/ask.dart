@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../intake/flow.dart';
+import '../../intake/form.dart';
+import '../../intake/questions.dart';
 import '../../l10n/app_localizations.dart';
 import 'parts.dart';
 import 'words.dart';
@@ -124,6 +126,106 @@ class Ask {
       ),
     ),
   );
+
+  /// The questions of the list that apply now, except the documents: those have their own page. [at] is where [answers] are in the
+  /// payload.
+  List<Widget> questions(
+    String scope,
+    Facts facts,
+    Answers answers,
+    String at, [
+    String? block,
+  ]) => [
+    for (final q in askedNow(scope, facts, block))
+      if (!q.isFile) ...[
+        _question(q, facts, answers, '$at.${q.id}'),
+        if (q.help case final help?) IntakeHint(help.of(_lang)),
+      ],
+  ];
+
+  String get _lang => isArabic(context) ? 'ar' : 'en';
+
+  Widget _question(
+    IntakeQuestion q,
+    Facts facts,
+    Answers answers,
+    String path,
+  ) {
+    final label = q.label.of(_lang);
+    final required = q.isNeeded(facts);
+    final value = switch (answers[q.id]) {
+      final String s => s,
+      _ => '',
+    };
+    void set(Object v) => flow.edit((f) {
+      answers[q.id] = v;
+      // The first one is opened at once.
+      if (q.id == 'aidReceived' && v == 'yes' && f.aid.isEmpty) f.aid.add({});
+    });
+    final choices = choicesOf(q, _lang);
+    return switch (q.type) {
+      'date' => date(path, label, value, set, required: required),
+      'choice' when choices.length <= 3 => pills(
+        path,
+        label,
+        value,
+        choices,
+        set,
+        required: required,
+      ),
+      'choice' => select(path, label, value, choices, set, required: required),
+      'multi' => group(path, label, [
+        for (final (id, text) in choices)
+          IntakeCheck(
+            key: Key('$path-$id'),
+            value: _chosen(answers[q.id]).contains(id),
+            label: text,
+            onChanged: (on) => set([
+              for (final (other, _) in choices)
+                if (other == id ? on : _chosen(answers[q.id]).contains(other))
+                  other,
+            ]),
+          ),
+      ], required: required),
+      _ => text(
+        path,
+        label,
+        value,
+        set,
+        kind: switch (q.type) {
+          'phone' => IntakeInput.phone,
+          'count' => IntakeInput.count,
+          'amount' => IntakeInput.amount,
+          _ => IntakeInput.words,
+        },
+        required: required,
+      ),
+    };
+  }
+
+  static List<Object?> _chosen(Object? answer) =>
+      answer is List ? answer : const [];
+
+  /// Where a parent is, with an explanation for `other`.
+  List<Widget> parentStatus(String path, String label, IntakeStatus status) => [
+    select(
+      // An unanswered one is named by itself, a wrong one by its part.
+      flow.errors.containsKey('$path.status') ? '$path.status' : path,
+      label,
+      status.status,
+      parentStatuses(t),
+      (v) => flow.edit((_) => status.status = v),
+      required: true,
+    ),
+    if (status.status == 'other')
+      text(
+        '$path.explanation',
+        t.intake_parentStatus_explain,
+        status.explanation,
+        (v) => flow.edit((_) => status.explanation = v),
+        required: true,
+      ),
+  ];
 
   /// Several boxes to tick under one question.
   Widget group(

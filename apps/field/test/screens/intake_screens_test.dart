@@ -263,13 +263,24 @@ void main() {
       await tester.runAsync(() => putKit(h.db));
       await home(tester);
       await tapKey(tester, 'intake-new');
-      expect(find.text('STEP 1 OF 9'), findsOneWidget);
+      expect(find.text('STEP 1 OF 10'), findsOneWidget);
       await tapKey(tester, 'intake-next');
       expect(find.byKey(const Key('error-familyType')), findsOneWidget);
       await tapKey(tester, 'type-two_parents');
       expect(find.byKey(const Key('error-familyType')), findsNothing);
+      await enter(tester, 'answers.family.adultsInHome', '2');
       await tapKey(tester, 'intake-next');
-      expect(find.text('STEP 2 OF 9'), findsOneWidget);
+      expect(
+        find.byKey(const Key('error-answers.family.adultsInHome')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('error-answers.family.otherFamilies')),
+        findsOneWidget,
+      );
+      await enter(tester, 'answers.family.otherFamilies', '٠');
+      await tapKey(tester, 'intake-next');
+      expect(find.text('STEP 2 OF 10'), findsOneWidget);
       expect(find.text('Main applicant'), findsOneWidget);
     });
 
@@ -320,7 +331,10 @@ void main() {
       const at = 'units.0.members.0.idNumber';
       await tapKey(tester, 'intake-next');
       expect(find.byKey(const Key('error-$at')), findsOneWidget);
-      expect(find.textContaining('Enter the ID number'), findsOneWidget);
+      expect(
+        find.textContaining('Enter the ID or passport number'),
+        findsOneWidget,
+      );
       await tapKey(tester, 'no-id');
       await tapKey(tester, 'intake-next');
       expect(find.byKey(const Key('error-$at')), findsOneWidget);
@@ -413,7 +427,7 @@ void main() {
                     'version': 2,
                     'questions': {
                       'area': {'labelEn': 'Camp block', 'required': false},
-                      'details': {'required': true},
+                      'housing': {'labelEn': 'Home now', 'required': true},
                     },
                   }),
                 ),
@@ -423,7 +437,7 @@ void main() {
       await open(tester, id);
       expect(find.text('Camp block'), findsOneWidget);
       expect(find.text('Area'), findsNothing);
-      expect(find.text('Street, building, floor, apartment *'), findsOneWidget);
+      expect(find.text('Home now *'), findsOneWidget);
     });
 
     screenTest('a family type that leaves people out asks first', (
@@ -467,6 +481,119 @@ void main() {
       await tapKey(tester, 'intake-next');
       expect(find.byKey(const Key('error-fatherSayyid')), findsOneWidget);
       expect(find.text('Children living with you'), findsWidgets);
+    });
+
+    screenTest('what is missing is named, answer by answer', (tester) async {
+      final form = familyForm()..area = '';
+      form.answers
+        ..remove('rent')
+        ..remove('apartment');
+      final id = await draft(tester, form: form, step: 'address');
+      await open(tester, id);
+      await tapKey(tester, 'intake-next');
+      final banner = find.byKey(const Key('page-fields'));
+      expect(banner, findsOneWidget);
+      for (final name in [
+        'Area',
+        'Apartment / unit number',
+        'Monthly rent (local currency)',
+      ]) {
+        expect(
+          find.descendant(of: banner, matching: find.textContaining(name)),
+          findsWidgets,
+          reason: name,
+        );
+      }
+      // A question that does not apply any more is not missing.
+      await choose(tester, 'housing', 'homeless');
+      expect(
+        find.descendant(of: banner, matching: find.textContaining('rent')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('answer-answers.family.homelessSince')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('answer-answers.family.rent')), findsNothing);
+    });
+
+    screenTest('a stepchild: whose child, and the own father, once for two', (
+      tester,
+    ) async {
+      final form = familyForm();
+      form.children.add(
+        IntakePerson.fromJson({
+          ...form.children.first.toJson(),
+          'key': 'c2',
+        }, 'c'),
+      );
+      form.answers['ownChildren'] = '0';
+      form.answers['otherChildren'] = '2';
+      final id = await draft(tester, form: form, step: 'child:c1');
+      await open(tester, id);
+      expect(find.byKey(const Key('own-father')), findsNothing);
+      await choose(tester, 'units.0.members.2.relationToHead', 'stepchild');
+      await choose(tester, 'children.0.parentKey', 'a2');
+      expect(find.byKey(const Key('own-father')), findsOneWidget);
+      await tapKey(tester, 'intake-next');
+      expect(
+        find.byKey(const Key('error-children.0.father.sayyid')),
+        findsOneWidget,
+      );
+      await tapKey(tester, 'pill-no', within: 'children.0.father.sayyid');
+      await choose(tester, 'children.0.father.status', 'deceased');
+      expect(
+        find.byKey(const Key('answer-answers.people.c1.ownFatherDeathDate')),
+        findsOneWidget,
+      );
+      await enter(tester, 'answers.people.c1.ownFatherName', 'Father Test');
+      await tapKey(tester, 'intake-back');
+
+      await tapKey(tester, 'child-c2');
+      await choose(tester, 'units.0.members.3.relationToHead', 'stepchild');
+      await choose(tester, 'children.1.parentKey', 'a2');
+      await choose(tester, 'children.1.sameFatherAs', 'c1');
+      expect(
+        find.byKey(const Key('answer-children.1.father.sayyid')),
+        findsNothing,
+      );
+      final saved = IntakeForm.fromJson(
+        jsonDecode((await tester.runAsync(() => row(id)))!.answersJson)
+            as Map<String, dynamic>,
+      );
+      expect(saved.children.last.father.sameAs, 'c1');
+    });
+
+    screenTest('aid from others is asked with all of its answers', (
+      tester,
+    ) async {
+      final form = familyForm()..answers.remove('aidReceived');
+      final id = await draft(tester, form: form, step: 'aid');
+      await open(tester, id);
+      expect(find.byKey(const Key('add-aid')), findsNothing);
+      await tapKey(tester, 'intake-next');
+      expect(
+        find.byKey(const Key('error-answers.family.aidReceived')),
+        findsOneWidget,
+      );
+      await tapKey(tester, 'pill-yes');
+      await tapKey(tester, 'intake-next');
+      for (final q in [
+        'organisation',
+        'aidType',
+        'frequency',
+        'amount',
+        'receivedOn',
+      ]) {
+        expect(
+          find.byKey(Key('error-answers.aid.0.$q')),
+          findsOneWidget,
+          reason: q,
+        );
+      }
+      await tapKey(tester, 'pill-no', within: 'answers.family.aidReceived');
+      await tapKey(tester, 'intake-next');
+      expect(find.text('STEP 7 OF 10'), findsOneWidget);
     });
 
     screenTest('fits a narrow phone with letters twice the size', (

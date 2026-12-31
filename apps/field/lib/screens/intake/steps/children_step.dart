@@ -15,8 +15,11 @@ class ChildrenStep extends StatelessWidget {
 
   Future<void> _add() async {
     final flow = ask.flow;
-    // What is missing here is asked first; that there is no child yet is what this button is for.
-    if (!flow.check() && flow.errors.keys.any((path) => path != 'units')) {
+    // What is missing here is asked first; that a child is not there yet is what this button is for.
+    if (!flow.check() &&
+        flow.errors.entries.any(
+          (e) => e.key != 'units' && e.value != 'intake.err.childrenCount',
+        )) {
       return;
     }
     final child = IntakePerson.fresh('c');
@@ -24,34 +27,14 @@ class ChildrenStep extends StatelessWidget {
     await flow.go('child:${child.key}');
   }
 
-  List<Widget> _status(String path, String label, IntakeStatus status) {
-    final Ask(:t, :flow) = ask;
-    return [
-      ask.select(
-        // An unanswered one is named by itself, a wrong one by its part.
-        flow.errors.containsKey('$path.status') ? '$path.status' : path,
-        label,
-        status.status,
-        parentStatuses(t),
-        (v) => flow.edit((_) => status.status = v),
-        required: true,
-      ),
-      if (status.status == 'other')
-        ask.text(
-          '$path.explanation',
-          t.intake_parentStatus_explain,
-          status.explanation,
-          (v) => flow.edit((_) => status.explanation = v),
-          required: true,
-        ),
-    ];
-  }
-
   @override
   Widget build(BuildContext context) {
     final Ask(:t, :flow) = ask;
     final form = flow.form;
     final type = form.familyType;
+    final facts = flow.facts.family;
+    List<Widget> listed(String block) =>
+        ask.questions('family', facts, form.answers, 'answers.family', block);
     final sayyid = ask.pills(
       'fatherSayyid',
       t.intake_father_sayyid,
@@ -62,6 +45,7 @@ class ChildrenStep extends StatelessWidget {
     );
     final care = form.caretaker;
     return PageCards([
+      IntakeCard(children: listed('children')),
       if (type == 'single_mother' || type == 'single_father')
         IntakeCard(
           title: type == 'single_mother'
@@ -69,11 +53,12 @@ class ChildrenStep extends StatelessWidget {
               : t.intake_mother_title,
           children: [
             if (type == 'single_mother') sayyid,
-            ..._status(
+            ...ask.parentStatus(
               'fatherDetails.status',
               t.intake_father_status,
               form.father,
             ),
+            ...listed('father'),
           ],
         ),
       if (type == 'kin' || type == 'nonkin')
@@ -113,16 +98,17 @@ class ChildrenStep extends StatelessWidget {
                 kind: IntakeInput.notes,
                 required: true,
               ),
-            ..._status(
+            ...ask.parentStatus(
               'caretaker.fatherStatus',
               t.intake_caretaker_fatherStatus,
               form.father,
             ),
-            ..._status(
+            ...ask.parentStatus(
               'caretaker.motherStatus',
               t.intake_caretaker_motherStatus,
               care.mother,
             ),
+            ...listed('care'),
             if (type == 'nonkin') IntakeHint(t.intake_caretaker_safeguarding),
           ],
         ),

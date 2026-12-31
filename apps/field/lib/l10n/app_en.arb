@@ -1046,6 +1046,16 @@
   "field_hub_transfer": "Transfer hub",
   "field_hub_transferFailed": "Transfer could not be confirmed. Check the internet connection of this phone and try again. If it fails again, ask a Country Manager to check which phone is the hub.",
   "field_hub_transferred": "The transfer to this phone is approved. When this phone says it is the hub, download the distribution again on every scanning phone and connect them to its hotspot.",
+  "field_intake_aidAdd": "Add aid the family received",
+  "field_intake_aidFamily": "The whole family",
+  "field_intake_aidFor": "Who was it for?",
+  "field_intake_aidN": "Aid {n}",
+  "@field_intake_aidN": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_aidTitle": "Aid from other charities",
   "field_intake_allDone": "Everything needed is filled in. After you finish, the answers can no longer be changed on this phone.",
   "field_intake_applicant": "Main applicant",
   "field_intake_back": "Back",
@@ -1084,7 +1094,9 @@
       "reason": {}
     }
   },
+  "field_intake_docNoType": "No document type is set up for this paper, so no photo of it can be added. Choose \"I don't have this now\", and ask a System Admin to add the type.",
   "field_intake_docNoTypes": "No document types are set up for this country, so no document can be added. Ask a System Admin to add them.",
+  "field_intake_docNotNow": "I don't have this now",
   "field_intake_docOldType": "Document type no longer in use",
   "field_intake_docRemove": "Delete the photo of {document}",
   "@field_intake_docRemove": {
@@ -1093,8 +1105,10 @@
     }
   },
   "field_intake_docSaved": "Photo saved",
+  "field_intake_docTake": "Take a photo",
+  "field_intake_docTakeMore": "Take another photo",
   "field_intake_docWhich": "Which document is it?",
-  "field_intake_docsHelp": "Take a photo of the papers the family shows you. If a required paper is not here now, mark it as missing.",
+  "field_intake_docsHelp": "Take a photo of each paper the family shows you. If one is not here now, choose \"I don't have this now\" and say why.",
   "field_intake_documentPhotos": "Document photos: {n}",
   "@field_intake_documentPhotos": {
     "placeholders": {
@@ -1136,6 +1150,7 @@
     }
   },
   "field_intake_medicalDeleted": "You no longer hold the medical permission, so the medical answers of this registration were deleted from this phone. If you need the permission, ask a System Admin.",
+  "field_intake_medicalNotAsked": "You do not hold the medical permission, so the details are not asked here. The reviewer will see that someone needs medical support. To write the details yourself, ask a System Admin for the permission.",
   "field_intake_medicalNotSaved": "Sent without the medical answers: you no longer hold the medical permission. Tell a Country Manager so they can be added.",
   "field_intake_missingAgree": "{name} has not agreed",
   "@field_intake_missingAgree": {
@@ -1158,6 +1173,7 @@
   "field_intake_missingRead": "The wakalah text and the privacy notice are not both confirmed as read",
   "field_intake_missingTitle": "Complete these first:",
   "field_intake_month": "Month",
+  "field_intake_nameHelp": "The name in one language is enough: the first name and the family name, and the father's name if it is known.",
   "field_intake_new": "Start a new registration",
   "field_intake_newTextNeeded": "The wakalah text has changed, but this phone still has the old one. Connect to the internet to load the new text, then take the consent again. Your other answers are kept.",
   "field_intake_next": "Continue",
@@ -1179,12 +1195,17 @@
       "name": {}
     }
   },
+  "field_intake_ownFatherSayyid": "Is this child's own father Sayyid / Sharif (Banu Hashim)?",
+  "field_intake_ownFatherStatus": "The father's current status",
+  "field_intake_ownFatherTitle": "The child's own father",
   "field_intake_ownerFixes": "Only the person who made it can correct or send it. {name} must sign in on this phone.",
   "@field_intake_ownerFixes": {
     "placeholders": {
       "name": {}
     }
   },
+  "field_intake_parentNone": "None of them",
+  "field_intake_parentOf": "Which adult on this form is this child's own parent?",
   "field_intake_people": "People on the form: {n}",
   "@field_intake_people": {
     "placeholders": {
@@ -1204,6 +1225,9 @@
   },
   "field_intake_requiredNote": "Fields marked * are required.",
   "field_intake_resendHelp": "When this is resolved, send it again.",
+  "field_intake_sameFather": "Has this child the same father as someone already described?",
+  "field_intake_sameFatherFamily": "Yes, the father of the family's children",
+  "field_intake_sameFatherNo": "No, describe him here",
   "field_intake_saveFailed": "Could not save on this phone. Free some storage space, then try again. If it keeps failing, ask a System Admin.",
   "field_intake_saved": "Saved on this phone",
   "field_intake_sent": "Sent. It is waiting for review.",
@@ -1778,6 +1802,12 @@
   "intake_docs_reasons_lost": "Lost or destroyed",
   "intake_docs_reasons_never_had": "Never had one",
   "intake_docs_reasons_other": "Other",
+  "intake_docs_removeFile": "Remove {name}",
+  "@intake_docs_removeFile": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "intake_docs_type": "Document",
   "intake_docs_unavailable": "The document list is not available to you.",
   "intake_draft_error": "could not save the draft",
@@ -1792,13 +1822,18 @@
   "intake_dup_on_name_dob": "same name and date of birth",
   "intake_dup_on_phone": "same phone number",
   "intake_dup_title": "This family may already be recorded",
+  "intake_err_adultsCount": "There are more adults on this form than the number given. Correct the number, or remove the extra adult",
+  "intake_err_aidList": "Add the aid the family received, or answer No",
   "intake_err_amount": "Enter a number, 0 or more",
   "intake_err_caretakerKind": "Check the caretaker type",
   "intake_err_cashRequired": "Enter the cash on hand and in bank: it is required when the person has income or assets (enter 0 if none).",
-  "intake_err_childNotYounger": "A son or daughter must be younger than the parents. Check the dates of birth of the child and of the parents. If this is not their child, choose \"Another child living with the family\".",
+  "intake_err_childNotYounger": "A son or daughter must be younger than the parents. Check the dates of birth of the child and of the parents. If this is not their child, choose another relationship to the main applicant.",
   "intake_err_childRequired": "Add at least one child",
+  "intake_err_childrenCount": "The children on this form differ from the numbers given (own children and other children). Correct the numbers, or add or remove a child",
   "intake_err_consent": "A person has no consent entry",
+  "intake_err_count": "Enter a whole number (0 if none)",
   "intake_err_date": "Enter a valid date",
+  "intake_err_dateFuture": "This date cannot be in the future",
   "intake_err_elderlyAlone": "An elderly person lives alone: no other people",
   "intake_err_evacuatedOnFuture": "The evacuation date cannot be in the future. Check the date with the family.",
   "intake_err_evacuatedOnNotEvacuated": "Remove the evacuation date, or answer Yes to medically evacuated.",
@@ -1807,12 +1842,13 @@
   "intake_err_explain": "Explain the status",
   "intake_err_fatherHead": "The applicant of a single-father family is a man",
   "intake_err_idRange": "The ID number must have 5 to 32 digits or letters",
-  "intake_err_idRequired": "Enter the ID number: it is needed to find families that are already registered. If the person has none, tick \"No ID number\" and choose the reason",
+  "intake_err_idRequired": "Enter the ID or passport number: it is needed to find families that are already registered. If the person has none, tick \"No ID number\" and choose the reason",
   "intake_err_incomeRequired": "Enter the monthly income: it is required when the person has income or assets (enter 0 if none this month).",
   "intake_err_invalid": "This answer is not valid",
+  "intake_err_medicalWho": "Choose at least one person who needs medical support, or answer No",
   "intake_err_motherHead": "The applicant of a single-mother family is a woman",
-  "intake_err_nameAr": "Fill in the name in Arabic: first name, father, grandfather and family",
-  "intake_err_nameEn": "Fill in the name in English: first name, father, grandfather and family",
+  "intake_err_nameAr": "Enter the name: at least the first name and the family name, in Arabic or in English",
+  "intake_err_nameEn": "The name in English is not complete: enter the first name and the family name, or leave all of it empty",
   "intake_err_needWife": "A two-parent family needs the wife",
   "intake_err_noChildren": "This family type has no children",
   "intake_err_oneHead": "Exactly one adult must be the applicant",
@@ -1836,6 +1872,16 @@
   "intake_father_sayyid": "Is the children's father Sayyid / Sharif (Banu Hashim)?",
   "intake_father_status": "Other parent's current status",
   "intake_father_title": "Father's details",
+  "intake_files_failed": "The form was accepted, but these files could not be sent. Check the internet connection and retry.",
+  "intake_files_later": "Continue without them",
+  "intake_files_sending": "The form was accepted. Sending its files: {left} of {total} left. Keep this page open.",
+  "@intake_files_sending": {
+    "placeholders": {
+      "left": {},
+      "total": {}
+    }
+  },
+  "intake_formLanguage": "Form language",
   "intake_formVersion_failed": "The form settings could not be loaded. Retry before submitting.",
   "intake_formVersion_retry": "Retry",
   "intake_gender_female": "Female",
@@ -1871,6 +1917,7 @@
   "intake_parentStatus_abandoned": "Left the children, no contact",
   "intake_parentStatus_deceased": "Deceased",
   "intake_parentStatus_detention": "In detention",
+  "intake_parentStatus_divorced": "Divorced",
   "intake_parentStatus_explain": "Please explain",
   "intake_parentStatus_missing": "Missing",
   "intake_parentStatus_other": "Other",
@@ -1901,13 +1948,24 @@
   "intake_person_sayyid": "Is this person Sayyid / Sharif (descendant of the Prophet)?",
   "intake_relation_brother": "Applicant's brother",
   "intake_relation_co_wife": "Co-wife",
+  "intake_relation_cousin": "Cousin",
+  "intake_relation_daughter": "Daughter",
+  "intake_relation_daughter_in_law": "Daughter-in-law",
   "intake_relation_father": "Applicant's father",
   "intake_relation_father_in_law": "Father-in-law",
+  "intake_relation_grandchild": "Grandchild",
   "intake_relation_mother": "Applicant's mother",
   "intake_relation_mother_in_law": "Mother-in-law",
+  "intake_relation_niece_nephew": "Niece or nephew",
+  "intake_relation_not_related": "Not related",
+  "intake_relation_other_child_relative": "Other relative",
   "intake_relation_other_female_relative": "Other female relative",
   "intake_relation_other_male_relative": "Other male relative",
+  "intake_relation_sibling": "Brother or sister",
   "intake_relation_sister": "Applicant's sister",
+  "intake_relation_son": "Son",
+  "intake_relation_son_in_law": "Son-in-law",
+  "intake_relation_stepchild": "Stepchild",
   "intake_relation_wife": "Applicant's wife",
   "intake_remove": "Remove",
   "intake_s_address": "Address and housing",

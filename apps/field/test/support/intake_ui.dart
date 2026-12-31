@@ -29,14 +29,34 @@ void screenTest(
   await real(tester);
 });
 
-/// Taps the widget with [key], wherever it is on a page that scrolls.
-Future<void> tapKey(WidgetTester tester, String key) async {
-  final target = find.byKey(Key(key)).last;
-  await until(tester, find.byKey(Key(key)));
+/// Taps the widget with [key], wherever it is on a page that scrolls. [within]: that of the answer at this path.
+Future<void> tapKey(WidgetTester tester, String key, {String? within}) async {
+  final found = within == null
+      ? find.byKey(Key(key))
+      : find.descendant(
+          of: find.byKey(Key('answer-$within')),
+          matching: find.byKey(Key(key)),
+        );
+  final target = found.last;
+  await until(tester, found);
   await tester.ensureVisible(target);
   await tester.pump();
   await tester.tap(target);
   await real(tester);
+}
+
+/// Opens the list of the answer at [path] and takes [option].
+Future<void> choose(WidgetTester tester, String path, String option) async {
+  final answer = find.byKey(Key('answer-$path'));
+  final target = find
+      .descendant(of: answer, matching: find.byType(InkWell))
+      .first;
+  await until(tester, answer);
+  await tester.ensureVisible(target);
+  await tester.pump();
+  await tester.tap(target);
+  await real(tester);
+  await tapKey(tester, 'option-$option');
 }
 
 /// Types [text] into the answer at [path]. [wait]: until it is saved.

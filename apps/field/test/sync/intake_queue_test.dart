@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bms_field/data/db.dart';
 import 'package:bms_field/intake/draft_store.dart';
+import 'package:bms_field/intake/form.dart';
 import 'package:bms_field/sync/file_uploader.dart';
 import 'package:bms_field/sync/hub_decisions.dart';
 import 'package:bms_field/sync/queue_entry.dart';
@@ -371,7 +372,10 @@ void main() {
       expect(await drafts.reopen(id), isFalse);
       expect(await h.db.select(h.db.queueItems).get(), isEmpty);
       final draft = (await drafts.open(id, 'u1'))!;
-      expect(draft.form.toJson(), familyForm().toJson());
+      final typed = familyForm();
+      // Her portrait was photographed, which answers its question.
+      typed.adults[1].docs['photo'] = IntakeDoc(state: 'file');
+      expect(draft.form.toJson(), typed.toJson());
       expect(draft.files, hasLength(3));
       expect(draft.signedAt!.toUtc(), DateTime.utc(2026, 12, 20, 9));
 

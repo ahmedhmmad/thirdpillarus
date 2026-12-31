@@ -1,10 +1,15 @@
 import 'dart:convert';
 
 import 'package:bms_field/intake/form.dart';
+import 'package:bms_field/intake/kit.dart';
 import 'package:bms_field/intake/payload.dart';
+import 'package:bms_field/intake/questions_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+
+import '../support/intake_support.dart' show documentTypes, kitJson;
+import '../support/queue_support.dart' show uuid;
 
 void main() {
   test('a date chosen in the Arabic app is stored in Latin digits', () async {
@@ -140,6 +145,163 @@ void main() {
     expect(read.unticked, ['a1']);
     expect(read.adults.single.key, f.adults.single.key);
     expect(IntakeForm.fromJson(const {}).adults, isEmpty);
+  });
+
+  group('a registration started before the question list', () {
+    Map<String, dynamic> old() => {
+      'familyType': 'single_mother',
+      'adults': [
+        {
+          'key': 'a1',
+          'nameArParts': {
+            'first': 'هدى',
+            'father': 'محمود',
+            'grandfather': 'خليل',
+            'family': 'تجربة',
+          },
+          'maritalStatus': 'widowed',
+          'hasChildrenWithThem': true,
+        },
+      ],
+      'children': [
+        {'key': 'c1', 'kind': 'own'},
+      ],
+      'details': 'Street 5, floor 2',
+      'medical': {
+        'c1': {'condition': 'asthma', 'urgency': 'urgent'},
+      },
+      'missing': [
+        {'personKey': 'a1', 'documentTypeId': uuid(900), 'reason': 'never_had'},
+        {'personKey': 'c1', 'documentTypeId': uuid(902), 'reason': 'lost'},
+        {'personKey': 'c1', 'documentTypeId': uuid(904), 'reason': 'other'},
+        {'personKey': 'c1', 'documentTypeId': uuid(999), 'reason': 'lost'},
+      ],
+      'wakalahAck': false,
+    };
+    List<String> fieldsOf(String type) => [
+      for (final (n, _, _, field) in documentTypes)
+        if (uuid(n) == type) field,
+    ];
+
+    test('keeps every answer, in its new place', () {
+      final f = IntakeForm.fromJson(old());
+      final mother = f.adults.single;
+      expect(mother.nameAr, 'هدى محمود خليل تجربة');
+      expect(mother.nameArParts['father'], 'محمود خليل');
+      expect(mother.answers['childrenHere'], 'yes');
+      expect(f.answers, {
+        'buildingName': 'Street 5, floor 2',
+        'medicalNeed': 'yes',
+      });
+      expect(f.medical['c1']!.condition, 'asthma');
+      expect(
+        f.wakalahAck,
+        isFalse,
+        reason: 'what was not ticked then is not ticked now',
+      );
+      expect(f.missing, hasLength(4));
+
+      f.placeMissing(fieldsOf);
+      expect(
+        (mother.docs['idDocument']!.state, mother.docs['idDocument']!.reason),
+        ('missing', 'never_had'),
+      );
+      expect(f.children.single.docs.map((q, d) => MapEntry(q, d.reason)), {
+        'birthCertificate': 'lost',
+      });
+      expect(f.missing.map((m) => m.documentTypeId), [
+        uuid(904),
+        uuid(999),
+      ], reason: 'they answer no question, and are kept');
+      final again = IntakeForm.fromJson(
+        jsonDecode(jsonEncode(f.toJson())) as Map<String, dynamic>,
+      );
+      expect(again.toJson(), f.toJson());
+    });
+
+    test('an answer given since is not replaced', () {
+      final f = IntakeForm.fromJson(old());
+      f.adults.single.docs['idDocument'] = IntakeDoc(state: 'file');
+      f.placeMissing(fieldsOf);
+      expect(f.adults.single.docs['idDocument']!.state, 'file');
+      expect(f.missing.first.personKey, 'a1');
+    });
+  });
+
+  test('a new form has the wakalah text ticked, and nothing else', () {
+    final f = IntakeForm.initial();
+    expect((f.wakalahAck, f.privacyAck), (true, false));
+    expect(f.wakalah, isEmpty);
+    expect(f.messaging, isEmpty);
+    expect(f.consentComplete, isFalse);
+  });
+
+  group('the father', () {
+    IntakeForm mother() => IntakeForm.initial()
+      ..chooseFamilyType('single_mother')
+      ..children.addAll([
+        for (final key in ['c1', 'c2', 'c3']) IntakePerson(key: key),
+      ]);
+
+    test("of a single mother's children: where he is follows from her marital status, until it is chosen", () {
+      final f = mother();
+      final applicant = f.adults.single;
+      for (final (marital, status) in [
+        ('widowed', 'deceased'),
+        ('divorced', 'divorced'),
+        ('separated', 'separated_elsewhere'),
+      ]) {
+        f.chooseMarital(applicant, marital);
+        expect(f.father.status, status, reason: marital);
+      }
+      f.father.status = 'detention';
+      f.chooseMarital(applicant, 'widowed');
+      expect(f.father.status, 'detention');
+
+      final man = IntakeForm.initial()..chooseFamilyType('single_father');
+      man.chooseMarital(man.adults.single, 'widowed');
+      expect(man.father.status, '');
+    });
+
+    test('of other children is described once', () {
+      final f = mother();
+      for (final c in f.children) {
+        f.chooseChildRelation(c.key, 'niece_nephew');
+      }
+      expect(f.children.map((c) => c.kind).toSet(), {'other'});
+      f
+        ..shareFather('c2', 'c1')
+        // Who was pointed to moves along.
+        ..shareFather('c1', 'c3');
+      expect([for (final c in f.children) c.father.sameAs], ['c3', 'c3', '']);
+      f.removePerson('c3');
+      expect([for (final c in f.children) c.father.sameAs], ['', '']);
+    });
+
+    test("is the family's again for an own child", () {
+      final f = mother()
+        ..chooseChildRelation('c1', 'stepchild')
+        ..chooseChildRelation('c2', 'grandchild')
+        ..shareFather('c2', 'c1');
+      f.children.first.parentKey = f.adults.single.key;
+      f.chooseChildRelation('c1', 'daughter');
+      final c = f.children.first;
+      expect((c.kind, c.gender, c.parentKey), ('own', 'female', ''));
+      expect(f.children[1].father.sameAs, '');
+    });
+  });
+
+  test('a document type is found by the question; without its own, the one for other documents', () {
+    IntakeKit kit({bool fields = true}) => IntakeKit.parse(
+      jsonDecode(jsonEncode(kitJson(fields: fields))) as Map<String, dynamic>,
+      fetchedAt: DateTime.utc(2026, 12, 20),
+    );
+    String? typeOf(IntakeKit k, String id) =>
+        k.typeFor(intakeQuestions.firstWhere((q) => q.id == id))?.id;
+    expect(typeOf(kit(), 'photo'), uuid(901));
+    expect(typeOf(kit(), 'guardianship'), uuid(904));
+    expect(typeOf(kit(fields: false), 'photo'), isNull);
+    expect(kit(fields: false).outdated, isTrue);
   });
 
   test('an ID number counts without its separators, in any digits', () {

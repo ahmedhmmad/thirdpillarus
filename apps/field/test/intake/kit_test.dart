@@ -104,7 +104,11 @@ void main() {
         'privacy': 'v1.0',
         'messaging': '2026-12-v1',
       });
-      expect(kit.documentTypes.single.name.of('ar'), 'بطاقة هوية');
+      expect(
+        [for (final d in kit.documentTypes) (d.name.of('ar'), '${d.fields}')],
+        [for (final (_, _, ar, field) in documentTypes) (ar, '[$field]')],
+      );
+      expect(kit.outdated, isFalse);
       expect(h.requests.single.headers['Authorization'], 'Bearer tok');
     });
 

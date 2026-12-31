@@ -1,10 +1,13 @@
 import '../widgets/latin_digits.dart';
+import 'answers.dart';
 import 'form.dart';
+import 'questions.dart';
 
 /// What the payload and the checks need besides the answers.
 class IntakeContext {
   const IntakeContext({
     required this.today,
+    required this.country,
     required this.phoneCode,
     required this.currency,
     required this.includeMedical,
@@ -14,6 +17,9 @@ class IntakeContext {
 
   /// The day the family signs; its UTC day counts, on the phone as in the shared code.
   final DateTime today;
+
+  /// The country code: some questions are for one country only.
+  final String country;
 
   /// The country's calling code ("+970"), for phone numbers typed without it.
   final String phoneCode;
@@ -29,6 +35,25 @@ class IntakeContext {
   final Map<String, String> versions;
 }
 
+/// The questions of the form settings that a staff form asks for by default (`resolveForm({}, 'staff')`), of those a check reads.
+const _requiredByDefault = {
+  'area',
+  'housing',
+  'member.role',
+  'member.schooling',
+  'member.maritalStatus',
+  'member.hasWealth',
+  'phone',
+  'medical.condition',
+};
+
+/// Whether a question of the form settings must be answered. [questions]: those of the form; one it does not name is as by default.
+bool questionRequired(Map<String, dynamic> questions, String id) =>
+    switch ((questions[id] as Map?)?['required']) {
+      final bool b => b,
+      _ => _requiredByDefault.contains(id),
+    };
+
 /// `normalizeDigits` of the shared code: Latin digits and decimal point, no Arabic thousands separator.
 String normalizeDigits(String typed) =>
     LatinDigits.convert(typed.replaceAll('\u066c', ''));
@@ -41,12 +66,25 @@ String canonicalId(String typed) =>
 bool isValidIdNumber(String typed) =>
     RegExp(r'^[0-9A-Z]{5,32}$').hasMatch(canonicalId(typed));
 
+/// `normalizePhone` of the shared code: an international number, or a local one with the country's code put before it.
+bool isPhone(String typed, String phoneCode) {
+  var s = typed.replaceAll(RegExp(r'[\s\-.()]'), '');
+  if (s.startsWith('00')) s = '+${s.substring(2)}';
+  if (!s.startsWith('+')) {
+    final code = normalizeDigits(phoneCode).replaceAll(RegExp(r'[\s\-+]'), '');
+    if (!RegExp(r'^\d{1,3}$').hasMatch(code)) return false;
+    s = '+$code${s.startsWith('0') ? s.substring(1) : s}';
+  }
+  return RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(s);
+}
+
 /// The `IntakeInput` the server reads (`toPayload` of the web form). Blank answers are left out; an ID number that is not valid
 /// is left out too (see `intakeProblems`).
 Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
   final type = f.familyType;
   final caretaker = type == 'kin' || type == 'nonkin';
-  return _filled({
+  final gaza = c.country == 'GZ';
+  final payload = _filled({
     'familyType': type,
     'units': [
       {
@@ -58,12 +96,15 @@ Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
     'address': _filled({
       'governorate': f.governorate.trim(),
       'area': f.area.trim(),
-      'details': f.details.trim(),
     }),
     'housing': f.housing,
     'children': [
       for (final p in f.children)
-        _filled({'personKey': p.key, 'schooling': p.schooling}),
+        _filled({
+          'personKey': p.key,
+          'schooling': p.schooling,
+          ..._ownParents(f, p),
+        }),
     ],
     if (type == 'single_mother' || type == 'single_father')
       'fatherDetails': _filled({
@@ -80,7 +121,9 @@ Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
         'expectedLength': f.caretaker.expectedLength,
         'description': f.caretaker.description.trim(),
       }),
-    if (c.includeMedical && f.medical.isNotEmpty)
+    if (c.includeMedical &&
+        f.answers['medicalNeed'] == 'yes' &&
+        f.medical.isNotEmpty)
       'medical': {
         'persons': [
           for (final e in f.medical.entries)
@@ -88,20 +131,20 @@ Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
               'personKey': e.key,
               'condition': e.value.condition.trim(),
               'urgency': e.value.urgency,
-              if (e.value.evacuated == 'yes') ...{
+              // Not asked in Gaza.
+              if (!gaza && e.value.evacuated == 'yes') ...{
                 'evacuated': true,
                 if (e.value.evacuatedOn.isNotEmpty)
                   'evacuatedOn': e.value.evacuatedOn,
               },
-              if (e.value.evacuated == 'no') 'evacuated': false,
+              if (!gaza && e.value.evacuated == 'no') 'evacuated': false,
+              if (keptAnswers('medical', e.value.answers, e.value.answers)
+                  case final kept when kept.isNotEmpty)
+                'answers': kept,
             },
         ],
       },
     'caseWorkerNotes': f.caseWorkerNotes.trim(),
-    'missingDocuments': [
-      for (final m in f.missing)
-        if (m.documentTypeId.isNotEmpty && m.reason.isNotEmpty) m.toJson(),
-    ],
     'preferredLanguage': f.preferredLanguage,
     'consent': _filled({
       'privacyNoticeVersion': c.versions['privacy'],
@@ -119,6 +162,94 @@ Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
       ],
     }),
   });
+  final facts = _facts(f, payload, c);
+  final missing = [
+    for (final m in f.missing)
+      if (m.documentTypeId.isNotEmpty && m.reason.isNotEmpty) m.toJson(),
+  ];
+  return {
+    ...payload,
+    if (missing.isNotEmpty) 'missingDocuments': missing,
+    'answers': {
+      'family': keptAnswers('family', facts.family, f.answers),
+      'people': {
+        for (final p in f.people)
+          if (keptAnswers('person', facts.person(p.key), p.answers)
+              case final kept when kept.isNotEmpty)
+            p.key: kept,
+      },
+      'aid': [
+        if (f.answers['aidReceived'] == 'yes')
+          for (final a in f.aid)
+            <String, Object>{
+              ...keptAnswers('aid', a, a),
+              if (a['givenTo'] case final String to when to.isNotEmpty)
+                'givenTo': to,
+            },
+      ],
+    },
+    'documents': [
+      for (final (i, p) in f.people.indexed)
+        for (final MapEntry(key: question, value: d) in p.docs.entries)
+          if (questionOf(question) case final q?
+              when d.state.isNotEmpty &&
+                  (q.scope == 'family'
+                      ? i == 0 && q.isAsked(facts.family)
+                      : q.isAsked(facts.person(p.key))))
+            {
+              'personKey': p.key,
+              'question': question,
+              'state': d.state,
+              if (d.state == 'missing' && d.reason.isNotEmpty)
+                'reason': d.reason,
+            },
+    ],
+  };
+}
+
+/// What the questions of the list depend on right now, with the answers as they are typed: a change shows its follow-up question at
+/// once.
+class IntakeFacts {
+  IntakeFacts._(this.family, this._people);
+  factory IntakeFacts.of(IntakeForm f, IntakeContext c) =>
+      _facts(f, intakePayload(f, c), c);
+
+  final Facts family;
+  final Map<String, Facts> _people;
+  Facts person(String key) => _people[key] ?? const {};
+}
+
+IntakeFacts _facts(IntakeForm f, Json payload, IntakeContext c) =>
+    IntakeFacts._(familyFacts(payload, f.answers, c.country), {
+      for (final (i, m) in membersOf(payload).indexed)
+        m['key'] as String: personFacts(
+          payload,
+          m,
+          f.people[i].answers,
+          c.country,
+          c.today,
+        ),
+    });
+
+/// The own parents of another child: on the form, or the father as described (for this child, or for the one described before).
+Json _ownParents(IntakeForm f, IntakePerson c) {
+  if (c.kind != 'other') return {};
+  final step = c.relation == 'stepchild';
+  if (step && c.parentKey.isEmpty) return {};
+  final parent = step
+      ? f.adults.where((a) => a.key == c.parentKey).firstOrNull
+      : null;
+  if (parent?.gender == 'male') return {'parentKey': parent!.key};
+  final same = c.father.sameAs;
+  final other = f.children.where((x) => x.key == same).firstOrNull;
+  final (sayyid, status) = same == 'family'
+      ? (f.fatherSayyid, f.father)
+      : ((other ?? c).father.sayyid, (other ?? c).father.status);
+  return {
+    'parentKey': ?parent?.key,
+    'father': _filled({'sayyid': sayyid, 'status': _status(status)}),
+    if (same.isNotEmpty) 'sameFatherAs': same,
+  };
 }
 
 /// The people of the form as the server reads them: what the units are planned from.
@@ -149,8 +280,8 @@ Map<String, dynamic> _member(
   return {
     ..._filled({
       'key': p.key,
-      'nameArParts': _name(p.nameArParts),
-      'nameEnParts': _name(p.nameEnParts),
+      'nameArParts': ?_name(p.nameArParts),
+      'nameEnParts': ?_name(p.nameEnParts),
       'dob': p.dob,
       'gender': p.gender,
       'noIdReason': p.noId ? p.noIdReason : '',
@@ -165,12 +296,18 @@ Map<String, dynamic> _member(
     if (id.isEmpty || isValidIdNumber(id)) 'idNumber': id,
     'wealth': ?_wealth(p, currency),
     if (!child && p.relation.isNotEmpty && p.ownUnit) 'ownUnit': true,
-    if (child && p.hasChildrenWithThem) 'hasChildrenWithThem': true,
+    if (child && p.answers['childrenHere'] == 'yes')
+      'hasChildrenWithThem': true,
   };
 }
 
-Map<String, dynamic> _name(Map<String, String> typed) =>
-    _filled({for (final part in nameParts) part: typed[part]!.trim()});
+/// Null when nothing of the name was typed in this language.
+Map<String, dynamic>? _name(Map<String, String> typed) {
+  final parts = _filled({
+    for (final part in nameParts) part: typed[part]!.trim(),
+  });
+  return parts.isEmpty ? null : parts;
+}
 
 /// A child's Sayyid answer is the father's: lineage follows him.
 String _childSayyid(IntakeForm f) =>

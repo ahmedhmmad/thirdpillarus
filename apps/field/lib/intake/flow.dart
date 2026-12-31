@@ -11,6 +11,7 @@ import 'form.dart';
 import 'intake_files.dart';
 import 'kit.dart';
 import 'payload.dart';
+import 'questions.dart';
 import 'signers.dart';
 
 /// The groups of questions, in the order they are asked. Some have one page per person.
@@ -20,6 +21,7 @@ enum IntakeStep {
   address('address'),
   children('children'),
   medical('medical'),
+  aid('aid'),
   documents('documents'),
   notes('notes'),
   consent('consent'),
@@ -75,14 +77,17 @@ class IntakeFlow extends ChangeNotifier {
   IntakeFlow._(this.services, this.session, IntakeDraft draft, this.kit)
     : id = draft.id,
       form = draft.form,
-      files = draft.files,
-      questions = draft.questions,
+      files = placePhotos(draft.form, draft.files, kit),
+      _draft = draft,
       signedAt = draft.signedAt,
       versions = draft.consentVersions,
       page = draft.step {
     if (!pages.contains(page)) page = pages.first;
     services.intakeKits.revision.addListener(_kitChanged);
     services.intakeFiles.revision.addListener(_filesChanged);
+    if (kit.outdated) {
+      unawaited(services.intakeKits.refresh(kit.countryId));
+    }
   }
 
   /// Opens the registration [id] of the person signed in. Null: it is finished or gone, or the phone has no form for its country.
@@ -109,7 +114,10 @@ class IntakeFlow extends ChangeNotifier {
   final Session session;
   final String id;
   final IntakeForm form;
-  final Map<String, dynamic> questions;
+  final IntakeDraft _draft;
+
+  /// The form settings.
+  Map<String, dynamic> get questions => _draft.questions(kit);
 
   /// The newest one on the phone.
   IntakeKit kit;
@@ -177,9 +185,7 @@ class IntakeFlow extends ChangeNotifier {
 
   List<IntakeStep> get steps => [
     for (final s in IntakeStep.values)
-      if (!(s == IntakeStep.children && _childless) &&
-          !(s == IntakeStep.medical && !kit.holdsMedical))
-        s,
+      if (!(s == IntakeStep.children && _childless)) s,
   ];
 
   /// All pages of this family, in order.
@@ -407,6 +413,7 @@ class IntakeFlow extends ChangeNotifier {
     String person,
     String kind, {
     String? documentTypeId,
+    String? question,
   }) async {
     if (kind != 'document' && !await consent((_) {}, typed: true)) return null;
     final readOn = kit;
@@ -416,6 +423,7 @@ class IntakeFlow extends ChangeNotifier {
       person,
       kind,
       documentTypeId: documentTypeId,
+      question: question,
     );
     if (ref != null && ref.isConsent) {
       if (!await _stillAwaits(person, kind)) {
@@ -440,7 +448,10 @@ class IntakeFlow extends ChangeNotifier {
   Future<void> reloadFiles() async {
     final draft = await services.intakeDrafts.open(id, session.userId);
     if (draft == null) return;
-    files = draft.files;
+    final before = jsonEncode(form.toJson());
+    files = placePhotos(form, draft.files, kit);
+    // What the photos answer is saved with the rest.
+    if (jsonEncode(form.toJson()) != before) edit((_) {});
     _changed();
   }
 
@@ -610,8 +621,8 @@ class IntakeFlow extends ChangeNotifier {
       if (form.medical.isNotEmpty) _tell(IntakeNotice.medicalDeleted);
       form.medical = {};
       await _medicalNotice();
-      if (!pages.contains(page)) page = 'documents';
     }
+    files = placePhotos(form, files, kit);
     if (_mustRetake) {
       await _retake(IntakeNotice.textChanged);
     } else if (versions == null &&
@@ -638,6 +649,13 @@ class IntakeFlow extends ChangeNotifier {
   }
 
   // ---- finishing
+
+  /// How many documents the family does not have now.
+  int get missingDocuments =>
+      form.missing.length +
+      (intakePayload(form, _context(form))['documents'] as List)
+          .where((d) => (d as Map)['state'] == 'missing')
+          .length;
 
   /// Everything that keeps the registration from being finished, in the order of the pages.
   List<IntakeGap> get gaps {
@@ -701,6 +719,7 @@ class IntakeFlow extends ChangeNotifier {
 
   IntakeContext _context(IntakeForm f) => IntakeContext(
     today: _day,
+    country: kit.countryCode,
     phoneCode: kit.phoneCode,
     currency: kit.currency,
     includeMedical: kit.holdsMedical,
@@ -708,12 +727,11 @@ class IntakeFlow extends ChangeNotifier {
     versions: versions ?? kit.versions,
   );
 
+  /// What the questions of the list depend on, as the answers are now.
+  IntakeFacts get facts => IntakeFacts.of(form, _context(form));
+
   /// A question of the form settings: whether it must be answered.
-  bool asks(String question, {required bool usually}) =>
-      switch ((questions[question] as Map?)?['required']) {
-        final bool b => b,
-        _ => usually,
-      };
+  bool asks(String question) => questionRequired(questions, question);
 
   /// Its own words in the language, or null.
   String? wordsOf(String question, String languageCode) {
@@ -730,52 +748,16 @@ class IntakeFlow extends ChangeNotifier {
     return out;
   }
 
-  /// The problems of one page. Somebody else's page that is still empty must not hide them, so it counts as answered here.
-  List<IntakeProblem> problemsOn(String page) {
-    final probe = IntakeForm.fromJson(
-      jsonDecode(jsonEncode(form.toJson())) as Map<String, dynamic>,
-    );
-    final here = personOf(page.split(':').elementAtOrNull(1))?.key;
-    final step = IntakeStep.of(page);
-    final signs = step == IntakeStep.consent;
-    for (final p in probe.people) {
-      if (p.key == here && !signs) continue;
-      if (!isRealDay(p.dob)) p.dob = '1990-01-01';
-      if (p.gender.isEmpty) p.gender = 'male';
-      if (p.muslim.isEmpty) p.muslim = 'yes';
-      if (p.sayyid.isEmpty) p.sayyid = 'no';
-      for (final name in [p.nameArParts, p.nameEnParts]) {
-        name.updateAll((_, typed) => typed.trim().isEmpty ? '-' : typed);
-      }
-      if (p.idNumber.trim().isEmpty) {
-        p.noId = true;
-        p.noIdReason = 'other';
-      }
-    }
-    if (step != IntakeStep.children && probe.fatherSayyid.isEmpty) {
-      probe.fatherSayyid = 'no';
-    }
-    if (step != IntakeStep.address && probe.housing.isEmpty) {
-      probe.housing = 'other';
-    }
-    if (step != IntakeStep.familyType && probe.familyType.isEmpty) {
-      probe.familyType = 'no_children';
-    }
-    final mine = here == null || !signs
-        ? const <String>{}
-        : {for (final p in coveredBy(personOf(here)!)) p.key};
-    probe.wakalah.removeWhere((key, _) => !mine.contains(key));
-
-    return [
-      for (final p in intakeProblems(probe, _context(probe)))
-        if (pageOf(p) == page) _asShown(p),
-    ];
-  }
+  /// The problems of one page.
+  List<IntakeProblem> problemsOn(String page) => [
+    for (final p in intakeProblems(form, _context(form)))
+      if (pageOf(p) == page) asShown(p),
+  ];
 
   static List<Object> _member(int i) => ['units', 0, 'members', i];
 
   /// A child's Sayyid answer is the father's, so that is the answer to correct.
-  IntakeProblem _asShown(IntakeProblem p) {
+  IntakeProblem asShown(IntakeProblem p) {
     if (!_isChildSayyid(p)) return p;
     return _fatherIsApplicant
         ? IntakeProblem([..._member(0), 'sayyid'], p.key)
@@ -799,7 +781,9 @@ class IntakeFlow extends ChangeNotifier {
           : 'children';
     }
     String personPage(Object? index) {
-      final person = index is int ? form.people.elementAtOrNull(index) : null;
+      final person = index is int && index >= 0
+          ? form.people.elementAtOrNull(index)
+          : null;
       if (person == null) return 'family_type';
       return '${(index! as int) < form.adults.length ? 'adult' : 'child'}:${person.key}';
     }
@@ -826,8 +810,20 @@ class IntakeFlow extends ChangeNotifier {
         return 'children';
       case ['medical', ...]:
         return 'medical';
-      case ['missingDocuments', ...]:
+      case ['documents' || 'missingDocuments', ...]:
         return 'documents';
+      case ['answers', 'aid', ...]:
+        return 'aid';
+      case ['answers', 'people', final String key, ...]:
+        return personPage(form.people.indexWhere((p) => p.key == key));
+      case ['answers', 'family', final String id, ...]:
+        return switch (questionOf(id)?.block) {
+          'home' => 'family_type',
+          'address' || 'housing' => 'address',
+          'medical' => 'medical',
+          'aid' => 'aid',
+          _ => 'children',
+        };
       case ['caseWorkerNotes', ...]:
         return 'notes';
       case ['consent', 'perPerson', final int i, ...]:
@@ -848,7 +844,7 @@ class IntakeFlow extends ChangeNotifier {
         await go(to, explain: true);
         // The phone found nothing wrong there: the server's own objection is shown.
         if (problem != null && errors.isEmpty) {
-          errors = {_asShown(problem).path.join('.'): 'intake.err.invalid'};
+          errors = {asShown(problem).path.join('.'): 'intake.err.invalid'};
           shown++;
           _changed();
         }

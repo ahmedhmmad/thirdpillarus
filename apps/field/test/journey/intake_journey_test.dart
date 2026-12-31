@@ -164,20 +164,7 @@ void main() {
       await real(tester);
     }
 
-    Future<void> choose(String path, String id) async {
-      final target = find
-          .descendant(
-            of: find.byKey(Key('answer-$path')),
-            matching: find.byType(InkWell),
-          )
-          .first;
-      await until(tester, find.byKey(Key('answer-$path')));
-      await tester.ensureVisible(target);
-      await tester.pump();
-      await tester.tap(target);
-      await real(tester);
-      await tapKey(tester, 'option-$id');
-    }
+    Future<void> select(String path, String id) => choose(tester, path, id);
 
     var at = '';
 
@@ -223,6 +210,8 @@ void main() {
     h.services.connection.report(false);
     await tapKey(tester, 'intake-new');
     await tapKey(tester, 'type-two_parents');
+    await enter(tester, 'answers.family.adultsInHome', '٢');
+    await enter(tester, 'answers.family.otherFamilies', '0');
     await next();
 
     Future<void> name(String field, String whole) async {
@@ -233,8 +222,8 @@ void main() {
 
     at = 'units.0.members.0';
     final father = await person();
-    await name('nameArParts', 'سامي أحمد علي تجربة');
-    await name('nameEnParts', 'Sami Ahmad Ali Journeytest');
+    await name('nameArParts', 'سامي أحمد تجربة');
+    await name('nameEnParts', 'Sami Ahmad Journeytest');
     await enterDate(tester, '$at.dob', '١٩٨٥', '٤', '٥');
     await enter(tester, '$at.idNumber', '٤٠١-٢٣٤-٥٦٧');
     await enter(tester, '$at.phone', '٠٥٩١٢٣٤٥٦٧');
@@ -249,11 +238,12 @@ void main() {
     at = 'units.0.members.1';
     final mother = await person();
     expect(mother, isNot(father));
-    await name('nameArParts', 'هدى محمود خليل تجربة');
-    await name('nameEnParts', 'Huda Mahmoud Khalil Journeytest');
+    await name('nameArParts', 'هدى محمود تجربة');
+    await name('nameEnParts', 'Huda Mahmoud Journeytest');
     await enterDate(tester, '$at.dob', '1988', '9', '30');
     await enter(tester, '$at.idNumber', '402345678');
-    await choose('$at.maritalStatus', 'married');
+    await enter(tester, '$at.phone', '0592345678');
+    await select('$at.maritalStatus', 'married');
     await pill('$at.muslim', 'yes');
     await pill('$at.sayyid', 'unsure');
     await pill('$at.hasWealth', 'no');
@@ -261,47 +251,72 @@ void main() {
 
     await enter(tester, 'address.governorate', 'Journey Governorate');
     await enter(tester, 'address.area', 'Journey Area');
-    await enter(tester, 'address.details', 'Journey Street 5');
-    await choose('housing', 'renting');
+    await enter(tester, 'answers.family.buildingName', 'Journey Street');
+    await enter(tester, 'answers.family.buildingNumber', '5');
+    await enter(tester, 'answers.family.apartment', '7');
+    await select('housing', 'renting');
+    await enter(tester, 'answers.family.rent', '٣٥٠');
+    await enterDate(tester, 'answers.family.rentingSince', '2024', '3', '1');
     await next();
 
+    await enter(tester, 'answers.family.ownChildren', '1');
+    await enter(tester, 'answers.family.otherChildren', '0');
     await tapKey(tester, 'add-child');
     at = 'units.0.members.2';
     final child = await person();
-    await name('nameArParts', 'نور سامي أحمد تجربة');
-    await name('nameEnParts', 'Nour Sami Ahmad Journeytest');
+    await name('nameArParts', 'نور سامي تجربة');
+    await name('nameEnParts', 'Nour Sami Journeytest');
     await enterDate(tester, '$at.dob', '2018', '2', '3');
-    await tapKey(tester, 'no-id');
-    await choose('$at.idNumber', 'being_issued');
-    await choose('$at.gender', 'female');
-    await choose('children.0.schooling', 'in_school');
+    await select('$at.relationToHead', 'daughter');
+    await select('$at.schooling', 'in_school');
+    await select('answers.people.$child.grade', 'g3');
     await pill('$at.muslim', 'yes');
     await pill('$at.hasWealth', 'no');
     await next();
 
+    await pill('answers.family.medicalNeed', 'yes');
     await tapKey(tester, 'needs-$child');
     await enter(tester, 'medical.persons.0.condition', 'Journey condition');
-    await choose('medical.persons.0.urgency', 'urgent');
-    await pill('medical.persons.0.evacuated', 'yes');
-    await enterDate(tester, 'medical.persons.0.evacuatedOn', '2026', '1', '15');
+    await select('medical.persons.0.urgency', 'urgent');
+    await tapKey(tester, 'medical.persons.0.answers.conditions-chronic');
+    await pill('medical.persons.0.answers.treatment', 'yes');
+    await enter(tester, 'medical.persons.0.answers.doctor', 'Journey clinic');
     await next();
 
-    final birth = types['Birth Certificate']!;
-    for (final (i, who) in [father, child].indexed) {
+    await pill('answers.family.aidReceived', 'yes');
+    const aid = 'answers.aid.0';
+    await enter(tester, '$aid.organisation', 'Journey charity');
+    await select('$aid.aidType', 'food');
+    await pill('$aid.frequency', 'monthly');
+    await enter(tester, '$aid.amount', '120');
+    await enterDate(tester, '$aid.receivedOn', '2026', '11', '2');
+    await next();
+
+    // Of every document a photo, or why there is none now.
+    for (final (i, paper) in [
+      '$father-idDocument',
+      '$child-birthCertificate',
+    ].indexed) {
       h.photoCamera.next = photo(i);
-      await tapKey(tester, 'photo-$who');
-      await tapKey(tester, 'option-$birth');
+      await tapKey(tester, 'photo-$paper');
       await real(tester);
     }
-    await tapKey(tester, 'missing-$mother');
-    await tapKey(tester, 'option-$birth');
-    await tapKey(tester, 'option-lost');
+    for (final (paper, reason) in [
+      ('$father-photo', 'other'),
+      ('$mother-photo', 'other'),
+      ('$mother-idDocument', 'lost'),
+      ('$child-photo', 'other'),
+      ('$child-idDocument', 'never_had'),
+    ]) {
+      await tapKey(tester, 'missing-$paper');
+      await tapKey(tester, 'option-$reason');
+    }
     await next();
 
     await enter(tester, 'caseWorkerNotes', 'Journey note\nsecond line');
     await next();
 
-    await tapKey(tester, 'wakalah-ack');
+    // The wakalah text is ticked to begin with.
     await tapKey(tester, 'privacy-ack');
     await next();
 
@@ -370,7 +385,8 @@ void main() {
     expect(find.byKey(const Key('finish-saved')), findsOneWidget);
     final before = (await tester.runAsync(() => dumpDatabase(h.db)))!;
     const answers = [
-      'سامي تجربة',
+      'أحمد',
+      'تجربة',
       'Journeytest',
       '401234567',
       '٤٠١-٢٣٤-٥٦٧',

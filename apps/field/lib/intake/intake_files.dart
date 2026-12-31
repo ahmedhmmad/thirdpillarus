@@ -12,6 +12,7 @@ import '../handover/photo.dart';
 import '../handover/receipt.dart' show intakeFilePrefix;
 import '../util/uuid.dart';
 import 'form.dart';
+import 'kit.dart';
 import 'signers.dart';
 
 /// `MAX_INTAKE_FILES` of the shared code.
@@ -47,6 +48,7 @@ class IntakeFileRef {
     required this.personKey,
     required this.kind,
     this.documentTypeId,
+    this.question,
     this.terms,
   });
 
@@ -58,6 +60,10 @@ class IntakeFileRef {
 
   /// Only for a `document`.
   final String? documentTypeId;
+
+  /// Of a `document`: the question it answers. Null: taken before the documents were questions (see [placePhotos]). It stays on the
+  /// phone: the server reads the answers.
+  final String? question;
 
   /// Of a signature or thumbprint: what it was given for (`wakalahTerms`). It stays on the phone.
   final String? terms;
@@ -73,7 +79,11 @@ class IntakeFileRef {
     'documentTypeId': ?documentTypeId,
   };
 
-  Map<String, Object?> toJson() => {...toDeclaration(), 'terms': ?terms};
+  Map<String, Object?> toJson() => {
+    ...toDeclaration(),
+    'question': ?question,
+    'terms': ?terms,
+  };
 
   /// Those in the saved [answers] of a draft.
   static List<IntakeFileRef> of(Map<String, dynamic> answers) => [
@@ -83,9 +93,42 @@ class IntakeFileRef {
         personKey: f['personKey'] as String,
         kind: f['kind'] as String,
         documentTypeId: f['documentTypeId'] as String?,
+        question: f['question'] as String?,
         terms: f['terms'] as String?,
       ),
   ];
+}
+
+/// Brings the answers about documents of [form] in line with its photos and the document types of [kit], and returns [files] with
+/// each photo at its question. Photos and notes from before the documents were questions are placed by their type.
+List<IntakeFileRef> placePhotos(
+  IntakeForm form,
+  List<IntakeFileRef> files,
+  IntakeKit kit,
+) {
+  final placed = [
+    for (final f in files)
+      if (f.isConsent || f.question != null)
+        f
+      else
+        IntakeFileRef(
+          id: f.id,
+          personKey: f.personKey,
+          kind: f.kind,
+          documentTypeId: f.documentTypeId,
+          question: form.questionFor(
+            f.personKey,
+            kit.fieldsOf(f.documentTypeId),
+          ),
+        ),
+  ];
+  form
+    ..notePhotos({
+      for (final f in placed)
+        if (f.question case final q?) (f.personKey, q),
+    })
+    ..placeMissing(kit.fieldsOf);
+  return placed;
 }
 
 /// The photos and signatures of registrations, sealed under `receipts/<registration>/`. A file name holds only the file's id.
@@ -113,6 +156,7 @@ class IntakeFileStore {
     String kind,
     Uint8List bytes, {
     String? documentTypeId,
+    String? question,
   }) async {
     final extension = _extensions[kind];
     if (extension == null ||
@@ -154,6 +198,7 @@ class IntakeFileStore {
           personKey: personKey,
           kind: kind,
           documentTypeId: documentTypeId,
+          question: question,
           terms: kind == 'document' ? null : _terms(answers, personKey),
         );
         final refs = IntakeFileRef.of(answers);
@@ -314,6 +359,7 @@ class IntakeCamera {
     String personKey,
     String kind, {
     String? documentTypeId,
+    String? question,
   }) async {
     await db
         .into(db.meta)
@@ -325,6 +371,7 @@ class IntakeCamera {
               personKey,
               kind,
               documentTypeId ?? '',
+              question ?? '',
             ].join('/'),
           ),
         );
@@ -341,6 +388,7 @@ class IntakeCamera {
       kind,
       await resizer.shrink(raw),
       documentTypeId: documentTypeId,
+      question: question,
     );
   }
 
@@ -356,8 +404,10 @@ class IntakeCamera {
         final raw = await camera.recoverLostPhoto();
         await _clearNote();
         final parts = note.split('/');
-        if (raw != null && parts.length == 5) {
-          final [_, intakeId, personKey, kind, type] = parts;
+        // An app from before the document questions wrote five parts.
+        if (raw != null && (parts.length == 5 || parts.length == 6)) {
+          final [_, intakeId, personKey, kind, type, ...rest] = parts;
+          final question = rest.firstOrNull ?? '';
           try {
             await files.add(
               intakeId,
@@ -365,6 +415,7 @@ class IntakeCamera {
               kind,
               await resizer.shrink(raw),
               documentTypeId: type.isEmpty ? null : type,
+              question: question.isEmpty ? null : question,
             );
           } on Object {
             // The draft or the person is gone, or it is no picture: it is taken again.

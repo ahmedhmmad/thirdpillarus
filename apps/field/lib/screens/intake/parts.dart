@@ -614,7 +614,8 @@ enum IntakeInput {
   /// These read from left to right, in Latin digits.
   id,
   phone,
-  amount;
+  amount,
+  count;
 
   bool get ltr => index >= IntakeInput.id.index;
 }
@@ -683,6 +684,7 @@ class _IntakeTextState extends State<IntakeText> {
             IntakeInput.amount => const TextInputType.numberWithOptions(
               decimal: true,
             ),
+            IntakeInput.count => TextInputType.number,
             _ => TextInputType.text,
           },
           textInputAction: kind == IntakeInput.notes

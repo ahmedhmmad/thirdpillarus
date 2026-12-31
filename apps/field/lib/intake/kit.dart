@@ -9,6 +9,7 @@ import '../auth/session.dart';
 import '../data/db.dart';
 import '../security/wiper.dart';
 import '../sync/queue_entry.dart';
+import 'questions.dart';
 
 /// One text in both languages of the app.
 class BothLanguages {
@@ -24,9 +25,16 @@ class BothLanguages {
 
 /// A document the family can show; none of them is medical.
 class IntakeDocumentType {
-  const IntakeDocumentType({required this.id, required this.name});
+  const IntakeDocumentType({
+    required this.id,
+    required this.name,
+    this.fields = const [],
+  });
   final String id;
   final BothLanguages name;
+
+  /// The documents of the question list it is for ([IntakeQuestion.field]).
+  final List<String> fields;
 }
 
 /// What the phone needs to register families in one country without internet: `IntakeKit` of the shared code.
@@ -72,8 +80,12 @@ class IntakeKit {
           IntakeDocumentType(
             id: (t as Map)['id'] as String,
             name: BothLanguages(t['nameEn'] as String, t['nameAr'] as String),
+            fields: [...?(t['fields'] as List?)?.cast<String>()],
           ),
       ],
+      outdated: (json['documentTypes'] as List).any(
+        (t) => (t as Map)['fields'] == null,
+      ),
     );
   }
 
@@ -95,6 +107,7 @@ class IntakeKit {
     required this.sms,
     required this.versions,
     required this.documentTypes,
+    required this.outdated,
   });
 
   /// The server's clock when it gave the kit, and this phone's clock when it arrived.
@@ -127,6 +140,21 @@ class IntakeKit {
   /// `wakalah`, `privacy` and `messaging`: what consent taken with this kit was given on.
   final Map<String, String> versions;
   final List<IntakeDocumentType> documentTypes;
+
+  /// Saved before the document types said which question they are for: no photo can be matched to a question until a new kit is here,
+  /// so it is asked for at once.
+  final bool outdated;
+
+  /// The type a photo of the document [q] gets, or null: none is set up, and only why there is no document can be answered.
+  IntakeDocumentType? typeFor(IntakeQuestion q) {
+    IntakeDocumentType? withField(String? field) =>
+        documentTypes.where((t) => t.fields.contains(field)).firstOrNull;
+    return withField(q.field) ?? withField(otherDocuments);
+  }
+
+  List<String> fieldsOf(String? typeId) =>
+      documentTypes.where((t) => t.id == typeId).firstOrNull?.fields ??
+      const [];
 }
 
 enum KitRefresh {
@@ -292,7 +320,10 @@ class IntakeKitStore {
     final session = await db.currentSession();
     if (session == null) return KitRefresh.offline;
     final now = _clock();
-    final last = _asked[countryId] ?? (await current(countryId))?.fetchedAt;
+    final saved = await current(countryId);
+    final last =
+        _asked[countryId] ??
+        (saved?.outdated ?? false ? null : saved?.fetchedAt);
     final since = last == null ? null : now.difference(last);
     if (!force && since != null && !since.isNegative && since < interval) {
       return KitRefresh.unchanged;
