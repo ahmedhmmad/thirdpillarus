@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { checkKeys, missingUsed, placeholderMismatches, sourceFiles, usedKeys } from '../../../../scripts/check-i18n-keys';
-import { fieldArb } from '../../../../scripts/export-arb';
+import { fieldArb, intakeQuestionsDart } from '../../../../scripts/export-arb';
 import ar from './ar.json';
 import en from './en.json';
 
@@ -43,6 +44,12 @@ describe('strings of the phone app', () => {
       expect(arb, lang).not.toHaveProperty('intake_submitted');
       expect(Object.entries(arb).filter(([, text]) => typeof text === 'string' && /, (plural|select)/.test(text)), lang).toEqual([]);
     }
+  });
+  it("the phone's copy of the question list is the one the export writes today (run `pnpm field:arb`)", () => {
+    // `dart format` decides about the spaces and the last commas; everything else must be the same
+    const plain = (s: string) => s.replace(/[\s,]/g, '');
+    const committed = readFileSync(new URL('../../../../apps/field/lib/intake/questions_data.dart', import.meta.url), 'utf8');
+    expect(plain(committed)).toBe(plain(intakeQuestionsDart()));
   });
   it('use the same placeholders in both languages, also in the registration form', () => {
     expect(placeholderMismatches({ intake: { a: 'x' } }, { intake: { a: '{n}' } })).toEqual(['intake.a']);

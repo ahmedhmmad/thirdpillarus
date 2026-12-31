@@ -27,8 +27,8 @@ export type FormQuestion = {
 
 const DUPLICATE: LockReason = { en: 'Used to find families that are already registered.', ar: 'يُستخدم لاكتشاف الأسر المسجلة مسبقًا.' };
 const ID_NUMBER: LockReason = {
-  en: 'Used to find families that are already registered. Staff always enter it, or why there is none; this setting is for the public application.',
-  ar: 'يُستخدم لاكتشاف الأسر المسجلة مسبقًا. يُدخله الموظفون دائمًا أو يذكرون سبب عدم وجوده، وهذا الإعداد يخص طلب التقديم العام.',
+  en: 'Used to find families that are already registered. A person who has none gives the reason instead.',
+  ar: 'يُستخدم لاكتشاف الأسر المسجلة مسبقًا. ومن ليس لديه رقم يذكر السبب بدلًا منه.',
 };
 const IDENTITY: LockReason = { en: 'Used to find registered families, and on the digital ID and messages.', ar: 'يُستخدم لاكتشاف الأسر المسجلة، وفي الهوية الرقمية والرسائل.' };
 const ZAKAT: LockReason = { en: 'Used to assess zakat eligibility.', ar: 'يُستخدم لتقييم استحقاق الزكاة.' };
@@ -44,8 +44,8 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
     publicDefault: { labelEn: 'Governorate or city', labelAr: 'المحافظة أو المدينة' } },
   { id: 'area', section: 'household', forms: ['public', 'staff'], labelEn: 'Area / neighbourhood', labelAr: 'المنطقة / الحي', required: true,
     publicDefault: { labelEn: 'Area or neighbourhood', labelAr: 'المنطقة أو الحي' } },
-  // Apartment/unit number lives in the address details. locked: plan minimum. Optional on the public form today, and stays so.
-  { id: 'details', section: 'household', forms: ['public', 'staff'], labelEn: 'Street, building, floor, apartment', labelAr: 'الشارع والمبنى والطابق والشقة', required: false, locked: ELIGIBILITY,
+  // Built from the building, floor and apartment questions (intake-questions.ts): no form asks it. locked: plan minimum.
+  { id: 'details', section: 'household', forms: [], labelEn: 'Street, building, floor, apartment', labelAr: 'الشارع والمبنى والطابق والشقة', required: false, locked: ELIGIBILITY,
     publicDefault: { labelEn: 'Address details (optional)', labelAr: 'تفاصيل العنوان (اختياري)' } },
   { id: 'housing', section: 'household', forms: ['public', 'staff'], labelEn: 'Current living situation', labelAr: 'وضع السكن الحالي', required: true,
     publicDefault: { labelEn: 'Where does your family live now?', labelAr: 'أين تسكن أسرتك الآن؟' } },
@@ -58,52 +58,51 @@ export const FORM_QUESTIONS: ReadonlyArray<FormQuestion> = [
   // locked: plan minimum; packages/shared/src/family-units.ts (head and unit type)
   { id: 'member.gender', section: 'members', forms: ['public', 'staff'], labelEn: 'Sex', labelAr: 'الجنس', required: true, locked: ELIGIBILITY,
     publicDefault: { labelEn: 'Gender' } },
-  // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). `required` is the public form's setting only: staff always
-  // enter it, or why there is none (refineIntake). Kept optional here so that an admin can still choose for the public form.
-  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: false, locked: ID_NUMBER,
-    publicDefault: { labelEn: 'ID number (optional)', labelAr: 'رقم الهوية (اختياري)' } },
+  // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, id_hmac). Asked of adults; a child's ID document is asked instead.
+  { id: 'member.idNumber', section: 'members', forms: ['public', 'staff'], labelEn: 'National ID / passport no.', labelAr: 'رقم الهوية / جواز السفر', required: true, locked: ID_NUMBER,
+    publicDefault: { labelEn: 'National ID or passport number', labelAr: 'رقم الهوية أو جواز السفر' } },
   { id: 'member.role', section: 'members', forms: ['public', 'staff'], labelEn: 'Relationship to the main applicant', labelAr: 'الصلة بمقدّم الطلب الرئيسي', required: true,
     publicDefault: { labelEn: 'Relationship', labelAr: 'صلة القرابة' } },
-  { id: 'member.schooling', section: 'members', forms: ['public', 'staff'], labelEn: 'Schooling', labelAr: 'التعليم', required: false,
+  { id: 'member.schooling', section: 'members', forms: ['public', 'staff'], labelEn: 'Schooling', labelAr: 'التعليم', required: true,
     publicDefault: { labelEn: 'In school?', labelAr: 'هل يدرس؟' } },
-  { id: 'member.maritalStatus', section: 'members', forms: ['staff'], labelEn: 'Marital status', labelAr: 'الحالة الاجتماعية', required: false },
+  { id: 'member.maritalStatus', section: 'members', forms: ['public', 'staff'], labelEn: 'Marital status', labelAr: 'الحالة الاجتماعية', required: true },
   // locked: packages/shared/src/zakat-engine.ts (assessAdult)
-  { id: 'member.muslim', section: 'members', forms: ['staff'], labelEn: 'Is this person Muslim?', labelAr: 'هل هذا الشخص مسلم؟', required: true, locked: ZAKAT },
+  { id: 'member.muslim', section: 'members', forms: ['public', 'staff'], labelEn: 'Is this person Muslim?', labelAr: 'هل هذا الشخص مسلم؟', required: true, locked: ZAKAT },
   // locked: packages/shared/src/zakat-engine.ts (assessAdult), packages/shared/src/zakat-resolve.ts
-  { id: 'member.sayyid', section: 'members', forms: ['staff'], labelEn: 'Is this person Sayyid / Sharif (descendant of the Prophet)?', labelAr: 'هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟', required: true, locked: ZAKAT },
+  { id: 'member.sayyid', section: 'members', forms: ['public', 'staff'], labelEn: 'Is this person Sayyid / Sharif (descendant of the Prophet)?', labelAr: 'هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟', required: true, locked: ZAKAT },
 
   // contact
   // locked: apps/api/src/modules/families/intake.service.ts (findDuplicates, phone), apps/api/src/modules/families/digital-id.service.ts,
   // apps/worker/src/jobs/send-household-message.ts
-  { id: 'phone', section: 'contact', forms: ['public', 'staff'], labelEn: 'Phone number', labelAr: 'رقم الهاتف', required: false, locked: IDENTITY,
+  { id: 'phone', section: 'contact', forms: ['public', 'staff'], labelEn: 'Phone number', labelAr: 'رقم الهاتف', required: true, locked: IDENTITY,
     publicDefault: { labelEn: 'Mobile number', labelAr: 'رقم الجوال', required: true } },
   { id: 'email', section: 'contact', forms: ['public'], labelEn: 'Email (optional)', labelAr: 'البريد الإلكتروني (اختياري)', required: false },
 
   // income. The wealth amounts are asked only when the person has income or assets (hasWealth yes): "required" means required when shown.
   // locked: packages/shared/src/zakat-engine.ts (assessAdult: no wealth answer is wealth_missing)
-  { id: 'member.hasWealth', section: 'income', forms: ['staff'], labelEn: 'Does this person have any income or assets?', labelAr: 'هل لدى هذا الشخص دخل أو أصول؟', required: false, locked: ZAKAT },
+  { id: 'member.hasWealth', section: 'income', forms: ['public', 'staff'], labelEn: 'Does this person have any income or assets?', labelAr: 'هل لدى هذا الشخص دخل أو أصول؟', required: true, locked: ZAKAT },
   // locked, conditional: required whenever hasWealth is yes; packages/shared/src/zakat-engine.ts (WealthAnswers)
-  { id: 'wealth.monthlyIncome', section: 'income', forms: ['staff'], labelEn: 'Monthly income', labelAr: 'الدخل الشهري', required: false,
+  { id: 'wealth.monthlyIncome', section: 'income', forms: ['public', 'staff'], labelEn: 'Monthly income', labelAr: 'الدخل الشهري', required: false,
     locked: { en: 'Required whenever the family has income or assets. Used to assess zakat.', ar: 'مطلوب كلما كان لدى الأسرة دخل أو أصول. يُستخدم لتقييم الزكاة.', conditional: true } },
   // locked: packages/shared/src/zakat-engine.ts (netUsdMinor)
-  { id: 'wealth.cash', section: 'income', forms: ['staff'], labelEn: 'Cash on hand and in bank', labelAr: 'النقد في اليد وفي البنك', required: true, locked: ZAKAT },
-  { id: 'wealth.gold', section: 'income', forms: ['staff'], labelEn: 'Total value of gold', labelAr: 'القيمة الإجمالية للذهب', required: true, locked: ZAKAT },
-  { id: 'wealth.silver', section: 'income', forms: ['staff'], labelEn: 'Total value of silver', labelAr: 'القيمة الإجمالية للفضة', required: true, locked: ZAKAT },
-  { id: 'wealth.otherAssets', section: 'income', forms: ['staff'], labelEn: 'Other wealth and assets', labelAr: 'ثروة وأصول أخرى', required: true, locked: ZAKAT },
-  { id: 'wealth.owedToThem', section: 'income', forms: ['staff'], labelEn: 'Money owed to them', labelAr: 'أموال مستحقة له', required: true, locked: ZAKAT },
-  { id: 'wealth.debts', section: 'income', forms: ['staff'], labelEn: 'Debts they owe', labelAr: 'ديون عليه', required: true, locked: ZAKAT },
+  { id: 'wealth.cash', section: 'income', forms: ['public', 'staff'], labelEn: 'Cash on hand and in bank', labelAr: 'النقد في اليد وفي البنك', required: true, locked: ZAKAT },
+  { id: 'wealth.gold', section: 'income', forms: ['public', 'staff'], labelEn: 'Total value of gold', labelAr: 'القيمة الإجمالية للذهب', required: false, locked: ZAKAT },
+  { id: 'wealth.silver', section: 'income', forms: ['public', 'staff'], labelEn: 'Total value of silver', labelAr: 'القيمة الإجمالية للفضة', required: false, locked: ZAKAT },
+  { id: 'wealth.otherAssets', section: 'income', forms: ['public', 'staff'], labelEn: 'Other wealth and assets', labelAr: 'ثروة وأصول أخرى', required: false, locked: ZAKAT },
+  { id: 'wealth.owedToThem', section: 'income', forms: ['public', 'staff'], labelEn: 'Money owed to them', labelAr: 'أموال مستحقة له', required: false, locked: ZAKAT },
+  { id: 'wealth.debts', section: 'income', forms: ['public', 'staff'], labelEn: 'Debts they owe', labelAr: 'ديون عليه', required: false, locked: ZAKAT },
   // locked: plan minimum. No form asks it yet (no current string: new label).
   { id: 'wealth.rent', section: 'income', forms: [], labelEn: 'Monthly rent', labelAr: 'الإيجار الشهري', required: true, locked: ELIGIBILITY },
 
   // medical
   // locked: plan minimum; medical_needs.conditions read by apps/api/src/modules/families/documents.service.ts
-  { id: 'medical.condition', section: 'medical', forms: ['staff'], labelEn: 'Condition / diagnosis', labelAr: 'الحالة / التشخيص', required: false, locked: ELIGIBILITY },
-  { id: 'medical.urgency', section: 'medical', forms: ['staff'], labelEn: 'Urgency', labelAr: 'درجة الاستعجال', required: true },
+  { id: 'medical.condition', section: 'medical', forms: ['public', 'staff'], labelEn: 'Condition / diagnosis', labelAr: 'الحالة / التشخيص', required: true, locked: ELIGIBILITY },
+  { id: 'medical.urgency', section: 'medical', forms: ['public', 'staff'], labelEn: 'Urgency', labelAr: 'درجة الاستعجال', required: false },
   // locked: plan minimum; medical_needs.evacuated read by apps/api/src/modules/families/documents.service.ts.
   // Staff intake asks it (a new question: no current string).
-  { id: 'medical.evacuated', section: 'medical', forms: ['staff'], labelEn: 'Medically evacuated from Gaza?', labelAr: 'هل تم إجلاؤه طبيًا من غزة؟', required: true, locked: ELIGIBILITY },
+  { id: 'medical.evacuated', section: 'medical', forms: ['public', 'staff'], labelEn: 'Medically evacuated from Gaza?', labelAr: 'هل تم إجلاؤه طبيًا من غزة؟', required: true, locked: ELIGIBILITY },
   // locked, conditional: shown, and required, only when evacuated is Yes; read by the rule engine (months since evacuation).
-  { id: 'medical.evacuatedOn', section: 'medical', forms: ['staff'], labelEn: 'Date of evacuation', labelAr: 'تاريخ الإجلاء', required: false,
+  { id: 'medical.evacuatedOn', section: 'medical', forms: ['public', 'staff'], labelEn: 'Date of evacuation', labelAr: 'تاريخ الإجلاء', required: false,
     locked: { en: 'Required whenever the person was evacuated. Used by tag and program rules.', ar: 'مطلوب كلما تم إجلاء الشخص. تستخدمه قواعد الوسوم والبرامج.', conditional: true, conditionalOn: 'evacuated' } },
 
   // housing: who else lives in the same home (a new question; read by same-home matching, no form asks it yet)

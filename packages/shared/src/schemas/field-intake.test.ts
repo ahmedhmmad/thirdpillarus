@@ -61,7 +61,7 @@ describe('the intake kit', () => {
     form: { version: null, questions: resolveForm({}, 'staff') },
     wakalah: { label: 'v0.1', textEn: text, textAr: text, approvedAt: null },
     privacyNotice: { version: 'v1.0', ...both }, messaging: { version: 'v1', whatsapp: both, sms: both },
-    documentTypes: [{ id, nameEn: 'ID card', nameAr: 'بطاقة هوية' }],
+    documentTypes: [{ id, nameEn: 'ID card', nameAr: 'بطاقة هوية', fields: ['id_document'] }],
   };
   it('keeps everything it was given', () => expect(IntakeKitSchema.parse(kit)).toEqual(kit));
   it('of a locked country is only the order to wipe', () => {
