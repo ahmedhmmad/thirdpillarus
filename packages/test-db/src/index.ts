@@ -21,6 +21,20 @@ export async function bootstrapMasterRoles(url: string): Promise<void> {
   }
 }
 
+/** Takes out the programs of 0123. Only for a database without families. */
+export async function dropSeededPrograms(url: string): Promise<void> {
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try {
+    await c.query(`create temporary table seeded as select id from programs
+      where code in ('gca','gca_w','gca_c','gca_e','gca_m','gca_a','med','hs_rent','hs_furn','orph','stud','fam','cl_o','cl_g','ev_og','ev_om','ow','meals','quran')`);
+    for (const t of ['program_rules', 'program_countries']) await c.query(`delete from ${t} where program_id in (select id from seeded)`);
+    await c.query('delete from programs where id in (select id from seeded)');
+  } finally {
+    await c.end();
+  }
+}
+
 export type DbRole = 'app_api' | 'app_worker' | 'app_hooks' | 'app_public' | 'app_migrator';
 
 /** Placeholder until the generated schema types land. */
@@ -28,7 +42,11 @@ export type DB = Record<string, never>;
 
 export interface TestDb {
   url: string;
-  migrate(): Promise<void>;
+  /**
+   * Runs every migration. The Egypt programs that 0123 adds are taken out again, so a test sees only the programs it makes itself;
+   * `seededPrograms: true` keeps them.
+   */
+  migrate(opts?: { seededPrograms?: boolean }): Promise<void>;
   asRole(role: DbRole, countryIds?: string[], userId?: string): Kysely<DB>;
   stop(): Promise<void>;
 }
@@ -45,7 +63,11 @@ export async function startTestDb(): Promise<TestDb> {
 
   return {
     url,
-    migrate: async () => { await bootstrapMasterRoles(url); await migrate(url); },
+    migrate: async (opts = {}) => {
+      await bootstrapMasterRoles(url);
+      await migrate(url);
+      if (!opts.seededPrograms) await dropSeededPrograms(url);
+    },
     asRole(role, countryIds = [], userId = '') {
       const pool = new pg.Pool({ connectionString: url, max: 1 });
       // An idle pooled client gets 57P01 when stop() shuts the container down; without a listener the

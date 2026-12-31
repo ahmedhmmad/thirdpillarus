@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { sql } from 'kysely';
-import { bootstrapMasterRoles, startTestDb, type TestDb } from '@bms/test-db';
+import { bootstrapMasterRoles, dropSeededPrograms, startTestDb, type TestDb } from '@bms/test-db';
 import { migrate } from './migrate';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -38,6 +38,7 @@ describe('program settings and schedules (0092, 0093)', () => {
     once = await prog('once_p', 'one_off');
     for (const p of [monthly, orphans, once]) await a(`insert into program_countries (program_id, country_id) values ($1, $2)`, [p, gz]);
     await migrate(db.url);
+    await dropSeededPrograms(db.url);
     loc = (await one(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','S1','https://maps.google.com/?q=1') returning id`, [gz])).id;
   });
   afterAll(() => db?.stop());
