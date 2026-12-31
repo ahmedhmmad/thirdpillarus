@@ -634,9 +634,9 @@ describe('CLI context (bin/bms.ts path)', () => {
     expect(() => buildApp(fromCtx({ env: 'prod' }))).not.toThrow();
   });
   it('a real prod account gets no placeholder domains, so the prod guards fire', () => {
-    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012' }))).toThrow(/sesDomain is required|originDomain is required/);
-    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', sesDomain: 'example.org' }))).toThrow(/originDomain is required/);
-    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', originDomain: 'o.example.org' }))).toThrow(/sesDomain is required/);
+    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', region: 'eu-central-1' }))).toThrow(/sesDomain is required|originDomain is required/);
+    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', region: 'eu-central-1', sesDomain: 'example.org' }))).toThrow(/originDomain is required/);
+    expect(() => buildApp(fromCtx({ env: 'prod', account: '123456789012', region: 'eu-central-1', originDomain: 'o.example.org' }))).toThrow(/sesDomain is required/);
     expect(() => buildApp(fromCtx({ env: 'prod', originProtocol: 'http' }))).toThrow(/Production must use originProtocol=https/);
   });
   it('rejects env names other than prod/staging', () => {
@@ -655,7 +655,7 @@ describe('CLI context (bin/bms.ts path)', () => {
     expect(() => fromCtx({ originProtocol: 'HTTP' })).toThrow(/originProtocol/);
   });
   it('real staging account in http mode needs no domains', () => {
-    expect(() => buildApp(fromCtx({ env: 'staging', account: '123456789012', originProtocol: 'http' }))).not.toThrow();
+    expect(() => buildApp(fromCtx({ env: 'staging', account: '123456789012', region: 'eu-central-1', originProtocol: 'http' }))).not.toThrow();
   });
 });
 

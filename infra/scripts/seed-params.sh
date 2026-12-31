@@ -2,7 +2,8 @@
 # One-time, operator-run (CloudFormation cannot create SecureString parameters). Creates random secrets that do not exist yet; never
 # prints or replaces one, so it is safe to run again.
 set -euo pipefail
-REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
 # Git Bash on Windows would rewrite /bms/... names as Windows paths.
 aws() { MSYS_NO_PATHCONV=1 command aws "$@"; }
 # The value goes in through a private file, never on a command line, which other programs on the computer can read.

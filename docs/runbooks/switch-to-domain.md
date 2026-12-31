@@ -64,6 +64,9 @@ without it.
 
 Check: `dig +short origin.example.org` returns `<EIP>`; SES shows the domain "Verified" with DKIM "Successful".
 
+> The commands below name `us-east-1`, where staging was when this was written. For an environment in Europe use `eu-central-1`, except for ACM
+> certificates of the app and sign-in addresses, which stay in `us-east-1`.
+
 ## 1a. SES domain identity first, Cognito later
 
 Cognito rejects an SES source that is not verified, and the DKIM records cannot exist before the identity does. So the

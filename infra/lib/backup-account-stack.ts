@@ -14,9 +14,9 @@ export interface BackupVaultAccountStackProps extends StackProps {
 export const BACKUP_ACCOUNT_VAULT_NAME = 'bms-prod-xacct';
 
 /**
- * Lives in the bms-backup member account, us-east-1 (same region as the source vault: AWS Backup supports
+ * Lives in the bms-backup member account, in the source vault's region (AWS Backup supports
  * cross-account copy within one region for every resource type, including RDS; regional DR is already covered by the
- * in-account us-west-2 copy). Deployed separately, after the Organization steps in docs/runbooks/backup-account.md.
+ * in-account copy to the second region). Deployed separately, after the Organization steps in docs/runbooks/backup-account.md.
  * Creates no Organization and no account.
  */
 export class BackupVaultAccountStack extends Stack {

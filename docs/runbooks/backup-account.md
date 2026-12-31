@@ -14,9 +14,9 @@ Account roles:
 - **bms-backup** is a new member account. It needs a new, unused email address from the user (e.g. a group mailbox
   `aws-backup@<org domain>`), not tied to one person.
 
-Region: **us-east-1** for the backup-account vault. It is the same region as the source vault: AWS Backup supports
+Region: **eu-central-1** for the backup-account vault. It is the same region as the source vault: AWS Backup supports
 cross-account copy within a region for every resource type, including RDS. Regional DR is already covered by the
-in-account us-west-2 copy, so the separate account adds account isolation, not a third region.
+in-account eu-west-1 copy, so the separate account adds account isolation, not a third region.
 
 ---
 
@@ -44,7 +44,7 @@ These are the very first actions in the account (see `access.md`, "Order"). Run 
    ```bash
    # Trusted access first, then the AWS Backup setting.
    aws organizations enable-aws-service-access --service-principal backup.amazonaws.com
-   aws backup update-global-settings --region us-east-1 --global-settings isCrossAccountBackupEnabled=true
+   aws backup update-global-settings --region eu-central-1 --global-settings isCrossAccountBackupEnabled=true
    ```
    (Console equivalent: AWS Backup > Settings > Cross-account management > Cross-account backup: **Turn on**.)
 
@@ -55,7 +55,7 @@ These are the very first actions in the account (see `access.md`, "Order"). Run 
 4. **Bootstrap CDK in bms-backup**, trusting the production account for deployments. With credentials for bms-backup
    (Identity Center assignment, or `OrganizationAccountAccessRole` assumed from 479323463192):
    ```bash
-   infra/node_modules/.bin/cdk bootstrap aws://<BACKUP_ID>/us-east-1 --trust <PROD_ID> \
+   infra/node_modules/.bin/cdk bootstrap aws://<BACKUP_ID>/eu-central-1 --trust <PROD_ID> \
      --cloudformation-execution-policies arn:aws:iam::aws:policy/AdministratorAccess
    ```
 5. **Deploy the stack** from the production account (the bootstrap trust lets it deploy cross-account). Add `backupAccountId=<BACKUP_ID>` and
@@ -67,7 +67,7 @@ These are the very first actions in the account (see `access.md`, "Order"). Run 
    days), and an access policy allowing `backup:CopyIntoBackupVault` from the production account only, and only for principals
    in the Organization (`aws:PrincipalOrgID`). Output:
    `CrossAccountCopyVaultArn`.
-6. **Add the vault to the settings file** (`crossAccountCopyVaultArn=arn:aws:backup:us-east-1:<BACKUP_ID>:backup-vault:bms-prod-xacct`) and
+6. **Add the vault to the settings file** (`crossAccountCopyVaultArn=arn:aws:backup:eu-central-1:<BACKUP_ID>:backup-vault:bms-prod-xacct`) and
    redeploy the data and backup stacks:
    ```bash
    bash infra/scripts/prod-cdk.sh diff data backup

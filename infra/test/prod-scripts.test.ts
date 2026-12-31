@@ -9,7 +9,7 @@ const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const posix = (p: string) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, '/$1');
 const ACCOUNT = '222222222222';
 const SETTINGS = [
-  '# comment', `account=${ACCOUNT}`, 'originDomain=origin-prod.example.org', 'appDomain=app.example.org', 'appCertificateArn=arn:cert', 'sesDomain=example.org',
+  '# comment', `account=${ACCOUNT}`, 'region=eu-central-1', 'originDomain=origin-prod.example.org', 'appDomain=app.example.org', 'appCertificateArn=arn:cert', 'sesDomain=example.org',
   'alertEmail=ops@example.org,two@example.org', 'githubRepo=owner@1/repo@2', 'hostAmiId=ami-0123456789abcdef0', 'enableMalwareProtection=true', 'emailFrom=',
 ];
 
@@ -44,7 +44,7 @@ const READY: Record<string, string> = {
   'ssm describe-instance-information': 'Online',
 };
 
-function sandbox(opts: { answers?: Record<string, string>; settings?: string[]; httpCode?: string; originIp?: string } = {}) {
+function sandbox(opts: { answers?: Record<string, string>; settings?: string[]; httpCode?: string; originIp?: string; region?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bms-prod-'));
   const bin = join(dir, 'bin');
   mkdirSync(bin);
@@ -68,14 +68,14 @@ while IFS='|' read -r k v; do
 done < "$ANSWERS"
 exit 0`);
   stub('npx', 'echo "npx $*" >> "$CALLS"');
-  stub('node', 'echo "$ORIGIN_IP"');
+  stub('node', 'if [ -n "${SCRIPT:-}" ]; then printf "%s" "$SCRIPT"; else echo "$ORIGIN_IP"; fi'); // SCRIPT: ssm-run.sh's command for the server
   stub('curl', 'printf "%s" "$HTTP_CODE"');
   stub('gh', 'exit 1');
   const run = (script: string, ...args: string[]) =>
     spawnSync('bash', [posix(join(scripts, script)), ...args], {
       encoding: 'utf8',
       env: {
-        ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, CALLS: posix(log), ANSWERS: posix(join(dir, 'answers')),
+        ...process.env, AWS_REGION: opts.region ?? 'eu-central-1', PATH: `${posix(bin)}:${process.env.PATH}`, CALLS: posix(log), ANSWERS: posix(join(dir, 'answers')),
         BMS_PROD_FILE: posix(join(dir, 'prod.env')), HTTP_CODE: opts.httpCode ?? '401', ORIGIN_IP: opts.originIp ?? '192.0.2.10',
       },
     });
@@ -98,18 +98,30 @@ describe.skipIf(!hasBash)('production operator scripts', () => {
     expect(s.log()).not.toContain('npx');
   });
   it('names a bad line of the settings file without printing its value', () => {
-    const r = sandbox({ settings: [`account=${ACCOUNT}`, 'alertEmail=a@b.c d@e.f'] }).run('prod-cdk.sh', 'deploy', 'network');
+    const r = sandbox({ settings: [`account=${ACCOUNT}`, 'region=eu-central-1', 'alertEmail=a@b.c d@e.f'] }).run('prod-cdk.sh', 'deploy', 'network');
     expect(r.status).toBe(2);
     expect(r.stderr).toContain("'alertEmail'");
     expect(r.stderr).not.toContain('a@b.c');
   });
 
+  it('takes the region from the settings file, whatever the shell says, and refuses a missing one', () => {
+    const s = sandbox({ region: 'us-east-1' });
+    expect(s.run('prod-preflight.sh').status).toBe(0);
+    expect(s.log()).toContain('describe-stacks --region eu-central-1 --stack-name bms-prod-data');
+    expect(s.log()).toContain('describe-stacks --region eu-west-1 --stack-name bms-prod-backup-dr');
+    expect(s.log()).toContain('acm describe-certificate --region us-east-1'); // CloudFront's certificate stays there
+    const none = sandbox({ settings: [`account=${ACCOUNT}`] });
+    const r = none.run('prod-cdk.sh', 'deploy', 'network');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('region must be eu-central-1 or us-east-1');
+    expect(none.log()).toBe('');
+  });
   it('prod-cdk passes every setting to every deploy, one stack at a time', () => {
     const s = sandbox();
     expect(s.run('prod-cdk.sh', 'deploy', 'network', 'data').status).toBe(0);
     const calls = s.log().split('\n').filter((l) => l.startsWith('npx'));
     expect(calls).toHaveLength(2);
-    expect(calls[0]).toMatch(/^npx cdk deploy -e bms-prod-network -c env=prod -c account=222222222222 /);
+    expect(calls[0]).toMatch(/^npx cdk deploy -e bms-prod-network -c env=prod -c account=222222222222 -c region=eu-central-1 /);
     expect(calls[1]).toContain('-e bms-prod-data');
     for (const l of SETTINGS.slice(1, -1)) for (const c of calls) expect(c).toContain(`-c ${l}`);
     expect(calls[0]).not.toContain('emailFrom'); // empty: not passed
@@ -171,7 +183,7 @@ describe.skipIf(!hasBash)('production operator scripts', () => {
     expect(s.log()).not.toMatch(/get-parameter --name \/bms\/(origin-secret|id-hmac|public-rate|db\/.*password|field-signing|origin-tls|twilio\/|turnstile\/)/);
   });
   it.each([
-    ['a stack is missing', { answers: { 'cloudformation describe-stacks --region us-west-2': '!error' } }, /FAIL {2}bms-prod-backup-dr is not deployed -> step/],
+    ['a stack is missing', { answers: { 'cloudformation describe-stacks --region eu-west-1': '!error' } }, /FAIL {2}bms-prod-backup-dr is not deployed -> step/],
     ['the origin name points elsewhere', { originIp: '192.0.2.99' }, /FAIL {2}origin-prod\.example\.org does not point to the server/],
     ['the app does not answer', { httpCode: '502' }, /FAIL .*answered 502 instead of 401/],
     ['Cognito uses the default sender', { answers: { 'cognito-idp describe-user-pool': 'COGNITO_DEFAULT' } }, /FAIL .*does not send through SES/],
@@ -195,7 +207,7 @@ describe.skipIf(!hasBash)('production operator scripts', () => {
   });
 
   it('seed-params goes on after a secret that exists (the edge stack creates the first one) and prints no value', () => {
-    const s = sandbox({ answers: { 'ssm put-parameter --region us-east-1 --type SecureString --name /bms/origin-secret': '!exists' } });
+    const s = sandbox({ answers: { 'ssm put-parameter --region eu-central-1 --type SecureString --name /bms/origin-secret': '!exists' } });
     const r = s.run('seed-params.sh');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('kept    /bms/origin-secret');
@@ -206,8 +218,15 @@ describe.skipIf(!hasBash)('production operator scripts', () => {
     expect(s.log().match(/--value file:\/\//g)).toHaveLength(7);
     expect(s.log().match(/--no-overwrite/g)).toHaveLength(7);
   });
+  it.each(['seed-params.sh', 'staging-stop.sh', 'render-env.sh'])('%s does nothing without a region', (script) => {
+    const s = sandbox({ region: '' });
+    const r = s.run(script);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain('set AWS_REGION');
+    expect(s.log()).toBe('');
+  });
   it('seed-params stops on any other error', () => {
-    const r = sandbox({ answers: { 'ssm put-parameter --region us-east-1 --type SecureString --name /bms/id-hmac-key': '!error' } }).run('seed-params.sh');
+    const r = sandbox({ answers: { 'ssm put-parameter --region eu-central-1 --type SecureString --name /bms/id-hmac-key': '!error' } }).run('seed-params.sh');
     expect(r.status).not.toBe(0);
     expect(r.stdout).not.toContain('api-password');
   });
@@ -215,8 +234,8 @@ describe.skipIf(!hasBash)('production operator scripts', () => {
 
 describe.skipIf(!hasBash)('check-deploy-vars.sh', () => {
   const vars = {
-    ENV_NAME: 'prod', AWS_DEPLOY_ROLE_ARN: 'arn:aws:iam::222222222222:role/bms-prod-github-deploy', INSTANCE_ID: 'i-1', DB_INSTANCE_ID: 'bms-prod-data-db',
-    WEB_BUCKET: 'bms-prod-edge-web', DISTRIBUTION_ID: 'E1', VITE_COGNITO_USER_POOL_ID: 'p', VITE_COGNITO_CLIENT_ID: 'c', VITE_COGNITO_DOMAIN: 'd', VITE_COGNITO_REGION: 'us-east-1',
+    ENV_NAME: 'prod', AWS_REGION: 'eu-central-1', AWS_DEPLOY_ROLE_ARN: 'arn:aws:iam::222222222222:role/bms-prod-github-deploy', INSTANCE_ID: 'i-1', DB_INSTANCE_ID: 'bms-prod-data-db',
+    WEB_BUCKET: 'bms-prod-edge-web', DISTRIBUTION_ID: 'E1', VITE_COGNITO_USER_POOL_ID: 'p', VITE_COGNITO_CLIENT_ID: 'c', VITE_COGNITO_DOMAIN: 'd', VITE_COGNITO_REGION: 'eu-central-1',
   };
   const run = (over: Record<string, string> = {}) => spawnSync('bash', [posix(join(scripts, 'check-deploy-vars.sh'))], { encoding: 'utf8', env: { ...process.env, ...vars, ...over } });
   it('accepts a complete environment', () => expect(run().status).toBe(0));
@@ -231,6 +250,11 @@ describe.skipIf(!hasBash)('check-deploy-vars.sh', () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/Not from the 'prod' environment: WEB_BUCKET\./);
     expect(r.stderr).not.toContain('bms-staging-edge-web');
+  });
+  it('catches a region left over from before a move', () => {
+    const r = run({ AWS_REGION: 'us-east-1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("AWS_REGION and VITE_COGNITO_REGION of 'prod' differ");
   });
   it('staging takes no snapshot, so it can do without the database name', () => {
     expect(run({ ENV_NAME: 'staging', DB_INSTANCE_ID: '', AWS_DEPLOY_ROLE_ARN: 'r/bms-staging-github-deploy', WEB_BUCKET: 'bms-staging-x' }).status).toBe(0);
@@ -252,7 +276,9 @@ describe.skipIf(!hasBash)('ssm-run.sh with the fixed certificate command', () =>
       expect(log).toMatch(/send-command .*--document-name bms-prod-tls-reload .*--parameters \{\}/);
       expect(log).not.toContain('AWS-RunShellScript');
       // A release never goes through it.
-      expect(run('release').log).toContain('AWS-RunShellScript');
+      const release = run('release').log;
+      expect(release).toContain('AWS-RunShellScript');
+      expect(release).toContain("AWS_REGION='eu-central-1'"); // the server is told where it lives
     } finally {
       for (const k of ['TLS_RELOAD_DOCUMENT', 'REGISTRY', 'ENV_NAME', 'TAG']) delete process.env[k];
     }

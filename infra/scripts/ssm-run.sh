@@ -10,7 +10,9 @@ INSTANCE="${1:?instance id}"; SUB="${2:?subcommand}"
 [[ "$ENV_NAME" =~ ^(prod|staging)$ ]] || { echo "invalid ENV_NAME" >&2; exit 2; }
 [[ "$REGISTRY" =~ ^[A-Za-z0-9./:_-]+$ ]] || { echo "invalid REGISTRY" >&2; exit 2; }
 [[ "$SUB" =~ ^(migrate|release|tls-reload)$ ]] || { echo "invalid subcommand" >&2; exit 2; }
-REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
+[[ "$REGION" =~ ^[a-z0-9-]+$ ]] || { echo "invalid AWS_REGION" >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 if [ "$SUB" = tls-reload ] && [ -n "${TLS_RELOAD_DOCUMENT:-}" ]; then
 [[ "$TLS_RELOAD_DOCUMENT" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid TLS_RELOAD_DOCUMENT" >&2; exit 2; }
@@ -24,7 +26,7 @@ SCRIPT="set -euo pipefail
 mkdir -p /opt/bms && cd /opt/bms
 echo '${BUNDLE}' | base64 -d | tar -xzf - -C /opt/bms
 chmod 0755 scripts/*.sh
-REGISTRY='${REGISTRY}' ENV_NAME='${ENV_NAME}' TAG='${TAG}' ./scripts/deploy.sh ${SUB}"
+REGISTRY='${REGISTRY}' ENV_NAME='${ENV_NAME}' AWS_REGION='${REGION}' TAG='${TAG}' ./scripts/deploy.sh ${SUB}"
 PARAMS="$(SCRIPT="$SCRIPT" node -e 'console.log(JSON.stringify({commands:[process.env.SCRIPT],executionTimeout:["900"]}))')"
 fi
 CMD_ID="$(aws ssm send-command --region "$REGION" --instance-ids "$INSTANCE" --document-name "$DOCUMENT" \
