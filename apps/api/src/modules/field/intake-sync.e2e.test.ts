@@ -1,3 +1,4 @@
+import { named } from '../../../test/named';
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
@@ -254,7 +255,7 @@ describe('field sync of registrations', () => {
     const p = await phone();
     const f = motherForm(idNo());
     const name = 'اسم طويل جدًا لأحد أفراد الأسرة';
-    const kids = Array.from({ length: 19 }, (_, i) => ({ key: randomUUID(), nameAr: `${name} ${i}`, nameEn: `A rather long family member name ${i}`, dob: '2014-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child', idNumber: String(520000000 + i),
+    const kids = Array.from({ length: 19 }, (_, i) => named({ key: randomUUID(), nameAr: `${name} ${i}`, nameEn: `A rather long family member name ${i}`, dob: '2014-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'child', idNumber: String(520000000 + i),
       wealth: { currency: 'ILS', monthlyIncome: '100.00', cash: '100.00', gold: '100.00', silver: '100.00', otherAssets: '100.00', owedToThem: '100.00', debts: '100.00' } }));
     const everyone = [f.units[0]!.members[0]!, ...kids];
     const general = (await h.admin<{ id: string }>(`select id from document_types where name_en = 'Birth Certificate'`))[0]!.id;

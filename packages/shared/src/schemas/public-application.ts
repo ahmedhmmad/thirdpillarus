@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { HOUSING, PARENT_STATUS, SCHOOLING } from './families';
+import { fullName, HOUSING, NAME_PARTS, PARENT_STATUS, SCHOOLING } from './families';
 import type { ResolvedQuestion } from '../forms/catalog';
 
 /**
@@ -57,7 +57,9 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** One person in the draft. `idNumber` is write-only: the server seals it and the draft keeps `idLast4` for display. */
 export const PublicMemberSchema = z.object({
   key: z.string().trim().min(1).max(64),
+  /** The name in one piece: an invitation's, or a draft from before the four parts. The page moves it into the first box. */
   name: text(200).optional(),
+  nameParts: z.object({ first: text(200).optional(), father: text(200).optional(), grandfather: text(200).optional(), family: text(200).optional() }).strict().optional(),
   dob: z.union([isoDate, z.literal('')]).optional(),
   gender: z.enum(['male', 'female']).optional(),
   role: z.enum(PUBLIC_MEMBER_ROLES).optional(),
@@ -111,10 +113,10 @@ export function toIntakeInput(d: PublicDraft, wordingVersion: string = PUBLIC_WO
       key: 'u1',
       headKey: head?.key ?? '',
       members: members.map((m) => {
-        const name = (m.name ?? '').trim();
+        const name = fullName(m.nameParts ?? {});
         return {
           key: m.key,
-          ...(name ? (hasArabic(name) ? { nameAr: name } : { nameEn: name }) : {}),
+          ...(name ? (hasArabic(name) ? { nameArParts: m.nameParts } : { nameEnParts: m.nameParts }) : {}),
           dob: m.dob ?? '',
           gender: m.gender,
           roleInHousehold: m.role,
@@ -164,7 +166,7 @@ export function draftProblems(d: PublicDraft, resolved?: Record<string, Resolved
   if (d.otherParentStatus === 'other' && !d.otherParentExplanation?.trim()) out.push('otherParentExplanation');
   if (members.filter((m) => m.role === 'head').length !== 1) out.push('members');
   members.forEach((m, i) => {
-    if (!m.name?.trim()) out.push(`members.${i}.name`);
+    for (const part of NAME_PARTS) if (!m.nameParts?.[part]?.trim()) out.push(`members.${i}.nameParts.${part}`);
     if (!m.dob) out.push(`members.${i}.dob`);
     if (!m.gender) out.push(`members.${i}.gender`);
     if (req('member.role', false) && !m.role) out.push(`members.${i}.role`);

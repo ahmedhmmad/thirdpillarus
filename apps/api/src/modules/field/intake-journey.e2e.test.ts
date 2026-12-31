@@ -116,11 +116,14 @@ describe('field intake journey', () => {
     });
     const people = await h.admin<{ id: string; name_en: string; dob: string; role: string }>(`select id, name_en, dob::text as dob, role_in_household as role from persons where household_id = $1 order by dob`, [household]);
     expect(people.map((p) => [p.name_en, p.dob, p.role])).toEqual([
-      ['Sami Journeytest', '1985-04-05', 'head'], ['Huda Journeytest', '1988-09-30', 'spouse'], ['Nour Journeytest', '2018-02-03', 'child'],
+      ['Sami Ahmad Ali Journeytest', '1985-04-05', 'head'], ['Huda Mahmoud Khalil Journeytest', '1988-09-30', 'spouse'], ['Nour Sami Ahmad Journeytest', '2018-02-03', 'child'],
     ]);
     const [father, mother, child] = people.map((p) => p.id) as [string, string, string];
     expect(await h.admin(`select person_id from medical_needs where person_id = any($1)`, [people.map((p) => p.id)])).toEqual([{ person_id: child }]);
-    expect(await h.admin(`select person_id, status, missing_reason from documents where person_id = any($1)`, [people.map((p) => p.id)])).toEqual([{ person_id: mother, status: 'missing', missing_reason: 'lost' }]);
+    expect(await h.admin(`select person_id, status, missing_reason from documents where person_id = any($1) order by missing_reason`, [people.map((p) => p.id)])).toEqual([
+      { person_id: child, status: 'missing', missing_reason: 'being_issued' }, // no ID number yet
+      { person_id: mother, status: 'missing', missing_reason: 'lost' },
+    ]);
 
     // The files, request by request as the phone sent them.
     const get = (p: string, who = manager) => inC(h.get(p, who));

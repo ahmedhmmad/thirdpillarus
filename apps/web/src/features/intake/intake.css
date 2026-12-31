@@ -12,8 +12,10 @@
 
 /* Fields in an even grid; a lone field keeps one column's width. */
 .intake .grid { grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--sp-14) var(--sp-16); }
-/* A full name is one field here (the mockup splits it in three): two wide columns. */
-.intake .grid.in-names { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
+/* A name: a heading over its four parts. */
+.intake .in-name { padding: 0; border: 0; }
+.intake .in-name legend { margin-block-end: var(--sp-6); }
+.intake .in-id { display: flex; flex-direction: column; gap: var(--sp-6); min-inline-size: 0; }
 
 /* Phones: a slimmer card, and each person is set off by a rule instead of a tile, so a long name fits in one line. */
 @media (width < 40rem) {

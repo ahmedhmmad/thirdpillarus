@@ -1,4 +1,4 @@
-import type { Draft, FormOverrides, Member, Role } from './types';
+import { MAX_NAME_PART, NAME_PARTS, type Draft, type FormOverrides, type Member, type Role } from './types';
 import type { StringKey } from './strings';
 
 /** Errors by field path (`members.1.dob`, `phone`), each a string key the page words in the current language. */
@@ -28,10 +28,18 @@ let counter = 0;
 export const newKey = (): string => `m${Date.now().toString(36)}${(counter += 1).toString(36)}`;
 export const newMember = (role: Role): Member => ({ key: newKey(), role });
 
+/** A name in one piece goes into the first box, for the family to divide: guessing the parts would get names like عبد الرحمن wrong. */
+function withParts(m: Member): Member {
+  if (m.name === undefined) return m;
+  const { name, ...rest } = m;
+  return rest.nameParts ? rest : { ...rest, nameParts: { first: name } };
+}
+export const memberName = (m: Member): string => NAME_PARTS.map((p) => m.nameParts?.[p]?.trim() ?? '').filter(Boolean).join(' ');
+
 /** The first person is always the head: the form starts with them. */
 export function withHead(d: Draft): Draft {
-  const members = d.members ?? [];
-  if (members.some((m) => m.role === 'head')) return d;
+  const members = (d.members ?? []).map(withParts);
+  if (members.some((m) => m.role === 'head')) return d.members ? { ...d, members } : d;
   return { ...d, members: [{ key: newKey(), role: 'head' }, ...members] };
 }
 
@@ -68,7 +76,11 @@ export function validateStep(step: number, d: Draft, phoneRequired = true, overr
     const members = d.members ?? [];
     if (!members.some((m) => m.role === 'head')) e.members = 'onePerson';
     members.forEach((m, i) => {
-      if (!m.name?.trim()) e[`members.${i}.name`] = 'required';
+      for (const p of NAME_PARTS) {
+        const v = m.nameParts?.[p]?.trim() ?? '';
+        if (!v) e[`members.${i}.nameParts.${p}`] = 'required';
+        else if (v.length > MAX_NAME_PART) e[`members.${i}.nameParts.${p}`] = 'nameLong';
+      }
       if (!m.dob) e[`members.${i}.dob`] = 'required';
       else if (!dobValid(m.dob)) e[`members.${i}.dob`] = 'dobInvalid';
       if (!m.gender) e[`members.${i}.gender`] = 'required';

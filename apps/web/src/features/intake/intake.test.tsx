@@ -77,6 +77,16 @@ const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target
 const answer = (scope: Pick<typeof screen, 'getByRole'>, question: string, option: string) =>
   fireEvent.click(within(scope.getByRole('group', { name: question })).getByRole('radio', { name: option }));
 const adult1 = () => within(screen.getByRole('group', { name: 'Adult 1' }));
+type Scope = ReturnType<typeof within>;
+const nameBox = (scope: Scope, part = 'First name', language = 'English') => within(scope.getByRole('group', { name: `Name (${language})` })).getByLabelText(part) as HTMLInputElement;
+/** Everything the form needs to know who somebody is: the name in both languages, and why there is no ID number. */
+function identify(scope: Scope, first: string) {
+  for (const language of ['English', 'Arabic']) {
+    for (const [part, value] of [['First name', first], ["Father's name", 'Ali'], ["Grandfather's name", 'Omar'], ['Family name', 'Khatib']] as const) change(nameBox(scope, part, language), value);
+  }
+  fireEvent.click(scope.getByLabelText('No ID number'));
+  change(scope.getByLabelText('Why is there no ID number?'), 'being_issued');
+}
 const choose = async (label: string) => fireEvent.click(vi.isFakeTimers() ? screen.getByLabelText(label) : await screen.findByLabelText(label));
 const draftBodies = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit'));
 const memberOf = (c: Call) => (c.body as { payload: { units: Array<{ members: Array<Record<string, unknown>> }> } }).payload.units[0]!.members[0]!;
@@ -91,7 +101,7 @@ afterEach(() => {
 /** A valid single-mother form, as far as the client and the schema are concerned. */
 async function fillSingleMother() {
   await choose('Single mother with children');
-  change(adult1().getByLabelText('Name (English)'), 'Fatima');
+  identify(adult1(), 'Fatima');
   change(adult1().getByLabelText('Date of birth'), '1990-01-01');
   answer(adult1(), 'Is this person Muslim?', 'Yes');
   answer(adult1(), 'Is this person Sayyid / Sharif (descendant of the Prophet)?', 'No');
@@ -103,7 +113,7 @@ async function fillSingleMother() {
   answer(screen, 'Is the children\'s father Sayyid / Sharif (Banu Hashim)?', 'No');
   fireEvent.click(screen.getByRole('button', { name: 'Add a child or dependent' }));
   const kid = within(screen.getByRole('group', { name: 'Dependent 1' }));
-  change(kid.getByLabelText('Name (English)'), 'Omar');
+  identify(kid, 'Omar');
   change(kid.getByLabelText('Date of birth'), '2018-05-05');
   change(kid.getByLabelText('Sex'), 'male');
   answer(kid, 'Is this child Muslim?', 'Yes');
@@ -144,7 +154,7 @@ describe('intake form', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
     expect(draftBodies(calls)).toHaveLength(0);
     const id = adult1().getByLabelText('National ID / passport no.');
-    change(adult1().getByLabelText('Name (English)'), 'Fatima'); // an edit restarts the 2 s timer
+    change(nameBox(adult1()), 'Fatima'); // an edit restarts the 2 s timer
     await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
     expect(draftBodies(calls)).toHaveLength(0);
     change(id, '123'); // partly typed: not sent, shown as an inline error
@@ -154,7 +164,7 @@ describe('intake form', () => {
     const [first] = draftBodies(calls);
     expect(first!.method).toBe('POST');
     expect(memberOf(first!)).not.toHaveProperty('idNumber');
-    expect(memberOf(first!).nameEn).toBe('Fatima');
+    expect(memberOf(first!).nameEnParts).toEqual({ first: 'Fatima' });
     expect(adult1().getByText('The ID number must have 5 to 32 digits or letters')).toBeTruthy();
     change(id, '12345678');
     await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
@@ -322,7 +332,7 @@ describe('the form version must be in before a submit', () => {
 describe('autosave races', () => {
   const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   const puts = (calls: Call[]) => calls.filter((c) => c.method === 'PUT');
-  const nameOf = (c: Call) => (memberOf(c) as { nameEn?: string }).nameEn;
+  const nameOf = (c: Call) => (memberOf(c) as { nameEnParts?: { first?: string } }).nameEnParts?.first;
 
   it('sends saves one at a time, so the newest state is the last the server receives, and ends saved', async () => {
     const gates = [deferred(), deferred()];
@@ -332,9 +342,9 @@ describe('autosave races', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.click(radio);
     await tick(AUTOSAVE_MS + 100); // POST creates the draft
-    change(adult1().getByLabelText('Name (English)'), 'A');
+    change(nameBox(adult1()), 'A');
     await tick(AUTOSAVE_MS + 100); // PUT 1 is now in flight
-    change(adult1().getByLabelText('Name (English)'), 'AB');
+    change(nameBox(adult1()), 'AB');
     await tick(AUTOSAVE_MS + 100); // the newer state must wait for PUT 1
     expect(puts(calls)).toHaveLength(1);
     expect(screen.getByTestId('draft-status').getAttribute('data-state')).toBe('saving');
@@ -349,7 +359,7 @@ describe('autosave races', () => {
   it('still sends a pending edit when the form unmounts before the timer', async () => {
     const { calls, view } = setup();
     await choose('Single mother with children');
-    change(adult1().getByLabelText('Name (English)'), 'Fatima');
+    change(nameBox(adult1()), 'Fatima');
     expect(draftBodies(calls)).toHaveLength(0);
     view.unmount();
     await waitFor(() => expect(draftBodies(calls)).toHaveLength(1));
@@ -382,6 +392,35 @@ describe('autosave races', () => {
     await tick(50);
     expect(calls.some((c) => c.path === '/api/intake/drafts/d1/submit')).toBe(true);
     expect(calls.filter((c) => c.method === 'POST' && c.path === '/api/intake/drafts')).toHaveLength(1);
+  });
+});
+
+describe('who somebody is', () => {
+  const problems = async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    return (await screen.findByTestId('problems')).textContent;
+  };
+  it('a missing part of the name is refused, with the box marked and what is needed', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    change(nameBox(adult1(), "Grandfather's name", 'Arabic'), ' ');
+    expect(await problems()).toContain('Fill in the name in Arabic: first name, father, grandfather and family');
+    expect(nameBox(adult1(), "Grandfather's name", 'Arabic').getAttribute('aria-invalid')).toBe('true');
+    expect(nameBox(adult1(), "Father's name", 'Arabic').getAttribute('aria-invalid')).not.toBe('true');
+    expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(false);
+  });
+  it('an ID number is needed, or the reason there is none; ticking the box clears a number typed before', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    fireEvent.click(adult1().getByLabelText('No ID number'));
+    expect(await problems()).toContain('Enter the ID number');
+    change(adult1().getByLabelText('National ID / passport no.'), '401234567');
+    fireEvent.click(adult1().getByLabelText('No ID number'));
+    expect(await problems()).toContain('choose the reason');
+    change(adult1().getByLabelText('Why is there no ID number?'), 'lost');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(true));
+    expect(memberOf(draftBodies(calls).at(-1)!)).toMatchObject({ idNumber: '', noIdReason: 'lost', nameArParts: { first: 'Fatima', father: 'Ali', grandfather: 'Omar', family: 'Khatib' } });
   });
 });
 
@@ -523,7 +562,7 @@ describe('the wakalah text', () => {
     expect(await screen.findByText(/A new wakalah text was approved while this form was open, so nothing was sent/)).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId('wakalah-wording').textContent).toBe('English statement v1.0'));
     expect(screen.getByTestId('wakalah-wording-new').textContent).toContain('(v1.0)');
-    expect((adult1().getByLabelText('Name (English)') as HTMLInputElement).value).toBe('Fatima');
+    expect(nameBox(adult1()).value).toBe('Fatima');
     const ack = screen.getByLabelText(/I have read the wakalah/) as HTMLInputElement;
     expect(ack.checked).toBe(false);
     const send = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;

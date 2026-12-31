@@ -185,7 +185,8 @@ function publicField(path: ReadonlyArray<string | number>): string {
   if (path[0] === 'units' && path[2] === 'members' && typeof path[3] === 'number') {
     const field = String(path[4] ?? '');
     if (field === 'phone') return 'phone';
-    return `members.${path[3]}.${{ nameAr: 'name', nameEn: 'name', roleInHousehold: 'role' }[field] ?? field}`.replace(/\.$/, '');
+    if (field === 'nameArParts' || field === 'nameEnParts') return `members.${path[3]}.nameParts.${path[5] ?? 'first'}`;
+    return `members.${path[3]}.${{ nameAr: 'nameParts.first', nameEn: 'nameParts.first', roleInHousehold: 'role' }[field] ?? field}`.replace(/\.$/, '');
   }
   if (path[0] === 'units') return 'members';
   if (path[0] === 'address') return String(path[1] ?? 'governorate');

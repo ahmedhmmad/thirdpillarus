@@ -18,7 +18,7 @@ import { Consent } from './Consent';
 import { MissingDocuments } from './MissingDocuments';
 import { Medical } from './Medical';
 import {
-  ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, initialForm, newPerson, planUnits, relationGender, setRelation, toPayload,
+  ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, initialForm, newPerson, personName, planUnits, relationGender, setRelation, toPayload,
   type FormPatch, type IntakeForm, type PersonForm,
 } from './model';
 import { Err, PersonFields } from './PersonFields';
@@ -74,7 +74,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const draft = useIntakeDraft(country.countryId, payload, touched && !done);
 
   // ---- names and labels ----
-  const nameOf = (p: PersonForm) => p.nameAr.trim() || p.nameEn.trim() || '';
+  const nameOf = (p: PersonForm) => personName(p);
   const adultTitle = (i: number) => t('intake.adult.n', { n: i + 1 });
   const childTitle = (i: number) => t('intake.child.n', { n: i + 1 });
   const labelOf = (key: string) => {

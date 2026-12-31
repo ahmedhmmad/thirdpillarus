@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { PUBLIC_CONSENT_WORDING, PUBLIC_WORDING_VERSION, STAFF_INTAKE_WHATSAPP_WORDING, PublicDraftSchema, PublicSubmitSchema, draftProblems, toIntakeInput, type PublicDraft } from './schemas/public-application';
 import { makeValidatedIntakeSchema } from './schemas/families';
 
+const named = (first: string) => (/[؀-ۿ]/.test(first) ? { first, father: 'محمد', grandfather: 'علي', family: 'الخطيب' } : { first, father: 'Ali', grandfather: 'Omar', family: 'Khatib' });
 const draft = (over: Partial<PublicDraft> = {}): PublicDraft => ({
   lang: 'ar', familyType: 'single_mother', governorate: 'Gaza City', area: 'Rimal', housing: 'renting', otherParentStatus: 'deceased',
   members: [
-    { key: 'a', name: 'فاطمة', dob: '1990-03-04', gender: 'female', role: 'head' },
-    { key: 'b', name: 'Omar', dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
+    { key: 'a', nameParts: named('فاطمة'), dob: '1990-03-04', gender: 'female', role: 'head' },
+    { key: 'b', nameParts: named('Omar'), dob: '2015-05-06', gender: 'male', role: 'child', schooling: 'in_school' },
   ],
   phone: '0599 123 456', privacyAccepted: true, ...over,
 });
@@ -17,8 +18,8 @@ describe('public application draft', () => {
     const r = parse(draft({ whatsapp: true }));
     expect(r.success).toBe(true);
     if (!r.success) return;
-    expect(r.data.units[0]!.members[0]).toMatchObject({ nameAr: 'فاطمة', roleInHousehold: 'head', phone: '+970599123456', muslim: 'unsure', sayyid: 'unsure' });
-    expect(r.data.units[0]!.members[1]).toMatchObject({ nameEn: 'Omar', roleInHousehold: 'child' });
+    expect(r.data.units[0]!.members[0]).toMatchObject({ nameAr: 'فاطمة محمد علي الخطيب', roleInHousehold: 'head', phone: '+970599123456', muslim: 'unsure', sayyid: 'unsure' });
+    expect(r.data.units[0]!.members[1]).toMatchObject({ nameEn: 'Omar Ali Omar Khatib', roleInHousehold: 'child' });
     expect(r.data.children).toEqual([{ personKey: 'b', schooling: 'in_school' }]);
     expect(r.data.fatherDetails?.status?.status).toBe('deceased');
     expect(r.data.consent).toMatchObject({ wakalahAcknowledged: false, wakalahDeferred: true, privacyAcknowledged: true, privacyNoticeVersion: PUBLIC_WORDING_VERSION });
@@ -36,9 +37,9 @@ describe('public application draft', () => {
     const two = draft({
       familyType: 'two_parents', otherParentStatus: undefined,
       members: [
-        { key: 'a', name: 'Ali', dob: '1985-01-01', gender: 'male', role: 'head' },
-        { key: 'w', name: 'Layla', dob: '1988-01-01', gender: 'female', role: 'spouse' },
-        { key: 'c', name: 'Kid', dob: '2016-01-01', gender: 'male', role: 'child' },
+        { key: 'a', nameParts: named('Ali'), dob: '1985-01-01', gender: 'male', role: 'head' },
+        { key: 'w', nameParts: named('Layla'), dob: '1988-01-01', gender: 'female', role: 'spouse' },
+        { key: 'c', nameParts: named('Kid'), dob: '2016-01-01', gender: 'male', role: 'child' },
       ],
     });
     expect(parse(two).success).toBe(true);
@@ -46,9 +47,9 @@ describe('public application draft', () => {
   });
 
   it('the staff rules refuse what a family can get wrong: a male single mother, no children, a bad date', () => {
-    expect(parse(draft({ members: [{ key: 'a', name: 'X', dob: '1990-01-01', gender: 'male', role: 'head' }, { key: 'b', name: 'Y', dob: '2015-01-01', gender: 'male', role: 'child' }] })).success).toBe(false);
-    expect(parse(draft({ members: [{ key: 'a', name: 'X', dob: '1990-01-01', gender: 'female', role: 'head' }] })).success).toBe(false);
-    expect(parse(draft({ members: [{ key: 'a', name: 'X', dob: '1990-02-31', gender: 'female', role: 'head' }, { key: 'b', name: 'Y', dob: '2015-01-01', gender: 'male', role: 'child' }] })).success).toBe(false);
+    expect(parse(draft({ members: [{ key: 'a', nameParts: named('X'), dob: '1990-01-01', gender: 'male', role: 'head' }, { key: 'b', nameParts: named('Y'), dob: '2015-01-01', gender: 'male', role: 'child' }] })).success).toBe(false);
+    expect(parse(draft({ members: [{ key: 'a', nameParts: named('X'), dob: '1990-01-01', gender: 'female', role: 'head' }] })).success).toBe(false);
+    expect(parse(draft({ members: [{ key: 'a', nameParts: named('X'), dob: '1990-02-31', gender: 'female', role: 'head' }, { key: 'b', nameParts: named('Y'), dob: '2015-01-01', gender: 'male', role: 'child' }] })).success).toBe(false);
   });
 
   it('without the public flag the wakalah acknowledgement is still required (staff intake is unchanged)', () => {
@@ -62,7 +63,7 @@ describe('public application draft', () => {
   it('draftProblems names every missing answer by the page’s field name', () => {
     expect(draftProblems(draft())).toEqual([]);
     expect(draftProblems({ lang: 'en', members: [{ key: 'a', role: 'head' }] })).toEqual(
-      ['familyType', 'governorate', 'area', 'housing', 'members.0.name', 'members.0.dob', 'members.0.gender', 'phone', 'privacyAccepted'],
+      ['familyType', 'governorate', 'area', 'housing', 'members.0.nameParts.first', 'members.0.nameParts.father', 'members.0.nameParts.grandfather', 'members.0.nameParts.family', 'members.0.dob', 'members.0.gender', 'phone', 'privacyAccepted'],
     );
     expect(draftProblems(draft({ otherParentStatus: 'other' }))).toEqual(['otherParentExplanation']);
   });

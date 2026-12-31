@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { withTx } from '../../platform/tx';
 import { ConsentService } from '../messaging/consent.service';
@@ -297,7 +298,7 @@ describe('application received', () => {
 
   const form = (messaging?: Record<string, unknown>) => {
     seq += 1;
-    const m = (key: string, o: Record<string, unknown>) => ({ key, nameEn: `${key} recv ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
+    const m = (key: string, o: Record<string, unknown>) => named({ key, nameEn: `${key} recv ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
     const members = [
       m('husband', { roleInHousehold: 'head', maritalStatus: 'married', phone: `+970591${String(1000000 + seq)}` }),
       m('wife', { roleInHousehold: 'spouse', gender: 'female', maritalStatus: 'married', dob: '1984-02-02' }),
