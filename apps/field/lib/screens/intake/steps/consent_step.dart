@@ -240,7 +240,7 @@ class SignerStep extends StatelessWidget {
   Widget _person(BuildContext context, IntakePerson p) {
     final Ask(:t, :flow) = ask;
     final form = flow.form;
-    final agrees = !form.unticked.contains(p.key);
+    final agrees = form.agreed.contains(p.key);
     final w = form.wakalah[p.key];
     final at = 'consent.perPerson.${flow.indexOf(p)}.wakalah';
     void set(void Function(IntakeWakalah w) change, {bool typed = false}) =>
@@ -257,9 +257,8 @@ class SignerStep extends StatelessWidget {
               ? t.intake_consent_agrees
               : t.intake_consent_guardian,
           onChanged: (v) => flow.consent((f) {
-            f.unticked.remove(p.key);
-            if (v) return;
-            f.unticked.add(p.key);
+            f.agreed.remove(p.key);
+            if (v) return f.agreed.add(p.key);
             f.wakalah[p.key]?.on = false;
           }),
         ),

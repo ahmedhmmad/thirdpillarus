@@ -104,7 +104,7 @@ afterEach(() => {
 });
 
 /** A valid single-mother form, as far as the client and the schema are concerned. */
-async function fillSingleMother(city = 'Governorate / city') {
+async function fillSingleMother(city = 'Governorate / city', agree = true) {
   await choose('Single mother with children');
   identify(adult1(), 'Fatima');
   change(adult1().getByLabelText('Date of birth'), '1990-01-01');
@@ -144,7 +144,16 @@ async function fillSingleMother(city = 'Governorate / city') {
   answer(screen, 'Does anyone in the family have a medical condition or need medical support?', 'No');
   answer(screen, /^Have you received aid from other charities/, 'No');
   noPapers();
-  fireEvent.click(screen.getByLabelText('I have read the privacy notice'));
+  if (agree) everyoneAgrees();
+}
+
+/** Each person's box, the wakalah and the privacy notice: none of them is ticked to begin with. */
+function everyoneAgrees() {
+  for (const box of document.querySelectorAll<HTMLInputElement>('input[data-consent]')) if (!box.checked) fireEvent.click(box);
+  for (const name of [/I have read the wakalah/, 'I have read the privacy notice']) {
+    const box = screen.getByLabelText(name) as HTMLInputElement;
+    if (!box.checked) fireEvent.click(box);
+  }
 }
 
 describe('intake form', () => {
@@ -199,6 +208,22 @@ describe('intake form', () => {
     expect(put.path).toBe('/api/intake/drafts/d1');
     expect(memberOf(put).idNumber).toBe('12345678');
     expect(put.headers.get('x-country-id')).toBe(GZ);
+  });
+
+  it('starts with no consent ticked: each adult ticks for themselves, the head for the children', async () => {
+    setup();
+    await fillSingleMother(undefined, false);
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('input[data-consent]')];
+    expect(boxes.length).toBe(2);
+    expect(boxes.map((b) => b.checked)).toEqual([false, false]);
+    expect((screen.getByLabelText(/I have read the wakalah/) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('I have read the privacy notice') as HTMLInputElement).checked).toBe(false);
+    everyoneAgrees();
+    const submit = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    // somebody added afterwards has not agreed
+    fireEvent.click(screen.getByRole('button', { name: 'Add a child or dependent' }));
+    expect(submit.disabled).toBe(true);
   });
 
   it('keeps the submit button disabled while any consent or acknowledgement is unticked', async () => {
@@ -539,7 +564,7 @@ describe('error association', () => {
     setup();
     await choose('Single mother with children');
     change(adult1().getByLabelText('National ID / passport no.'), '12');
-    fireEvent.click(screen.getByLabelText('I have read the privacy notice'));
+    everyoneAgrees();
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
     await screen.findByTestId('problems');
     const invalid = Array.from(document.querySelectorAll('[aria-invalid="true"]'));
@@ -678,6 +703,9 @@ describe('the wakalah text', () => {
     const send = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     fireEvent.click(ack);
+    // everyone agrees to the new text, not only whoever ticks the wakalah
+    expect(send.disabled).toBe(true);
+    everyoneAgrees();
     fireEvent.click(send);
     await waitFor(() => expect(submits(calls)).toHaveLength(2));
     expect(consentOf(draftBodies(calls).at(-1)!)).toMatchObject({ wakalahWordingVersion: 'v1.0', wakalahAcknowledged: true });
@@ -759,7 +787,7 @@ describe('staff intake messaging consent boxes', () => {
   });
 
   it('say it in Arabic with the owner\'s Arabic wording', () => {
-    const form = { ...initialForm(), adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
+    const form = { ...initialForm(), agreed: ['k1'], adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
     render(
       <I18nextProvider i18n={createI18n('ar')}>
         <Consent form={form} wording={{ shown: wording('v0.1'), state: 'ready', changed: false, retry: () => undefined, replace: () => undefined }} units={[{ kind: 'main', memberKeys: ['k1'] } as never]} labelOf={() => 'فاطمة'} indexOf={() => 0} isMinor={() => false} hasPhone={() => true} errors={{}} onChange={() => undefined} />

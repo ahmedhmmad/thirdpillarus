@@ -21,7 +21,7 @@ import { Medical } from './Medical';
 import { Questions } from './Questions';
 import { SendFiles } from './SendFiles';
 import {
-  ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, factsOf, fatherStatusFrom, initialForm, newPerson, personName, planUnits, relationGender, removePerson, setRelation, toPayload,
+  ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, everyoneAgreed, factsOf, fatherStatusFrom, initialForm, newPerson, personName, planUnits, relationGender, removePerson, setRelation, toPayload,
   type DocForm, type FormPatch, type IntakeForm, type PersonForm,
 } from './model';
 import { EField, Err, PersonFields } from './PersonFields';
@@ -166,8 +166,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       else {
         setDuplicates(null);
         if (f.kind === 'validation') setServerProblems(f.problems);
-        // a new wakalah text was approved meanwhile: show it, and ask for the acknowledgement again; every other answer stays
-        if (f.kind === 'wakalahChanged') { update({ wakalahAck: false }); wording.replace(); }
+        // a new wakalah text was approved meanwhile: show it, and ask everyone to agree again; every other answer stays
+        if (f.kind === 'wakalahChanged') { update({ wakalahAck: false, agreed: [] }); wording.replace(); }
         setFailure(f);
       }
     } finally {
@@ -364,7 +364,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && (
         <div className="in-footer">
-          {!consentComplete(form) && <p className="in-meta">{t(form.unticked.length > 0 ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
+          {!consentComplete(form) && <p className="in-meta">{t(!everyoneAgreed(form) ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
           {uniqueSummary.length > 0 && (
             <div role="alert" className="notice error" data-testid="problems">
               <p>{t('intake.blocked.fix')}</p>

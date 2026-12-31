@@ -266,12 +266,12 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
     consent: {
       privacyNoticeVersion: wordingVersion,
       wakalahWordingVersion: c.wakalahVersion ?? 'not_loaded',
-      wakalahAcknowledged: d.wakalahAccepted !== false,
+      wakalahAcknowledged: d.wakalahAccepted === true,
       wakalahDeferred: true,
       privacyAcknowledged: d.privacyAccepted === true,
       perPerson: members.map((m) => ({
         personKey: m.key,
-        agreed: m.agreed !== false,
+        agreed: m.agreed === true,
         messaging: m.key === head?.key && (ticked.whatsapp || ticked.sms) ? { ...ticked, wordingVersion } : { whatsapp: false, sms: false, email: false },
       })),
     },
@@ -386,8 +386,8 @@ export function draftProblems(draft: PublicDraft, c: PublicFormContext & { overr
       add(field, code);
     }
   }
-  members.forEach((m, i) => { if (m.agreed === false) add(`members.${i}.agreed`, 'mustAgree'); });
-  if (d.wakalahAccepted === false) add('wakalahAccepted', 'mustAgree');
+  members.forEach((m, i) => { if (m.agreed !== true) add(`members.${i}.agreed`, 'mustAgree'); });
+  if (d.wakalahAccepted !== true) add('wakalahAccepted', 'mustAgree');
   if (c.familyEmailAllowed) {
     const email = d.email?.trim();
     if (!email) { if (resolved.email?.required) add('email', 'required'); } else if (!PUBLIC_EMAIL.test(email)) add('email', 'emailInvalid');

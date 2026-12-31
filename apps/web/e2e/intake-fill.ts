@@ -27,7 +27,7 @@ export function filler(page: Page, lang: Lang) {
     await box.getByLabel(I.person.part.first).fill(first);
     await box.getByLabel(I.person.part.family).fill(family);
   };
-  /** A widow in Egypt and her son, with everything the form asks for but the privacy notice. */
+  /** A widow in Egypt and her son, who both agree, with everything the form asks for but the privacy notice. */
   const singleMother = async (o: { mother: string; family: string; son: string }) => {
     await page.getByLabel(I.familyType.single_mother).check();
     await text(page, 'adultsInHome', '1');
@@ -72,6 +72,8 @@ export function filler(page: Page, lang: Lang) {
     await pill(page, words('medicalNeed'), choice('medicalNeed', 'no'));
     await pill(page, words('aidReceived'), choice('aidReceived', 'no'));
     await noPapers();
+    for (const box of await page.locator('input[data-consent]').all()) await box.check();
+    await page.locator('label', { hasText: I.consent.wakalahAck.split('(')[0]!.trim() }).getByRole('checkbox').check();
   };
   return { T, I, words, choice, pill, text, name, noPapers, singleMother };
 }

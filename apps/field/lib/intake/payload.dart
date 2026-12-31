@@ -155,7 +155,7 @@ Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
         for (final p in f.people)
           _filled({
             'personKey': p.key,
-            'agreed': !f.unticked.contains(p.key),
+            'agreed': f.agreed.contains(p.key),
             'wakalah': _wakalah(f.wakalah[p.key]),
             'messaging': _messaging(f, p, c),
           }),
@@ -361,7 +361,7 @@ Map<String, dynamic>? _messaging(
 ) {
   final box = f.messaging[p.key];
   if (box == null || !(box.whatsapp || box.sms)) return null;
-  if (p.phone.trim().isEmpty || f.unticked.contains(p.key)) return null;
+  if (p.phone.trim().isEmpty || !f.agreed.contains(p.key)) return null;
   return {...box.toJson(), 'wordingVersion': c.versions['messaging']};
 }
 

@@ -38,6 +38,8 @@ async function fillWholeForm(page: Page, lang: 'ar' | 'en', onStep: () => Promis
   await onStep();
   await next();
   await page.locator('#phone').fill('0599 123 456');
+  await page.locator('#wakalah').check();
+  for (const box of await page.locator('input[id^="agreed-"]').all()) await box.check();
   await page.locator('#privacy').check();
   await onStep();
   await next();

@@ -962,7 +962,7 @@
       "label": "Case worker notes"
     },
     "consent": {
-      "wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to the person, then tick the box again.",
+      "wakalahNew": "A new wakalah text ({version}) was approved while this form was open. Read it to everyone, then tick the boxes again.",
       "wakalahFailed": "The wakalah text could not be loaded, so the form cannot be sent yet. Your answers are kept: retry.",
       "wakalahAck": "I have read the wakalah and agree to it (wording {version})",
       "privacyTitle": "How we use your information",
@@ -1036,7 +1036,7 @@
       "invalidDocumentType": "A document type is not valid.",
       "formVersionUnknown": "This form changed after the page was opened: the version it was filled in with does not exist for this location. Reload the page, check the answers, then submit again.",
       "tooManyRequests": "Too many intake requests from your account in one minute. Wait a minute, then try again.",
-      "wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to the person, tick it again, then submit."
+      "wakalahChanged": "A new wakalah text was approved while this form was open, so nothing was sent. Your answers are kept: read the new text in the consent section to everyone, tick the boxes again, then submit."
     },
     "err": {
       "evacuatedRequired": "Answer Yes or No: was this person medically evacuated? Tags and program rules need the answer for every person with medical needs.",

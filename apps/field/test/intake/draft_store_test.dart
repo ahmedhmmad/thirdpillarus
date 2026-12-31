@@ -363,7 +363,7 @@ void main() {
 
       final refused = await readyDraft(
         h.services,
-        form: familyForm()..unticked = ['c1'],
+        form: familyForm()..agreed.remove('c1'),
       );
       expect((await notReady(refused)).consentMissing, isTrue);
     });
