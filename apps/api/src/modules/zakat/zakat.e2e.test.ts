@@ -257,11 +257,11 @@ describe('zakat settings, assessments and determinations', () => {
       expect(res.body.outcome).toBe('needs_review');
     });
 
-    it('the head is the caretaker when there is no parent or guardian relation', async () => {
+    it('a child with a relative caretaker has their own status, not the caretaker\'s', async () => {
       const head = await seedPerson({ familyType: 'kin' });
       const kid = await seedPerson({ role: 'other_child', dob: '2017-01-01', household: head.householdId });
-      await assess(worker, head.personId, answers()).expect(201);
-      expect((await assess(worker, kid.personId, answers({ wealth: null })).expect(201)).body).toMatchObject({ outcome: 'eligible', reasons: ['follows_guardian'] });
+      await assess(worker, head.personId, answers({ wealth: wealth('20000') })).expect(201);
+      expect((await assess(worker, kid.personId, answers({ wealth: null })).expect(201)).body).toMatchObject({ outcome: 'eligible', reasons: ['below_nisab'] });
     });
   });
 

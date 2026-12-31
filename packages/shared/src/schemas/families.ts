@@ -108,10 +108,11 @@ const nonNegativeAmount = z.preprocess(
 
 /** Asked only when the person has income or assets (the wealth object is sent only then): a blank is refused, never stored as 0. */
 export const MONTHLY_INCOME_REQUIRED = 'monthly income is required when the person has income or assets';
-const monthlyIncomeAmount = z.preprocess(
+export const CASH_REQUIRED = 'cash on hand and in bank is required when the person has income or assets';
+const askedAmount = (blank: string) => z.preprocess(
   (v) => (typeof v === 'string' ? normalizeDigits(v.trim()) : v),
   z.string().superRefine((s, ctx) => {
-    if (s === '') ctx.addIssue({ code: 'custom', message: MONTHLY_INCOME_REQUIRED });
+    if (s === '') ctx.addIssue({ code: 'custom', message: blank });
     else if (!/^\d+(\.\d+)?$/.test(s)) ctx.addIssue({ code: 'custom', message: 'expected a non-negative decimal amount' });
   }),
 );
@@ -119,8 +120,8 @@ const monthlyIncomeAmount = z.preprocess(
 export const WealthAnswersSchema = z
   .object({
     currency: z.enum(CURRENCY_CODES),
-    monthlyIncome: monthlyIncomeAmount,
-    cash: nonNegativeAmount,
+    monthlyIncome: askedAmount(MONTHLY_INCOME_REQUIRED),
+    cash: askedAmount(CASH_REQUIRED),
     gold: nonNegativeAmount,
     silver: nonNegativeAmount,
     otherAssets: nonNegativeAmount,
@@ -130,7 +131,7 @@ export const WealthAnswersSchema = z
   .strict()
   .superRefine((v, ctx) => {
     for (const k of ['monthlyIncome', 'cash', 'gold', 'silver', 'otherAssets', 'owedToThem', 'debts'] as const) {
-      if (v[k] === '') continue; // already refused above (a blank monthly income)
+      if (v[k] === '') continue; // already refused above (a blank income or cash)
       try {
         Money.parse(v[k], v.currency);
       } catch (e) {
@@ -238,7 +239,14 @@ export function makeIntakeInputSchema(countryPhoneCode?: string, asOf?: Date) {
     address: AddressSchema,
     housing: z.enum(HOUSING),
     children: z
-      .array(z.object({ personKey: keySchema, schooling: z.enum(SCHOOLING).optional() }))
+      .array(z.object({
+        personKey: keySchema,
+        schooling: z.enum(SCHOOLING).optional(),
+        /** The adult of the form who is this child's own father or mother, for a child who is not the couple's (a stepchild). */
+        parentKey: keySchema.optional(),
+        /** The child's own father when he is not on the form. Without his Sayyid answer the child needs a review. */
+        father: z.object({ sayyid: TriSchema.optional(), status: ParentStatusSchema.optional() }).optional(),
+      }))
       .default([]),
     fatherDetails: z.object({ sayyid: TriSchema.optional(), status: ParentStatusSchema.optional() }).optional(),
     caretaker: z
@@ -355,6 +363,7 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   });
   v.children.forEach((c, i) => {
     if (!keys.has(c.personKey)) bad(['children', i, 'personKey'], 'unknown person');
+    if (c.parentKey && !members.some((m) => m.key === c.parentKey && !CHILD_ROLES.includes(m.roleInHousehold))) bad(['children', i, 'parentKey'], 'the parent must be an adult of the form');
   });
   (v.medical?.persons ?? []).forEach((m, i) => {
     if (!keys.has(m.personKey)) bad(['medical', 'persons', i, 'personKey'], 'unknown person');

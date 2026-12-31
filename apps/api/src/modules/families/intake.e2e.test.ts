@@ -459,6 +459,37 @@ describe('staff intake API', () => {
     });
   });
 
+  describe('a child of the wife from an earlier marriage (after the settings above)', () => {
+    const money = (cash: string) => ({ currency: 'USD', monthlyIncome: '0', cash, gold: '0', silver: '0', otherAssets: '0', owedToThem: '0', debts: '0' });
+    /** The stepfather is a Sayyid and rich, the mother is poor. */
+    const register = async (husbandId: string, child: object) => {
+      const f = form({ husbandId, husband: { sayyid: 'yes', wealth: money('90000') } });
+      const members = f.units[0]!.members as Array<Record<string, unknown>>;
+      members.find((m) => m.key === 'wife')!.wealth = money('10');
+      members.push(member('step', { roleInHousehold: 'other_child', dob: '2016-01-01', sayyid: 'yes' }));
+      f.children.push({ personKey: 'step', schooling: 'in_school', ...child });
+      f.consent.perPerson.push({ personKey: 'step', agreed: true });
+      const res = await submit(intake, await draftWith(intake, f)).expect(201);
+      return (await h.admin<{ outcome: string; reasons: string[]; father: string | null }>(
+        `select a.outcome, a.reasons, (select r.status from person_relations r where r.person_id = p.id and r.relation = 'father') as father
+         from persons p join zakat_assessments a on a.person_id = p.id where p.household_id = any($1) and p.name_en like 'step%'`, [res.body.householdIds]))[0]!;
+    };
+    it("follows the mother and keeps their own father's answers", async () => {
+      expect(await register('400009010', { parentKey: 'wife', father: { sayyid: 'no', status: { status: 'deceased' } } }))
+        .toEqual({ outcome: 'eligible', reasons: ['follows_guardian'], father: 'deceased' });
+      expect(await register('400009011', { parentKey: 'wife', father: { sayyid: 'yes', status: { status: 'deceased' } } }))
+        .toMatchObject({ outcome: 'not_eligible_banu_hashim' });
+    });
+    it("needs a review when the form does not name the father, whatever the stepfather's answer", async () => {
+      expect(await register('400009012', { parentKey: 'wife' })).toMatchObject({ outcome: 'needs_review', reasons: ['unsure_answer'] });
+    });
+    it('refuses a parent who is not an adult of the form', async () => {
+      const f = form({ husbandId: '400009013' });
+      Object.assign(f.children[0]!, { parentKey: 'grandchild' });
+      await submit(intake, await draftWith(intake, f)).expect(422);
+    });
+  });
+
   const formVersion = async (country: string, version: number, status: string, overrides: object = {}) => {
     if (status === 'published') await h.admin(`update form_versions set status = 'archived' where country_id = $1 and status = 'published'`, [country]);
     await h.admin(`insert into form_versions (country_id, version, status, overrides, created_by) values ($1, $2, $3, $4, (select id from users where is_system limit 1))

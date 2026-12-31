@@ -5,7 +5,7 @@ import {
   assessAdult,
   assessChild,
   isChildPerson,
-  resolveGuardian,
+  resolveChildFacts,
   type Answers,
   type Assessment,
   type Prices,
@@ -124,11 +124,11 @@ export async function recheck(deps: RecheckDeps, input: { countryId: string | nu
       if (!isChild(p)) {
         assessment = assessAdult(p.answers, settings, priced.prices);
       } else {
-        const g = resolveGuardian({ id: p.person_id, householdId: p.household_id, familyType: p.family_type }, p.relations, p.head_fallback_id, p.father_sayyid);
-        if (g && stale.has(g.id)) return false;
-        // This run's result for a guardian who is in it, else their current determination (expired reads needs_review / expired).
-        const guardian = g ? (outcomes.get(g.id)?.assessment ?? (await standingOf(g.id))) : null;
-        assessment = assessChild(p.answers, guardian, g?.fatherSayyid ?? p.answers.sayyid, g?.related ?? p.family_type !== 'nonkin', settings, priced.prices);
+        const { parentId, fatherSayyid } = resolveChildFacts({ id: p.person_id, householdId: p.household_id, familyType: p.family_type, role: p.role_in_household }, p.relations, p.head_fallback_id, p.father_sayyid);
+        if (parentId && stale.has(parentId)) return false;
+        // This run's result for a parent who is in it, else their current determination (expired reads needs_review / expired).
+        const parent = parentId ? (outcomes.get(parentId)?.assessment ?? (await standingOf(parentId))) : null;
+        assessment = assessChild(p.answers, parent, fatherSayyid ?? p.answers.sayyid, parentId !== null, settings, priced.prices);
       }
     } catch {
       // Stored answers the engine cannot read: never a verdict, a person for review.

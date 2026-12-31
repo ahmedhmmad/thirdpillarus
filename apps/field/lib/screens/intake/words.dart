@@ -152,6 +152,7 @@ String problemText(AppLocalizations t, String key) =>
       'date' => t.intake_err_date,
       'elderlyAlone' => t.intake_err_elderlyAlone,
       'evacuatedOnFuture' => t.intake_err_evacuatedOnFuture,
+      'cashRequired' => t.intake_err_cashRequired,
       'evacuatedOnRequired' => t.intake_err_evacuatedOnRequired,
       'evacuatedRequired' => t.intake_err_evacuatedRequired,
       'explain' => t.intake_err_explain,

@@ -203,7 +203,7 @@ export function PersonFields(props: PersonFieldsProps) {
       {p.hasWealth === 'yes' && (
         <div className="grid">
           {WEALTH_FIELDS.map((k) => (
-            <EField key={k} id={id(`w-${k}`)} label={label(`wealth.${k}`, t(`intake.wealth.${k}`))} err={e[`wealth.${k}`]}>
+            <EField key={k} id={id(`w-${k}`)} label={label(`wealth.${k}`, t(`intake.wealth.${k}`))} err={e[`wealth.${k}`]} required={k === 'monthlyIncome' || k === 'cash'}>
               {(fid, a) => <NumberInput id={fid} {...a} value={p.wealth[k]} onValueChange={(v) => onChange((prev) => ({ wealth: { ...prev.wealth, [k]: v } }))} />}
             </EField>
           ))}

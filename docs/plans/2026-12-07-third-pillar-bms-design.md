@@ -402,7 +402,13 @@ About 5,000 people and a few hundred thousand events over several years. A t4g.m
   | `not_eligible_banu_hashim` | Banu Hashim, unless the settings allow it |
   | `not_eligible_non_muslim` | Not Muslim |
   | `needs_review` | Any "unsure" answer, or a missing required value. Treated as not eligible until a reviewer decides |
-- **Children** follow the status of the father, mother or caretaker they live with, unless their own wealth is above nisab or their father is Sayyid. Sayyid status passes through the father only. A child with a non-relative caretaker is assessed on their own wealth.
+- **Children** (changed 2026-12-31 to follow the form sent to the scholar, replacing "follow the caretaker"):
+  - A child follows the father they live with, else the mother they live with. A stepfather is never followed.
+  - A child with a caretaker, related or not, has their own status, from their own wealth.
+  - Own wealth above nisab, or a Sayyid father, comes before all of this.
+  - Sayyid status passes through the father only. The child of a Sayyid mother follows her wealth, not her lineage.
+  - A child of somebody else in a parents' home needs their own father's Sayyid answer. Without it the result is `needs_review`; the applicant's answer is never used.
+  - **Open question for the scholar:** whether a child cared for by the paternal grandfather follows him.
   - **This is a sharia ruling taken from the mockup, not a technical choice.** The scholars confirm it before go-live (§12). It's implemented as a configurable rule set tied to the zakat settings version, not hard-coded.
 - **Not recorded in the MVP:** the asnaf categories (fakir, miskin and so on). *Builder's call, which the scholars can extend later with a new column.*
 
