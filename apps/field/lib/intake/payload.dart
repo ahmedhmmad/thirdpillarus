@@ -61,6 +61,8 @@ Map<String, dynamic> intakePayload(IntakeForm f, IntakeContext c) {
       'details': f.details.trim(),
     }),
     'housing': f.housing,
+    if (f.housing == 'displaced' && f.wouldRent.isNotEmpty)
+      'wouldRent': f.wouldRent == 'yes',
     'children': [
       for (final p in f.children)
         _filled({'personKey': p.key, 'schooling': p.schooling}),

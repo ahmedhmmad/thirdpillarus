@@ -44,6 +44,14 @@ class AddressStep extends StatelessWidget {
           (v) => flow.edit((f) => f.housing = v),
           required: flow.asks('housing', usually: true),
         ),
+        if (form.housing == 'displaced')
+          ask.pills(
+            'wouldRent',
+            t.intake_address_wouldRent,
+            form.wouldRent,
+            yesNo(t),
+            (v) => flow.edit((f) => f.wouldRent = v),
+          ),
       ],
     );
   }

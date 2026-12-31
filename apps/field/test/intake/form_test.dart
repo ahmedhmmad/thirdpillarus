@@ -17,6 +17,30 @@ void main() {
     expect(intakeDate(DateTime(987, 12, 31)), '0987-12-31');
   });
 
+  test('renting is asked of a displaced family only, and kept in a draft', () {
+    final context = IntakeContext(
+      today: DateTime(2026, 12, 31),
+      phoneCode: '+20',
+      currency: 'EGP',
+      includeMedical: false,
+      questions: const {},
+      versions: const {},
+    );
+    Object? sent(String housing, String answer) => intakePayload(
+      IntakeForm.fromJson(
+        (IntakeForm.initial()
+              ..housing = housing
+              ..wouldRent = answer)
+            .toJson(),
+      ),
+      context,
+    )['wouldRent'];
+    expect(sent('displaced', 'yes'), true);
+    expect(sent('displaced', 'no'), false);
+    expect(sent('displaced', ''), isNull);
+    expect(sent('renting', 'yes'), isNull);
+  });
+
   group('the family type', () {
     test('two parents: a married man, and the wife is added once', () {
       final f = IntakeForm.initial()..chooseFamilyType('two_parents');

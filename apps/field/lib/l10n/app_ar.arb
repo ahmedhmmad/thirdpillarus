@@ -51,6 +51,8 @@
     }
   },
   "errors_already_decided_now": "بتّ شخص آخر في هذا البند للتو. أعد تحميل الصفحة.",
+  "errors_amount_fixed": "لم يعد تغيير هذا المبلغ ممكنًا: لم يعد التوزيع قيد الانتظار، أو نزّل أحد الهواتف قائمته. أزل الأسرة من القائمة وأضفها مجددًا بالمبلغ الصحيح، ثم أعد تنزيل القائمة على الهواتف.",
+  "errors_amount_needs_cash": "لا يقدّم هذا التوزيع نقدًا، لذلك لا يمكن تحديد مبلغ نقدي خاص لأحد فيه. اترك المبلغ فارغًا، أو أنشئ توزيعًا يقدّم نقدًا.",
   "errors_app_update_required": "هذه النسخة من التطبيق قديمة ولا تعمل مع النظام. حدّث التطبيق إلى النسخة {minVersion} أو أحدث ثم حاول مجدداً. ما حُفظ على الهاتف يبقى كما هو.",
   "@errors_app_update_required": {
     "placeholders": {
@@ -602,6 +604,12 @@
       "countryName": {}
     }
   },
+  "errors_program_fit_any_child": "تأكيد {program} يتطلب اختيار طفل واحد على الأقل دون 18 عامًا. اختر الأطفال المرشحين؛ وإذا لم يظهر طفل فيمكن لموظف لديه صلاحية تعديل السجلات إضافته في ملف الأسرة.",
+  "@errors_program_fit_any_child": {
+    "placeholders": {
+      "program": {}
+    }
+  },
   "errors_program_fit_cash_details": "تأكيد {program} يتطلب الغرض من المساعدة النقدية والمبلغ المطلوب. املأ الحقلين ثم احفظ.",
   "@errors_program_fit_cash_details": {
     "placeholders": {
@@ -786,6 +794,7 @@
     }
   },
   "errors_work_hours_invalid": "تبدأ ساعات العمل وتنتهي في الوقت نفسه، فلم يُحفظ شيء. اختر وقتين مختلفين: نهاية أبكر من البداية تعني أن العمل يمتد عبر الليل. مدير النظام وحده يغيّر إعدادات الدولة.",
+  "errors_would_rent_not_displaced": "هذا السؤال للأسر النازحة فقط، وهذه الأسرة مسجلة بوضع سكن آخر. أعد تحميل الصفحة لرؤية بياناتها الحالية.",
   "field_appName": "الركيزة الثالثة",
   "field_assistanceLog_amount": "المبلغ",
   "field_assistanceLog_bank_transfer": "تحويل بنكي",
@@ -1693,6 +1702,7 @@
   "intake_address_details": "الشارع والمبنى والطابق والشقة",
   "intake_address_governorate": "المحافظة / المدينة",
   "intake_address_housing": "وضع السكن الحالي",
+  "intake_address_wouldRent": "هل ترغب الأسرة في استئجار مسكن إن أمكن ذلك؟",
   "intake_adult_add": "إضافة بالغ",
   "intake_adult_n": "البالغ {n}",
   "@intake_adult_n": {

@@ -364,6 +364,7 @@ class IntakeForm {
         ..area = _text(j, 'area')
         ..details = _text(j, 'details')
         ..housing = _text(j, 'housing')
+        ..wouldRent = _text(j, 'wouldRent')
         ..fatherSayyid = _text(j, 'fatherSayyid')
         ..father = IntakeStatus.fromJson(_object(j['father']))
         ..caretaker = IntakeCaretaker.fromJson(_object(j['caretaker']))
@@ -390,6 +391,9 @@ class IntakeForm {
   String area = '';
   String details = '';
   String housing = '';
+
+  /// `yes` or `no`, asked of a displaced family only; empty: not asked.
+  String wouldRent = '';
 
   /// Asked when the father is not on the form as the applicant; the children's own answer follows him.
   String fatherSayyid = '';
@@ -424,6 +428,7 @@ class IntakeForm {
     'area': area,
     'details': details,
     'housing': housing,
+    'wouldRent': wouldRent,
     'fatherSayyid': fatherSayyid,
     'father': father.toJson(),
     'caretaker': caretaker.toJson(),
