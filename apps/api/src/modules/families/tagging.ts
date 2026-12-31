@@ -22,8 +22,9 @@ export async function readMedicalFacts(tx: Tx, ctx: RequestCtx, householdId: str
  * `medical` in its country. Null when the household is not visible to the caller.
  */
 export async function householdRuleFacts(tx: Tx, ctx: RequestCtx, householdId: string): Promise<{ countryId: string; facts: Record<string, unknown> } | null> {
-  const h = (await sql<{ country_id: string; family_type: string | null; governorate: string | null; housing: string | null }>`
-    select country_id, family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
+  const h = (await sql<{ country_id: string; family_type: string | null; governorate: string | null; housing: string | null; would_rent: boolean | null }>`
+    select country_id, family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing,
+      case housing ->> 'wouldRent' when 'true' then true when 'false' then false end as would_rent from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
   if (!h) return null;
   const persons = (await sql<{ id: string; role: string }>`select id, role_in_household as role from persons where household_id = ${householdId}::uuid and not deceased order by created_at, id`.execute(tx)).rows;
   const tagRows = (await sql<{ person_id: string; key: string }>`
@@ -34,7 +35,7 @@ export async function householdRuleFacts(tx: Tx, ctx: RequestCtx, householdId: s
   const med = await readMedicalFacts(tx, ctx, householdId, h.country_id, []);
   const urg = med ? [...med.values()].map((m) => URGENCY_ORDER.indexOf(m.urgency as never)).filter((i) => i >= 0) : [];
   const facts = householdFacts({
-    familyType: h.family_type, governorate: h.governorate, housing: h.housing, memberCount: persons.length,
+    familyType: h.family_type, governorate: h.governorate, housing: h.housing, wouldRent: h.would_rent, memberCount: persons.length,
     headId: persons.find((p) => p.role === 'head')?.id ?? null,
     anyCondition: med ? [...med.values()].some((m) => m.hasCondition) : null,
     highestUrgency: med && urg.length ? URGENCY_ORDER[Math.max(...urg)]! : null,

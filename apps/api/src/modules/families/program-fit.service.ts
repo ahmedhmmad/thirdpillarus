@@ -20,7 +20,7 @@ const OPS: Record<string, [string, string]> = {
 const NO_RULES: FitReason = { textEn: 'No eligibility rules: open to every household', textAr: 'لا توجد قواعد أهلية: متاح لكل أسرة', met: true };
 const BY_HAND: FitReason = { textEn: 'Added by staff; the rules did not suggest it', textAr: 'أضافه الموظف؛ لم تقترحه القواعد', met: true };
 
-interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null; choose_children: boolean; extra_cash_details: boolean }
+interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null; choose_children: boolean; choose_any_child: boolean; extra_cash_details: boolean }
 interface DecisionRow { program_id: string; decision: FitDecision; reason: NotNowReason | null; reason_text: string | null; extra: { purpose?: string; amount?: string }; child_person_ids: string[]; added_by_hand: boolean; submitted_at: Date | null }
 type Enrolment = NonNullable<FitProgram['enrolment']>;
 interface Suggestion { program: ProgramRow; strength: FitProgram['strength']; reasons: FitReason[] }
@@ -82,6 +82,8 @@ export class ProgramFitService {
           list.push(this.shape(programs.get(id)!, 'available', [BY_HAND], true, undefined, 'waiting_list'));
         }
       }
+      const kids = await this.childrenIn(tx, householdId);
+      const child = (c: (typeof kids)[number]) => ({ personId: c.id, nameEn: c.name_en, nameAr: c.name_ar, ageYears: c.age });
       const submitted = [...decisions.values()].find((d) => d.submitted_at)?.submitted_at ?? null;
       return {
         householdId, householdStatus: hh.status, submittedAt: submitted ? submitted.toISOString() : null,
@@ -93,7 +95,8 @@ export class ProgramFitService {
         others: [...programs.values()].filter((p) => !listed.has(p.id)).map((p) => ({ programId: p.id, nameEn: p.name_en, nameAr: p.name_ar })),
         openSuggestions,
         decidable,
-        orphanChildren: (await this.orphanChildren(tx, householdId)).map((c) => ({ personId: c.id, nameEn: c.name_en, nameAr: c.name_ar, ageYears: c.age })),
+        orphanChildren: kids.filter((c) => c.orphan).map(child),
+        children: kids.map(child),
       };
     });
     const outsideAid = (await this.aid.list(ctx, countryId, householdId)).items;
@@ -120,7 +123,7 @@ export class ProgramFitService {
         if ((only.length + decidable.length === 0 && !(waiting.length && input.decisions.length)) || !input.decisions.every(allowed)) throw this.notOpen();
       }
       const suggestedIds = new Set(suggested.map((s) => s.program.id));
-      const orphans = new Set((await this.orphanChildren(tx, householdId)).map((c) => c.id));
+      const children = await this.childrenIn(tx, householdId);
       for (const d of input.decisions) {
         const p = programs.get(d.programId);
         if (!p) {
@@ -132,8 +135,12 @@ export class ProgramFitService {
         }
         if (d.decision === 'confirm' && asksChildren(extras)) {
           const kids = d.childPersonIds ?? [];
-          if (kids.length === 0 || kids.some((k) => !orphans.has(k))) {
-            throw fitError('program_fit_children', 'Confirming Orphan Sponsorship needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check their father\'s status on the profile.', { program: p.name_en });
+          const offered = new Set(children.filter((c) => p.choose_any_child || c.orphan).map((c) => c.id));
+          if (kids.length === 0 || kids.some((k) => !offered.has(k))) {
+            if (p.choose_any_child) {
+              throw fitError('program_fit_any_child', `Confirming ${p.name_en} needs at least one child under 18 of this family. Choose the children to put forward; if a child is missing, check their date of birth on the profile.`, { program: p.name_en });
+            }
+            throw fitError('program_fit_children', `Confirming ${p.name_en} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check their father's status on the profile.`, { program: p.name_en });
           }
         }
       }
@@ -173,7 +180,8 @@ export class ProgramFitService {
       await this.household(tx, countryId, householdId, true);
       const { suggested } = await this.suggestions(tx, ctx, countryId, householdId);
       const decisions = await this.decisions(tx, householdId);
-      const open = suggested.filter((s) => !decisions.has(s.program.id));
+      // a program without rules is offered, not suggested: staff add families to it when they choose to
+      const open = suggested.filter((s) => (s.program.rules ?? []).length > 0 && !decisions.has(s.program.id));
       if (open.length) {
         throw fitError('program_fit_incomplete', 'Every suggested program needs a decision (Confirm, Waitlist or Not now) before sending for approval.', {
           programs: open.map((s) => (lang === 'ar' ? s.program.name_ar : s.program.name_en)).join(lang === 'ar' ? '، ' : ', '),
@@ -228,7 +236,7 @@ export class ProgramFitService {
   /** Active programs of the country, and the ones the rules suggest (no condition failed), in name order. */
   private async suggestions(tx: Tx, ctx: RequestCtx, countryId: string, householdId: string): Promise<{ suggested: Suggestion[]; programs: Map<string, ProgramRow> }> {
     const rows = (await sql<ProgramRow>`
-      select p.id, p.code, p.name_en, p.name_ar, r.rules, p.choose_children, p.extra_cash_details from programs p
+      select p.id, p.code, p.name_en, p.name_ar, r.rules, p.choose_children, p.choose_any_child, p.extra_cash_details from programs p
       join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
       left join program_rules r on r.program_id = p.id
       where p.active order by p.name_en, p.id`.execute(tx)).rows;
@@ -256,7 +264,7 @@ export class ProgramFitService {
 
   private shape(p: ProgramRow, strength: FitProgram['strength'], reasons: FitReason[], addedByHand: boolean, d: DecisionRow | undefined, enrolment: Enrolment | undefined): FitProgram {
     return {
-      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: extrasOf(p), reasons, enrolment: enrolment ?? null,
+      programId: p.id, code: p.code, nameEn: p.name_en, nameAr: p.name_ar, strength, addedByHand, extras: extrasOf(p), anyChild: p.choose_children && p.choose_any_child, reasons, enrolment: enrolment ?? null,
       decision: d ? { decision: d.decision, reason: d.reason, reasonText: d.reason_text, extra: d.extra ?? {}, childPersonIds: d.child_person_ids } : null,
     };
   }
@@ -268,12 +276,15 @@ export class ProgramFitService {
     return new Map(rows.map((r) => [r.program_id, r]));
   }
 
-  private async orphanChildren(tx: Tx, householdId: string) {
-    return (await sql<{ id: string; name_en: string | null; name_ar: string | null; age: number }>`
-      select p.id, p.name_en, p.name_ar, date_part('year', age((now() at time zone 'utc')::date, p.dob))::int as age
+  /** The living children under 18, each with whether they hold the Orphan tag. */
+  private async childrenIn(tx: Tx, householdId: string) {
+    return (await sql<{ id: string; name_en: string | null; name_ar: string | null; age: number; orphan: boolean }>`
+      select p.id, p.name_en, p.name_ar, date_part('year', age((now() at time zone 'utc')::date, p.dob))::int as age,
+        exists (select 1 from person_tags pt join tags t on t.id = pt.tag_id where pt.person_id = p.id and t.key = 'orphan') as orphan
       from persons p where p.household_id = ${householdId}::uuid and not p.deceased and p.dob is not null
         and p.dob > ((now() at time zone 'utc')::date - interval '18 years')
-        and exists (select 1 from person_tags pt join tags t on t.id = pt.tag_id where pt.person_id = p.id and t.key = 'orphan')
+        and (p.role_in_household in ('child', 'other_child')
+             or exists (select 1 from person_tags pt join tags t on t.id = pt.tag_id where pt.person_id = p.id and t.key = 'orphan'))
       order by p.dob, p.id`.execute(tx)).rows;
   }
 

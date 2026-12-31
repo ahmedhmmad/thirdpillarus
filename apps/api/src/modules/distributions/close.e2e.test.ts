@@ -77,6 +77,24 @@ describe('close with allocation, reopen, partner snapshot', () => {
   });
   afterAll(() => h?.stop());
 
+  it('pays each family its own amount, and a partner for a number of families', async () => {
+    const p = await partner('Two families');
+    const d = await dist({ status: 'pending' });
+    const f = [await household('F1', false), await household('F2', false), await household('F3', false)];
+    await idem(inC(h.post(`/api/distributions/${d.id}/recipients`, worker, { ids: f.map((x) => x.hh), amounts: { [f[0]!.hh]: '200.00' } }))).expect(201);
+    const put = (row: object) => inC(h.put(`/api/distributions/${d.id}/funding`, worker, { rows: [{ partnerId: p, fund: 'sadaqah', ...row }] }));
+    await put({ families: 2, budget: { amount: '1.00', currency: 'USD' } }).expect(422);
+    await put({}).expect(422);
+    expect((await put({ families: 2 }).expect(200)).body[0]).toMatchObject({ partnerId: p, budget: null, familiesLimit: 2 });
+    await inC(h.patch(`/api/distributions/${d.id}`, worker, { status: 'scheduled' })).expect(200);
+    for (const x of f) await collect(d.id, x);
+    const events = await h.admin<{ household_id: string; m: string }>(`select household_id, amount_minor::text as m from assistance_events where distribution_id = $1`, [d.id]);
+    expect(Object.fromEntries(events.map((e) => [e.household_id, e.m]))).toEqual({ [f[0]!.hh]: '20000', [f[1]!.hh]: '10000', [f[2]!.hh]: '10000' });
+    const s = (await inC(h.get(`/api/distributions/${d.id}/funding-summary`, worker)).expect(200)).body.funders;
+    expect(s[0]).toMatchObject({ partnerId: p, familiesLimit: 2, families: 2, covered: { amount: '300.00' }, budget: null, unspent: null });
+    expect(s[1]).toMatchObject({ partnerId: null, families: 1, covered: { amount: '100.00' } });
+  });
+
   it('allocates in receive order to Partner A (zakat 250), Partner B (sadaqah 150), then Third Pillar; stores it; the snapshot reads it', async () => {
     const a = await partner('Partner A');
     const b = await partner('Partner B');

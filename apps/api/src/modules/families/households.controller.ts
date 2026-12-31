@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Query, Req, Res, applyDecorators } from '@nestjs/common';
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import { AddNoteSchema, ASSIGN_FAMILIES_MAX, AssignCaseWorkerSchema, ChangeHeadSchema, CountryIdsQuerySchema, EvacuationUpdateSchema, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type AssignCaseWorkerInput, type CaseWorkerOption, type ChangeHeadInput, type EvacuationUpdate, type HouseholdListQuery, type HouseholdSummary, type PageQuery } from '@bms/shared';
+import { AddNoteSchema, ASSIGN_FAMILIES_MAX, AssignCaseWorkerSchema, ChangeHeadSchema, CountryIdsQuerySchema, EvacuationUpdateSchema, WouldRentSchema, type WouldRentInput, HouseholdListQuerySchema, PageQuerySchema, uuidSchema, type AddNoteInput, type AssignCaseWorkerInput, type CaseWorkerOption, type ChangeHeadInput, type EvacuationUpdate, type HouseholdListQuery, type HouseholdSummary, type PageQuery } from '@bms/shared';
 import { z } from 'zod';
 import { readCountries } from '../../platform/country-ids';
 import { Permission } from '../../platform/permission';
@@ -143,6 +143,14 @@ export class HouseholdsController {
   @ApiBody({ type: PersonDoc })
   patchPerson(@Param('id', uuidParam) id: string, @Body(looseBody) body: Record<string, unknown>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     return this.households.patchPerson(req.ctx, countryId, id, body);
+  }
+
+  /** "Would you rent?" of a displaced family. */
+  @Patch('households/:id/would-rent')
+  @Permission('records_edit', 'country')
+  @ApiBody({ description: 'WouldRentSchema: {wouldRent}' })
+  patchWouldRent(@Param('id', uuidParam) id: string, @Body(new ZodPipe(WouldRentSchema)) body: WouldRentInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.households.patchWouldRent(req.ctx, countryId, id, body.wouldRent);
   }
 
   /** Evacuation answers only (evacuated, and the date when Yes). Needs `medical` and `records_edit` in the country; retags the family. */

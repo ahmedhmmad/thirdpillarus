@@ -18,6 +18,14 @@ describe('allocate', () => {
     expect(r.unspent).toEqual({ A: 5000n, B: 5000n });
   });
 
+  it('a partner that pays for a number of families covers whole families until the number is reached', () => {
+    const P: Funder = { fundingId: 'P', fund: 'sadaqah', budgetMinor: null, familiesLimit: 2 };
+    const r = allocate([group(1, 'zakat', 90000n), group(2), group(3)], [P, TP]);
+    expect(where(r)).toEqual({ h1: 'P', h2: 'P', h3: 'TP' });
+    expect(r.unspent).toEqual({});
+    expect(where(allocate([group(1, 'sadaqah'), group(2)], [{ ...P, fund: 'zakat', familiesLimit: 1 }, TP]))).toEqual({ h1: 'TP', h2: 'P' });
+  });
+
   it('moves a household whose events together do not fit whole to the next funder', () => {
     const g: Group = { householdId: 'h1', receivedAt: '2030-01-01T00:00:01Z', events: [ev('c1', 10000n), ev('c2', 10000n)] };
     const r = allocate([g], [{ ...A, budgetMinor: 15000n }, TP]);

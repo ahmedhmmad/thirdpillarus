@@ -80,7 +80,7 @@ export class SheetsService {
         ref_code: string; title: string; name_ar: string; name_en: string; date: string; start_time: string | null; end_time: string | null;
         location_name: string; location_address: string; unit: 'household' | 'person';
       }>`
-        select d.ref_code, d.title, p.name_ar, p.name_en, to_char(d.date, 'YYYY-MM-DD') as date,
+        select d.ref_code, app.family_facing_title(d.title, d.program_id) as title, coalesce(p.public_name_ar, p.name_ar) as name_ar, coalesce(p.public_name_en, p.name_en) as name_en, to_char(d.date, 'YYYY-MM-DD') as date,
                to_char(d.start_time, 'HH24:MI') as start_time, to_char(d.end_time, 'HH24:MI') as end_time,
                l.name as location_name, l.address as location_address, d.unit
         from distributions d join programs p on p.id = d.program_id join locations l on l.id = d.location_id

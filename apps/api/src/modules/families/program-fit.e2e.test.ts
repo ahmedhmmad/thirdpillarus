@@ -120,6 +120,29 @@ describe('program fit', () => {
     expect(await h.admin(`select child_person_ids::text[] as k from program_fit_decisions where household_id = $1`, [f.id])).toEqual([{ k: [kid] }]);
   });
 
+  it('a program for any child (students) takes a child without the Orphan tag, and names itself when none is chosen', async () => {
+    const p = await program(null, { chooseChildren: true });
+    await h.admin(`update programs set choose_any_child = true where id = $1`, [p]);
+    const f = await family();
+    const kid = await child(f.id, '2016-05-05', false);
+    const adult = await child(f.id, '2000-05-05', false);
+    const fit = (await getFit(f.id).expect(200)).body;
+    expect(fit.children.map((c: { personId: string }) => c.personId)).toEqual([kid]);
+    expect(fit.programs.find((x: Prog) => x.programId === p).anyChild).toBe(true);
+    const no = await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [adult] }]).expect(400);
+    expect(no.body).toMatchObject({ error: 'program_fit_any_child', params: { program: expect.stringContaining('P p_') } });
+    await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [kid] }]).expect(200);
+  });
+
+  it('a program without rules needs no decision before sending for approval', async () => {
+    const f = await family('single_father');
+    const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
+    const ruled = list.filter((p) => p.strength !== 'available');
+    expect(ruled.length).toBeLessThan(list.length);
+    if (ruled.length) await save(f.id, rest(ruled, [])).expect(200);
+    await submit(f.id).expect(200);
+  });
+
   it("add a program the rules didn't suggest", async () => {
     const failing = await program([{ field: 'familyType', op: 'is', value: 'elderly' }]);
     const f = await family();

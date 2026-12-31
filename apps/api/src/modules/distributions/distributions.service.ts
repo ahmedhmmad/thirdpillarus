@@ -11,6 +11,7 @@ import { collectionFileLinks, type AttachmentKind, type CollectionFileLinks } fr
 import { staffWith } from '../identity/staff-with';
 import { OutboxService } from '../messaging/outbox.service';
 import { DistributionError } from './distributions.errors';
+import { itemsFor } from './recipient-amount';
 import { queueReminders, rescheduleReminders } from './reminders';
 
 type CurrencyCode = CreateDistributionInput['currency'];
@@ -46,6 +47,8 @@ export interface FundingView {
   partnerId: string | null;
   partnerName: string | null;
   budget: MoneyView | null;
+  /** The partner pays for up to this many families instead of up to an amount. */
+  familiesLimit: number | null;
   fund: 'zakat' | 'sadaqah' | null;
   position: number;
 }
@@ -90,6 +93,10 @@ export interface DistributionView extends DistributionRow {
   createdAt: string;
   /** Files (signature, thumbprint, family photo, document) declared by a collection that have not reached the server (reversed collections left out). */
   filesPendingCount: number;
+  /** What everyone on the list gets, and what was given so far, with the cash amounts single recipients have of their own (`ownAmounts`: someone has one). */
+  listedValue: MoneyView;
+  givenValue: MoneyView;
+  ownAmounts: boolean;
   /** The files still missing when a Country Manager closed the distribution anyway; empty otherwise. */
   filesMissing: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' | 'family_photo' | 'document' }[];
 }
@@ -329,10 +336,10 @@ export class DistributionsService {
     return withTx(ctx, async (tx) => {
       const rows = (await sql<{
         id: string; ref_code: string; title: string; status: string; date: string; late_until: string | null; program_id: string; program_ar: string; program_en: string;
-        currency: CurrencyCode; unit: string; fund_rule: string; recipient_id: string; person_id: string | null; recipient_status: string;
+        currency: CurrencyCode; unit: string; fund_rule: string; recipient_id: string; person_id: string | null; recipient_status: string; own_cash: string | null;
         items: { id: string; kind: string; amount_minor: string; item: string | null; quantity: number | null }[];
       }>`select d.id, d.ref_code, d.title, d.status, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.program_id,
-          p.name_ar as program_ar, p.name_en as program_en, trim(d.currency) as currency, d.unit, d.fund_rule, r.id as recipient_id, r.person_id, r.status as recipient_status,
+          p.name_ar as program_ar, p.name_en as program_en, trim(d.currency) as currency, d.unit, d.fund_rule, r.id as recipient_id, r.person_id, r.status as recipient_status, r.amount_minor::text as own_cash,
           (select coalesce(json_agg(json_build_object('id', i.id, 'kind', i.kind, 'amount_minor', i.amount_minor::text, 'item', i.item, 'quantity', i.quantity)
              order by array_position(array['cash', 'food_parcel', 'clothing_voucher', 'hygiene_kit', 'blankets', 'other_aid'], i.kind)), '[]'::json)
             from distribution_items i where i.distribution_id = d.id) as items
@@ -353,7 +360,7 @@ export class DistributionsService {
         recipient: { id: r.recipient_id, personId: r.person_id, status: r.recipient_status },
         collectionId: byRecipient.get(r.recipient_id) ?? null,
         files: links.get(byRecipient.get(r.recipient_id) ?? '') ?? {},
-        items: r.items.map((i) => ({
+        items: itemsFor(r.items, r.own_cash).map((i) => ({
           id: i.id, kind: i.kind, money: { amount: Money.fromMinor(BigInt(i.amount_minor), r.currency).toString(), currency: r.currency }, item: i.item, quantity: i.quantity,
         })),
       }));
@@ -392,7 +399,7 @@ export class DistributionsService {
     return withTx(ctx, async (tx) => {
       const d = await lockOpenDistribution(tx, countryId, id);
       const programName = (await sql<{ name_en: string }>`select name_en from programs where id = ${d.program_id}::uuid`.execute(tx)).rows[0]!.name_en;
-      const rows: { partnerId: string; minor: bigint; fund: string }[] = [];
+      const rows: { partnerId: string; minor: bigint | null; families: number | null; fund: string }[] = [];
       for (const [i, r] of input.rows.entries()) {
         const p = (await sql<{ name: string; linked: boolean }>`select name,
             exists (select 1 from program_partners pp where pp.partner_id = p.id and pp.program_id = ${d.program_id}::uuid) as linked
@@ -403,13 +410,13 @@ export class DistributionsService {
             partnerName: p.name, programName,
           });
         }
-        rows.push({ partnerId: r.partnerId, minor: minorOf(r.budget, d.currency, ['rows', String(i), 'budget']), fund: r.fund });
+        rows.push({ partnerId: r.partnerId, minor: r.budget ? minorOf(r.budget, d.currency, ['rows', String(i), 'budget']) : null, families: r.families ?? null, fund: r.fund });
       }
       // The partner rows are replaced as a set; the Third Pillar row (position 1000) stays.
       await sql`delete from distribution_funding where distribution_id = ${id}::uuid and partner_id is not null`.execute(tx);
       for (const [i, r] of rows.entries()) {
-        await sql`insert into distribution_funding (distribution_id, partner_id, budget_minor, fund, position)
-          values (${id}::uuid, ${r.partnerId}::uuid, ${r.minor.toString()}::bigint, ${r.fund}, ${i + 1})`.execute(tx);
+        await sql`insert into distribution_funding (distribution_id, partner_id, budget_minor, families_limit, fund, position)
+          values (${id}::uuid, ${r.partnerId}::uuid, ${r.minor?.toString() ?? null}::bigint, ${r.families}::int, ${r.fund}, ${i + 1})`.execute(tx);
       }
       return this.funding(tx, id, d.currency);
     });
@@ -457,11 +464,11 @@ export class DistributionsService {
   }
 
   private async funding(tx: Kysely<DB>, id: string, currency: CurrencyCode): Promise<FundingView[]> {
-    const rows = (await sql<{ id: string; partner_id: string | null; name: string | null; budget_minor: string | null; fund: 'zakat' | 'sadaqah' | null; position: number }>`
-      select f.id, f.partner_id, p.name, f.budget_minor::text, f.fund, f.position from distribution_funding f
+    const rows = (await sql<{ id: string; partner_id: string | null; name: string | null; budget_minor: string | null; families_limit: number | null; fund: 'zakat' | 'sadaqah' | null; position: number }>`
+      select f.id, f.partner_id, p.name, f.budget_minor::text, f.families_limit, f.fund, f.position from distribution_funding f
       left join partners p on p.id = f.partner_id where f.distribution_id = ${id}::uuid order by f.position`.execute(tx)).rows;
     return rows.map((f) => ({
-      id: f.id, partnerId: f.partner_id, partnerName: f.name, fund: f.fund, position: f.position,
+      id: f.id, partnerId: f.partner_id, partnerName: f.name, fund: f.fund, position: f.position, familiesLimit: f.families_limit,
       budget: f.budget_minor === null ? null : { amount: Money.fromMinor(BigInt(f.budget_minor), currency).toString(), currency },
     }));
   }
@@ -486,8 +493,16 @@ export class DistributionsService {
         (select count(*) from collection_files f join collection_events c on c.id = f.collection_id where f.distribution_id = ${id}::uuid and f.uploaded_at is null and not c.reversed)::text as files,
         (select count(*) from collection_events where distribution_id = ${id}::uuid and duplicate and not reversed)::text as dup,
         (select count(*) from assistance_events where distribution_id = ${id}::uuid and reverses_event_id is null and status = 'recorded' and flag_pending_rate)::text as rate`.execute(tx)).rows[0]!;
+    const same = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
+    const cash = items.find((i) => i.kind === 'cash');
+    // what a recipient's own cash adds to, or takes from, the amount everyone gets
+    const own = (await sql<{ listed: string; given: string; n: string }>`select count(*)::text as n, coalesce(sum(amount_minor - ${cash?.amount_minor ?? '0'}::bigint), 0)::text as listed,
+        coalesce(sum(amount_minor - ${cash?.amount_minor ?? '0'}::bigint) filter (where status = 'collected'), 0)::text as given
+      from distribution_recipients where distribution_id = ${id}::uuid and status <> 'removed' and amount_minor is not null`.execute(tx)).rows[0]!;
+    const value = (count: number, extra: string): MoneyView => ({ amount: Money.fromMinor(same * BigInt(count) + BigInt(extra), r.currency).toString(), currency: r.currency });
     return {
       ...toRow(r),
+      listedValue: value(r.recipients_total, own.listed), givenValue: value(r.recipients_collected, own.given), ownAmounts: own.n !== '0',
       startTime: r.start_time, endTime: r.end_time,
       location: { id: r.location_id, name: r.location_name, address: r.loc_address, directions: r.loc_directions, mapUrl: r.loc_map_url },
       disclaimerEn: r.disclaimer_en, disclaimerAr: r.disclaimer_ar,

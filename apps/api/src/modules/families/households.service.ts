@@ -488,6 +488,19 @@ export class HouseholdsService {
     });
   }
 
+  /** The answer to "Would you rent?" of a displaced family; the nightly check then knows whether housing support fits it. */
+  async patchWouldRent(ctx: RequestCtx, countryId: string, householdId: string, wouldRent: boolean): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      const h = (await sql<{ type: string | null }>`select housing ->> 'type' as type from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0];
+      if (!h) throw new NotFoundException({ error: 'household_not_found', message: 'This household is not in your countries. Check the family, or ask a Country Manager if it should be listed.' });
+      if (h.type !== 'displaced') {
+        throw new ConflictException({ error: 'would_rent_not_displaced', message: 'This question is only for a displaced family, and this family is recorded with another living situation. Reload the page.' });
+      }
+      await sql`update households set housing = housing || jsonb_build_object('wouldRent', ${wouldRent}::boolean) where id = ${householdId}::uuid`.execute(tx);
+      return { id: householdId };
+    });
+  }
+
   /** The profile's evacuation edit: only evacuated / evacuated_on of an existing medical_needs row, then the family is retagged. */
   async patchEvacuation(ctx: RequestCtx, countryId: string, personId: string, body: EvacuationUpdate): Promise<{ id: string }> {
     if (!holdsMedical(ctx, countryId)) {

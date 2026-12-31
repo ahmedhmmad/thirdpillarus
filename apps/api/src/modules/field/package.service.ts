@@ -36,7 +36,7 @@ interface DistRow {
   id: string; ref: string; status: DistributionStatus; unit: RecipientUnit; fund_rule: FundRule; funding_source: 'pool' | 'held_trust';
   currency: CurrencyCode; date: string; program_id: string;
 }
-interface RecRow { id: string; household_id: string; person_id: string | null; station_id: string; status: RecipientStatus; ref: string | null }
+interface RecRow { id: string; household_id: string; person_id: string | null; station_id: string; status: RecipientStatus; ref: string | null; amount_minor: string | null }
 interface PersonRow { id: string; household_id: string; role: string; name: string; photo: string | null; deceased: boolean }
 
 /** Everything a package holds except thumbnails, read in one transaction. */
@@ -228,7 +228,7 @@ export class PackageService {
         throw new DistributionError('staff_not_assigned', `You are not assigned to the distribution ${dist.ref}, which pays from held zakat, so only its assigned staff or a Country Manager can download it. Ask a Country Manager to add you to its staff.`, { distributionRef: dist.ref });
       }
     }
-    const recs = (await sql<RecRow>`select r.id, r.household_id, r.person_id, r.station_id, r.status, h.ref_code as ref
+    const recs = (await sql<RecRow>`select r.id, r.household_id, r.person_id, r.station_id, r.status, h.ref_code as ref, r.amount_minor::text
       from distribution_recipients r join households h on h.id = r.household_id
       where r.distribution_id = ${distributionId}::uuid and r.country_id = ${countryId}::uuid and r.status <> 'removed'
       order by r.added_at, r.id`.execute(tx)).rows;
@@ -317,7 +317,10 @@ export class PackageService {
       eligibleForFund: fund === 'zakat',
       ...(eligibilityId ? { eligibilityId } : {}),
       ...(wakalah ? { wakalah } : {}),
-      amount: { items: s.items },
+      amount: {
+        items: r.amount_minor === null ? s.items
+          : s.items.map((i) => (i.kind === 'cash' ? { ...i, money: { amount: Money.fromMinor(BigInt(r.amount_minor!), s.dist.currency).toString(), currency: s.dist.currency } } : i)),
+      },
       tokenHashes: s.tokens.get(r.household_id) ?? [],
       people: living.map((p) => {
         const mayCollect = !NOT_COLLECTORS.has(p.role);

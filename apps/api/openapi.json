@@ -4067,6 +4067,28 @@
         }
       }
     },
+    "/api/households/{id}/would-rent": {
+      "patch": {
+        "operationId": "HouseholdsController_patchWouldRent",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "WouldRentSchema: {wouldRent}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/persons/{id}/evacuation": {
       "patch": {
         "operationId": "HouseholdsController_patchEvacuation",
@@ -11654,6 +11676,9 @@
                             "currency"
                           ]
                         },
+                        "families": {
+                          "type": "number"
+                        },
                         "fund": {
                           "type": "string",
                           "enum": [
@@ -11664,7 +11689,6 @@
                       },
                       "required": [
                         "partnerId",
-                        "budget",
                         "fund"
                       ]
                     }
@@ -11801,6 +11825,10 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "amounts": {
+                    "type": "object",
+                    "additionalProperties": true
                   }
                 },
                 "required": [
@@ -11848,6 +11876,36 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients/{rid}/amount": {
+      "put": {
+        "operationId": "DistributionsController_setAmount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "amount"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": ""
           }
         }

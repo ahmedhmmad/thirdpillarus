@@ -18,6 +18,9 @@ export const DISTRIBUTION_ERRORS = {
   no_wakalah_for_distribution: { status: 422, params: ['names'] },
   held_handovers_waiting: { status: 409, params: ['names', 'count'] },
   insufficient_balance: { status: 409, params: ['names'] },
+  // One family's own cash amount
+  amount_needs_cash: { status: 422, params: [] },
+  amount_fixed: { status: 409, params: [] },
   distribution_closed: { status: 409, params: ['needsPermission'] },
   distribution_cancelled: { status: 409, params: [] },
   // The day itself: only the staff list changes, unless a lead makes an emergency edit with a reason
