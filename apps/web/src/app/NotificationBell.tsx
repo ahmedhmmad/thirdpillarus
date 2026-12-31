@@ -33,8 +33,8 @@ export function NotificationBell() {
       return { text: `${t('notifications.schedule_created', vars)}${left}`, to: p.distributionId ? `/distributions/${encodeURIComponent(p.distributionId)}${at}` : null };
     }
     if (n.kind === 'schedule_blocked') {
-      const reason = p.reason === 'location_closed' || p.reason === 'no_amount' ? p.reason : 'program_inactive';
-      const to = hasPermission(me, 'programs') && p.programId && n.countryId ? `/program-settings${at}&program=${encodeURIComponent(p.programId)}` : null;
+      const reason = p.reason === 'location_closed' || p.reason === 'no_amount' || p.reason === 'no_rate' ? p.reason : 'program_inactive';
+      const to = reason === 'no_rate' ? (hasPermission(me, 'rates') ? '/rates' : null) : hasPermission(me, 'programs') && p.programId && n.countryId ? `/program-settings${at}&program=${encodeURIComponent(p.programId)}` : null;
       return { text: t(`notifications.schedule_blocked.${reason}`, vars), to };
     }
     if (n.kind === 'staff_account_created') return { text: t('notifications.staff_account_created', { name: p.actorName ?? '', person: p.staffName ?? '' }), to: hasPermission(me, 'users') ? '/users' : null };

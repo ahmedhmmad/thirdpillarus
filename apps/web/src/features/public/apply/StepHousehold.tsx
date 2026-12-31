@@ -31,6 +31,12 @@ export function StepHousehold({ lang, draft, errors, update, blur, label }: { la
           </select>
         )}
       </Field>
+      {draft.housing === 'displaced' ? (
+        <Choice
+          name="wouldRent" legend={t(lang, 'wouldRent')} lang={lang} value={draft.wouldRent === undefined ? undefined : draft.wouldRent ? 'yes' : 'no'}
+          options={[{ value: 'yes', label: t(lang, 'yes') }, { value: 'no', label: t(lang, 'no') }]} onChange={(v) => { update({ wouldRent: v === 'yes' }); blur(); }}
+        />
+      ) : null}
       {single ? (
         <>
           <Field id="otherParentStatus" label={s.otherParent[draft.familyType as 'single_mother' | 'single_father']} lang={lang} error={errors.otherParentStatus}>

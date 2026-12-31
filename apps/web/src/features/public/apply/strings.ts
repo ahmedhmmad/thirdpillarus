@@ -35,6 +35,9 @@ const S = {
     area: 'Area or neighbourhood',
     details: 'Address details (optional)',
     housing: 'Where does your family live now?',
+    wouldRent: 'Would your family rent a home if that were possible? (optional)',
+    yes: 'Yes',
+    no: 'No',
     housingOpt: {
       renting: 'Renting', sharing: 'Sharing with another family', homeless: 'No shelter', hospital: 'In a hospital', owned: 'Own home',
       damaged: 'Home is damaged', displaced: 'Displaced', other: 'Other',
@@ -150,6 +153,9 @@ const S = {
     area: 'المنطقة أو الحي',
     details: 'تفاصيل العنوان (اختياري)',
     housing: 'أين تسكن أسرتك الآن؟',
+    wouldRent: 'هل ترغب أسرتك في استئجار مسكن إن أمكن ذلك؟ (اختياري)',
+    yes: 'نعم',
+    no: 'لا',
     housingOpt: {
       renting: 'إيجار', sharing: 'نشترك في السكن مع أسرة أخرى', homeless: 'بلا مأوى', hospital: 'في مستشفى', owned: 'منزل مملوك',
       damaged: 'المنزل متضرر', displaced: 'نازحون', other: 'أخرى',

@@ -32,7 +32,7 @@ beforeEach(() => {
   offline = false;
   failed = 0;
   programs = [row(PROG, 'Orphans', [GZ]), row(OTHER, 'Rent', [EG])];
-  settings = { countryId: GZ, frequency: 'monthly', amount: { amount: '50.00', currency: 'USD' }, slots: 260, startMonth: null, endMonth: null, schedule: null };
+  settings = { countryId: GZ, frequency: 'monthly', amount: { amount: '50.00', currency: 'USD' }, slots: 260, startMonth: null, endMonth: null, schedule: null, amountOptions: [], fundRule: 'zakat_and_sadaqah', payLocal: false, pay: { currency: 'USD', choices: [], rateDate: null, rateMissing: false } };
   testAnswer = { ok: true, results: [{ cond: {}, met: true }], facts: { tags: ['widow'], headTags: ['widow'], memberCount: 4, housing: 'renting', enrolments: [], anyCondition: null, highestUrgency: null } };
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-12T10:00:00Z') });
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
@@ -45,7 +45,7 @@ beforeEach(() => {
       if (refuse === url.pathname) return new Response(JSON.stringify({ error: 'location_not_found', message: 'x' }), { status: 404 });
       if (url.pathname === '/api/programs') { programs.push(row('new-id', body.nameEn, body.countryIds)); return ok({ id: 'new-id' }); }
       if (url.pathname.endsWith('/duplicate')) { programs.push(row('copy-id', 'Orphans (copy)', [GZ])); return ok({ id: 'copy-id' }); }
-      if (url.pathname.endsWith('/settings')) settings = { countryId: GZ, ...body };
+      if (url.pathname.endsWith('/settings')) settings = { countryId: GZ, pay: { currency: 'USD', choices: [], rateDate: null, rateMissing: false }, ...body };
       if (method === 'PATCH') programs = programs.map((p) => ((p as { id: string }).id === PROG ? { ...p, ...body } : p));
       return ok({});
     }
@@ -92,8 +92,8 @@ describe('Program settings', () => {
     await screen.findByText('Settings saved.');
     expect(writes).toEqual([{
       method: 'PUT', path: `/api/programs/${PROG}/settings`, country: GZ, body: {
-        frequency: 'quarterly', amount: { amount: '50.00', currency: 'USD' }, slots: 260, startMonth: null, endMonth: null,
-        schedule: { active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: LOC, fundRule: 'zakat_and_sadaqah', lateDays: 14, daysBefore: 7, addFamilies: true },
+        frequency: 'quarterly', amount: { amount: '50.00', currency: 'USD' }, amountOptions: [], fundRule: 'zakat_and_sadaqah', payLocal: false, slots: 260, startMonth: null, endMonth: null,
+        schedule: { active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: LOC, fundRule: 'zakat_and_sadaqah', lateDays: 14, daysBefore: 7, addFamilies: true, quarterly: false },
       },
     }]);
     save();
@@ -143,15 +143,15 @@ describe('Program settings', () => {
     expect(sample.textContent).toContain('Medical answers are shown only to users with Medical access.');
   });
 
-  it('creates a program as Inactive in this country and opens it', async () => {
+  it('creates a program as a Draft in this country and opens it', async () => {
     mount(`/program-settings?in=${GZ}&new=1`);
     const form = await screen.findByRole('form', { name: 'New program' });
     fireEvent.change(within(form).getByLabelText('Name (English)'), { target: { value: 'Winter Cash 2027' } });
     fireEvent.change(within(form).getByLabelText('Name (Arabic)'), { target: { value: 'نقد الشتاء' } });
     expect((within(form).getByLabelText('Code') as HTMLInputElement).value).toBe('winter_cash_2027');
     fireEvent.submit(form);
-    await screen.findByText(/New program created as Inactive/);
-    expect(writes[0]).toMatchObject({ path: '/api/programs', body: { code: 'winter_cash_2027', active: false, countryIds: [GZ] } });
+    await screen.findByText(/New program created as a Draft/);
+    expect(writes[0]).toMatchObject({ path: '/api/programs', body: { code: 'winter_cash_2027', status: 'draft', countryIds: [GZ] } });
     expect((screen.getByLabelText('Program') as HTMLSelectElement).value).toBe('new-id');
   });
 
@@ -185,6 +185,34 @@ describe('Program settings', () => {
     await waitFor(() => expect(failed).toBeGreaterThan(2));
     expect((screen.getByLabelText('Name (English)') as HTMLInputElement).value).toBe('Orphans 2');
     expect(screen.getByRole('alert').textContent).toMatch(/Some of the changes were saved/);
+  });
+
+  it('pays preset dollar amounts in the local currency, and says when there is no rate', async () => {
+    mount(`/program-settings?in=${EG}&program=${OTHER}`);
+    await screen.findByLabelText('Preset amounts');
+    type('Amount per child', '');
+    type('Preset amounts', '100, 125');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Set in US dollars, paid in EGP at the exchange rate' }));
+    expect(screen.getByText('$100, $125 or custom')).toBeTruthy();
+    expect(screen.getByText('The EGP amounts show here after you save.')).toBeTruthy();
+    type('Status', 'archived');
+    settings = { ...settings, pay: { currency: 'EGP', choices: [], rateDate: null, rateMissing: true } };
+    save();
+    await screen.findByText('Settings saved.');
+    expect(writes.map((w) => w.body)).toEqual([
+      expect.objectContaining({ amount: null, amountOptions: [{ amount: '100.00', currency: 'USD' }, { amount: '125.00', currency: 'USD' }], payLocal: true }),
+      expect.objectContaining({ status: 'archived' }),
+    ]);
+  });
+
+  it('shows what the saved amounts come to at the confirmed rate, or that Finance must confirm one', async () => {
+    settings = { ...settings, countryId: EG, payLocal: true, pay: { currency: 'EGP', choices: ['2500.00'], rateDate: '2026-12-10', rateMissing: false } };
+    mount(`/program-settings?in=${EG}&program=${OTHER}`);
+    expect((await screen.findByText(/^Now:/)).textContent).toMatch(/EGP 2,500, at the rate confirmed for/);
+    cleanup();
+    settings = { ...settings, pay: { currency: 'EGP', choices: [], rateDate: null, rateMissing: true } };
+    mount(`/program-settings?in=${EG}&program=${OTHER}`);
+    expect((await screen.findByText(/There is no confirmed EGP rate/)).textContent).toMatch(/Ask Finance/);
   });
 
   it('asks before leaving unsaved changes', async () => {

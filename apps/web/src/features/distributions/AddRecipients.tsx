@@ -2,13 +2,15 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
+import { CashAmount } from './CashAmount';
 import { apiErrorText, refusalText } from '../../api/error-text';
 import { isCountryLocked } from '../../api/locked';
 import type { Page } from '../../api/hooks';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { nameOf, type HouseholdRow, type Member } from '../beneficiaries/types';
-import { newIdempotencyKey } from './distribution-model';
+import { newIdempotencyKey, ownAmount } from './distribution-model';
+import { useCashChoices } from './useCashChoices';
 import type { DistView } from './detail-model';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -28,6 +30,11 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
   const [open, setOpen] = useState<HouseholdRow | null>(null);
   const [refused, setRefused] = useState<{ name: string; text: string }[]>([]);
   const [added, setAdded] = useState(0);
+  // the cash of whoever is added next; undefined is the distribution's amount
+  const [own, setOwn] = useState<string | undefined>(undefined);
+  const cash = dist.items.find((i) => i.kind === 'cash');
+  const choices = useCashChoices(dist, countryId, cash !== undefined);
+  const amount = ownAmount(own, dist.currency);
   useEffect(() => {
     const id = setTimeout(() => setQ(text.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(id);
@@ -46,7 +53,7 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
 
   const add = useMutation({
     mutationFn: async (v: { id: string; name: string }) => {
-      const r = await api<{ added: number; refused: Refused[] }>(`/api/distributions/${dist.id}/recipients`, { headers: { ...headers, 'Idempotency-Key': newIdempotencyKey() }, json: { ids: [v.id] } });
+      const r = await api<{ added: number; refused: Refused[] }>(`/api/distributions/${dist.id}/recipients`, { headers: { ...headers, 'Idempotency-Key': newIdempotencyKey() }, json: { ids: [v.id], ...(amount ? { amounts: { [v.id]: amount } } : {}) } });
       return { ...v, ...r };
     },
     onSuccess: (r) => {
@@ -62,7 +69,7 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
         <span className="dl-fam-name" dir="auto">{name}</span>
         <span className="dl-fam-ref">{ref && <Ltr>{ref}</Ltr>}{sub ? ` ${sub}` : ''}</span>
       </span>
-      <button type="button" className="primary compact" disabled={add.isPending} aria-label={`${t('distributions.form.add')} · ${name}`} onClick={() => add.mutate({ id, name })}>{t('distributions.form.add')}</button>
+      <button type="button" className="primary compact" disabled={add.isPending || amount === undefined} aria-label={`${t('distributions.form.add')} · ${name}`} onClick={() => add.mutate({ id, name })}>{t('distributions.form.add')}</button>
     </div>
   );
 
@@ -73,6 +80,12 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
         <button type="button" className="neutral compact" onClick={onClose}>{t('distributions.detail.add.done')}</button>
       </div>
       <span className="dl-hint">{t(person ? 'distributions.detail.add.helpPerson' : 'distributions.detail.add.help')}</span>
+      {cash && (
+        <div className="dd-own">
+          <CashAmount name={t('distributions.detail.add.cash')} value={own ?? ''} choices={choices} usual={cash.money.amount} currency={dist.currency} onChange={(v, other) => setOwn(v === '' && !other ? undefined : v)} />
+          {amount === undefined && <span className="dl-hint" role="status">{t('distributions.detail.row.badAmount')}</span>}
+        </div>
+      )}
       <input type="search" aria-label={t('distributions.form.searchFamilies')} placeholder={t('distributions.form.searchPlaceholder')} value={text} onChange={(e) => { setText(e.target.value); setOpen(null); }} />
       {q && found.isPending && <p className="dl-hint">{t('common.loading')}</p>}
       {found.isError && !isCountryLocked(found.error) && <Notice kind="error">{apiErrorText(found.error, t)}</Notice>}

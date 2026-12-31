@@ -16,6 +16,7 @@ export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFa
         {row(label('governorate', t(lang, 'governorate')), draft.governorate)}
         {row(label('area', t(lang, 'area')), draft.area)}
         {row(label('housing', t(lang, 'housing')), draft.housing ? s.housingOpt[draft.housing] : undefined)}
+        {draft.housing === 'displaced' && draft.wouldRent !== undefined ? row(t(lang, 'wouldRent').replace(/ \([^)]*\)$/, ''), t(lang, draft.wouldRent ? 'yes' : 'no')) : null}
         {draft.otherParentStatus ? row(s.otherParent[draft.familyType === 'single_father' ? 'single_father' : 'single_mother'], s.parentStatus[draft.otherParentStatus]) : null}
       </dl>
     )],

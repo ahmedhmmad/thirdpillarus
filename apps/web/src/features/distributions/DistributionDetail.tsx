@@ -77,7 +77,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
   const canReopen = permissions.includes('approve_overrides');
   const money = (m: Money) => formatMoney(m, lang);
   const per = perUnit(d.items, d.currency);
-  const given = valueGiven(d.items, d.currency, d.recipientsCollected);
+  const given = d.givenValue ? Money.parse(d.givenValue.amount, d.givenValue.currency) : valueGiven(d.items, d.currency, d.recipientsCollected);
   const ex = kpiExceptions(exceptionCounts(rows, d.duplicateCount));
   const counts = tally(rows);
   const lateCount = rows.filter((r) => r.collection?.late).length;
@@ -135,7 +135,7 @@ function Screen({ id, countryId, permissions }: { id: string; countryId: string;
               <div className="dd-kpi">
                 <span className="dd-kpi-label">{t(d.unit === 'person' ? 'distributions.detail.kpi.perPerson' : 'distributions.detail.kpi.perHousehold')}</span>
                 <span className="dd-kpi-value">{itemsText}</span>
-                <span className="dd-kpi-sub">{t('distributions.detail.kpi.valued', { value: ltr(money(per)) })}</span>
+                <span className="dd-kpi-sub">{t('distributions.detail.kpi.valued', { value: ltr(money(per)) })}{d.ownAmounts && ` · ${t('distributions.detail.kpi.own')}`}</span>
               </div>
               <div className="dd-kpi"><span className="dd-kpi-label">{t('distributions.detail.kpi.value')}</span><span className="dd-kpi-value"><Ltr>{money(given)}</Ltr></span></div>
               <div className="dd-kpi">

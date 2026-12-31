@@ -1,5 +1,5 @@
 import {
-  HOUSEHOLD_FIELDS, type AidKind, type AllProgramRules, type Condition, type LabelColour, type ProgramCategory, type ProgramCountrySettings, type RecipientUnit,
+  HOUSEHOLD_FIELDS, Money, type AidKind, type AllProgramRules, type Condition, type CurrencyCode, type LabelColour, type ProgramCategory, type ProgramCountrySettings, type ProgramStatus, type RecipientUnit,
 } from '@bms/shared';
 import type { TFunction } from 'i18next';
 import { ApiError } from '../../api/client';
@@ -7,10 +7,13 @@ import { localeFor, type Lang } from '../../i18n/format';
 
 /** One row of GET /api/programs. The settings are optional so an answer without them still draws a page. */
 export interface ProgramRow {
-  id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff?: boolean; chooseChildren?: boolean; extraCashDetails?: boolean;
+  id: string; code: string; nameAr: string; nameEn: string; active: boolean; status?: ProgramStatus; publicNameAr?: string | null; publicNameEn?: string | null;
+  oneOff?: boolean; chooseChildren?: boolean; chooseAnyChild?: boolean; extraCashDetails?: boolean;
   category?: ProgramCategory | null; labelColour?: LabelColour; aidUnit?: RecipientUnit; aidKind?: AidKind; countryIds?: string[]; settings?: ProgramCountrySettings[];
 }
 export interface PartnerRef { id: string; name: string; status: string; programIds: string[] }
+
+export const statusOf = (p: Pick<ProgramRow, 'active' | 'status'>): ProgramStatus => p.status ?? (p.active ? 'active' : 'draft');
 
 export const settingsIn = (p: ProgramRow, countryId: string): ProgramCountrySettings | undefined => p.settings?.find((s) => s.countryId === countryId);
 
@@ -22,10 +25,18 @@ export function programMoney(m: { amount: string; currency: string }, lang: Lang
   return lang === 'ar' ? `⁦${text}⁩` : text;
 }
 
-/** "$250 a month", "EGP 2,000 per family", or "Set per distribution". */
-export function amountText(t: TFunction, s: ProgramCountrySettings, unit: RecipientUnit | undefined, lang: Lang): string {
-  return s.amount ? t(`programs.amount.${s.frequency}.${unit ?? 'household'}`, { amount: programMoney(s.amount, lang) }) : t('programs.perDistribution');
+type Priced = Pick<ProgramCountrySettings, 'frequency' | 'amount'> & Partial<Pick<ProgramCountrySettings, 'amountOptions'>>;
+
+/** "$250 a month", "$50 a month or $150 every 3 months", "$100, $125, $150 or custom", or "Set per distribution". */
+export function amountText(t: TFunction, s: Priced, unit: RecipientUnit | undefined, lang: Lang): string {
+  if (s.amountOptions?.length) return t('programs.amountChoices', { amounts: s.amountOptions.map((m) => programMoney(m, lang)).join(lang === 'ar' ? '، ' : ', ') });
+  if (!s.amount) return t('programs.perDistribution');
+  const three = s.frequency === 'monthly_or_quarterly' ? { quarter: programMoney({ ...s.amount, amount: threeMonths(s.amount) }, lang) } : {};
+  return t(`programs.amount.${s.frequency}.${unit ?? 'household'}`, { amount: programMoney(s.amount, lang), ...three });
 }
+
+/** What a payment for three months together is. */
+export const threeMonths = (m: { amount: string; currency: CurrencyCode }): string => Money.fromMinor(Money.parse(m.amount, m.currency).minor * 3n, m.currency).toString();
 
 export const monthName = (month: number, lang: Lang): string =>
   new Intl.DateTimeFormat(localeFor(lang), { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 15)));

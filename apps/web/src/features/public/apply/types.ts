@@ -30,6 +30,7 @@ export interface Draft {
   area?: string;
   details?: string;
   housing?: (typeof HOUSING)[number];
+  wouldRent?: boolean;
   otherParentStatus?: (typeof PARENT_STATUS)[number];
   otherParentExplanation?: string;
   members?: Member[];

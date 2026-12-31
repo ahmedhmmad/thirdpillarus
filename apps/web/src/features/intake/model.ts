@@ -82,6 +82,8 @@ export interface IntakeForm {
   area: string;
   details: string;
   housing: string;
+  /** Asked of a displaced family only; not required. */
+  wouldRent: '' | 'yes' | 'no';
   fatherSayyid: TriAnswer;
   father: StatusForm;
   caretaker: { relationship: string; mother: StatusForm; careSince: string; expectedLength: '' | 'temporary' | 'long_term'; description: string };
@@ -111,7 +113,7 @@ export function newPerson(prefix: string, over: Partial<PersonForm> = {}): Perso
 
 export function initialForm(): IntakeForm {
   return {
-    familyType: '', adults: [newPerson('a')], children: [], governorate: '', area: '', details: '', housing: '', fatherSayyid: '',
+    familyType: '', adults: [newPerson('a')], children: [], governorate: '', area: '', details: '', housing: '', wouldRent: '', fatherSayyid: '',
     father: { status: '', explanation: '' },
     caretaker: { relationship: '', mother: { status: '', explanation: '' }, careSince: '', expectedLength: '', description: '' },
     medical: {}, caseWorkerNotes: '', missing: [], preferredLanguage: 'ar', privacyAck: false, wakalahAck: false, unticked: [], wakalah: {}, messaging: {},
@@ -266,6 +268,7 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
     units: [{ key: 'main', headKey, members }],
     address: omitBlank({ governorate: f.governorate.trim(), area: f.area.trim(), details: f.details.trim() }),
     housing: f.housing,
+    ...(f.housing === 'displaced' && f.wouldRent ? { wouldRent: f.wouldRent === 'yes' } : {}),
     children: f.children.map((c) => omitBlank({ personKey: c.key, schooling: c.schooling })),
     ...(fatherDetails ? { fatherDetails } : {}),
     ...(caretaker ? { caretaker } : {}),

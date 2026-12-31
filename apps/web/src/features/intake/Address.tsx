@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { HOUSING } from '@bms/shared';
+import { PillGroup } from '../../ui/PillGroup';
 import { TextInput } from '../../ui/inputs';
 import type { FormPatch, IntakeForm } from './model';
 import { useQuestionLabel, useQuestionRequired } from './formSettings';
@@ -28,6 +29,10 @@ export function Address({ form, errors, onChange }: { form: IntakeForm; errors: 
           </select>
         )}
       </EField>
+      {form.housing === 'displaced' && (
+        <PillGroup name="ad-would-rent" legend={t('intake.address.wouldRent')} value={form.wouldRent} onChange={(v) => onChange({ wouldRent: v as IntakeForm['wouldRent'] })}
+          options={[['yes', t('intake.tri.yes')], ['no', t('intake.tri.no')]]} />
+      )}
     </div>
   );
 }

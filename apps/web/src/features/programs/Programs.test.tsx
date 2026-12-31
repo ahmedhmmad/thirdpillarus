@@ -7,6 +7,7 @@ import en from '../../../../../packages/shared/src/i18n/en.json';
 import { WorkspaceProvider } from '../../app/workspace';
 import { createI18n } from '../../i18n';
 import type { Me } from '../auth/me';
+import { amountText } from './program-model';
 import { Programs } from './Programs';
 
 const GZ = '11111111-1111-4111-8111-111111111111';
@@ -24,7 +25,7 @@ const PROGRAMS = [
     id: ORPH, code: 'orphan', nameEn: 'Orphan Sponsorship', nameAr: 'كفالة الأيتام', active: true, category: 'sponsorship', labelColour: 'teal', aidUnit: 'person', aidKind: 'cash', countryIds: [GZ, EG],
     settings: [run(GZ, { amount: { amount: '50.00', currency: 'USD' }, slots: 260, startMonth: 1, endMonth: 12 }), run(EG, { frequency: 'quarterly', amount: { amount: '7425.50', currency: 'EGP' } })],
   },
-  { id: CASH, code: 'cash', nameEn: 'General Cash', nameAr: 'نقد', active: false, category: null, labelColour: 'plum', aidUnit: 'household', aidKind: 'cash', countryIds: [GZ], settings: [run(GZ, { frequency: 'one_time' })] },
+  { id: CASH, code: 'cash', nameEn: 'General Cash', nameAr: 'نقد', active: false, status: 'draft', category: null, labelColour: 'plum', aidUnit: 'household', aidKind: 'cash', countryIds: [GZ], settings: [run(GZ, { frequency: 'one_time' })] },
 ];
 const RULES = {
   rules: { [ORPH]: [{ field: 'tags', op: 'includes', value: 'orphan' }, { field: 'housing', op: 'is_one_of', value: ['renting', 'displaced'] }, { field: 'enrolments', op: 'does_not_include', value: ORPH }] },
@@ -60,13 +61,20 @@ describe('Programs catalogue', () => {
     expect(cells(orphan)).toEqual(['Orphan SponsorshipSponsorship', 'Monthly', '$50 a month per child', '260', 'January–December',
       'Tag: OrphanHousing situation is one of Renting an apartment, Displaced, shelter or tent', 'Masjid Al-Noor', 'Active', 'Settings']);
     const cash = screen.getByText('General Cash').closest('tr')!;
-    expect(cells(cash)).toEqual(['General CashNo category yet', 'One time', 'Set per distribution', 'Variable', '—', 'No rule: staff add families', 'Not applicable', 'Inactive', 'Settings']);
+    expect(cells(cash)).toEqual(['General CashNo category yet', 'One time', 'Set per distribution', 'Variable', '—', 'No rule: staff add families', 'Not applicable', 'Draft', 'Settings']);
     expect(within(orphan).getByRole('link', { name: 'Settings of Orphan Sponsorship' }).getAttribute('href')).toBe(`/program-settings?in=${GZ}&program=${ORPH}`);
     fireEvent.click(screen.getByRole('button', { name: 'Egypt (1)' }));
     expect(await screen.findByText('EGP 7,425.50 every 3 months per child')).toBeTruthy();
     expect(screen.queryByText('General Cash')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'West Bank: to be defined' }));
     expect(await screen.findByText(/No programs are offered in West Bank yet/)).toBeTruthy();
+  });
+
+  it('writes preset amounts, and an amount paid monthly or every 3 months', () => {
+    const { t } = createI18n('en');
+    const usd = (amount: string) => ({ amount, currency: 'USD' as const });
+    expect(amountText(t, { frequency: 'one_time', amount: null, amountOptions: ['100.00', '125.00', '150.00', '200.00'].map(usd) }, 'household', 'en')).toBe('$100, $125, $150, $200 or custom');
+    expect(amountText(t, { frequency: 'monthly_or_quarterly', amount: usd('50.00'), amountOptions: [] }, 'household', 'en')).toBe('$50 a month or $150 every 3 months');
   });
 
   it('a System Admin gets the actions of the mockup', async () => {

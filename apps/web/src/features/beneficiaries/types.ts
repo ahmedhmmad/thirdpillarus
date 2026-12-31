@@ -88,6 +88,8 @@ export interface Household {
   tagsChangedSinceEnrolment?: boolean;
   /** The deletion of the family's personal data that waits or was done. */
   erasure?: HouseholdErasure | null;
+  /** `type`: one of HOUSING. `wouldRent`: a displaced family's answer; left out when it was not asked. */
+  housing?: { type?: string; wouldRent?: boolean } | null;
   members: Member[];
   links: Array<{ id: string; direction: string; householdId: string; refCode: string | null; head: HeadName | null; reason: string }>;
   notes: Array<{ id: string; personId: string | null; body: string; createdAt: string }>;

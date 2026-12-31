@@ -18,7 +18,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { useMe } from '../auth/me';
 import {
-  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, sortKinds, suggestTitle, toCreatePayload, toUpdatePayload, totalMinor, withProgram,
+  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, ownAmount, ownAmounts, rowFundBadge, sortKinds, suggestTitle, toCreatePayload, toUpdatePayload, totalMinor, withProgram,
   type DistributionForm, type ProgramDefaults,
 } from './distribution-model';
 import { settingsIn, type ProgramRow } from '../programs/program-model';
@@ -33,7 +33,7 @@ interface DistributionView {
   programId: string; programNameAr: string; programNameEn: string; locationId: string; unit: RecipientUnit; fundRule: FundRule; fundingSource: string;
   currency: CurrencyCode; recipientsTotal: number; disclaimerEn: string | null; disclaimerAr: string | null; items: ItemView[]; location: PickedLocation; staff?: AssignedStaff[];
 }
-interface RecipientView { id: string; householdRef: string | null; name: string; size: number; status: string; fund: 'zakat' | 'sadaqah' | null }
+interface RecipientView { id: string; householdRef: string | null; name: string; size: number; status: string; fund: 'zakat' | 'sadaqah' | null; amount?: string | null }
 interface Refused { id: string; error: string; params?: Record<string, unknown> }
 interface AddResult { added: number; refused: Refused[] }
 
@@ -123,7 +123,10 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const currencies = [...new Set<CurrencyCode>([localCurrency, 'USD'])];
   const defaultsOf = (pid: string): ProgramDefaults | undefined => {
     const p = programs.find((x) => x.id === pid);
-    return p && { ...(p.aidKind ? { aidKind: p.aidKind } : {}), ...(p.aidUnit ? { aidUnit: p.aidUnit } : {}), amount: settingsIn(p, countryId)?.amount ?? null };
+    const s = p && settingsIn(p, countryId);
+    // the amount in the currency it is paid in: dollars already converted at the confirmed rate, or the first preset amount
+    const first = s?.pay.choices[0];
+    return p && { ...(p.aidKind ? { aidKind: p.aidKind } : {}), ...(p.aidUnit ? { aidUnit: p.aidUnit } : {}), ...(s ? { fundRule: s.fundRule } : {}), amount: s && first ? { amount: first, currency: s.pay.currency } : null };
   };
   const [form, setForm] = useState<DistributionForm>(() => {
     const start = initialForm(view, localCurrency, { en: t('distributions.form.defaultDisclaimerEn'), ar: t('distributions.form.defaultDisclaimerAr') });
@@ -146,12 +149,17 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const title = form.titleTouched ? form.title : suggestTitle(programName, form.date, lang);
   const eff: DistributionForm = { ...form, title };
 
-  const listedRows: Listed[] = listed.map((r) => ({ id: r.id, name: r.name, refCode: r.householdRef, size: r.size, status: r.status, fund: r.fund }));
+  const pay = program ? settingsIn(program, countryId)?.pay : undefined;
+  const payKind = program?.aidKind ?? 'cash';
+  const choices = pay && pay.currency === form.currency ? pay.choices : [];
+  const cash = form.kinds.includes('cash');
+  const listedRows: Listed[] = listed.map((r) => ({ id: r.id, name: r.name, refCode: r.householdRef, size: r.size, status: r.status, fund: r.fund, own: r.amount ? formatMoney(Money.parse(r.amount, form.currency), lang) : null }));
   const families = picked.length + listedRows.filter((l) => !removed.has(l.id)).length;
   const ineligible = picked.filter((p) => { const b = rowFundBadge(p, form.fundRule); return b === 'blocked' || b === 'unconfirmed'; }).length;
-  const block = blockReason(eff, families, ineligible);
+  const badOwn = cash ? picked.find((p) => ownAmount(p.own, form.currency) === undefined) : undefined;
+  const block = blockReason(eff, families, ineligible) ?? (badOwn ? { key: 'badOwnAmount', vars: { name: badOwn.name } } : null);
   const sadaqahCount = picked.filter((p) => rowFundBadge(p, form.fundRule) === 'sadaqah').length + listedRows.filter((l) => !removed.has(l.id) && l.fund === 'sadaqah').length;
-  const total = totalMinor(eff, families);
+  const total = badOwn ? null : totalMinor(eff, families, [...Object.values(ownAmounts(form, picked)), ...listed.flatMap((r) => (r.amount && !removed.has(r.id) ? [r.amount] : []))]);
   const unitWord = form.unit === 'person' ? 'People' : 'Families';
 
   // One Idempotency-Key per create attempt: kept across retries of the same attempt, renewed after a success.
@@ -160,7 +168,8 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const created = useRef(false);
   const addRecipients = async (distributionId: string): Promise<Refused[]> => {
     if (picked.length === 0) return [];
-    const r = await api<AddResult>(`/api/distributions/${distributionId}/recipients`, { headers: { ...headers, 'idempotency-key': keys.current.add }, json: { ids: picked.map((p) => p.id) } });
+    const amounts = ownAmounts(form, picked);
+    const r = await api<AddResult>(`/api/distributions/${distributionId}/recipients`, { headers: { ...headers, 'idempotency-key': keys.current.add }, json: { ids: picked.map((p) => p.id), ...(Object.keys(amounts).length > 0 ? { amounts } : {}) } });
     return r.refused ?? [];
   };
   const save = useMutation({
@@ -369,8 +378,15 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
                         {(fid, a) => <TextInput id={fid} {...a} disabled={!itemsEditable} value={form.otherAid} onValueChange={(v) => set('otherAid', v)} />}
                       </Field>
                     )}
+                    {k === payKind && choices.length > 1 && (
+                      <div role="group" aria-label={t('distributions.form.choices')} className="dl-pills dl-choices">
+                        {choices.map((c) => <button key={c} type="button" className="pill" disabled={!itemsEditable} aria-pressed={form.amounts[k] === c} onClick={() => setForm((f) => ({ ...f, amounts: { ...f.amounts, [k]: c } }))}>{formatMoney(Money.parse(c, form.currency), lang)}</button>)}
+                      </div>
+                    )}
                   </div>
                 ))}
+                {pay?.rateMissing ? <Notice kind="error">{t('distributions.form.rateMissing', { currency: pay.currency })}</Notice>
+                  : pay?.rateDate && pay.currency === form.currency && <span className="dl-hint">{t('distributions.form.rateNote', { date: formatDay(pay.rateDate, lang) })}</span>}
                 <span className="dl-hint">{t('distributions.form.amountNote', { currency: form.currency })}</span>
               </div>
             </section>
@@ -379,6 +395,8 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
               countryId={countryId} rule={form.fundRule} picked={picked} listed={listedRows} removed={removed} canAdd={form.unit === 'household' && !locked} people={form.unit === 'person'}
               onAdd={(p) => setPicked((a) => [...a, p])} onRemove={(rid) => setPicked((a) => a.filter((p) => p.id !== rid))}
               onToggleListed={(rid) => setRemoved((s) => { const n = new Set(s); if (n.has(rid)) n.delete(rid); else n.add(rid); return n; })} onClear={() => setPicked([])}
+              cash={cash ? { choices: payKind === 'cash' ? choices : [], usual: normalizeDigits((form.amounts.cash ?? '').trim()), currency: form.currency } : null}
+              onOwn={(rid, own) => setPicked((a) => a.map((p) => (p.id === rid ? { ...p, own } : p)))}
             />
 
             <section className="card dl-section" aria-labelledby="dl-h-disclaimer">

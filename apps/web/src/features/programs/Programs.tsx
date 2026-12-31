@@ -14,8 +14,10 @@ import { PageHeader } from '../../ui/PageHeader';
 import { TableWrap } from '../../ui/TableWrap';
 import { hasPermission, useMe } from '../auth/me';
 import { permissionMissing } from '../auth/RequirePermission';
-import { amountText, ruleChips, ruleNames, runsText, settingsIn, type ProgramRow } from './program-model';
+import { amountText, ruleChips, ruleNames, runsText, settingsIn, statusOf, type ProgramRow } from './program-model';
 import './programs.css';
+
+const STATUS_TONE = { active: 'solid', draft: 'warn', archived: 'muted' } as const;
 
 export const settingsPath = (countryId: string, programId?: string): string => `/program-settings?in=${countryId}${programId ? `&program=${programId}` : ''}`;
 
@@ -102,7 +104,7 @@ export function Programs() {
                           ) : '—'}
                         </td>
                         <td>{!rules.data ? '—' : funders.length ? <span className="pg-partners" dir="auto">{funders.join(lang === 'ar' ? '، ' : ', ')}</span> : <span className="pg-na">{t('programs.notApplicable')}</span>}</td>
-                        <td><Badge tone={p.active ? 'solid' : 'muted'}>{p.active ? t('common.active') : t('common.inactive')}</Badge></td>
+                        <td><Badge tone={STATUS_TONE[statusOf(p)]}>{t(`programs.statuses.${statusOf(p)}`)}</Badge></td>
                         {!readOnly && <td><Link className="btn-link" to={settingsPath(countryId, p.id)} aria-label={t('programs.settingsOf', { name: nameFor(p, lang) })}>{t('programs.settingsButton')}</Link></td>}
                       </tr>
                     );

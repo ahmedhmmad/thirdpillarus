@@ -104,12 +104,15 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const name = (x: { nameEn: string | null; nameAr: string | null }) => (lang === 'ar' ? x.nameAr || x.nameEn : x.nameEn || x.nameAr) ?? '';
   const counted = programs.filter((p) => !settled(p) && answerable(p.programId));
   const count = (v: FitDecision) => counted.filter((p) => draftOf(p.programId).decision === v).length;
-  const open = counted.filter((p) => !draftOf(p.programId).decision).length;
+  // a program without a rule is offered for every family: it needs no answer (the API's own check)
+  const optional = (p: FitProgram) => p.strength === 'available' && !p.addedByHand;
+  const open = counted.filter((p) => !optional(p) && !draftOf(p.programId).decision).length;
   // On an approved family a card can stay locked for a reason its badges do not show.
   const unexplained = approved && programs.some((p) => !settled(p) && !answerable(p.programId) && !fit.openSuggestions.includes(p.programId));
   const problems = programs.filter((p) => answerable(p.programId)).map((p) => draftProblem(p, draftOf(p.programId))).filter((x): x is string => !!x);
   // An approved family with only details to fill in has nothing to save before one of them is on Confirm.
   const nothingToSave = approved && decidable.length === 0 && !detailsOnly.some((id) => draftOf(id).decision === 'confirm');
+  const kidsOf = (p: FitProgram) => (p.anyChild ? fit.children : fit.orphanChildren);
   const others = fit.others.filter((o) => !programs.some((p) => p.programId === o.programId));
 
   const persist = async (): Promise<boolean> => {
@@ -141,7 +144,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const addProgram = () => {
     const o = fit.others.find((x) => x.programId === pick);
     if (!o) return;
-    setAdded((a) => [...a, { programId: o.programId, code: '', nameEn: o.nameEn, nameAr: o.nameAr, strength: 'available', addedByHand: true, extras: null, reasons: [], enrolment: null, decision: null }]);
+    setAdded((a) => [...a, { programId: o.programId, code: '', nameEn: o.nameEn, nameAr: o.nameAr, strength: 'available', addedByHand: true, extras: null, anyChild: false, reasons: [], enrolment: null, decision: null }]);
     setAdding(false);
     setPick('');
   };
@@ -198,6 +201,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                     </li>
                   ))}
                 </ul>}
+                {!hide && !closed && optional(p) && !d.decision && <p className="pf-note">{t('programFit.optional')}</p>}
                 {!hide && <div role="group" aria-label={t('programFit.decisionFor', { name: pname })} className="pf-actions">
                   {(['confirm', 'waitlist', 'not_now'] as const).map((v) => (
                     <button key={v} type="button" disabled={offFor(p.programId, v)} aria-pressed={d.decision === v} className={`pf-btn pf-btn-${v}${d.decision === v ? ' on' : ''}`}
@@ -234,12 +238,12 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                 )}
                 {d.decision === 'confirm' && asksChildren(p.extras) && (
                   <div className="pf-module">
-                    <span className="pf-module-title"><span aria-hidden="true">✓</span> {t('programFit.orphanTitle')}</span>
-                    {fit.orphanChildren.length === 0 ? <p className="pf-note">{t(!closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : detailsWaiting.includes(p.programId) ? 'programFit.noKidsWaiting' : 'programFit.noKidsSuggested')}</p> : (
-                      <div role="group" aria-label={t('programFit.kidsQuestion')} className="pf-kids">
-                        <span className="pf-label">{t('programFit.kidsQuestion')}</span>
+                    <span className="pf-module-title"><span aria-hidden="true">✓</span> {t(p.anyChild ? 'programFit.anyChildTitle' : 'programFit.orphanTitle')}</span>
+                    {kidsOf(p).length === 0 ? <p className="pf-note">{t(p.anyChild ? 'programFit.noKidsAny' : !closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : detailsWaiting.includes(p.programId) ? 'programFit.noKidsWaiting' : 'programFit.noKidsSuggested')}</p> : (
+                      <div role="group" aria-label={t(p.anyChild ? 'programFit.anyKidsQuestion' : 'programFit.kidsQuestion')} className="pf-kids">
+                        <span className="pf-label">{t(p.anyChild ? 'programFit.anyKidsQuestion' : 'programFit.kidsQuestion')}</span>
                         <div className="pf-actions">
-                          {fit.orphanChildren.map((c) => {
+                          {kidsOf(p).map((c) => {
                             const on = d.kids.includes(c.personId);
                             return (
                               <button key={c.personId} type="button" disabled={locked} aria-pressed={on} className={`pf-kid${on ? ' on' : ''}`}

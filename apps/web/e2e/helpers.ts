@@ -76,7 +76,7 @@ const FIVE_B_DEFAULTS: Array<[RegExp, unknown]> = [
   [/^\/api\/programs\/active-counts$/, { counts: {} }],
   [/^\/api\/programs\/rules$/, { rules: {}, tagNames: {}, partners: {} }],
   [/^\/api\/programs\/[^/]+\/rules$/, { programId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', rules: [], updatedAt: null }],
-  [/^\/api\/programs\/[^/]+\/settings$/, { countryId: GZ, frequency: 'monthly', amount: null, slots: null, startMonth: null, endMonth: null, schedule: null }],
+  [/^\/api\/programs\/[^/]+\/settings$/, { countryId: GZ, frequency: 'monthly', amount: null, slots: null, startMonth: null, endMonth: null, amountOptions: [], fundRule: 'zakat_and_sadaqah', payLocal: false, pay: { currency: 'USD', choices: [], rateDate: null, rateMissing: false }, schedule: null }],
   // The cards at the top of the Messages page: a quiet month.
   [/^\/api\/messages\/summary$/, {
     sent: 0, delivered: 0, failed: 0, whatsapp: 0, sms: 0, costMicros: 0, sentByPurpose: {},
