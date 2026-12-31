@@ -64,6 +64,7 @@ export class PackageService {
 
   /**
    * The distributions a phone can download: pending or scheduled, from 14 days before the date to 2 days after the last collection day, in the country's time zone.
+   * The title is the one families may see: the person signing on the phone reads it.
    * A held-trust distribution shows only to its assigned staff and to Country Managers (`lead`).
    */
   list(ctx: RequestCtx, countryId: string, lead: boolean): Promise<FieldDistributionHeader[]> {
@@ -71,7 +72,7 @@ export class PackageService {
       const rows = (await sql<{
         id: string; ref_code: string; title: string; date: string; late_until: string | null; status: DistributionStatus; unit: RecipientUnit; fund_rule: FundRule;
         funding_source: 'pool' | 'held_trust'; currency: string; location_name: string; location_address: string; stations: { id: string; name: string }[];
-      }>`select d.id, d.ref_code, d.title, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.status, d.unit, d.fund_rule,
+      }>`select d.id, d.ref_code, app.family_facing_title(d.title, d.program_id) as title, to_char(d.date, 'YYYY-MM-DD') as date, to_char(d.late_until, 'YYYY-MM-DD') as late_until, d.status, d.unit, d.fund_rule,
           d.funding_source, trim(d.currency) as currency, l.name as location_name, l.address as location_address,
           (select coalesce(json_agg(json_build_object('id', s.id, 'name', s.name) order by s.position), '[]'::json) from distribution_stations s where s.distribution_id = d.id) as stations
         from distributions d join countries c on c.id = d.country_id join locations l on l.id = d.location_id

@@ -221,6 +221,15 @@ describe('field changes feed and config', () => {
     expect(r.body.distribution).toMatchObject({ status: 'scheduled', title: 'Moved', date, location: { name: 'School', address: 'Sea St' } });
   });
 
+  it('gives the name families may see, never the private name of the program', async () => {
+    const p = await phone([[gz, 'case_worker']]);
+    const d = await setup();
+    const [x] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, public_name_ar, public_name_en, one_off) values ($1,'مساعدة لمرضى السرطان','Cash – Cancer Patients','مساعدة عامة','General Assistance',true) returning id`, [`P-${randomUUID().slice(0, 8)}`]);
+    await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [x!.id, gz]);
+    await h.admin(`update distributions set program_id = $2, title = 'Cash – Cancer Patients – January' where id = $1`, [d.id, x!.id]);
+    expect((await changes(p, d.id)).body.distribution.title).toBe('General Assistance – January');
+  });
+
   it('gives wipe "distribution" when the country is locked down', async () => {
     const admin = await phone([[gz, 'system_admin'], [gz, 'country_manager']]);
     const d = await setup();
