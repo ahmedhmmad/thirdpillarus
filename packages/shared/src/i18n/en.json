@@ -1457,7 +1457,7 @@
       "months": "{n, plural, one {# month} other {# months}}",
       "childRule": "Children rule",
       "childRules": {
-        "follow_guardian": "Children follow the father or mother they live with; with a caretaker they have their own status",
+        "follow_guardian": "Follow the parent at home",
         "own_wealth_only": "Children are assessed on their own wealth only"
       },
       "reason": "Reason for this version",
