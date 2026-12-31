@@ -97,7 +97,11 @@ describe('distribution recipients', () => {
     expect([ra.amount, rb.amount]).toEqual(['150.00', null]);
     const set = (rid: string, amount: string | null) => inC(h.put(`/api/distributions/${d.id}/recipients/${rid}/amount`, worker, { amount }));
     expect((await set(rb.id, '200.50').expect(200)).body.amount).toBe('200.50');
+    // the totals count each family's own amount: 150 + 200.50
+    const totals = async () => (await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body;
+    expect(await totals()).toMatchObject({ listedValue: { amount: '350.50' }, givenValue: { amount: '0.00' }, ownAmounts: true });
     expect((await set(ra.id, null).expect(200)).body.amount).toBeNull();
+    expect(await totals()).toMatchObject({ listedValue: { amount: '300.50' }, ownAmounts: true });
     await set(ra.id, '0').expect(422);
     // the family's own page shows what it will get
     const own = (await inC(h.get(`/api/households/${b.hh}/distributions`, worker)).expect(200)).body;

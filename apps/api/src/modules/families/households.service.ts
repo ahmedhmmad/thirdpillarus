@@ -497,6 +497,7 @@ export class HouseholdsService {
         throw new ConflictException({ error: 'would_rent_not_displaced', message: 'This question is only for a displaced family, and this family is recorded with another living situation. Reload the page.' });
       }
       await sql`update households set housing = housing || jsonb_build_object('wouldRent', ${wouldRent}::boolean) where id = ${householdId}::uuid`.execute(tx);
+      await retagHousehold(tx, ctx, householdId);
       return { id: householdId };
     });
   }
