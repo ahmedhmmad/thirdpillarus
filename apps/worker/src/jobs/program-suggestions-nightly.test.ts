@@ -125,13 +125,35 @@ describe('program suggestions nightly', () => {
     expect(await run()).toMatchObject({ opened: 0, closed: 0 });
   });
 
-  it('a rule that reads medical answers never opens a suggestion', async () => {
-    const f = await family(1);
+  it('a rule that reads medical answers opens a suggestion that only staff with medical access see', async () => {
+    const [urgent, routine, none] = [await family(1), await family(1), await family(1)];
     await run();
-    await program([more(0), { field: 'anyCondition', op: 'is', value: true }]);
-    const [p] = await admin(`select id from persons where household_id = $1`, [f]);
-    await admin(`insert into medical_needs (country_id, person_id, conditions) values ($1,$2,'{Asthma}')`, [gz, p.id]);
-    expect(await run()).toMatchObject({ opened: 0 });
+    const med = await program([{ field: 'anyCondition', op: 'is', value: true }, { field: 'highestUrgency', op: 'is_one_of', value: ['urgent', 'critical'] }]);
+    const head = async (f: string) => (await admin(`select id from persons where household_id = $1`, [f]))[0].id as string;
+    await admin(`insert into medical_needs (country_id, person_id, conditions, urgency) values ($1,$2,'{Asthma}','urgent'), ($1,$3,'{Asthma}','routine')`, [gz, await head(urgent), await head(routine)]);
+    expect(await run()).toMatchObject({ opened: 1 });
+    expect(await Promise.all([urgent, routine, none].map(open))).toEqual([[med], [], []]);
+    const seen = (medical: string) => tdb.asRole('app_api', [gz]).transaction().execute(async (tx) => {
+      await sql`select set_config('app.medical_country_ids', ${medical}, true)`.execute(tx);
+      const n = async (t: string) => (await sql`select 1 from ${sql.table(t)} where household_id = ${urgent}::uuid`.execute(tx)).rows.length;
+      return [await n('review_items'), await n('program_suggestions')];
+    });
+    expect(await seen('')).toEqual([0, 0]);
+    expect(await seen(gz)).toEqual([1, 1]);
+  });
+
+  it('suggests rent support to a family that rents, or is displaced and said it would rent', async () => {
+    const homes = [{ type: 'renting' }, { type: 'displaced', wouldRent: true }, { type: 'displaced', wouldRent: false }, { type: 'displaced' }, { type: 'owned' }];
+    const fams: string[] = [];
+    for (const x of homes) { const f = await family(1); await admin(`update households set housing = $2 where id = $1`, [f, JSON.stringify(x)]); fams.push(f); }
+    await run();
+    const p = await program([{ field: 'needsRent', op: 'is', value: true }]);
+    await run();
+    expect(await Promise.all(fams.map(open))).toEqual([[p], [p], [], [], []]);
+    // the answer comes later
+    await admin(`update households set housing = '{"type":"displaced","wouldRent":true}' where id = $1`, [fams[3]]);
+    await run();
+    expect(await open(fams[3]!)).toEqual([p]);
   });
 
   it('the worker reads no table', async () => {
