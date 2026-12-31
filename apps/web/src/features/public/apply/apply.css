@@ -44,6 +44,8 @@ html.apl-page #root { min-block-size: 100vh; }
 .apl-footnote { margin: 0; font-size: 13px; color: var(--c-slate); text-align: center; }
 
 .apl-field, .apl-choice { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: 0; border: 0; }
+.apl-name { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-10) var(--sp-12); min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.apl-name legend { margin-block-end: var(--sp-6); }
 .apl-label { font-size: 14px; font-weight: 600; color: var(--c-ink-2); padding: 0; }
 .apl-field input, .apl-field select {
   block-size: 48px; padding-inline: var(--sp-12); border: 1px solid var(--c-control-line); border-radius: var(--r-md); background: var(--c-surface);

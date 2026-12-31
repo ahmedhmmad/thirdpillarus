@@ -1,5 +1,7 @@
 import {
+  fullName,
   isValidIdNumber,
+  NAME_PARTS,
   normalizeDigits,
   splitFamilyUnits,
   STAFF_INTAKE_PRIVACY_VERSION,
@@ -7,6 +9,7 @@ import {
   type ConsentMethod,
   type FamilyType,
   type IntakeInput,
+  type NamePart,
   type ParentStatus,
   type PlannedUnit,
   type Tri,
@@ -40,14 +43,23 @@ export interface WakalahForm {
 }
 export const emptyWakalah = (): WakalahForm => ({ on: false, scopes: [], otherProject: '', consentMethod: '', witnessName: '', witnessName2: '', validUntil: '' });
 
+/** A name as typed, in its four parts. */
+export type NameForm = Record<NamePart, string>;
+const emptyName = (): NameForm => ({ first: '', father: '', grandfather: '', family: '' });
+/** What a person on the form is called: the Arabic name, or else the English one. */
+export const personName = (p: Pick<PersonForm, 'nameArParts' | 'nameEnParts'>): string => fullName(p.nameArParts) || fullName(p.nameEnParts);
+
 export interface PersonForm {
   key: string;
-  nameAr: string;
-  nameEn: string;
+  nameArParts: NameForm;
+  nameEnParts: NameForm;
   dob: string;
   gender: Gender;
   /** As typed, Latin digits. Never sent until it is a valid ID number (see idState). */
   idNumber: string;
+  /** The person has no ID number; the reason goes in its place. */
+  noId: boolean;
+  noIdReason: string;
   phone: string;
   maritalStatus: Marital;
   muslim: TriAnswer;
@@ -106,7 +118,7 @@ export const newKey = (prefix: string): string => `${prefix}${(counter += 1)}-${
 
 export function newPerson(prefix: string, over: Partial<PersonForm> = {}): PersonForm {
   return {
-    key: newKey(prefix), nameAr: '', nameEn: '', dob: '', gender: '', idNumber: '', phone: '', maritalStatus: '', muslim: '', sayyid: '',
+    key: newKey(prefix), nameArParts: emptyName(), nameEnParts: emptyName(), dob: '', gender: '', idNumber: '', noId: false, noIdReason: '', phone: '', maritalStatus: '', muslim: '', sayyid: '',
     hasWealth: '', wealth: emptyWealth(), relation: '', kind: 'own', schooling: '', ownUnit: false, ownUnitSet: false, hasChildrenWithThem: false, attachedTo: '', ...over,
   };
 }
@@ -205,10 +217,11 @@ export function wealthPayload(p: PersonForm, currency: string): Record<string, s
 
 function memberPayload(f: IntakeForm, p: PersonForm, role: string, ctx: PayloadContext): Record<string, unknown> {
   const isChild = role === 'child' || role === 'other_child';
-  const id = ctx.withIds ? (idState(p.idNumber) === 'valid' ? p.idNumber.trim() : idState(p.idNumber) === 'empty' ? '' : undefined) : undefined;
+  const name = (n: NameForm) => omitBlank(Object.fromEntries(NAME_PARTS.map((k) => [k, n[k].trim()])));
+  const id = ctx.withIds ? (p.noId ? '' : idState(p.idNumber) === 'valid' ? p.idNumber.trim() : idState(p.idNumber) === 'empty' ? '' : undefined) : undefined;
   return {
     ...omitBlank({
-      key: p.key, nameAr: p.nameAr.trim(), nameEn: p.nameEn.trim(), dob: p.dob, gender: p.gender,
+      key: p.key, nameArParts: name(p.nameArParts), nameEnParts: name(p.nameEnParts), dob: p.dob, gender: p.gender, noIdReason: p.noId ? p.noIdReason : '',
       phone: normalizeDigits(p.phone.trim()), maritalStatus: p.maritalStatus, muslim: p.muslim,
       sayyid: isChild ? fatherSayyidOf(f) : p.sayyid, roleInHousehold: role, relationToHead: p.relation, attachedTo: p.attachedTo,
     }),

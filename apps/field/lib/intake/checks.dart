@@ -120,11 +120,12 @@ class _Checks {
     _consent(payload['consent'] as Map<String, dynamic>);
     if (_unanswered == 0) {
       _wholeForm();
+      _idNumbers();
       _formSettings();
     }
     // Not in the payload when it is not valid, so it is checked apart.
     for (final (i, p) in form.people.indexed) {
-      final typed = p.idNumber.trim();
+      final typed = p.noId ? '' : p.idNumber.trim();
       if (typed.isNotEmpty && !isValidIdNumber(typed)) {
         _bad(['units', 0, 'members', i, 'idNumber'], 'idRange');
       }
@@ -171,9 +172,19 @@ class _Checks {
   // ---- one part of the form
 
   void _person(Map<String, dynamic> m, List<Object> at) {
-    final before = _unanswered;
-    _length(m, 'nameAr', at, 200);
-    _length(m, 'nameEn', at, 200);
+    for (final (field, problem) in const [
+      ('nameArParts', 'nameAr'),
+      ('nameEnParts', 'nameEn'),
+    ]) {
+      final name = m[field] as Map<String, dynamic>;
+      for (final part in nameParts) {
+        if (name[part] == null) {
+          _unanswered++;
+          _bad([...at, field, part], problem);
+        }
+        _length(name, part, [...at, field], maxNamePart);
+      }
+    }
     if (m['dob'] == null) {
       _unanswered++;
       _bad([...at, 'dob'], 'required');
@@ -192,9 +203,6 @@ class _Checks {
     _choice(m, 'sayyid', at, _tri);
     _wealth(m['wealth'] as Map?, [...at, 'wealth']);
     _length(m, 'relationToHead', at, 100);
-    if (_unanswered == before && m['nameAr'] == null && m['nameEn'] == null) {
-      _bad([...at, 'nameAr'], 'name');
-    }
   }
 
   /// `normalizePhone` of the shared code: an international number, or a local one with the country's code put before it.
@@ -464,6 +472,15 @@ class _Checks {
     }
   }
 
+  /// Everybody has an ID number, or a reason why not. One typed wrong is told apart.
+  void _idNumbers() {
+    for (final (i, p) in form.people.indexed) {
+      if (p.noId ? p.noIdReason.isEmpty : p.idNumber.trim().isEmpty) {
+        _bad(['units', 0, 'members', i, 'idNumber'], 'idRequired');
+      }
+    }
+  }
+
   // ---- questions the form settings of the country made required
 
   void _formSettings() {
@@ -482,7 +499,6 @@ class _Checks {
 
       if (i == 0 && !child) need('phone', 'phone', m['phone'] != null);
       if (!child) {
-        need('member.idNumber', 'idNumber', p.idNumber.trim().isNotEmpty);
         need(
           'member.maritalStatus',
           'maritalStatus',

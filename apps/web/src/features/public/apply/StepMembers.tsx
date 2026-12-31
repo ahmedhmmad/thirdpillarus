@@ -1,7 +1,7 @@
 import { Choice, Field } from './fields';
 import { headGenderFor, newMember, type Errors } from './model';
 import { t, tt } from './strings';
-import { ROLES, SCHOOLING, type Draft, type Lang, type Member, type Role } from './types';
+import { MAX_NAME_PART, NAME_PARTS, ROLES, SCHOOLING, type Draft, type Lang, type Member, type Role } from './types';
 
 /** One block per person; the first is the person filling in the form (the head). */
 export function StepMembers({ lang, draft, errors, update, blur, label }: { lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void; label: (id: string, today: string) => string }) {
@@ -30,9 +30,14 @@ export function StepMembers({ lang, draft, errors, update, blur, label }: { lang
                 )}
               </Field>
             )}
-            <Field id={`name-${i}`} label={label('member.name', t(lang, 'fullName'))} lang={lang} error={e('name')}>
-              {(a) => <input {...a} type="text" autoComplete="off" value={m.name ?? ''} onChange={(ev) => set(i, { name: ev.target.value })} onBlur={blur} maxLength={200} />}
-            </Field>
+            <fieldset className="apl-name">
+              <legend className="apl-label">{label('member.name', t(lang, 'fullName'))}</legend>
+              {NAME_PARTS.map((p) => (
+                <Field key={p} id={`name-${p}-${i}`} label={s.nameParts[p]} lang={lang} error={e(`nameParts.${p}`)}>
+                  {(a) => <input {...a} type="text" autoComplete="off" value={m.nameParts?.[p] ?? ''} onChange={(ev) => set(i, { nameParts: { ...m.nameParts, [p]: ev.target.value } })} onBlur={blur} maxLength={MAX_NAME_PART} />}
+                </Field>
+              ))}
+            </fieldset>
             <Field id={`dob-${i}`} label={label('member.dob', t(lang, 'dob'))} lang={lang} error={e('dob')}>
               {(a) => <input {...a} type="date" min="1900-01-01" value={m.dob ?? ''} onChange={(ev) => set(i, { dob: ev.target.value })} onBlur={blur} />}
             </Field>

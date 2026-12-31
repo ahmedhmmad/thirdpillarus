@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import { INTAKE_FILE_CONTENT_TYPES, type IntakeFileDecl, type IntakeFileKind } from '@bms/shared';
+import { named } from './named';
 import { FIELD_CLIENT, type startHarness } from './harness';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -10,7 +11,7 @@ export const sha = (b: Buffer): string => createHash('sha256').update(b).digest(
 
 /** The answers of a mother and her two sons, as the phone sends them. `wakalah`: by person key. */
 export function motherForm(idNumber: string, over: { wakalah?: Record<string, Terms>; phone?: string } = {}) {
-  const person = (key: string, o: object) => ({ key, nameEn: `${key} Probe${idNumber}`, muslim: 'yes', sayyid: 'no', gender: 'male', ...o });
+  const person = (key: string, o: object) => named({ key, nameEn: `${key} Probe${idNumber}`, muslim: 'yes', sayyid: 'no', gender: 'male', ...o });
   const members = [
     person('mother', { dob: '1985-04-04', gender: 'female', roleInHousehold: 'head', maritalStatus: 'widowed', idNumber, phone: over.phone ?? '' }),
     person('elder', { dob: '2012-05-05', roleInHousehold: 'child' }),

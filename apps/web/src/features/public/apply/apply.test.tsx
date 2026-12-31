@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplyPage, countryFromPath, detectLang } from './ApplyPage';
-import { dobValid, firstProblemStep, idValid, phoneValid, validateStep } from './model';
+import { dobValid, firstProblemStep, idValid, phoneValid, validateStep, withHead } from './model';
 import type { ApplyConfig, Draft } from './types';
 
 const config = (over: Partial<ApplyConfig> = {}): ApplyConfig => ({
@@ -23,11 +23,12 @@ const config = (over: Partial<ApplyConfig> = {}): ApplyConfig => ({
   ...over,
 });
 
+const parts = (first: string) => ({ first, father: 'Ali', grandfather: 'Omar', family: 'Khatib' });
 const full: Draft = {
   lang: 'en', familyType: 'single_mother', governorate: 'Gaza City', area: 'Rimal', housing: 'renting', otherParentStatus: 'deceased',
   members: [
-    { key: 'a', role: 'head', name: 'Fatima', dob: '1990-01-02', gender: 'female' },
-    { key: 'b', role: 'child', name: 'Omar', dob: '2015-03-04', gender: 'male' },
+    { key: 'a', role: 'head', nameParts: parts('Fatima'), dob: '1990-01-02', gender: 'female' },
+    { key: 'b', role: 'child', nameParts: parts('Omar'), dob: '2015-03-04', gender: 'male' },
   ],
   phone: '0599 123 456', privacyAccepted: true,
 };
@@ -90,12 +91,18 @@ describe('helpers', () => {
     expect(idValid('٨٠١٢٣٤٥٦٧')).toBe(true);
     expect(idValid('1234')).toBe(false);
   });
+  it('a name in one piece (an invitation, or an older draft) waits in the first box for the family to divide', () => {
+    const [head] = withHead({ members: [{ key: 'a', role: 'head', name: 'Mona Saleh' }] }).members!;
+    expect(head).toEqual({ key: 'a', role: 'head', nameParts: { first: 'Mona Saleh' } });
+  });
   it('step rules: a mother needs a child, a two-parent family needs the wife, an elderly person is alone', () => {
-    const base: Draft = { ...full, members: [{ key: 'a', role: 'head', name: 'F', dob: '1990-01-02', gender: 'female' }] };
+    const base: Draft = { ...full, members: [{ key: 'a', role: 'head', nameParts: parts('F'), dob: '1990-01-02', gender: 'female' }] };
     expect(validateStep(1, base).members).toBe('needChild');
     expect(validateStep(1, { ...full, familyType: 'two_parents' }).members).toBe('needSpouse');
     expect(validateStep(1, { ...full, familyType: 'elderly' }).members).toBe('noChildren');
     expect(validateStep(1, full)).toEqual({});
+    const noFather = [{ ...full.members![0]!, nameParts: { ...parts('F'), father: ' ' } }, full.members![1]!];
+    expect(validateStep(1, { ...full, members: noFather })).toEqual({ 'members.0.nameParts.father': 'required' });
     const older = full.members!.map((m) => (m.role === 'child' ? { ...m, dob: '1985-01-01' } : m));
     expect(validateStep(1, { ...full, members: older })).toEqual({ 'members.1.dob': 'childNotYounger' });
     expect(validateStep(2, { ...full, privacyAccepted: false }).privacyAccepted).toBe('mustAccept');
@@ -140,11 +147,14 @@ describe('the application page', () => {
     expect(await screen.findByText(/Step 2 of 4/)).toBeTruthy();
     // the head is already there; a mother's gender is not asked
     expect(screen.queryByRole('radio', { name: 'Male' })).toBeNull();
-    type(/Full name/, 'Fatima Abu Hasan');
+    const fillName = (scope: ReturnType<typeof within>, first: string) => {
+      for (const [label, value] of [['First name', first], ["Father's name", 'Ali'], ["Grandfather's name", 'Omar'], ['Family name', 'Khatib']] as const) fireEvent.change(scope.getByLabelText(label), { target: { value } });
+    };
+    fillName(within(document.body), 'Fatima');
     type(/Date of birth/, '1990-01-02');
     fireEvent.click(screen.getByRole('button', { name: '+ Add another person' }));
     const child = screen.getByRole('region', { name: 'Person 2' });
-    fireEvent.change(within(child).getByLabelText('Full name'), { target: { value: 'Omar' } });
+    fillName(within(child), 'Omar');
     fireEvent.change(within(child).getByLabelText('Date of birth'), { target: { value: '2015-03-04' } });
     fireEvent.click(within(child).getByRole('radio', { name: 'Male' }));
     next();
@@ -159,7 +169,7 @@ describe('the application page', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp updates' }));
     next();
     expect(await screen.findByText(/Step 4 of 4/)).toBeTruthy();
-    expect(screen.getByText('Fatima Abu Hasan')).toBeTruthy();
+    expect(screen.getByText('Fatima Ali Omar Khatib')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Send application' }));
     expect((await screen.findByTestId('reference')).textContent).toBe('TP-1A2B3C4D');
     const submit = calls.find((c) => c.url.endsWith('/submit'))!;

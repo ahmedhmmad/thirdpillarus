@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
+import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 import { ReviewService } from './review.service';
@@ -53,7 +54,7 @@ describe('review queue', () => {
 
   // ---- the intake form (a copy of the two-parent shape of the intake tests, minus the married son)
   let seq = 0;
-  const member = (key: string, o: Record<string, unknown>) => ({ key, nameEn: `${key} rev ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
+  const member = (key: string, o: Record<string, unknown>) => named({ key, nameEn: `${key} rev ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o });
   function form(o: { nonkin?: boolean; missing?: Array<{ personKey: string; documentTypeId: string; reason: string }> } = {}) {
     seq += 1;
     const members = o.nonkin

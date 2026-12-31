@@ -307,7 +307,7 @@ export class IntakeService {
     tx: Kysely<DB>, ctx: RequestCtx, countryId: string, id: string, input: IntakeInput, planned: PlannedUnit[], sealed: SealedIds, opts: RegisterOptions,
   ): Promise<{ householdIds: string[]; created: CreatedIntake; wakalahs: Array<GivenWakalah & { id: string }> }> {
     const created = await this.createUnits(tx, countryId, ctx.userId, input, planned, sealed, opts);
-    const wakalahs = await this.afterUnitsCreated(tx, ctx, countryId, created, opts);
+    const wakalahs = await this.afterUnitsCreated(tx, ctx, countryId, created, sealed, opts);
     await this.recordMedical(tx, ctx, countryId, created);
     // possible same home: the new households against the others of the country (Phase 5b Task 7)
     await this.homeMatches.checkHouseholds(tx, countryId, created.units.map((u) => u.householdId));
@@ -348,10 +348,10 @@ export class IntakeService {
    *  - Task 10 (done below): the wakalah each person gave, per person; a minor's is signed by the unit head with on_behalf_of_minor
    *  - Task 13 (done below): review items (`application` per unit, `safeguarding_visit` for nonkin, `missing_documents` when a required document is marked missing)
    */
-  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake, opts: RegisterOptions): Promise<Array<GivenWakalah & { id: string }>> {
+  private async afterUnitsCreated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, created: CreatedIntake, sealed: SealedIds, opts: RegisterOptions): Promise<Array<GivenWakalah & { id: string }>> {
     await this.assessEveryone(tx, ctx, created, opts.at);
     const wakalahs = await this.recordWakalah(tx, ctx, countryId, created, opts.at);
-    await this.openReviews(tx, countryId, created, opts.received === true);
+    await this.openReviews(tx, countryId, created, sealed, opts.received === true);
     return wakalahs;
   }
 
@@ -363,20 +363,33 @@ export class IntakeService {
 
   /**
    * One `application` item per unit, a `safeguarding_visit` item for a non-related caretaker unit, and a `missing_documents` item for each unit
-   * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only).
+   * whose members have a required document marked missing (the document rows are written as 'missing' slots, general types only). A person
+   * without an ID number is missing the ID document, for the reason given.
    */
-  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake, inactiveTypes: boolean): Promise<void> {
+  private async openReviews(tx: Kysely<DB>, countryId: string, created: CreatedIntake, sealed: SealedIds, inactiveTypes: boolean): Promise<void> {
     const missing = created.input.missingDocuments;
     const unitOf = new Map(created.units.flatMap((u) => u.planned.members.map((m) => [m.key, u.householdId] as const)));
     const withMissing = new Set<string>();
-    for (const d of missing) {
-      await this.generalType(tx, d.documentTypeId, d.personKey, inactiveTypes);
-      const householdId = unitOf.get(d.personKey)!;
+    const mark = async (personKey: string, documentTypeId: string, reason: string) => {
+      const householdId = unitOf.get(personKey)!;
       await sql`
         insert into documents (country_id, household_id, person_id, document_type_id, area, status, missing_reason)
-        values (${countryId}::uuid, ${householdId}::uuid, ${created.personIds.get(d.personKey)!}::uuid, ${d.documentTypeId}::uuid, 'general', 'missing', ${d.reason})
+        values (${countryId}::uuid, ${householdId}::uuid, ${created.personIds.get(personKey)!}::uuid, ${documentTypeId}::uuid, 'general', 'missing', ${reason})
         on conflict do nothing`.execute(tx);
       withMissing.add(householdId);
+    };
+    for (const d of missing) {
+      await this.generalType(tx, d.documentTypeId, d.personKey, inactiveTypes);
+      await mark(d.personKey, d.documentTypeId, d.reason);
+    }
+    const noId = created.input.units.flatMap((u) => u.members).filter((m) => m.noIdReason && !sealed[m.key]);
+    if (noId.length > 0) {
+      const type = (await sql<{ id: string }>`
+        select t.id from upload_field_defaults f join document_types t on t.id = f.document_type_id where f.field = 'id_document' and t.area = 'general'`.execute(tx)).rows[0];
+      for (const m of noId) {
+        if (type) await mark(m.key, type.id, m.noIdReason!);
+        else withMissing.add(unitOf.get(m.key)!); // no ID document type is set: the review item alone
+      }
     }
     for (const u of created.units) {
       const refs = { countryId, householdId: u.householdId };
@@ -522,6 +535,7 @@ export class IntakeService {
         personIds.set(m.key, personId);
         const consent = input.consent.perPerson.find((c) => c.personKey === m.key);
         const details = {
+          ...(m.nameArParts || m.nameEnParts ? { nameParts: { ...(m.nameArParts ? { ar: m.nameArParts } : {}), ...(m.nameEnParts ? { en: m.nameEnParts } : {}) } } : {}),
           ...(m.relationToHead ? { relationToHead: m.relationToHead } : {}),
           ...(schooling.get(m.key) ? { schooling: schooling.get(m.key) } : {}),
           consent: { agreed: consent?.agreed === true, privacyNoticeVersion: input.consent.privacyNoticeVersion, wakalahWordingVersion: input.consent.wakalahWordingVersion },

@@ -10,7 +10,6 @@ export interface Problem {
 }
 
 const EXACT: Record<string, string> = {
-  'name_ar or name_en is required': 'intake.err.name',
   'expected YYYY-MM-DD': 'intake.err.date',
   'not a calendar date': 'intake.err.date',
   'invalid phone number': 'intake.err.phone',
@@ -42,6 +41,9 @@ export function issueKey(path: ReadonlyArray<string | number>, message: string):
   if (message === EVACUATION_DATE_NOT_EVACUATED) return 'intake.err.evacuatedOnNotEvacuated';
   if (message === EVACUATION_DATE_FUTURE) return 'intake.err.evacuatedOnFuture';
   if (path.includes('wealth')) return 'intake.err.amount';
+  const nameParts = path.includes('nameArParts') ? 'intake.err.nameAr' : path.includes('nameEnParts') ? 'intake.err.nameEn' : undefined;
+  if (nameParts && !message.includes('at most')) return nameParts;
+  if (message === 'required' && path[path.length - 1] === 'idNumber') return 'intake.err.idRequired';
   if (path.includes('scopes')) return 'intake.err.scopes';
   if (message === 'required' && path[path.length - 1] === 'evacuated') return 'intake.err.evacuatedRequired';
   if (EXACT[message]) return EXACT[message]!;
@@ -58,12 +60,12 @@ export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined
   if (!f.familyType) out.push({ path: ['familyType'], key: 'intake.err.required' });
   const payload = toPayload(f, { currency: ctx.currency, includeMedical: ctx.includeMedical, withIds: false, wakalahVersion: ctx.wakalahVersion });
   // the payload checked here carries no ID numbers: a person with one typed counts as answered
-  const withId = new Set([...f.adults, ...f.children].filter((p) => p.idNumber.trim() !== '').map((p) => p.key));
+  const withId = new Set([...f.adults, ...f.children].filter((p) => !p.noId && p.idNumber.trim() !== '').map((p) => p.key));
   const r = makeValidatedIntakeSchema(ctx.phoneCode, ctx.resolved, withId).safeParse(payload);
   if (!r.success) for (const i of r.error.issues) out.push({ path: i.path, key: issueKey(i.path, i.message) });
   const members = [...f.adults, ...f.children];
   members.forEach((p, idx) => {
-    if (idState(p.idNumber) === 'invalid') out.push({ path: ['units', 0, 'members', idx, 'idNumber'], key: 'intake.err.idRange' });
+    if (!p.noId && idState(p.idNumber) === 'invalid') out.push({ path: ['units', 0, 'members', idx, 'idNumber'], key: 'intake.err.idRange' });
   });
   const seen = new Set<string>();
   return out.filter((p) => {

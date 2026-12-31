@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:bms_field/app.dart';
 import 'package:bms_field/data/db.dart';
+import 'package:bms_field/intake/form.dart' show nameParts;
 import 'package:bms_field/screens/intake/intake_flow.dart';
 import 'package:bms_field/screens/intake/intake_home_screen.dart';
 import 'package:bms_field/screens/intake/steps/sign_screen.dart';
@@ -182,7 +183,7 @@ void main() {
 
     /// Whose page is open: that of the person at [at].
     Future<String> person() async {
-      await until(tester, find.byKey(Key('answer-$at.nameEn')));
+      await until(tester, find.byKey(Key('answer-$at.nameEnParts.first')));
       final card = find.byWidgetPredicate(
         (w) => switch (w.key) {
           ValueKey(value: final String key) => key.startsWith('person-'),
@@ -224,10 +225,16 @@ void main() {
     await tapKey(tester, 'type-two_parents');
     await next();
 
+    Future<void> name(String field, String whole) async {
+      for (final (i, word) in whole.split(' ').indexed) {
+        await enter(tester, '$at.$field.${nameParts[i]}', word);
+      }
+    }
+
     at = 'units.0.members.0';
     final father = await person();
-    await enter(tester, '$at.nameAr', 'سامي تجربة');
-    await enter(tester, '$at.nameEn', 'Sami Journeytest');
+    await name('nameArParts', 'سامي أحمد علي تجربة');
+    await name('nameEnParts', 'Sami Ahmad Ali Journeytest');
     await enterDate(tester, '$at.dob', '١٩٨٥', '٤', '٥');
     await enter(tester, '$at.idNumber', '٤٠١-٢٣٤-٥٦٧');
     await enter(tester, '$at.phone', '٠٥٩١٢٣٤٥٦٧');
@@ -241,7 +248,8 @@ void main() {
     at = 'units.0.members.1';
     final mother = await person();
     expect(mother, isNot(father));
-    await enter(tester, '$at.nameEn', 'Huda Journeytest');
+    await name('nameArParts', 'هدى محمود خليل تجربة');
+    await name('nameEnParts', 'Huda Mahmoud Khalil Journeytest');
     await enterDate(tester, '$at.dob', '1988', '9', '30');
     await enter(tester, '$at.idNumber', '402345678');
     await choose('$at.maritalStatus', 'married');
@@ -259,8 +267,11 @@ void main() {
     await tapKey(tester, 'add-child');
     at = 'units.0.members.2';
     final child = await person();
-    await enter(tester, '$at.nameEn', 'Nour Journeytest');
+    await name('nameArParts', 'نور سامي أحمد تجربة');
+    await name('nameEnParts', 'Nour Sami Ahmad Journeytest');
     await enterDate(tester, '$at.dob', '2018', '2', '3');
+    await tapKey(tester, 'no-id');
+    await choose('$at.idNumber', 'being_issued');
     await choose('$at.gender', 'female');
     await choose('children.0.schooling', 'in_school');
     await pill('$at.muslim', 'yes');

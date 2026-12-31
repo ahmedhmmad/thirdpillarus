@@ -38,6 +38,25 @@ String intakeDate(DateTime picked) => [
   '${picked.day}'.padLeft(2, '0'),
 ].join('-');
 
+/// The parts of a name, in the order it is written (`NAME_PARTS` of the shared code).
+const nameParts = ['first', 'father', 'grandfather', 'family'];
+const maxNamePart = 60;
+
+String fullName(Map<String, String> parts) =>
+    [for (final part in nameParts) parts[part]!.trim()]
+        .where((typed) => typed.isNotEmpty)
+        .join(' ');
+
+/// A registration started before the four parts has the name in one piece under [whole]. It goes into the first box, for the
+/// worker to divide: guessing the parts would get names like عبد الرحمن wrong.
+Map<String, String> nameFrom(Json j, String key, String whole) {
+  final parts = _object(j[key]);
+  return {
+    for (final part in nameParts) part: _text(parts, part),
+    if (j[key] == null) 'first': _text(j, whole),
+  };
+}
+
 /// What a person has, owes and earns; the amounts as typed.
 const wealthFields = [
   'monthlyIncome',
@@ -118,10 +137,12 @@ class IntakePerson {
         maritalStatus: _text(j, 'maritalStatus'),
         relation: _text(j, 'relation'),
       )
-      ..nameAr = _text(j, 'nameAr')
-      ..nameEn = _text(j, 'nameEn')
+      ..nameArParts = nameFrom(j, 'nameArParts', 'nameAr')
+      ..nameEnParts = nameFrom(j, 'nameEnParts', 'nameEn')
       ..dob = _text(j, 'dob')
       ..idNumber = _text(j, 'idNumber')
+      ..noId = _flag(j, 'noId')
+      ..noIdReason = _text(j, 'noIdReason')
       ..phone = _text(j, 'phone')
       ..muslim = _text(j, 'muslim')
       ..sayyid = _text(j, 'sayyid')
@@ -136,13 +157,21 @@ class IntakePerson {
   }
 
   final String key;
-  String nameAr = '';
-  String nameEn = '';
+
+  /// The four parts of the name, by [nameParts], as typed.
+  Map<String, String> nameArParts = {for (final p in nameParts) p: ''};
+  Map<String, String> nameEnParts = {for (final p in nameParts) p: ''};
+  String get nameAr => fullName(nameArParts);
+  String get nameEn => fullName(nameEnParts);
   String dob = '';
   String gender;
 
   /// As typed. Sent only when it is a valid ID number.
   String idNumber = '';
+
+  /// The person has no ID number: [noIdReason] says why.
+  bool noId = false;
+  String noIdReason = '';
   String phone = '';
   String maritalStatus;
   String muslim = '';
@@ -169,11 +198,13 @@ class IntakePerson {
 
   Json toJson() => {
     'key': key,
-    'nameAr': nameAr,
-    'nameEn': nameEn,
+    'nameArParts': nameArParts,
+    'nameEnParts': nameEnParts,
     'dob': dob,
     'gender': gender,
     'idNumber': idNumber,
+    'noId': noId,
+    'noIdReason': noIdReason,
     'phone': phone,
     'maritalStatus': maritalStatus,
     'muslim': muslim,

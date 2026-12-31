@@ -1,4 +1,5 @@
 import type { RefObject } from 'react';
+import { memberName } from './model';
 import { t, tt } from './strings';
 import type { Draft, Lang } from './types';
 
@@ -24,7 +25,7 @@ export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFa
       <ul className="apl-people">
         {members.map((m) => (
           <li key={m.key}>
-            <strong dir="auto">{m.name}</strong>
+            <strong dir="auto">{memberName(m)}</strong>
             <span>{[m.role ? s.roleOpt[m.role] : '', m.dob].filter(Boolean).join(' · ')}</span>
           </li>
         ))}

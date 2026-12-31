@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ageOn } from '@bms/shared';
+import { ageOn, DOC_MISSING_REASONS, MAX_NAME_PART, NAME_PARTS } from '@bms/shared';
 import { Field, type FieldA11y } from '../../ui/Field';
 import { NumberInput, TextInput, useLatinDigits } from '../../ui/inputs';
 import { PillGroup } from '../../ui/PillGroup';
@@ -74,7 +74,7 @@ export function PersonFields(props: PersonFieldsProps) {
   const req = useQuestionRequired();
   const id = (f: string) => `${p.key}-${f}`;
   const age = p.dob ? ageOn(p.dob, new Date()) : null;
-  const idProblem = idState(p.idNumber) === 'invalid' ? 'intake.err.idRange' : e.idNumber;
+  const idProblem = !p.noId && idState(p.idNumber) === 'invalid' ? 'intake.err.idRange' : e.idNumber;
   // Intake.dc.html: yes/no answers as pills. No pill checked is the old empty option; values are unchanged.
   const tri = (field: 'muslim' | 'sayyid', label: string) => (
     <PillGroup name={id(field)} legend={label} value={p[field]} required err={e[field]}
@@ -119,15 +119,19 @@ export function PersonFields(props: PersonFieldsProps) {
           </EField>
         </div>
       )}
-      {/* Full names (the mockup splits them in three fields): wider columns so a long name stays readable. */}
-      <div className="grid in-names">
-        <EField id={id('nameAr')} label={t('intake.person.nameAr')} err={e.nameAr}>
-          {(fid, a) => <TextInput id={fid} {...a} value={p.nameAr} onValueChange={(v) => onChange({ nameAr: v })} />}
-        </EField>
-        <EField id={id('nameEn')} label={t('intake.person.nameEn')} err={e.nameEn}>
-          {(fid, a) => <TextInput id={fid} {...a} value={p.nameEn} onValueChange={(v) => onChange({ nameEn: v })} />}
-        </EField>
-      </div>
+      {/* The four parts of the name, once in Arabic and once in English. */}
+      {([['nameArParts', 'nameAr', 'rtl'], ['nameEnParts', 'nameEn', 'ltr']] as const).map(([field, words, dir]) => (
+        <fieldset key={field} className="in-name">
+          <legend className="label">{t(`intake.person.${words}`)}</legend>
+          <div className="grid">
+            {NAME_PARTS.map((part) => (
+              <EField key={part} id={id(`${field}-${part}`)} label={t(`intake.person.part.${part}`)} err={e[`${field}.${part}`] ?? e[field]} required>
+                {(fid, a) => <TextInput id={fid} {...a} dir={dir} maxLength={MAX_NAME_PART} value={p[field][part]} onValueChange={(v) => onChange((x) => ({ [field]: { ...x[field], [part]: v } }))} />}
+              </EField>
+            ))}
+          </div>
+        </fieldset>
+      ))}
       <div className="grid">
         <EField id={id('dob')} label={label('member.dob', t('intake.person.dob'))} err={e.dob} required>
           {(fid, a) => <input id={fid} {...a} type="date" dir="ltr" value={p.dob} onChange={(ev) => onChange({ dob: ev.target.value })} />}
@@ -141,9 +145,23 @@ export function PersonFields(props: PersonFieldsProps) {
             </select>
           )}
         </EField>
-        <EField id={id('idNumber')} label={label('member.idNumber', t('intake.person.idNumber'))} err={idProblem} required={req('member.idNumber', false)}>
-          {(fid, a) => <LatinInput id={fid} {...a} value={p.idNumber} autoComplete="off" onValueChange={(v) => onChange({ idNumber: v })} />}
-        </EField>
+        <div className="in-id">
+          {p.noId ? (
+            <EField id={id('noIdReason')} label={t('intake.person.noIdReason')} err={e.noIdReason ?? idProblem} required>
+              {(fid, a) => (
+                <select id={fid} {...a} value={p.noIdReason} onChange={(ev) => onChange({ noIdReason: ev.target.value })}>
+                  <option value="">{t('intake.choose')}</option>
+                  {DOC_MISSING_REASONS.map((r) => <option key={r} value={r}>{t(`intake.docs.reasons.${r}`)}</option>)}
+                </select>
+              )}
+            </EField>
+          ) : (
+            <EField id={id('idNumber')} label={label('member.idNumber', t('intake.person.idNumber'))} err={idProblem} required>
+              {(fid, a) => <LatinInput id={fid} {...a} value={p.idNumber} autoComplete="off" onValueChange={(v) => onChange({ idNumber: v })} />}
+            </EField>
+          )}
+          <label className="in-check"><input type="checkbox" checked={p.noId} onChange={(ev) => onChange(ev.target.checked ? { noId: true, idNumber: '' } : { noId: false, noIdReason: '' })} /> {t('intake.person.noId')}</label>
+        </div>
         <EField id={id('phone')} label={label('phone', t('intake.person.phone'))} err={e.phone} required={isApplicant && req('phone', false)}>
           {(fid, a) => <LatinInput id={fid} {...a} type="tel" value={p.phone} onValueChange={(v) => onChange({ phone: v })} />}
         </EField>

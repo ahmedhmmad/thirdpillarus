@@ -744,7 +744,13 @@ class IntakeFlow extends ChangeNotifier {
       if (p.gender.isEmpty) p.gender = 'male';
       if (p.muslim.isEmpty) p.muslim = 'yes';
       if (p.sayyid.isEmpty) p.sayyid = 'no';
-      if (p.nameAr.trim().isEmpty && p.nameEn.trim().isEmpty) p.nameEn = '-';
+      for (final name in [p.nameArParts, p.nameEnParts]) {
+        name.updateAll((_, typed) => typed.trim().isEmpty ? '-' : typed);
+      }
+      if (p.idNumber.trim().isEmpty) {
+        p.noId = true;
+        p.noIdReason = 'other';
+      }
     }
     if (step != IntakeStep.children && probe.fatherSayyid.isEmpty) {
       probe.fatherSayyid = 'no';
@@ -760,23 +766,10 @@ class IntakeFlow extends ChangeNotifier {
         : {for (final p in coveredBy(personOf(here)!)) p.key};
     probe.wakalah.removeWhere((key, _) => !mine.contains(key));
 
-    final found = [
+    return [
       for (final p in intakeProblems(probe, _context(probe)))
         if (pageOf(p) == page) _asShown(p),
     ];
-    final person = personOf(here);
-    if (person != null &&
-        !signs &&
-        person.nameAr.trim().isEmpty &&
-        person.nameEn.trim().isEmpty) {
-      // The shared checks speak of the name only once every choice is made.
-      final name = IntakeProblem([
-        ..._member(indexOf(person)),
-        'nameAr',
-      ], 'intake.err.name');
-      if (!found.any((p) => '$p' == '$name')) found.insert(0, name);
-    }
-    return found;
   }
 
   static List<Object> _member(int i) => ['units', 0, 'members', i];

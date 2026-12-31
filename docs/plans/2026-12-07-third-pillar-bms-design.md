@@ -338,6 +338,10 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
   - **family:** the permanent family ID on the printed card. Reprinting issues a new family token and revokes only the old family token.
   - **distribution:** issued for one household in one distribution (`distribution_id`), valid only for that distribution, and expiring when it closes. Issuing it never affects the family token.
 - `intake_submissions`, `invitations`
+- **Who a person is, at registration by staff** (web form and phone app, children too): the name in Arabic and in English, each in four required parts (first, father, grandfather, family), and an ID number.
+  - Someone without an ID number is registered with the reason. The family is then marked as missing the ID document, for follow-up.
+  - The full name is built from the parts, and every export, printed sheet, card and message shows that one full name; the parts are kept in `persons.details.nameParts`. Names registered before this are not divided.
+  - The public application asks for the four parts in the family's own language, and its ID number stays a form setting. Staff add the rest at review.
 - `form_versions`: per country. Each submission stores its version.
 - `document_types`, `documents`: S3 key, type, person and SHA-256 hash
 

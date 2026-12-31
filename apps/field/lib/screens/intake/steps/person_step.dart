@@ -101,20 +101,29 @@ class PersonStep extends StatelessWidget {
               childKinds(t),
               (v) => set(() => p.kind = v),
             ),
-          ask.text(
-            '$at.nameAr',
-            t.intake_person_nameAr,
-            p.nameAr,
-            (v) => set(() => p.nameAr = v),
-            kind: IntakeInput.arabic,
-          ),
-          ask.text(
-            '$at.nameEn',
-            t.intake_person_nameEn,
-            p.nameEn,
-            (v) => set(() => p.nameEn = v),
-            kind: IntakeInput.english,
-          ),
+          for (final (field, title, name, kind) in [
+            (
+              'nameArParts',
+              t.intake_person_nameAr,
+              p.nameArParts,
+              IntakeInput.arabic,
+            ),
+            (
+              'nameEnParts',
+              t.intake_person_nameEn,
+              p.nameEnParts,
+              IntakeInput.english,
+            ),
+          ])
+            for (final part in nameParts)
+              ask.text(
+                '$at.$field.$part',
+                '$title · ${namePartWord(t, part)}',
+                name[part]!,
+                (v) => set(() => name[part] = v),
+                kind: kind,
+                required: true,
+              ),
           ask.date(
             '$at.dob',
             ask.words('member.dob', t.intake_person_dob),
@@ -130,13 +139,33 @@ class PersonStep extends StatelessWidget {
             sexFixed ? null : (v) => set(() => p.gender = v),
             required: true,
           ),
-          ask.text(
-            '$at.idNumber',
-            ask.words('member.idNumber', t.intake_person_idNumber),
-            p.idNumber,
-            (v) => set(() => p.idNumber = v),
-            kind: IntakeInput.id,
-            required: !child && flow.asks('member.idNumber', usually: false),
+          if (p.noId)
+            ask.select(
+              '$at.idNumber',
+              t.intake_person_noIdReason,
+              p.noIdReason,
+              missingReasons(t),
+              (v) => set(() => p.noIdReason = v),
+              required: true,
+            )
+          else
+            ask.text(
+              '$at.idNumber',
+              ask.words('member.idNumber', t.intake_person_idNumber),
+              p.idNumber,
+              (v) => set(() => p.idNumber = v),
+              kind: IntakeInput.id,
+              required: true,
+            ),
+          IntakeCheck(
+            key: const Key('no-id'),
+            value: p.noId,
+            label: t.intake_person_noId,
+            onChanged: (v) => set(() {
+              p.noId = v;
+              p.idNumber = '';
+              p.noIdReason = '';
+            }),
           ),
           ask.text(
             '$at.phone',

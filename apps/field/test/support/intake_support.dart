@@ -221,6 +221,15 @@ Future<int> queueIntake(
       );
 }
 
+/// Four words as the four parts of a name; '' leaves every part blank.
+Map<String, String> nameOf(String whole) {
+  final words = whole.split(' ');
+  return {
+    for (final (i, part) in nameParts.indexed)
+      part: words.elementAtOrNull(i) ?? '',
+  };
+}
+
 /// Two parents and a child of 10 (`a1`, `a2`, `c1`) with nothing to correct, from the shared vectors, and the [secrets]. The father
 /// signs a wakalah for himself and for the child.
 IntakeForm familyForm() {
@@ -235,8 +244,8 @@ IntakeForm familyForm() {
   ) as Map<String, dynamic>;
   final form = IntakeForm.fromJson(vector['form'] as Map<String, dynamic>);
   form.adults.first
-    ..nameAr = ''
-    ..nameEn = secrets[0]
+    ..nameArParts = nameOf('سامي أحمد علي الخطيب')
+    ..nameEnParts = nameOf('${secrets[0]} Of Head')
     ..idNumber = secrets[1];
   form.medical['c1'] = IntakeMedical(condition: secrets[2], evacuated: 'no');
   for (final key in ['a1', 'c1']) {

@@ -34,15 +34,15 @@ void main() {
   IntakeForm family() {
     final form = familyForm();
     form.adults[0]
-      ..nameAr = 'سامي أحمد الخطيب'
-      ..nameEn = 'Sami Ahmad Al-Khatib'
+      ..nameArParts = nameOf('سامي أحمد علي الخطيب')
+      ..nameEnParts = nameOf('Sami Ahmad Ali Al-Khatib')
       ..phone = '0591234567';
     form.adults[1]
-      ..nameAr = 'هدى محمود الخطيب'
-      ..nameEn = 'Huda Mahmoud Al-Khatib';
+      ..nameArParts = nameOf('هدى محمود خليل الخطيب')
+      ..nameEnParts = nameOf('Huda Mahmoud Khalil Al-Khatib');
     form.children[0]
-      ..nameAr = 'يوسف سامي الخطيب'
-      ..nameEn = 'Yousef Sami Al-Khatib';
+      ..nameArParts = nameOf('يوسف سامي أحمد الخطيب')
+      ..nameEnParts = nameOf('Yousef Sami Ahmad Al-Khatib');
     return form;
   }
 
@@ -169,9 +169,10 @@ void main() {
     screenTest('a person with errors ($lang)', (tester) async {
       final form = family();
       form.adults[1]
-        ..nameAr = ''
-        ..nameEn = ''
+        ..nameArParts = nameOf('')
+        ..nameEnParts = nameOf('')
         ..dob = '1990-2-30'
+        ..noId = false
         ..idNumber = '12'
         ..phone = '99'
         ..muslim = ''
@@ -222,8 +223,13 @@ void main() {
       await sketch(tester);
       await golden('sign', lang);
       await tapKey(tester, 'sign-save');
-      await real(tester, 20);
-      tester.view.physicalSize = const Size(360, 2180);
+      // Until the signature is saved and its page is closed, however busy the machine is.
+      final save = find.byKey(const Key('sign-save'));
+      for (var i = 0; i < 100 && save.evaluate().isNotEmpty; i++) {
+        await real(tester, 5);
+      }
+      expect(save, findsNothing);
+      tester.view.physicalSize = const Size(360, 2240);
       await real(tester);
       await golden('signature', lang);
     });

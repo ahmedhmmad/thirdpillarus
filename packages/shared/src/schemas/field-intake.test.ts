@@ -1,3 +1,4 @@
+import { NAMED } from './intake-names.fixture';
 import { describe, expect, it } from 'vitest';
 import {
   EvacuationUpdateSchema, IntakeFileCompleteSchema, IntakeFileDeclSchema, IntakeFilePresignSchema, IntakeKitSchema, IntakeSyncItemSchema, makeValidatedIntakeSchema,
@@ -70,7 +71,7 @@ describe('the intake kit', () => {
 });
 
 describe('the day a registration was signed', () => {
-  const person = { key: 'a1', nameEn: 'Test Person', dob: '1950-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' };
+  const person = { key: 'a1', ...NAMED, dob: '1950-01-01', gender: 'female', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head' };
   const form = (validUntil: string, evacuatedOn: string) => ({
     familyType: 'elderly', units: [{ key: 'main', headKey: 'a1', members: [person] }], address: { governorate: 'Gaza', area: 'Rimal' }, housing: 'renting',
     medical: { persons: [{ personKey: 'a1', condition: '', urgency: 'routine', evacuated: true, evacuatedOn }] },

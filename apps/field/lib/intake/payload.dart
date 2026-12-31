@@ -147,14 +147,15 @@ Map<String, dynamic> _member(
   String currency,
 ) {
   final child = isChildRole(role);
-  final id = p.idNumber.trim();
+  final id = p.noId ? '' : p.idNumber.trim();
   return {
     ..._filled({
       'key': p.key,
-      'nameAr': p.nameAr.trim(),
-      'nameEn': p.nameEn.trim(),
+      'nameArParts': _name(p.nameArParts),
+      'nameEnParts': _name(p.nameEnParts),
       'dob': p.dob,
       'gender': p.gender,
+      'noIdReason': p.noId ? p.noIdReason : '',
       'phone': normalizeDigits(p.phone.trim()),
       'maritalStatus': p.maritalStatus,
       'muslim': p.muslim,
@@ -169,6 +170,9 @@ Map<String, dynamic> _member(
     if (child && p.hasChildrenWithThem) 'hasChildrenWithThem': true,
   };
 }
+
+Map<String, dynamic> _name(Map<String, String> typed) =>
+    _filled({for (final part in nameParts) part: typed[part]!.trim()});
 
 /// A child's Sayyid answer is the father's: lineage follows him.
 String _childSayyid(IntakeForm f) =>

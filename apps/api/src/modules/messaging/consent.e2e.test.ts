@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { resolveConsent, type ConsentEvent } from '@bms/messaging';
 import { CHANNELS, CONSENT_PURPOSES, type Channel, type ConsentPurpose } from '@bms/shared';
+import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { findUnguardedRoutes, listRoutes } from '../../platform/routes';
 import { withTx } from '../../platform/tx';
@@ -10,7 +11,7 @@ import { ConsentService } from './consent.service';
 type H = Awaited<ReturnType<typeof startHarness>>;
 
 let seq = 0;
-const member = (key: string, o: Record<string, unknown>) => ({ key, nameEn: `${key} consent ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', ...o });
+const member = (key: string, o: Record<string, unknown>) => named({ key, nameEn: `${key} consent ${seq}`, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'head', ...o });
 /** One head with a phone; `messaging` is the head's consent boxes. */
 function form(phone: string, messaging?: Record<string, unknown>) {
   seq += 1;

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { makeValidatedIntakeSchema, type IntakeInput } from './schemas/families';
+import { NAMED } from './schemas/intake-names.fixture';
 import { pickHead, splitFamilyUnits } from './family-units';
 
 const ASOF = new Date('2026-12-11T00:00:00Z');
 type Member = IntakeInput['units'][number]['members'][number];
 const person = (key: string, o: Partial<Member>): Member =>
-  ({ key, nameEn: key, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o }) as Member;
+  ({ key, ...NAMED, dob: '1980-01-01', gender: 'male', muslim: 'yes', sayyid: 'no', roleInHousehold: 'other_adult', ...o }) as Member;
 
 const form = (familyType: IntakeInput['familyType'], members: Member[], extra: Partial<IntakeInput> = {}): IntakeInput => ({
   familyType,
