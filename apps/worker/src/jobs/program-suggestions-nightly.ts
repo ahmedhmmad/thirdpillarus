@@ -12,7 +12,7 @@ interface Family {
  * Compares every approved family with the rules of its country's programs and records the outcome through app.record_program_matches
  * (0095), which opens a "Program suggestion" item for a NEW match only. A match needs every condition to hold. When a program's rules
  * read medical answers, the job reads whether anyone has a condition and the highest urgency (never the condition itself) through
- * app.worker_medical_facts; row security shows such a suggestion only to staff with medical access (0120). The answers are kept nowhere:
+ * app.worker_medical_facts; row security shows such a suggestion only to staff with medical access (0122). The answers are kept nowhere:
  * the remembered facts leave them out. The worker has no table access. One log line, counts only.
  */
 export async function runProgramSuggestionsNightly(

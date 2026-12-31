@@ -311,8 +311,16 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
   - Every current match, the quiet first ones too, shows in two places: on the family's yearly outside aid review, and in the **program backlog**, one list per country, opened from More → Program matches. The backlog links to Program fit, adds to no count and notifies nobody.
   - **A program is never suggested to a family that is enrolled in it, on its waiting list, or was told "Not now" for it.** A match denied in Needs review comes back only when the family's facts change.
   - On an approved family's Program fit, staff with `intake` answer a match: "Confirm" opens a Program suggestion for an approver, who is never the person who registered the family; "Not now" needs a reason and can be taken back there.
-  - Programs whose rules use medical answers are left out, because everyone with `beneficiaries` can read these lists. Rules on tags stay in: tags are visible to staff. Programs without rules are left out too, because every family would match.
-  - **Limit:** once a family is approved, only a match from the nightly check can be put forward. A program with medical rules or without rules shows on Program fit but cannot be answered there; the page says why.
+  - Programs whose rules use medical answers are included *(amended 2026-12-31; they were left out before)*. Only staff with `medical` in that country see such a suggestion, because it says something about the family's health; the database hides it from everyone else. Rules on tags are visible to staff, as tags are. Programs without rules are left out, because every family would match.
+  - **Limit:** once a family is approved, only a match from the nightly check can be put forward. A program without rules, or one with medical rules when the reader has no `medical`, shows on Program fit but cannot be answered there; the page says why.
+- **Egypt programs (added 2026-12-31):** the 19 programs of the Egypt Programs Specification of 2026-12-30 are loaded by migration 0123.
+  - **Status:** Draft, Active or Archived. Only an active program can be used.
+  - **Amounts** are set in USD and paid in EGP at the latest rate Finance confirmed, rounded to a whole pound. Without a confirmed rate, a scheduled distribution is not created and staff are told why.
+  - **Cash per family:** one family can have its own cash amount, until the distribution is scheduled. After that, staff remove the family and add it again.
+  - **Partner share** on a distribution: by amount or by number of families. Third Pillar covers the rest.
+  - **Child programs** follow each child's own zakat status.
+  - **Names shown outside:** a program has a neutral public name for the family's messages, digital ID and printed sheets when its own name says something private.
+  - **"Would you rent?"** is asked of displaced families and is optional. Rent support is suggested to families that rent, or are displaced and would rent.
 - `program_rules`, `tags`, `person_tags` (Phase 5; until then staff add families by hand)
 
 ### Money (§5)
