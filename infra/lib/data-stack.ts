@@ -33,7 +33,7 @@ export class DataStack extends Stack {
     const removal = staging ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN;
     const key = (name: string, description: string) =>
       new kms.Key(this, name, { description, enableKeyRotation: true, removalPolicy: removal, pendingWindow: staging ? Duration.days(7) : undefined });
-    // 2 keys here (+ the DR key in us-west-2) = 3 per env. Merging replaced 4 earlier keys: safe only because nothing
+    // 2 keys here (+ the DR key in the second region) = 3 per env. Merging replaced 4 earlier keys: safe only because nothing
     // had been deployed yet; on a live stack it would re-encrypt/replace RDS, buckets and volumes.
     this.dataKey = key('DataKey', 'BMS data at rest: RDS, secrets, S3, EBS, backup vault, CloudTrail');
     this.idNumberKey = key('IdNumberKey', 'BMS ID-number envelope encryption');

@@ -4,7 +4,7 @@ export type OriginProtocol = 'http' | 'https';
 export interface BmsConfig {
   envName: EnvName;
   account: string;
-  /** Primary region. */
+  /** Where the environment lives: a key of REGIONS. */
   region?: string;
   /**
    * How CloudFront reaches the EC2 origin. 'https' (default): TLS to `originDomain` on 443.
@@ -14,7 +14,7 @@ export interface BmsConfig {
   originProtocol?: OriginProtocol;
   /**
    * DNS name of the EC2 origin (A record to the instance Elastic IP). Required in https mode.
-   * In http mode it may be omitted: the Elastic IP's public DNS name (ec2-a-b-c-d.compute-1.amazonaws.com) is used.
+   * In http mode it may be omitted: the Elastic IP's public DNS name (ec2-a-b-c-d.<region's suffix>) is used.
    */
   originDomain?: string;
   /** Public app domain (a CNAME to the distribution); defaults to the CloudFront domain when omitted. */
@@ -96,8 +96,26 @@ export interface BmsConfig {
 
 export type WafMode = 'count' | 'block';
 
-export const PRIMARY_REGION = 'us-east-1';
-export const DR_REGION = 'us-west-2';
+/**
+ * Where an environment can live, with what AWS names differently per region:
+ * - drRegion: the second backup copy, on the same continent (data of an EU environment stays in the EU);
+ * - cloudFrontPrefixList: the managed list com.amazonaws.global.cloudfront.origin-facing;
+ * - ec2DnsSuffix: the public DNS names of EC2 addresses.
+ */
+export const REGIONS = {
+  'eu-central-1': { drRegion: 'eu-west-1', cloudFrontPrefixList: 'pl-a3a144ca', ec2DnsSuffix: 'eu-central-1.compute.amazonaws.com' },
+  'us-east-1': { drRegion: 'us-west-2', cloudFrontPrefixList: 'pl-3b927c52', ec2DnsSuffix: 'compute-1.amazonaws.com' },
+} as const;
+export type Region = keyof typeof REGIONS;
+/** CloudFront's certificates, web ACL and metrics exist only here, wherever the environment lives. */
+export const CLOUDFRONT_REGION = 'us-east-1';
+
+/** The environment's region. A real account must state it (cli-config.ts); offline synth falls back to us-east-1. */
+export function regionOf(config: Pick<BmsConfig, 'region'>): Region {
+  const r = config.region ?? 'us-east-1';
+  if (!(r in REGIONS)) throw new Error(`region must be one of ${Object.keys(REGIONS).join(', ')} (got ${r})`);
+  return r as Region;
+}
 export const SSM_PREFIX = '/bms';
 export const ORIGIN_SECRET_PARAM = `${SSM_PREFIX}/origin-secret`;
 export const MONTHLY_BUDGET_USD = 83;

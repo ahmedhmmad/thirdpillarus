@@ -11,7 +11,8 @@ set -euo pipefail
 : "${ENV_NAME:?}" "${INSTANCE_ID:?}" "${CF_DNS_API_TOKEN:?}"
 [[ "$ENV_NAME" =~ ^(prod|staging)$ ]] || { echo "invalid ENV_NAME" >&2; exit 2; }
 [[ "$INSTANCE_ID" =~ ^i-[0-9a-f]+$ ]] || { echo "invalid INSTANCE_ID" >&2; exit 2; }
-REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
 RENEW_DAYS="${RENEW_DAYS:-30}"
 LEGO="${LEGO:-lego}"
 HERE="$(cd "$(dirname "$0")" && pwd)"

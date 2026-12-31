@@ -3,7 +3,7 @@ import * as backup from 'aws-cdk-lib/aws-backup';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as kms from 'aws-cdk-lib/aws-kms';
 import { Construct } from 'constructs';
-import { DR_REGION, type BmsConfig } from './config';
+import { REGIONS, regionOf, type BmsConfig } from './config';
 import type { DataStack } from './data-stack';
 
 /**
@@ -21,7 +21,7 @@ const recoveryPointRetention = (config: BmsConfig) => Duration.days(config.envNa
 const removal = (config: BmsConfig) =>
   (config.envName === 'staging' ? RemovalPolicy.DESTROY : RemovalPolicy.RETAIN_ON_UPDATE_OR_DELETE);
 
-/** us-west-2 destination vault for the weekly copy. */
+/** Destination vault in the second region (REGIONS.drRegion) for the weekly copy. */
 export class BackupDrStack extends Stack {
   readonly vault: backup.BackupVault;
   constructor(scope: Construct, id: string, props: StackProps & { config: BmsConfig }) {
@@ -36,7 +36,7 @@ export class BackupDrStack extends Stack {
     });
   }
   static vaultArn(config: BmsConfig): string {
-    return `arn:aws:backup:${DR_REGION}:${config.account}:backup-vault:bms-${config.envName}-dr`;
+    return `arn:aws:backup:${REGIONS[regionOf(config)].drRegion}:${config.account}:backup-vault:bms-${config.envName}-dr`;
   }
 }
 

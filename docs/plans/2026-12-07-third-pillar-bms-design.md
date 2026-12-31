@@ -65,7 +65,7 @@ The system **records aid and is the source of truth for a held-zakat trust ledge
 ### Mockup contradictions, and how they were resolved
 | Mockup | Resolution |
 |---|---|
-| Data model says "Supabase · EU region" | AWS `us-east-1` (§2) |
+| Data model says "Supabase · EU region" | AWS `eu-central-1`, Frankfurt (§2; owner, 2026-12-31) |
 | 22 tables. The ledger, partners, locations, tags, invitations and others are missing | Full model in §4 |
 | Three tables for people (beneficiaries, household adults, dependents) | One `persons` table (§4) |
 | Roles differ between the data model and the Users screen; no Finance role | §3 |
@@ -91,7 +91,7 @@ The system **records aid and is the source of truth for a held-zakat trust ledge
  Cognito ◄── sign-in (Google, Microsoft, email + TOTP)
 ```
 
-- **Region:** `us-east-1` is an organizational requirement and is fixed.
+- **Region:** `eu-central-1` (Frankfurt) for staging and production, with the second backup copy in `eu-west-1` (Ireland). Owner, 2026-12-31: the US region is no longer required. Until staging is rebuilt (`docs/runbooks/move-staging-to-europe.md`) it still runs in `us-east-1`. AWS keeps CloudFront's certificates, firewall and metrics in `us-east-1`; they hold no family data.
 - **Latency from the Middle East** is handled by cutting round trips:
   - Each screen loads its data in one API call (screen-level endpoints).
   - Reference data is cached on the device and refreshed only when it changes (ETags).
@@ -148,7 +148,7 @@ Detail: `2026-12-17-phase-4b-design.md` (revision 3; §12 wins) and the delivery
   - **Staging:** a smaller copy, started only when needed (about $10–15 a month while on). It can be dropped if credits run short.
 
 ### Backups and recovery
-- **Database:** RDS automated backups with point-in-time recovery, kept 14 days. A weekly snapshot copy goes to `us-west-2`.
+- **Database:** RDS automated backups with point-in-time recovery, kept 14 days. A weekly snapshot copy goes to `eu-west-1`.
 - **Backups an admin can't delete:** copies go to an **AWS Backup vault with Vault Lock**, preferably in a second AWS account under AWS Organizations.
 - **Files and server:** S3 versioning is on, and an AMI is rebuilt each release.
 - **Target:** under 1 hour of downtime and at most 5 minutes of lost data. **The user accepted a one-hour restore.**
@@ -156,7 +156,7 @@ Detail: `2026-12-17-phase-4b-design.md` (revision 3; §12 wins) and the delivery
 
 ### Monitoring and cost
 - **Monitoring:** CloudWatch logs and a health-check alarm. AWS Budgets alerts at 50%, 80% and 100% of the monthly credit.
-- **Monthly cost per service** (us-east-1, on-demand, estimates):
+- **Monthly cost per service** (estimated for us-east-1, on-demand; not yet recalculated for Frankfurt):
 
   | Service | $/month |
   |---|---|
@@ -165,7 +165,7 @@ Detail: `2026-12-17-phase-4b-design.md` (revision 3; §12 wins) and the delivery
   | S3 + CloudFront + ECR | ~4 |
   | KMS (customer-managed keys) + requests | ~3 |
   | CloudWatch logs and alarms | ~3 |
-  | Backup copies (second account, `us-west-2`) | ~3 |
+  | Backup copies (second account, `eu-west-1`) | ~3 |
   | GuardDuty Malware Protection for S3 (**required**) | ~1–2 |
   | GuardDuty threat detection (optional) | ~3–4 |
   | Cognito, SES, Parameter Store | ~1 |
@@ -849,7 +849,7 @@ Work is saved, messages wait in the outbox, and the dashboard shows "messages de
 5. Public pages abused by bots or for scraping.
 
 ### Legal check (start now, in parallel with Phase 1)
-Personal data of Egyptian beneficiaries leaves Egypt. It goes to AWS `us-east-1`, and phone numbers and message content go to **Twilio and Meta**, both processing in the US. Egypt's **Personal Data Protection Law (No. 151/2020)** applies, and it reaches organizations outside Egypt too.
+Personal data of Egyptian beneficiaries leaves Egypt. It goes to AWS in the EU (Germany, with a backup copy in Ireland), and phone numbers and message content go to **Twilio and Meta**, both processing in the US. Egypt's **Personal Data Protection Law (No. 151/2020)** applies, and it reaches organizations outside Egypt too.
 
 As the user reported, its executive regulations were issued on 1 November 2025, with a one-year compliance period that has now ended. **Counsel should confirm the dates and advise on:**
 - the controller license
@@ -858,7 +858,7 @@ As the user reported, its executive regulations were issued on 1 November 2025, 
 - required records and impact assessments
 - **breach notification**: who notifies the regulator, and within what time
 
-**Counsel is told the region is fixed,** so the PDPC transfer license and the consent wording are prepared for US hosting. Palestinian rules, and the law of Third Pillar's home country (for example UK GDPR, if UK-based), may also apply. The privacy notice in intake depends on this advice.
+**Counsel must be told that hosting is in the EU, not the US** (changed 2026-12-31), so the PDPC transfer license and the consent wording are prepared for Germany and Ireland, and for Twilio and Meta in the US. Hosting in the EU also raises the question of the GDPR. Palestinian rules, and the law of Third Pillar's home country (for example UK GDPR, if UK-based), may also apply. The privacy notice in intake depends on this advice.
 
 ### Encryption
 - **At rest and in transit:** KMS at rest for RDS, S3, EBS and backups. TLS 1.2 or higher. The field app's SQLite is encrypted.

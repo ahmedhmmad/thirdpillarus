@@ -32,7 +32,7 @@ esac
 exit 0`);
   const r = spawnSync('bash', [posix(join(__dirname, '..', 'scripts', script))], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, CALLS: posix(log), ...env },
+    env: { ...process.env, AWS_REGION: 'us-east-1', PATH: `${posix(bin)}:${process.env.PATH}`, CALLS: posix(log), ...env },
   });
   return { r, calls: readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) };
 }

@@ -27,7 +27,7 @@ awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$
   chmodSync(join(bin, 'python3'), 0o755);
   const r = spawnSync('bash', [posix(script)], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied, ENV_NAME: envName },
+    env: { ...process.env, AWS_REGION: 'us-east-1', PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied, ENV_NAME: envName },
   });
   const read = (f: string) => (existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : undefined);
   return { r, read };

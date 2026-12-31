@@ -3,7 +3,8 @@
 # from SSM. Every address is configuration: /bms/app-base-url, /bms/origin-protocol, /bms/origin-domain, /bms/email-from.
 # Every value is read into a variable before any file is written, so a failed read stops the script (set -e).
 set -euo pipefail
-REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
 OUT="${BMS_DIR:-/opt/bms}"
 get() { aws ssm get-parameter --region "$REGION" --with-decryption --name "$1" --query Parameter.Value --output text; }
 # Optional parameter: empty ONLY when SSM says ParameterNotFound; any other error (AccessDenied, throttling, network) fails.

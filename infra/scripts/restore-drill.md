@@ -1,7 +1,7 @@
 # Restore drill: point-in-time restore into a new instance
 
 Goal: prove we can bring the service back from backups. **Target: under 1 hour** from "start" to "smoke test passed". Run on **staging** (never overwrite prod). Record the times in the table at the end and commit the filled-in copy to `docs/runbooks/drill-log/`.
-Needs: an operator role with RDS, EC2/SSM, Route 53 and SSM-parameter access in us-east-1. All commands below are run by a person; nothing here is automated.
+Needs: an operator role with RDS, EC2/SSM, Route 53 and SSM-parameter access in the environment's region. All commands below are run by a person; nothing here is automated.
 
 ## 0. Prepare (before starting the clock)
 - Pick the restore point: `LATEST` for the drill, or a timestamp (UTC) such as 5 minutes ago.

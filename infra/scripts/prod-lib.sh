@@ -2,8 +2,6 @@
 # Shared by prod-cdk.sh, prod-params.sh and prod-preflight.sh. Reads the operator's production settings (infra/prod.env.example) and
 # makes sure the AWS sign-in is the production account before anything else happens.
 set -euo pipefail
-REGION=us-east-1
-export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
 PROD_FILE="${BMS_PROD_FILE:-$HOME/.bms/prod.env}"
 # Git Bash on Windows would rewrite /bms/... names as Windows paths.
 aws() { MSYS_NO_PATHCONV=1 command aws "$@"; }
@@ -21,6 +19,13 @@ setting() { # $1 = key; empty when it is not set
   local i
   for i in "${!KEYS[@]}"; do if [ "${KEYS[$i]}" = "$1" ]; then printf '%s' "${VALUES[$i]}"; return 0; fi; done
 }
+REGION="$(setting region)"
+case "$REGION" in # the second backup copy: REGIONS in infra/lib/config.ts
+  eu-central-1) DR_REGION=eu-west-1 ;;
+  us-east-1) DR_REGION=us-west-2 ;;
+  *) echo "$PROD_FILE: region must be eu-central-1 or us-east-1" >&2; exit 2 ;;
+esac
+export AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
 ACCOUNT="$(setting account)"
 [[ "$ACCOUNT" =~ ^[0-9]{12}$ ]] || { echo "$PROD_FILE: account must be the 12-digit id of the production account" >&2; exit 2; }
 

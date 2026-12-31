@@ -10,7 +10,7 @@ import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import { Construct } from 'constructs';
-import { MONTHLY_BUDGET_USD, type BmsConfig } from './config';
+import { CLOUDFRONT_REGION, MONTHLY_BUDGET_USD, type BmsConfig } from './config';
 import type { ComputeStack } from './compute-stack';
 import type { DataStack } from './data-stack';
 import type { EdgeStack } from './edge-stack';
@@ -130,15 +130,9 @@ export class MonitoringStack extends Stack {
 
     if (config.extraAlarms) {
       // The alarms above live on the host. This one also sees what families and staff see: an origin that CloudFront cannot reach
-      // (an expired origin certificate, a stopped proxy). CloudFront publishes its metrics in us-east-1 only.
-      alarm('Edge5xxAlarm', {
-        metric: new cw.Metric({
-          namespace: 'AWS/CloudFront', metricName: '5xxErrorRate', statistic: 'Average', period: Duration.minutes(5),
-          dimensionsMap: { DistributionId: props.edge.distribution.distributionId, Region: 'Global' },
-        }),
-        threshold: 20, evaluationPeriods: 3, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
-        alarmDescription: 'More than 20% of requests through CloudFront failed for 15 minutes',
-      });
+      // (an expired origin certificate, a stopped proxy). CloudFront publishes its metrics in us-east-1 only, and an alarm must be
+      // where its metric is: elsewhere the alarm is in its own stack there (us-stacks.ts).
+      if (this.region === CLOUDFRONT_REGION) alarm('Edge5xxAlarm', edge5xxAlarm(props.edge.distribution.distributionId));
       // 20 GB with no automatic growth: a full disk stops every write.
       alarm('DbStorageAlarm', {
         metric: props.data.db.metricFreeStorageSpace({ statistic: 'Minimum', period: Duration.minutes(5) }),
@@ -202,6 +196,16 @@ export class MonitoringStack extends Stack {
     }
   }
 }
+
+/** CloudFront's own failure rate; the alarm must be created in CLOUDFRONT_REGION. */
+export const edge5xxAlarm = (distributionId: string): cw.AlarmProps => ({
+  metric: new cw.Metric({
+    namespace: 'AWS/CloudFront', metricName: '5xxErrorRate', statistic: 'Average', period: Duration.minutes(5),
+    dimensionsMap: { DistributionId: distributionId, Region: 'Global' },
+  }),
+  threshold: 20, evaluationPeriods: 3, comparisonOperator: cw.ComparisonOperator.GREATER_THAN_THRESHOLD,
+  alarmDescription: 'More than 20% of requests through CloudFront failed for 15 minutes',
+});
 
 /** Messaging spend (USD) per day that raises MessagingSpendDaily. Placeholder ceiling; per-country budgets live in the database. */
 export const MESSAGING_DAILY_SPEND_ALERT_USD = 25;

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Shared by staging-stop.sh / staging-start.sh. Staging only: resources come from bms-staging-* stack outputs.
 set -euo pipefail
-REGION=us-east-1
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
 if [ "${ENV_NAME:-staging}" != staging ]; then echo "refusing: these scripts only operate on staging (ENV_NAME=${ENV_NAME})" >&2; exit 2; fi
 out() { # $1 stack, $2 output key
   local v
