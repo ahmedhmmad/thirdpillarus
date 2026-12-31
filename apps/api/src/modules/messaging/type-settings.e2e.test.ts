@@ -68,17 +68,17 @@ describe('message types API (Phase 4c)', () => {
     expect(await h.admin(`select * from messaging_type_settings`)).toEqual([]);
   });
 
-  it('a type with no template can be switched on once the country sends it by email; the document request cannot', async () => {
+  it('a type with no template can be switched on once the country sends it by email, the document request too', async () => {
     const settings = (on: boolean) => h.admin(`update countries set settings = settings || $2::jsonb where id = $1`, [gz, JSON.stringify({ familyEmailAllowed: on, familyEmailWordingApproved: on })]);
     await h.admin(`delete from messaging_mappings where country_id = $1 and purpose in ('waiting_list', 'additional_document')`, [gz]);
     await settings(true);
     try {
       const on = await put({ countryId: gz, purpose: 'waiting_list', enabled: true, timing: 'immediate' }).expect(200);
       expect(on.body.find((t: { purpose: string }) => t.purpose === 'waiting_list')).toMatchObject({ enabled: true, templateMapped: false, byEmail: true });
-      expect((await put({ countryId: gz, purpose: 'additional_document', enabled: true, timing: 'immediate' }).expect(422)).body.error).toBe('template_not_mapped');
+      await put({ countryId: gz, purpose: 'additional_document', enabled: true, timing: 'immediate' }).expect(200);
     } finally {
       await settings(false);
-      await h.admin(`delete from messaging_type_settings where country_id = $1 and purpose = 'waiting_list'`, [gz]);
+      await h.admin(`delete from messaging_type_settings where country_id = $1 and purpose in ('waiting_list', 'additional_document')`, [gz]);
     }
   });
 

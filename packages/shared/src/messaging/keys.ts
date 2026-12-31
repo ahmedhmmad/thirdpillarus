@@ -16,4 +16,7 @@ export const reminderPrefix = (distributionId: string): string => `remind:${dist
 
 /** `missingNo` counts the times this document was asked for again. */
 export const documentKey = (documentId: string, missingNo: number): string => `doc:${documentId}:${missingNo}:additional_document`;
+/** The email about a family's missing documents: one lists them all, so its key names the household and `documentPrefix` does not cancel it. */
+export const documentsEmailKey = (householdId: string, emailNo: number): string => `${documentsEmailPrefix(householdId)}${emailNo}:additional_document:email`;
+export const documentsEmailPrefix = (householdId: string): string => `docs:${householdId}:`;
 export const documentPrefix = (documentId: string): string => `doc:${documentId}:`;

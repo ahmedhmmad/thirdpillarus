@@ -422,6 +422,22 @@ export type PublicUploadInput = z.output<typeof PublicUploadSchema>;
 export const PublicUploadConfirmSchema = z.object({ submitKey: z.string().uuid(), documentId: z.string().uuid().optional(), last: z.boolean().optional() }).strict();
 export type PublicUploadConfirmInput = z.output<typeof PublicUploadConfirmSchema>;
 
+/** How long the private link to send missing documents works (the emails say so too). */
+export const UPLOAD_LINK_DAYS = 14;
+const linkToken = z.string().min(1).max(200);
+/** POST /api/public/apply/documents/open, /upload and /confirm: the code of the link is always in the body. */
+export const UploadLinkOpenSchema = z.object({ token: linkToken }).strict();
+export type UploadLinkOpenInput = z.output<typeof UploadLinkOpenSchema>;
+export const UploadLinkFileSchema = z.object({ token: linkToken, documentId: z.string().uuid(), contentType: z.enum(DOCUMENT_CONTENT_TYPES), size: z.number().int().min(1).max(MAX_DOCUMENT_BYTES) }).strict();
+export type UploadLinkFileInput = z.output<typeof UploadLinkFileSchema>;
+export const UploadLinkConfirmSchema = z.object({ token: linkToken, documentId: z.string().uuid() }).strict();
+export type UploadLinkConfirmInput = z.output<typeof UploadLinkConfirmSchema>;
+/** What the page is told: the kind of each missing document and the first name of the person it is for. */
+export interface UploadLinkView {
+  language: 'ar' | 'en'; helpline: string | null;
+  documents: Array<{ id: string; name: { ar: string; en: string }; person: { ar: string; en: string } }>;
+}
+
 /**
  * The label of the staff intake WhatsApp checkbox (owner's wording, verbatim; the intake screen shows it beside each person who has a phone).
  * Arabic is a faithful translation that needs native review.

@@ -57,10 +57,19 @@ export async function fillHousehold(page: Page): Promise<void> {
   await answer('fatherMissingSince', '2024-01-01');
 }
 
+/** What the page for missing documents (/apply/u) is told. */
+export const UPLOAD_VIEW = {
+  language: 'en', helpline: '+970 59 000 0000',
+  documents: [
+    { id: '11111111-1111-4111-8111-111111111111', name: { en: 'Birth Certificate', ar: 'شهادة ميلاد' }, person: { en: 'Omar', ar: 'عمر' } },
+    { id: '22222222-2222-4222-8222-222222222222', name: { en: 'Lease Agreement', ar: 'عقد إيجار' }, person: { en: 'Fatima', ar: 'فاطمة' } },
+  ],
+};
+
 export interface Seen { method: string; path: string; body: unknown; headers: Record<string, string> }
 
 /** Routes /api/public/apply/GZ/* for the page. `draft` is what GET draft returns (null = none). Returns what the page sent. */
-export async function mockApply(page: Page, o: { config?: Partial<typeof CONFIG>; draft?: Record<string, unknown> | null; draftStatus?: number; submit?: (n: number) => { status: number; body: unknown }; invitation?: { status: number; body: unknown } } = {}): Promise<Seen[]> {
+export async function mockApply(page: Page, o: { config?: Partial<typeof CONFIG>; draft?: Record<string, unknown> | null; draftStatus?: number; submit?: (n: number) => { status: number; body: unknown }; invitation?: { status: number; body: unknown }; documents?: { status: number; body: unknown } } = {}): Promise<Seen[]> {
   const seen: Seen[] = [];
   let submits = 0;
   await page.route('**/api/public/apply/**', (route: Route) => {
@@ -69,6 +78,8 @@ export async function mockApply(page: Page, o: { config?: Partial<typeof CONFIG>
     seen.push({ method: req.method(), path, body: req.postDataJSON?.() ?? null, headers: req.headers() });
     const json = (status: number, body: unknown) => route.fulfill({ status, json: body });
     if (path.endsWith('/invitation/open')) return json(o.invitation?.status ?? 200, o.invitation?.body ?? { countryCode: 'GZ', language: 'en', earlierAnswersExpired: false, resumed: false });
+    if (path.endsWith('/documents/open')) return json(o.documents?.status ?? 200, o.documents?.body ?? UPLOAD_VIEW);
+    if (path.endsWith('/confirm')) return json(200, { ok: true });
     if (path.endsWith('/config')) return json(200, { ...CONFIG, ...o.config });
     if (path.endsWith('/draft') && req.method() === 'GET') return o.draftStatus ? json(o.draftStatus, { code: 'draft_expired' }) : json(200, { draft: o.draft ?? null });
     if (path.endsWith('/draft')) return json(200, { saved: true, savedAt: new Date().toISOString() });
