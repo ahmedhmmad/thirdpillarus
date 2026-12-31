@@ -24,7 +24,7 @@ export async function readMedicalFacts(tx: Tx, ctx: RequestCtx, householdId: str
 export async function householdRuleFacts(tx: Tx, ctx: RequestCtx, householdId: string): Promise<{ countryId: string; facts: Record<string, unknown> } | null> {
   const h = (await sql<{ country_id: string; family_type: string | null; governorate: string | null; housing: string | null; would_rent: boolean | null }>`
     select country_id, family_type, address ->> 'governorate' as governorate, housing ->> 'type' as housing,
-      case housing ->> 'wouldRent' when 'true' then true when 'false' then false end as would_rent from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
+      case housing #>> '{answers,wouldRent}' when 'yes' then true when 'no' then false end as would_rent from households where id = ${householdId}::uuid`.execute(tx)).rows[0];
   if (!h) return null;
   const persons = (await sql<{ id: string; role: string }>`select id, role_in_household as role from persons where household_id = ${householdId}::uuid and not deceased order by created_at, id`.execute(tx)).rows;
   const tagRows = (await sql<{ person_id: string; key: string }>`

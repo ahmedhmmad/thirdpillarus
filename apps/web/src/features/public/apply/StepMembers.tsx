@@ -1,82 +1,45 @@
-import { Choice, Field } from './fields';
-import { headGenderFor, newMember, type Errors } from './model';
-import { t, tt } from './strings';
-import { MAX_NAME_PART, NAME_PARTS, ROLES, SCHOOLING, type Draft, type Lang, type Member, type Role } from './types';
+import { askedNow } from '@bms/shared/src/forms/intake-questions';
+import { publicFacts } from '@bms/shared/src/schemas/public-application';
+import { AidSection, HealthSection } from './HealthAndAid';
+import { newMember } from './model';
+import { PersonCard } from './PersonCard';
+import { Questions } from './Questions';
+import { setFamily } from './StepHousehold';
+import { complete, type StepInput } from './step';
+import { t } from './strings';
+import type { Member } from './types';
 
-/** One block per person; the first is the person filling in the form (the head). */
-export function StepMembers({ lang, draft, errors, update, blur, label }: { lang: Lang; draft: Draft; errors: Errors; update: (p: Partial<Draft>) => void; blur: () => void; label: (id: string, today: string) => string }) {
-  const s = tt(lang);
+/** One block per person: the person filling in the form (the head), the other adults, the children. Then their health, and help from others. */
+export function StepMembers(given: StepInput) {
+  const p = complete(given);
+  const { lang, draft, errors, update } = p;
   const members = draft.members ?? [];
-  const set = (i: number, patch: Partial<Member>): void => update({ members: members.map((m, j) => (j === i ? { ...m, ...patch } : m)) });
-  const fixedGender = headGenderFor(draft.familyType);
-  /** What the household type already says about a person's gender: the head of a single-mother family, the husband and wife of a two-parent one. */
-  const fixed = (m: Member): 'male' | 'female' | undefined => (m.role === 'head' ? fixedGender : m.role === 'spouse' && draft.familyType === 'two_parents' ? 'female' : undefined);
+  const facts = publicFacts(draft, p.form);
+  const alone = draft.familyType === 'elderly';
+  const childless = alone || draft.familyType === 'no_children';
+  const kids = members.filter((m) => m.role === 'child');
+  const card = (m: Member): JSX.Element => <PersonCard key={m.key} {...p} index={members.indexOf(m)} facts={facts.person(m.key)} />;
+  const crossed = errors['answers.family.adultsInHome'];
   return (
     <>
-      {errors.members ? <p className="apl-banner" role="alert">{t(lang, errors.members)}</p> : null}
-      {members.map((m, i) => {
-        const e = (f: string) => errors[`members.${i}.${f}`];
-        const head = m.role === 'head';
-        const roles = ROLES.filter((r) => r !== 'head' || head);
-        return (
-          <section key={m.key} className="apl-card" aria-labelledby={`apl-p-${i}`}>
-            <h2 id={`apl-p-${i}`} className="apl-h2">{head ? t(lang, 'you') : t(lang, 'person', { n: i + 1 })}</h2>
-            {head ? null : (
-              <Field id={`role-${i}`} label={label('member.role', t(lang, 'role'))} lang={lang}>
-                {(a) => (
-                  <select {...a} value={m.role ?? 'child'} onChange={(ev) => { set(i, { role: ev.target.value as Role }); blur(); }}>
-                    {roles.map((r) => <option key={r} value={r}>{s.roleOpt[r]}</option>)}
-                  </select>
-                )}
-              </Field>
-            )}
-            <fieldset className="apl-name">
-              <legend className="apl-label">{label('member.name', t(lang, 'fullName'))}</legend>
-              {NAME_PARTS.map((p) => (
-                <Field key={p} id={`name-${p}-${i}`} label={s.nameParts[p]} lang={lang} error={e(`nameParts.${p}`)}>
-                  {(a) => <input {...a} type="text" autoComplete="off" value={m.nameParts?.[p] ?? ''} onChange={(ev) => set(i, { nameParts: { ...m.nameParts, [p]: ev.target.value } })} onBlur={blur} maxLength={MAX_NAME_PART} />}
-                </Field>
-              ))}
-            </fieldset>
-            <Field id={`dob-${i}`} label={label('member.dob', t(lang, 'dob'))} lang={lang} error={e('dob')}>
-              {(a) => <input {...a} type="date" min="1900-01-01" value={m.dob ?? ''} onChange={(ev) => set(i, { dob: ev.target.value })} onBlur={blur} />}
-            </Field>
-            {fixed(m) ? null : (
-              <Choice
-                name={`gender-${i}`} legend={label('member.gender', t(lang, 'gender'))} lang={lang} error={e('gender')} value={m.gender}
-                options={[{ value: 'female', label: t(lang, 'female') }, { value: 'male', label: t(lang, 'male') }]}
-                onChange={(v) => { set(i, { gender: v as 'male' | 'female' }); blur(); }}
-              />
-            )}
-            {m.role === 'child' ? (
-              <Field id={`school-${i}`} label={label('member.schooling', t(lang, 'school'))} lang={lang} error={e('schooling')}>
-                {(a) => (
-                  <select {...a} value={m.schooling ?? ''} onChange={(ev) => { set(i, { schooling: (ev.target.value || undefined) as Member['schooling'] }); blur(); }}>
-                    <option value="">{t(lang, 'choose')}</option>
-                    {SCHOOLING.map((v) => <option key={v} value={v}>{s.schoolOpt[v]}</option>)}
-                  </select>
-                )}
-              </Field>
-            ) : null}
-            {m.role !== 'child' ? (
-              m.idLast4 && m.idNumber === undefined ? (
-                <div className="apl-idkept">
-                  <span dir="auto">{t(lang, 'idKept', { last4: m.idLast4 })}</span>
-                  <button type="button" className="apl-link" onClick={() => set(i, { idNumber: '' })}>{t(lang, 'idChange')}</button>
-                </div>
-              ) : (
-                <Field id={`id-${i}`} label={label('member.idNumber', t(lang, 'idNumber'))} lang={lang} error={e('idNumber')} help={t(lang, 'idHelp')}>
-                  {(a) => <input {...a} type="text" inputMode="text" autoComplete="off" dir="ltr" value={m.idNumber ?? ''} onChange={(ev) => set(i, { idNumber: ev.target.value })} onBlur={blur} maxLength={40} />}
-                </Field>
-              )
-            ) : null}
-            {head ? null : (
-              <button type="button" className="apl-link apl-remove" onClick={() => { update({ members: members.filter((_x, j) => j !== i) }); blur(); }}>{t(lang, 'remove')}</button>
-            )}
-          </section>
-        );
-      })}
-      <button type="button" className="apl-add" onClick={() => { update({ members: [...members, newMember('child')] }); }}>{t(lang, 'addPerson')}</button>
+      {errors.members ? <p className="apl-banner" role="alert" data-field="members" tabIndex={-1}>{t(lang, errors.members)}</p> : null}
+      {crossed === 'adultsCount' ? (
+        <section className="apl-card">
+          <Questions {...p} list={askedNow('family', facts.family, 'home').filter((q) => q.id === 'adultsInHome')} facts={facts.family} answers={draft.answers?.family} at="answers.family" set={setFamily(p)} />
+        </section>
+      ) : null}
+      {members.filter((m) => m.role !== 'child').map(card)}
+      {alone ? null : <button type="button" className="apl-add" onClick={() => update({ members: [...members, newMember('other_adult')] })}>{t(lang, 'addPerson')}</button>}
+      {childless ? null : (
+        <section className="apl-card" aria-labelledby="apl-h-kids">
+          <h2 id="apl-h-kids" className="apl-h2">{t(lang, 'childrenTitle')}</h2>
+          <Questions {...p} list={askedNow('family', facts.family, 'children')} facts={facts.family} answers={draft.answers?.family} at="answers.family" set={setFamily(p)} />
+        </section>
+      )}
+      {kids.map(card)}
+      {childless ? null : <button type="button" className="apl-add" onClick={() => update({ members: [...members, newMember('child')] })}>{t(lang, 'addChild')}</button>}
+      <HealthSection {...p} />
+      <AidSection {...p} />
     </>
   );
 }

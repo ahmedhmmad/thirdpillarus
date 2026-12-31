@@ -7,7 +7,7 @@ import {
   makePersonPatchSchema,
   normalizePhone,
   type AddMemberInput,
-  type AddNoteInput,
+  type AddNoteInput, type WouldRentInput,
   type ChangeHeadInput,
   type EvacuationUpdate,
   type HouseholdListQuery,
@@ -356,7 +356,7 @@ export class HouseholdsService {
       const hh = h.rows[0];
       if (!hh) throw new NotFoundException('household not found');
 
-      const members = await sql<DbPerson & { details: { relationToHead?: string; schooling?: string } | null; phones: string[]; d_status: string | null; d_reason: string | null; d_valid_from: Date | null; d_valid_to: Date | null; d_expired: boolean | null }>`
+      const members = await sql<DbPerson & { details: { relationToHead?: string; schooling?: string; email?: string; answers?: Record<string, string | string[]> } | null; phones: string[]; d_status: string | null; d_reason: string | null; d_valid_from: Date | null; d_valid_to: Date | null; d_expired: boolean | null }>`
         select p.id, p.role_in_household, p.name_ar, p.name_en, p.dob::text as dob, p.gender, p.marital_status, p.id_last4, p.deceased, p.details,
                coalesce((select array_agg(n.e164 order by n.e164) from person_contacts c join phone_numbers n on n.id = c.phone_number_id
                          where c.person_id = p.id and c.country_id = p.country_id), '{}') as phones,
@@ -442,6 +442,9 @@ export class HouseholdsService {
           deceased: m.deceased,
           relationToHead: m.details?.relationToHead ?? null,
           schooling: m.details?.schooling ?? null,
+          /** Answers of the registration form to the question list, by question id. */
+          answers: m.details?.answers ?? {},
+          email: m.details?.email ?? null,
           phones: m.phones,
           determination: m.d_status ? { status: m.d_status, reason: m.d_reason, validFrom: m.d_valid_from!.toISOString(), validTo: m.d_valid_to ? m.d_valid_to.toISOString() : null, expired: m.d_expired === true } : null,
           wakalahScopes: scopes.get(m.id) ?? [],
@@ -488,15 +491,15 @@ export class HouseholdsService {
     });
   }
 
-  /** The answer to "Would you rent?" of a displaced family; the nightly check then knows whether housing support fits it. */
-  async patchWouldRent(ctx: RequestCtx, countryId: string, householdId: string, wouldRent: boolean): Promise<{ id: string }> {
+  /** The registration form's answer to "would you rent?" (housing.answers.wouldRent) of a displaced family; the nightly check then knows whether housing support fits it. */
+  async patchWouldRent(ctx: RequestCtx, countryId: string, householdId: string, { wouldRent }: WouldRentInput): Promise<{ id: string }> {
     return withTx(ctx, async (tx) => {
       const h = (await sql<{ type: string | null }>`select housing ->> 'type' as type from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0];
       if (!h) throw new NotFoundException({ error: 'household_not_found', message: 'This household is not in your countries. Check the family, or ask a Country Manager if it should be listed.' });
       if (h.type !== 'displaced') {
         throw new ConflictException({ error: 'would_rent_not_displaced', message: 'This question is only for a displaced family, and this family is recorded with another living situation. Reload the page.' });
       }
-      await sql`update households set housing = housing || jsonb_build_object('wouldRent', ${wouldRent}::boolean) where id = ${householdId}::uuid`.execute(tx);
+      await sql`update households set housing = housing || jsonb_build_object('answers', coalesce(housing -> 'answers', '{}'::jsonb) || jsonb_build_object('wouldRent', ${wouldRent}::text)) where id = ${householdId}::uuid`.execute(tx);
       await retagHousehold(tx, ctx, householdId);
       return { id: householdId };
     });

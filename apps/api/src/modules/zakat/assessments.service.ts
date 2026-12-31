@@ -5,13 +5,12 @@ import {
   assessAdult,
   assessChild,
   isChildPerson,
-  resolveGuardian,
-  type Guardian,
+  resolveChildFacts,
+  type ChildFacts,
   type RelationRow,
   type Answers,
   type Assessment,
   type Prices,
-  type Tri,
   type ZakatOutcome,
   type ZakatSettingsInput,
 } from '@bms/shared';
@@ -59,12 +58,6 @@ interface PersonRow {
   family_type: string | null;
 }
 const isChildRow = (p: PersonRow) => isChildPerson(p.role_in_household, p.age);
-
-interface Guardian {
-  id: string;
-  related: boolean;
-  fatherSayyid: Tri | null;
-}
 
 export interface Outcome {
   assessment: Assessment;
@@ -270,8 +263,7 @@ export class AssessmentsService {
     for (const k of kids.rows) {
       const child = await this.loadPerson(tx, k.id, false);
       if (!isChildRow(child)) continue;
-      const g = await this.resolveGuardian(tx, child);
-      if (g?.id !== adult.id) continue;
+      if ((await this.childFacts(tx, child)).parentId !== adult.id) continue;
       // Lock the child first, then read their newest answers inside the lock, so a concurrent correction is never overwritten.
       await this.loadPerson(tx, child.id, true);
       const prev = await this.latestAnswers(tx, child.id);
@@ -296,7 +288,7 @@ export class AssessmentsService {
   }
 
   /** Loads the child's relations and hands them to the shared guardian rules (the worker's recheck uses the same ones). */
-  private async resolveGuardian(tx: Kysely<DB>, child: PersonRow): Promise<Guardian | null> {
+  private async childFacts(tx: Kysely<DB>, child: PersonRow): Promise<ChildFacts> {
     const rels = await sql<{ relation: RelationRow['relation']; related_person_id: string | null; details: RelationRow['details']; rp_household: string | null; rp_role: string | null; rp_deceased: boolean | null }>`
       select r.relation, r.related_person_id, r.details, rp.household_id as rp_household, rp.role_in_household as rp_role, rp.deceased as rp_deceased
       from person_relations r left join persons rp on rp.id = r.related_person_id
@@ -310,7 +302,7 @@ export class AssessmentsService {
       order by created_at, id limit 1`.execute(tx);
     const fatherRel = relations.find((r) => r.relation === 'father');
     const fatherSayyid = fatherRel?.relatedPersonId ? ((await this.latestAnswers(tx, fatherRel.relatedPersonId))?.sayyid ?? null) : null;
-    return resolveGuardian({ id: child.id, householdId: child.household_id, familyType: child.family_type }, relations, h.rows[0]?.id ?? null, fatherSayyid);
+    return resolveChildFacts({ id: child.id, householdId: child.household_id, familyType: child.family_type, role: child.role_in_household }, relations, h.rows[0]?.id ?? null, fatherSayyid);
   }
 
   /** The guardian's standing as the engine reads it (app.zakat_standing_scoped; the worker's recheck reads the same rule through app.zakat_standing): expired reads needs_review. */
@@ -327,9 +319,9 @@ export class AssessmentsService {
     const priced = settings ? await this.prices(tx, settings, p.country_id, answers.wealth?.currency ?? null) : { prices: null, rateIds: [] };
     try {
       if (!isChildRow(p)) return { assessment: assessAdult(answers, settings, priced.prices), settings, rateIds: priced.rateIds };
-      const g = await this.resolveGuardian(tx, p);
-      const guardian = g ? (guardianNow?.get(g.id) ?? (await this.guardianAssessment(tx, g.id))) : null;
-      const assessment = assessChild(answers, guardian, g?.fatherSayyid ?? answers.sayyid, g?.related ?? p.family_type !== 'nonkin', settings, priced.prices);
+      const { parentId, fatherSayyid } = await this.childFacts(tx, p);
+      const parent = parentId ? (guardianNow?.get(parentId) ?? (await this.guardianAssessment(tx, parentId))) : null;
+      const assessment = assessChild(answers, parent, fatherSayyid ?? answers.sayyid, parentId !== null, settings, priced.prices);
       return { assessment, settings, rateIds: priced.rateIds };
     } catch (e) {
       if (e instanceof MoneyParseError) throw e; // the global filter answers 422 validation_failed

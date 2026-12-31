@@ -57,17 +57,19 @@ describe('beneficiaries list, search and household records', () => {
 
   it('"would you rent?" is saved for a displaced family only, by staff who may edit records', async () => {
     const { householdId } = await seedHousehold({ nameEn: 'Rent Answer' });
-    const answer = (id: string, s: Session, wouldRent: unknown = true) => inGz(h.patch(`/api/households/${id}/would-rent`, s, { wouldRent }));
+    const answer = (id: string, s: Session, wouldRent: unknown = 'yes') => inGz(h.patch(`/api/households/${id}/would-rent`, s, { wouldRent }));
     await h.admin(`update households set housing = '{"type":"owned"}' where id = $1`, [householdId]);
     expect((await answer(householdId, worker).expect(409)).body.error).toBe('would_rent_not_displaced');
-    await h.admin(`update households set housing = '{"type":"displaced"}' where id = $1`, [householdId]);
+    await h.admin(`update households set housing = '{"type":"displaced","answers":{"shelterType":"tent"}}' where id = $1`, [householdId]);
     await answer(householdId, viewer).expect(403);
-    await answer(householdId, worker, 'yes').expect(422);
+    await answer(householdId, worker, true).expect(422);
     await answer(householdId, worker).expect(200);
     const saved = async () => (await h.admin<{ housing: unknown }>(`select housing from households where id = $1`, [householdId]))[0]!.housing;
-    expect(await saved()).toEqual({ type: 'displaced', wouldRent: true });
-    await answer(householdId, worker, false).expect(200);
-    expect(await saved()).toEqual({ type: 'displaced', wouldRent: false });
+    expect(await saved()).toEqual({ type: 'displaced', answers: { shelterType: 'tent', wouldRent: 'yes' } }); // the form's other answers stay
+    for (const said of ['no', 'unsure']) {
+      await answer(householdId, worker, said).expect(200);
+      expect(await saved()).toEqual({ type: 'displaced', answers: { shelterType: 'tent', wouldRent: said } });
+    }
     const other = await seedHousehold({ country: eg, nameEn: 'Elsewhere' });
     expect((await answer(other.householdId, worker).expect(404)).body.error).toBe('household_not_found');
   });

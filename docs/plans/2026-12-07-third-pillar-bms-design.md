@@ -302,7 +302,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 - `wakalah_authorizations`: per person, with wording version, signer, witness, validity dates and revocation.
   - **Scope** is an enumerated set of uses (from the mockup's wakalah form scopes), and each use maps to allowed event types and methods (`wakalah_scope_uses`). The hard check compares the event's type and method against this mapping.
 - `medical_needs` and `medical_records`: kept apart for restricted access.
-- `outside_aid_entries` (Phase 5).
+- `outside_aid_entries` (Phase 5). From the registration form it also keeps how often the aid came and the person it was for.
 
 ### Programs
 - `programs`, `program_countries`, `enrollments`
@@ -320,7 +320,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
   - **Partner share** on a distribution: by amount or by number of families. Third Pillar covers the rest.
   - **Child programs** follow each child's own zakat status.
   - **Names shown outside:** a program has a neutral public name for the family's messages, digital ID and printed sheets when its own name says something private.
-  - **"Would you rent?"** is asked of displaced families and is optional. Rent support is suggested to families that rent, or are displaced and would rent.
+  - **"Would you rent?"** is a question of the registration form (yes, no or not sure), asked of displaced families and optional; staff can change the answer on the family page. Rent support is suggested to families that rent, or are displaced and would rent.
 - `program_rules`, `tags`, `person_tags` (Phase 5; until then staff add families by hand)
 
 ### Money (§5)
@@ -410,7 +410,13 @@ About 5,000 people and a few hundred thousand events over several years. A t4g.m
   | `not_eligible_banu_hashim` | Banu Hashim, unless the settings allow it |
   | `not_eligible_non_muslim` | Not Muslim |
   | `needs_review` | Any "unsure" answer, or a missing required value. Treated as not eligible until a reviewer decides |
-- **Children** follow the status of the father, mother or caretaker they live with, unless their own wealth is above nisab or their father is Sayyid. Sayyid status passes through the father only. A child with a non-relative caretaker is assessed on their own wealth.
+- **Children** (changed 2026-12-31 to follow the form sent to the scholar, replacing "follow the caretaker"):
+  - A child follows the father they live with, else the mother they live with. A stepfather is never followed.
+  - A child with a caretaker, related or not, has their own status, from their own wealth.
+  - Own wealth above nisab, or a Sayyid father, comes before all of this.
+  - Sayyid status passes through the father only. The child of a Sayyid mother follows her wealth, not her lineage.
+  - A child of somebody else in a parents' home needs their own father's Sayyid answer. Without it the result is `needs_review`; the applicant's answer is never used.
+  - **Open question for the scholar:** whether a child cared for by the paternal grandfather follows him.
   - **This is a sharia ruling taken from the mockup, not a technical choice.** The scholars confirm it before go-live (§12). It's implemented as a configurable rule set tied to the zakat settings version, not hard-coded.
 - **Not recorded in the MVP:** the asnaf categories (fakir, miskin and so on). *Builder's call, which the scholars can extend later with a new column.*
 
@@ -672,6 +678,18 @@ The app follows the user's setting, with full RTL. Its ARB files are exported fr
   - Only by a holder of the locked **zakat settings** permission (System Admin or Sharia Reviewer, §3), with a reason and a reference. Each change creates a new version.
   - **Before saving,** a preview shows how many households become eligible or ineligible, and how many of those hold a balance.
   - **After saving,** past events keep their eligibility. Eligibility is recalculated from the change date. Households that lose eligibility while holding a balance appear in Needs review.
+
+### Registration form fields (added 2026-12-31, owner's list)
+One list of questions decides what the three forms ask, when, and what must be answered: `packages/shared/src/forms/intake-questions.ts`. The staff form, the phone app and the public form all read it, and the server checks the same rules again.
+- **Required** means the form can't be sent until it is answered. When something is missing, the form lists each field still needed, and whose it is.
+- **A required document** can be attached, or marked "I don't have this now" with a reason. Both count as answered. The files are sent after the form is accepted. Until a file arrives, its document shows as expected on the family's page.
+- **Names:** the first and family name are required in Arabic or English. The father's name is optional. This replaces the four-part name in both languages.
+- **Egypt only:** whether the person came from Gaza; if so, the date of arrival and the visa. **Not asked in Gaza:** medical evacuation.
+- **ID number:** required for adults, or a reason why there is none. A child needs the ID document, or a reason.
+- **Consent:** nothing starts ticked. Each adult ticks for themselves, the head of the family unit ticks for its children as their guardian, and the wakalah and the privacy notice are ticked too; all are required to send the form *(owner's decision, 2026-12-31, as in the document for the scholar; it replaces "start ticked" of the same day)*. A person added later has not agreed yet, and when the wakalah text changes everyone agrees again. Messages by SMS and WhatsApp are never ticked beforehand.
+- **Where answers are kept:** with the household (home, address, living situation), the person, their relations (parents, caretaker), the medical record, and outside aid. Medical answers are kept only in the medical record. Staff without the medical permission can say only that somebody needs support.
+- **Later work:** a married child whose own form is completed later opens an `application_needed` review item.
+- **Files from intake-only staff:** they can't open a family, so for 24 hours the person who sent the form can add the files it promised, and nothing else.
 
 ### Wakalah wording (added 2026-12-25, owner's decision)
 The text is no longer fixed in the code. It is edited and approved in the zakat settings, tab "Wakalah wording".

@@ -1,7 +1,8 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
 import { EG, mockApi } from '../helpers';
+import { filler, person } from '../intake-fill';
 import { expectFocusVisible } from './a11y';
 import { LONG_AR_NAME } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
@@ -16,7 +17,6 @@ const intakeMe = {
 
 /** One part of the name in one language ("Father's name" is also the end of "Grandfather's name"). */
 const nameBox = (p: Locator, legend: string, part: string) => p.getByRole('group', { name: legend }).getByLabel(new RegExp(`^${part}`));
-const person = (page: Page, i: number) => page.locator('fieldset[data-person]').nth(i);
 
 forEachLook('intake', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
@@ -55,32 +55,10 @@ forEachLook('intake', async ({ page, lang, vp }) => {
   await expect(muslimPills).toHaveCount(3);
   await expect(muslimPills.first()).not.toHaveCSS('background-color', NAVY);
 
-  const fillName = async (p: Locator, nameAr: string[], nameEn: string[]) => {
-    for (const [legend, parts] of [[I.person.nameAr, nameAr], [I.person.nameEn, nameEn]] as const) {
-      for (const [i, part] of [I.person.part.first, I.person.part.father, I.person.part.grandfather, I.person.part.family].entries()) await nameBox(p, legend, part).fill(parts[i]!);
-    }
-  };
-  await fillName(a1, ['فاطمة', 'محمود', 'سالم', LONG_AR_NAME.slice(0, 60)], ['Fatima', 'Mahmoud', 'Salem', 'Abu Hasan']);
-  await a1.getByLabel(I.person.idNumber).fill('29801010101010');
-  await a1.getByLabel(I.person.dob).fill('1990-01-01');
-  await a1.getByRole('group', { name: I.person.muslim }).getByRole('radio', { name: I.tri.yes, exact: true }).check();
+  await filler(page, lang).singleMother(lang === 'ar'
+    ? { mother: 'فاطمة', family: LONG_AR_NAME.slice(0, 60), son: 'عمر' }
+    : { mother: 'Fatima', family: 'Abu Hasan', son: 'Omar' });
   await expect(muslimPills.first()).toHaveCSS('background-color', NAVY);
-  await a1.getByRole('group', { name: I.person.sayyid }).getByRole('radio', { name: I.tri.no, exact: true }).check();
-  await a1.getByRole('group', { name: I.wealth.ask }).getByRole('radio', { name: I.tri.no, exact: true }).check();
-  await page.getByLabel(I.address.governorate).fill('Cairo');
-  await page.getByLabel(I.address.area).fill('Giza');
-  await page.getByLabel(I.address.housing).selectOption('renting');
-  await page.getByLabel(I.father.status).selectOption('deceased');
-  await page.getByRole('group', { name: I.father.sayyid }).getByRole('radio', { name: I.tri.no, exact: true }).check();
-  await page.getByRole('button', { name: I.child.add }).click();
-  const kid = person(page, 1);
-  await fillName(kid, ['عمر', 'خالد', 'يوسف', 'أبو حسن'], ['Omar', 'Khaled', 'Yousef', 'Abu Hasan']);
-  await kid.getByLabel(I.person.noId).check();
-  await kid.getByLabel(I.person.noIdReason).selectOption('never_had');
-  await kid.getByLabel(I.person.dob).fill('2018-05-05');
-  await kid.getByLabel(I.person.gender).selectOption('male');
-  await kid.getByRole('group', { name: I.person.muslimChild }).getByRole('radio', { name: I.tri.yes, exact: true }).check();
-  await page.getByLabel(I.consent.wakalahAck.split('(')[0]!.trim()).check();
   const privacy = page.getByLabel(I.consent.privacyAck);
   await privacy.check();
 

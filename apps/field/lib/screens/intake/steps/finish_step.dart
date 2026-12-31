@@ -32,6 +32,20 @@ class FinishStep extends StatelessWidget {
     };
   }
 
+  /// The answer or the consent a gap is about: each has one row.
+  static String _id(IntakeFlow flow, IntakeGap gap) {
+    final path = switch (gap.problem) {
+      final problem? => flow.asShown(problem).path,
+      null => [gap.kind!.name, if (gap.person case final p?) p.key],
+    };
+    return [
+      gap.page,
+      path.join(gap.kind == null ? '.' : '-'),
+      // Several rules speak about the family as a whole.
+      if (path case ['units']) gap.problem!.key,
+    ].join('-');
+  }
+
   /// Where a gap is: whose page, or which group of questions.
   String _place(IntakeGap gap) {
     final Ask(:t, :flow) = ask;
@@ -44,12 +58,32 @@ class FinishStep extends StatelessWidget {
         : personName(t, flow.form, person);
   }
 
+  /// The question to answer or correct, with whose it is when many people have it on one page.
+  String _field(IntakeGap gap) {
+    final Ask(:t, :flow) = ask;
+    final path = gap.problem?.path;
+    if (path == null) return '';
+    final whose = switch (path) {
+      ['documents', final String key, _] => flow.personOf(key),
+      ['medical', 'persons', final int i, ...] => flow.personOf(
+        flow.form.medical.keys.elementAtOrNull(i),
+      ),
+      _ => null,
+    };
+    return [
+      if (whose != null) personName(t, flow.form, whose),
+      if (path case ['answers', 'aid', final int i, ...])
+        t.field_intake_aidN(i + 1),
+      ?fieldName(t, flow, flow.asShown(gap.problem!).path),
+    ].join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final Ask(:t, :flow) = ask;
     final form = flow.form;
-    // One line per page and text, however many answers it is about.
-    final gaps = {for (final g in flow.gaps) (_place(g), _text(g), g.page): g};
+    // Every answer by its name; the same one is named once.
+    final gaps = {for (final g in flow.gaps) _id(flow, g): g};
     return PageCards([
       IntakeCard(
         title: t.field_intake_summary,
@@ -61,7 +95,7 @@ class FinishStep extends StatelessWidget {
             t.field_intake_documentPhotos(
               flow.files.where((f) => !f.isConsent).length,
             ),
-            t.field_intake_missingDocuments(form.missing.length),
+            t.field_intake_missingDocuments(flow.missingDocuments),
           ])
             if (line.isNotEmpty)
               Text(
@@ -81,14 +115,16 @@ class FinishStep extends StatelessWidget {
           key: const Key('gaps'),
           title: t.field_intake_missingTitle,
           children: [
-            for (final MapEntry(key: (place, text, page), value: _)
-                in gaps.entries)
+            for (final MapEntry(key: id, value: gap) in gaps.entries)
               _GapRow(
-                key: Key('gap-$page'),
-                place: place,
-                text: text,
+                key: Key('gap-$id'),
+                place: [
+                  _place(gap),
+                  if (_field(gap) case final field when field.isNotEmpty) field,
+                ].join(' · '),
+                text: _text(gap),
                 open: t.field_intake_open,
-                onTap: () => flow.go(page, explain: true),
+                onTap: () => flow.go(gap.page, explain: true),
               ),
           ],
         ),

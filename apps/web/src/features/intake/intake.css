@@ -121,3 +121,14 @@
 .in-footer .notice ul { margin: var(--sp-6) 0 0; padding-inline-start: var(--sp-20); font-weight: 400; }
 .in-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-12) var(--sp-20); }
 .in-cancel { font-weight: 700; text-decoration: none; }
+
+/* A question or a set of choices across the whole row, its boxes in columns. */
+.intake .in-wide { grid-column: 1 / -1; }
+.in-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--sp-8) var(--sp-16); margin-block-start: var(--sp-6); }
+.in-parent h4 { margin: 0; color: var(--c-navy); font-size: var(--fs-h3); }
+
+/* A document: the file, or why it is not here. */
+.in-doc { display: flex; flex-direction: column; gap: var(--sp-6); min-inline-size: 0; }
+.in-doc input[type='file'] { max-inline-size: 100%; }
+.in-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.in-file > span { min-inline-size: 0; overflow-wrap: anywhere; }

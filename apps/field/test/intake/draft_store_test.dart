@@ -65,10 +65,11 @@ void main() {
       () async {
         final id = await create();
         await putKit(h.db, wakalah: 'v2.0');
+        final kit = (await currentKit(h.services))!;
         final draft = (await drafts.open(id, 'u1'))!;
         expect((draft.countryId, draft.step), (gaza, DraftStore.firstStep));
         expect(draft.formVersion, 3);
-        expect((draft.questions['area'] as Map)['required'], isTrue);
+        expect((draft.questions(kit)['area'] as Map)['required'], isTrue);
         expect(draft.form.adults, hasLength(1));
         expect((draft.signedAt, draft.consentVersions), (null, null));
         expect(await drafts.open(id, 'u2'), isNull);
@@ -98,10 +99,10 @@ void main() {
       final draft = (await drafts.open(id, 'u1'))!;
       expect(draft.form.toJson(), form.toJson());
       expect(draft.step, 'children');
-      expect((await row(id)).label, 'سامي أحمد علي الخطيب');
+      expect((await row(id)).label, 'سامي أحمد الخطيب');
       form.adults.first.nameArParts = nameOf('');
       await drafts.save(id, form, step: 'children');
-      expect((await row(id)).label, '${secrets.first} Of Head');
+      expect((await row(id)).label, '${secrets.first} Head');
       form.adults.first.nameArParts['first'] = ' اسم ';
       await drafts.save(id, form, step: 'children');
       expect((await row(id)).label, 'اسم');
@@ -116,6 +117,37 @@ void main() {
       expect(old.nameArParts['family'], '');
       expect(old.nameEn, '');
       expect(old.noId, isFalse);
+    });
+
+    test('a photo of before the questions answers the one of its type, also when it is finished unseen', () async {
+      final id = await readyDraft(h.services);
+      await files.add(
+        id,
+        'c1',
+        'document',
+        fileBytes(7),
+        documentTypeId: uuid(902),
+      );
+      await drafts.finish(id, (await currentKit(h.services))!);
+      final body = (await queue()).single.payload['intake'] as Map;
+      final documents = (body['payload'] as Map)['documents'] as List;
+      expect(
+        documents,
+        contains(
+          equals({
+            'personKey': 'c1',
+            'question': 'birthCertificate',
+            'state': 'file',
+          }),
+        ),
+      );
+      expect(
+        [
+          for (final f in body['files'] as List)
+            if (f['kind'] == 'document') (f['personKey'], f['documentTypeId']),
+        ],
+        [('a2', uuid(901)), ('c1', uuid(902))],
+      );
     });
 
     test('its 14 days count from the last change, not from a look', () async {
@@ -237,7 +269,7 @@ void main() {
         'label',
         'intake',
       });
-      expect(e.payload['label'], 'سامي أحمد علي الخطيب');
+      expect(e.payload['label'], 'سامي أحمد الخطيب');
       expect(e.row.createdAt.toUtc(), h.now);
       final item = e.toSyncItem()!;
       expect(item.keys.toSet(), {'type', 'countryId', 'intake'});
@@ -331,7 +363,7 @@ void main() {
 
       final refused = await readyDraft(
         h.services,
-        form: familyForm()..unticked = ['c1'],
+        form: familyForm()..agreed.remove('c1'),
       );
       expect((await notReady(refused)).consentMissing, isTrue);
     });

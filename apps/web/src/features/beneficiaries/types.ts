@@ -1,3 +1,4 @@
+import type { IntakeAnswers } from '@bms/shared';
 import type { HouseholdErasure, WakalahText } from '@bms/shared';
 
 export interface HeadName { nameAr: string | null; nameEn: string | null }
@@ -38,6 +39,10 @@ export interface Member {
   deceased: boolean;
   relationToHead: string | null;
   schooling: string | null;
+  /** Answers of the registration form, by question id. */
+  answers?: IntakeAnswers;
+  /** The address the applicant gave for the approval email. */
+  email?: string | null;
   phones: string[];
   determination: Determination | null;
   wakalahScopes: string[];
@@ -70,9 +75,14 @@ export interface MedicalNeed {
   /** YYYY-MM-DD, or null: an evacuated person with no date shows "Evacuation date missing". */
   evacuatedOn?: string | null;
   monthlyCost: { minor: string; currency: string } | null;
+  details?: { doctor?: string; medication?: string } | null;
 }
 
 export interface Household {
+  address?: Record<string, unknown> | null;
+  housing?: { type?: string; answers?: IntakeAnswers } | null;
+  /** Parents, guardians and what is known of them. */
+  relations?: Array<{ id: string; personId: string; relatedPersonId: string | null; relation: string; status: string | null; details: { answers?: IntakeAnswers; explanation?: string } | null }>;
   id: string;
   refCode: string | null;
   status: string;
@@ -88,8 +98,6 @@ export interface Household {
   tagsChangedSinceEnrolment?: boolean;
   /** The deletion of the family's personal data that waits or was done. */
   erasure?: HouseholdErasure | null;
-  /** `type`: one of HOUSING. `wouldRent`: a displaced family's answer; left out when it was not asked. */
-  housing?: { type?: string; wouldRent?: boolean } | null;
   members: Member[];
   links: Array<{ id: string; direction: string; householdId: string; refCode: string | null; head: HeadName | null; reason: string }>;
   notes: Array<{ id: string; personId: string | null; body: string; createdAt: string }>;

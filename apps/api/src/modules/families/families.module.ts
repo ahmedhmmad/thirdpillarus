@@ -18,6 +18,7 @@ import { ImportController } from './import.controller';
 import { ImportService } from './import.service';
 import { IntakeController, IntakeFormController } from './intake.controller';
 import { IntakeService } from './intake.service';
+import { IntakeUploadsService } from './intake-uploads.service';
 import { OutsideAidController } from './outside-aid.controller';
 import { OutsideAidService } from './outside-aid.service';
 import { ProgramBacklogService } from './program-backlog.service';
@@ -31,7 +32,7 @@ import { ReviewService } from './review.service';
   controllers: [IntakeController, IntakeFormController, HouseholdsController, DocumentsController, ReviewController, ImportController, DigitalIdController, OutsideAidController, HomeMatchesController, ProgramFitController, ErasureController],
   // The outbox is stateless (its collaborators are the database, the consent log and the global notify module), so approving can queue the family's
   // message without a dependency on the messaging module's options. Tokens live here too: distributions imports them from this module.
-  providers: [ConsentService, OutboxService, TokensService, DigitalIdService, IntakeService, HouseholdsService, CaseWorkersService, DocumentsService, ReviewService, ImportService, OutsideAidService, HomeMatchesService, ProgramFitService, ProgramBacklogService, ErasureService],
+  providers: [ConsentService, OutboxService, TokensService, DigitalIdService, IntakeService, IntakeUploadsService, HouseholdsService, CaseWorkersService, DocumentsService, ReviewService, ImportService, OutsideAidService, HomeMatchesService, ProgramFitService, ProgramBacklogService, ErasureService],
   exports: [IntakeService, HouseholdsService, DocumentsService, ReviewService, TokensService, DigitalIdService, OutboxService],
 })
 export class FamiliesModule {}

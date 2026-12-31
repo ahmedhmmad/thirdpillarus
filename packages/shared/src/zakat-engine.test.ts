@@ -58,7 +58,7 @@ describe('assessChild', () => {
   it('needs review when father lineage is unsure', () => {
     expect(assessChild(a('0'), mother, 'unsure', true, s, p).outcome).toBe('needs_review');
   });
-  it('assesses own status with a non-related caretaker', () => {
+  it('assesses own status with a caretaker, related or not', () => {
     expect(assessChild(a('0'), assessAdult(a('99999.00'), s, p), 'no', false, s, p).outcome).toBe('eligible');
   });
   it('uses own wealth only when configured', () => {
@@ -80,7 +80,7 @@ describe('assessChild fixes', () => {
   it('passes on only the guardian wealth decision', () => {
     const nonMuslim = assessAdult(a('1.00', { muslim: 'no' }), s, p);
     expect(assessChild(a('0'), nonMuslim, 'no', true, s, p)).toMatchObject({ outcome: 'needs_review', reasons: ['guardian_wealth_unknown'] });
-    const sayyid = assessAdult(a('1.00', { sayyid: 'yes' }), s, p);
+    const sayyid = assessAdult(a('0', { sayyid: 'yes', wealth: null }), s, p); // her wealth was never recorded
     expect(assessChild(a('0'), sayyid, 'no', true, s, p)).toMatchObject({ outcome: 'needs_review', reasons: ['guardian_wealth_unknown'] });
     const rich = assessAdult(a('33000.00'), s, p);
     expect(assessChild(a('0'), rich, 'no', true, s, p)).toMatchObject({ outcome: 'not_eligible_nisab', reasons: ['follows_guardian'], nisabUsdMinor: 874800n });
@@ -108,5 +108,17 @@ describe('boundaries', () => {
   it('zero nisab needs review', () => {
     expect(assessAdult(a('1.00'), s, { ...p, goldUsdPerGram: '0' })).toMatchObject({ outcome: 'needs_review', reasons: ['no_rate'] });
     expect(assessChild(a('1.00'), null, 'no', false, { ...s, goldNisabGrams: '0' }, p).reasons).toEqual(['no_rate']);
+  });
+});
+
+describe('a parent who is Banu Hashim', () => {
+  const hashimi = (cash: string) => assessAdult({ ...a(cash), sayyid: 'yes' }, s, { ...p, usdPerUnit: '1' });
+  it('keeps the wealth figures beside the decision, when the wealth is known', () => {
+    expect(hashimi('100.00')).toMatchObject({ outcome: 'not_eligible_banu_hashim', reasons: ['banu_hashim'], netWealthUsdMinor: 10000n, nisabUsdMinor: 874800n });
+    expect(assessAdult({ muslim: 'yes', sayyid: 'yes', wealth: null }, s, p)).toMatchObject({ outcome: 'not_eligible_banu_hashim', netWealthUsdMinor: null });
+  });
+  it('a mother\'s lineage does not affect the child: only her wealth passes on', () => {
+    expect(assessChild(a('0'), hashimi('100.00'), 'no', true, s, p)).toMatchObject({ outcome: 'eligible', reasons: ['follows_guardian'] });
+    expect(assessChild(a('0'), hashimi('99999.00'), 'no', true, s, p)).toMatchObject({ outcome: 'not_eligible_nisab', reasons: ['follows_guardian'] });
   });
 });

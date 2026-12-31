@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { completeIntake } from '../../../test/complete';
 import { named } from '../../../test/named';
 import { startHarness, type Session } from '../../../test/harness';
 import { withTx } from '../../platform/tx';
@@ -261,6 +262,20 @@ describe('approval gives the digital ID', () => {
     await setSettings({ quietStart: '00:00', quietEnd: '00:00' });
   });
 
+  it('an address given on the application gets the approval email though no message consent was given; not where the country does not allow it, nor after email was withdrawn', async () => {
+    const withEmail = async (o: { allowed: boolean; withdrawn?: boolean }) => {
+      await setSettings({ familyEmailAllowed: o.allowed });
+      const f = await pending({ consent: false });
+      await h.admin(`update persons set details = coalesce(details, '{}'::jsonb) || '{"email": "given@example.org"}'::jsonb where id = $1`, [f.head]);
+      if (o.withdrawn) await withTx(ctx(), (tx) => consent.record(tx, { personId: f.head, contact: { email: 'given@example.org' }, status: 'withdrawn', purposes: ['application_updates', 'digital_id'], channels: ['email'], source: 'staff_recorded', recordedBy: staffId }));
+      await approve(f.itemId).expect(201);
+      return (await outbox(f.householdId)).filter((r) => r.channel === 'email');
+    };
+    expect(await withEmail({ allowed: false })).toEqual([]);
+    expect(await withEmail({ allowed: true })).toMatchObject([{ status: 'queued', email: 'given@example.org', purpose: 'approval_digital_id' }]);
+    expect(await withEmail({ allowed: true, withdrawn: true })).toEqual([]);
+  });
+
   it('family email: only where the country allows it, to an address with email consent, with a link reference and no phone consent needed', async () => {
     const withEmail = async () => {
       const f = await pending({ consent: false });
@@ -304,14 +319,14 @@ describe('application received', () => {
       m('wife', { roleInHousehold: 'spouse', gender: 'female', maritalStatus: 'married', dob: '1984-02-02' }),
       m('kid', { roleInHousehold: 'child', dob: '2015-03-03' }),
     ];
-    return {
+    return completeIntake({
       familyType: 'two_parents',
       units: [{ key: 'u1', headKey: 'husband', members }],
       address: { governorate: 'Gaza', area: 'Rimal' },
       housing: 'renting',
       children: [{ personKey: 'kid', schooling: 'in_school' }],
       consent: { privacyNoticeVersion: 'v1.0', wakalahWordingVersion: 'v0.1', wakalahAcknowledged: true, privacyAcknowledged: true, perPerson: members.map((x) => ({ personKey: x.key, agreed: true, ...(x.key === 'husband' && messaging ? { messaging } : {}) })) },
-    };
+    }, { country: 'GZ' });
   };
   async function submit(payload: object) {
     const d = await inGz(h.post('/api/intake/drafts', staff, {})).expect(201);

@@ -14,3 +14,11 @@ export async function hasConsent(db: AnyDb, t: { personId: string; contactKey: s
     where person_id = ${t.personId}::uuid and contact_key = ${t.contactKey} and channel = ${t.channel} and purpose = any(${[...t.purposes]}::text[])`.execute(db);
   return t.purposes.every((p) => r.rows.some((x) => x.purpose === p && x.status === 'granted'));
 }
+
+/** Whether the person withdrew email on this address. The approval email to an address given on the application needs no consent, only this. */
+export async function emailWithdrawn(db: AnyDb, personId: string, email: string): Promise<boolean> {
+  const r = await sql`
+    select 1 from current_messaging_consent
+    where person_id = ${personId}::uuid and channel = 'email' and contact_key = ${`e:${email.trim().toLowerCase()}`} and status = 'withdrawn' limit 1`.execute(db);
+  return r.rows.length > 0;
+}

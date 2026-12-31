@@ -3631,6 +3631,38 @@
         }
       }
     },
+    "/api/intake/drafts/{id}/files": {
+      "post": {
+        "operationId": "IntakeController_file",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileRequestDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/intake/drafts/{id}/files/{documentId}/confirm": {
+      "post": {
+        "operationId": "IntakeController_fileArrived",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/intake/form": {
       "get": {
         "operationId": "IntakeFormController_get",
@@ -4073,7 +4105,7 @@
         "parameters": [],
         "requestBody": {
           "required": true,
-          "description": "WouldRentSchema: {wouldRent}",
+          "description": "WouldRentSchema: {wouldRent: yes | no | unsure}",
           "content": {
             "application/json": {
               "schema": {
@@ -16785,12 +16817,19 @@
                               },
                               "nameAr": {
                                 "type": "string"
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
                               "id",
                               "nameEn",
-                              "nameAr"
+                              "nameAr",
+                              "fields"
                             ]
                           }
                         }
@@ -19267,6 +19306,38 @@
             "description": "The published form version the form was filled in with (400 form_version_unknown when this location has no such version)"
           }
         }
+      },
+      "FileRequestDoc": {
+        "type": "object",
+        "properties": {
+          "personKey": {
+            "type": "string",
+            "description": "The person, by the key used on the form"
+          },
+          "question": {
+            "type": "string",
+            "description": "The question the form answered with a file"
+          },
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ]
+          },
+          "size": {
+            "type": "number",
+            "description": "Size in bytes"
+          }
+        },
+        "required": [
+          "personKey",
+          "question",
+          "contentType",
+          "size"
+        ]
       },
       "PersonDoc": {
         "type": "object",

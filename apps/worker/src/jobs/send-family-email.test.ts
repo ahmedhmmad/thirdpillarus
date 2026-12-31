@@ -85,6 +85,25 @@ describe('email.send job: family approval email', () => {
     expect(logs.join('\n')).not.toContain(m.email);
   });
 
+  it('an address given on the application gets the approval email without a consent, unless email was withdrawn since; another address needs a consent', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true });
+    const onForm = (m: { id: string }, email: string) => admin(`update persons set details = jsonb_build_object('email', $2::text) where id = (select person_id from outbox_messages where id = $1)`, [m.id, email]);
+    const given = await queued({ consent: false });
+    await onForm(given, ` ${given.email.toUpperCase()}`);
+    expect(await sendEmail(deps(), given.id)).toBe('sent');
+    const withdrawn = await queued({ consent: false });
+    await onForm(withdrawn, withdrawn.email);
+    await admin(`insert into messaging_consents (country_id, person_id, email, status, purposes, channels, source) values ($1,(select person_id from outbox_messages where id = $2),$3,'withdrawn','{application_updates,digital_id}','{email}','staff_recorded')`, [gz, withdrawn.id, withdrawn.email]);
+    await sendEmail(deps(), withdrawn.id);
+    expect(await state(withdrawn.id)).toMatchObject({ status: 'suppressed' });
+    const other = await queued({ consent: false });
+    await onForm(other, 'someone-else@example.org');
+    await sendEmail(deps(), other.id);
+    expect(await state(other.id)).toMatchObject({ status: 'suppressed' });
+    expect(sender.sent.map((m) => m.to)).toEqual([given.email]);
+  });
+
   it('the global pause and the country pause hold the email (queued, hold_reason paused); unpausing lets dispatch release it and it is sent', async () => {
     sender = new FakeSender();
     await setSettings({ familyEmailAllowed: true });

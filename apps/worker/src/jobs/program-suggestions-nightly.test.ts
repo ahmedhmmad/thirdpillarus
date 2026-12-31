@@ -143,7 +143,7 @@ describe('program suggestions nightly', () => {
   });
 
   it('suggests rent support to a family that rents, or is displaced and said it would rent', async () => {
-    const homes = [{ type: 'renting' }, { type: 'displaced', wouldRent: true }, { type: 'displaced', wouldRent: false }, { type: 'displaced' }, { type: 'owned' }];
+    const homes = [{ type: 'renting' }, { type: 'displaced', answers: { wouldRent: 'yes' } }, { type: 'displaced', answers: { wouldRent: 'no' } }, { type: 'displaced', answers: { wouldRent: 'unsure' } }, { type: 'owned' }];
     const fams: string[] = [];
     for (const x of homes) { const f = await family(1); await admin(`update households set housing = $2 where id = $1`, [f, JSON.stringify(x)]); fams.push(f); }
     await run();
@@ -151,7 +151,7 @@ describe('program suggestions nightly', () => {
     await run();
     expect(await Promise.all(fams.map(open))).toEqual([[p], [p], [], [], []]);
     // the answer comes later
-    await admin(`update households set housing = '{"type":"displaced","wouldRent":true}' where id = $1`, [fams[3]]);
+    await admin(`update households set housing = '{"type":"displaced","answers":{"wouldRent":"yes"}}' where id = $1`, [fams[3]]);
     await run();
     expect(await open(fams[3]!)).toEqual([p]);
   });

@@ -51,30 +51,33 @@ describe('tags and program rules', () => {
     await h.patch(`/api/tags/${c.body.id}`, a, { active: false }).expect(200);
   });
 
-  it('tag rule using medical.urgency makes form-settings refuse required:false on it with form_question_locked', async () => {
+  it('tag rule using the relationship makes form-settings refuse required:false on it with form_question_locked', async () => {
     const a = await medicAdmin();
     await h.admin(`delete from form_versions where country_id = $1`, [gz]);
-    const optional = { overrides: { 'medical.urgency': { required: false } } };
+    const optional = { overrides: { 'member.role': { required: false } } };
     // not used by any rule yet: allowed (then discarded)
     await h.put(`/api/form-settings/${gz}/draft`, a, optional).expect(200);
     await h.del(`/api/form-settings/${gz}/draft`, a).expect(200);
     const key = `u_${randomUUID().slice(0, 8)}`;
-    const t = await h.post('/api/tags', a, { key, nameEn: 'Urgent', nameAr: 'عاجل', rules: [{ field: 'urgency', op: 'is', value: 'critical' }] }).expect(201);
+    const t = await h.post('/api/tags', a, { key, nameEn: 'Urgent', nameAr: 'عاجل', rules: [{ field: 'role', op: 'is', value: 'son' }, { field: 'urgency', op: 'is', value: 'critical' }] }).expect(201);
     const r = await h.put(`/api/form-settings/${gz}/draft`, a, optional).expect(400);
     expect(r.body.error).toBe('form_question_locked');
-    expect(r.body.params.question).toContain('Urgency');
+    expect(r.body.params.question).toContain('Relationship');
     const g = await h.get(`/api/form-settings/${gz}`, a).expect(200);
+    expect(g.body.usedBy['member.role']).toContainEqual({ kind: 'tag', nameEn: 'Urgent', nameAr: 'عاجل' });
+    // a used question that is optional by default (urgency) stays editable, with its reason listed
+    await h.put(`/api/form-settings/${gz}/draft`, a, { overrides: { 'medical.urgency': { required: false } } }).expect(200);
     expect(g.body.usedBy['medical.urgency']).toContainEqual({ kind: 'tag', nameEn: 'Urgent', nameAr: 'عاجل' });
-    // a used question that is optional by default (marital status) stays editable, with its reason listed
-    await h.put(`/api/form-settings/${gz}/draft`, a, { overrides: { 'member.maritalStatus': { required: false } } }).expect(200);
+    // the marital status is required now, and the Widow tag uses it
     expect(g.body.usedBy['member.maritalStatus']).toContainEqual({ kind: 'tag', nameEn: 'Widow', nameAr: 'أرملة' });
+    await h.put(`/api/form-settings/${gz}/draft`, a, { overrides: { 'member.maritalStatus': { required: false } } }).expect(400);
     await h.patch(`/api/tags/${t.body.id}`, a, { active: false }).expect(200);
-    // C9: with urgency optional in a published form, a rule may not start using it
+    // C9: with the relationship optional in a published form, a rule may not start using it
     await h.put(`/api/form-settings/${gz}/draft`, a, optional).expect(200);
     await h.post(`/api/form-settings/${gz}/publish`, a, {}).expect(200);
-    const refused = await h.patch(`/api/tags/${t.body.id}`, a, { rules: [{ field: 'urgency', op: 'is', value: 'urgent' }] }).expect(400);
+    const refused = await h.patch(`/api/tags/${t.body.id}`, a, { rules: [{ field: 'role', op: 'is', value: 'daughter' }] }).expect(400);
     expect(refused.body.error).toBe('form_question_locked');
-    // re-activating the tag would put its stored urgency rule back in force: refused the same way
+    // re-activating the tag would put its stored relationship rule back in force: refused the same way
     const react = await h.patch(`/api/tags/${t.body.id}`, a, { active: true }).expect(400);
     expect(react.body.error).toBe('form_question_locked');
     expect((await h.admin<{ active: boolean }>(`select active from tags where id = $1`, [t.body.id]))[0]!.active).toBe(false);

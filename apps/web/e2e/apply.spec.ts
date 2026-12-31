@@ -1,39 +1,48 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CONFIG, SAVED, mockApply } from './apply-fixtures';
+import { CONFIG, SAVED, fillHousehold, mockApply } from './apply-fixtures';
 import { expectNoPageOverflow, settle } from './visual/visual';
 
 const PAGE = '/apply.html?country=GZ';
 const WIDTHS = [320, 360, 390, 412, 430] as const;
 
-/** The four parts of a person's name. */
-async function fillName(page: Page, i: number, parts: [string, string, string, string]): Promise<void> {
-  for (const [n, part] of (['first', 'father', 'grandfather', 'family'] as const).entries()) await page.locator(`#name-${part}-${i}`).fill(parts[n]!);
+async function fillPerson(page: Page, i: number, first: string, dob: string): Promise<void> {
+  for (const [part, value] of [['first', first], ['father', 'Khaled'], ['family', 'Abu Hasan']] as const) await page.locator(`#name-${part}-${i}`).fill(value);
+  await page.locator(`#dob-${i}`).fill(dob);
+  await page.locator(`input[name="muslim-${i}"][value="yes"]`).check();
+  await page.locator(`input[name="wealth-${i}"][value="no"]`).check();
 }
 
-async function fillWholeForm(page: Page, lang: 'ar' | 'en', onStep: () => Promise<void> = () => Promise.resolve()): Promise<void> {
-  const L = lang === 'ar'
-    ? { next: 'متابعة', send: 'إرسال الطلب', add: '+ إضافة شخص آخر' }
-    : { next: 'Continue', send: 'Send application', add: '+ Add another person' };
-  await page.locator('input[name="familyType"]').first().check();
-  await page.locator('#governorate').fill('Gaza City');
-  await page.locator('#area').fill('Rimal');
-  await page.locator('#housing').selectOption('renting');
-  await page.locator('#otherParentStatus').selectOption('deceased');
+/** A mother with one son. Her photo is chosen when `file` is given; every other document is not at hand. */
+async function fillWholeForm(page: Page, lang: 'ar' | 'en', onStep: () => Promise<void> = () => Promise.resolve(), file?: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+  const next = () => page.getByRole('button', { name: lang === 'ar' ? 'متابعة' : 'Continue' }).click();
+  await fillHousehold(page);
   await onStep();
-  await page.getByRole('button', { name: L.next }).click();
-  await fillName(page, 0, ['Fatima', 'Mahmoud', 'Salem', 'Abu Hasan']);
-  await page.locator('#dob-0').fill('1990-03-04');
+  await next();
+  await fillPerson(page, 0, 'Fatima', '1990-03-04');
   await page.locator('#id-0').fill('801234567');
-  await page.getByRole('button', { name: L.add }).click();
-  await fillName(page, 1, ['Omar', 'Khaled', 'Yousef', 'Abu Hasan']);
-  await page.locator('#dob-1').fill('2015-05-06');
-  await page.locator('input[name="gender-1"]').last().check();
+  await page.locator('#marital-0').selectOption('widowed');
+  await page.locator('input[name="sayyid-0"][value="no"]').check();
+  await page.locator('#answers-family-ownChildren').fill('1');
+  await page.locator('#answers-family-otherChildren').fill('0');
+  await page.getByRole('button', { name: lang === 'ar' ? '+ إضافة طفل' : '+ Add a child' }).click();
+  await page.locator('#role-1').selectOption('son');
+  await fillPerson(page, 1, 'Omar', '2015-05-06');
+  await page.locator('#school-1').selectOption('too_young');
+  if (file) await page.locator('input[type="file"]').first().setInputFiles(file);
+  // the boxes of what is chosen stay unticked
+  const none = page.locator('.apl-doc:not(:has(.apl-file)) input[type="checkbox"]:not(:checked)');
+  while (await none.count() > 0) await none.first().check();
+  for (const why of await page.locator('select[id$="-why"]').all()) await why.selectOption('lost');
+  await page.locator('input[name="answers-family-medicalNeed"][value="no"]').check();
+  await page.locator('input[name="answers-family-aidReceived"][value="no"]').check();
   await onStep();
-  await page.getByRole('button', { name: L.next }).click();
+  await next();
   await page.locator('#phone').fill('0599 123 456');
+  await page.locator('#wakalah').check();
+  for (const box of await page.locator('input[id^="agreed-"]').all()) await box.check();
   await page.locator('#privacy').check();
   await onStep();
-  await page.getByRole('button', { name: L.next }).click();
+  await next();
   await expect(page.getByTestId('apply-page')).toHaveAttribute('data-step', '3');
   await onStep();
 }
@@ -63,7 +72,29 @@ for (const lang of ['ar', 'en'] as const) {
       expect(JSON.stringify(saves.at(-1)!.body)).toContain('"idLast4":"4567"');
       expect(JSON.stringify(saves.at(-1)!.body)).not.toContain('801234567');
       const submit = seen.find((s) => s.path.endsWith('/submit'))!;
-      expect(submit.body).toMatchObject({ turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+      expect(submit.body).toMatchObject({ turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', wakalahVersion: CONFIG.wakalah.version });
+    });
+
+    test('says exactly what is still needed, and each entry goes to its question', async ({ page }) => {
+      await mockApply(page);
+      await page.goto(PAGE);
+      await page.getByRole('button', { name: lang === 'ar' ? 'متابعة' : 'Continue' }).click();
+      const list = page.getByTestId('still-needed');
+      await expect(list).toBeFocused();
+      await list.getByRole('button', { name: lang === 'ar' ? 'المنطقة أو الحي' : 'Area or neighbourhood' }).click();
+      await expect(page.locator('#area')).toBeFocused();
+    });
+
+    test('a chosen photo is sent after the application, with its progress', async ({ page }) => {
+      const seen = await mockApply(page, { submit: () => {
+        const last = seen.filter((s) => s.path.endsWith('/draft') && s.method === 'POST').at(-1)!.body as { members: Array<{ key: string }> };
+        return { status: 200, body: { reference: 'TP-1A2B3C4D', households: 1, uploads: [{ personKey: last.members[0]!.key, question: 'photo' }] } };
+      } });
+      await page.goto(PAGE);
+      await fillWholeForm(page, lang, undefined, { name: 'me.png', mimeType: 'image/png', buffer: Buffer.from('test') });
+      await page.getByRole('button', { name: lang === 'ar' ? 'إرسال الطلب' : 'Send application' }).click();
+      await expect(page.getByTestId('files')).toHaveAttribute('data-state', 'filesDone');
+      await expect.poll(() => seen.at(-1)!.body).toMatchObject({ last: true });
     });
 
     for (const width of WIDTHS) {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { ageOn, FAMILY_TYPES, type FamilyType } from '@bms/shared';
+import { ageOn, FAMILY_TYPES, INTAKE_QUESTION, type FamilyType } from '@bms/shared';
 import { api } from '../../api/client';
 import { useCountries } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
@@ -15,16 +15,19 @@ import { countriesWith, useMe } from '../auth/me';
 import { Address } from './Address';
 import { Children } from './Children';
 import { Consent } from './Consent';
-import { MissingDocuments } from './MissingDocuments';
+import { Aid } from './Aid';
+import { fileKey, IntakeFilesContext, pendingFiles, type IntakeFiles, type PendingFile, type PromisedUpload } from './files';
 import { Medical } from './Medical';
+import { Questions } from './Questions';
+import { SendFiles } from './SendFiles';
 import {
-  ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, initialForm, newPerson, personName, planUnits, relationGender, setRelation, toPayload,
-  type FormPatch, type IntakeForm, type PersonForm,
+  ADULT_RELATIONS, allPeople, applyFamilyType, consentComplete, everyoneAgreed, factsOf, fatherStatusFrom, initialForm, newPerson, personName, planUnits, relationGender, removePerson, setRelation, toPayload,
+  type DocForm, type FormPatch, type IntakeForm, type PersonForm,
 } from './model';
-import { Err, PersonFields } from './PersonFields';
+import { EField, Err, PersonFields } from './PersonFields';
 import { FormSettingsContext, resolvedOf, usePublishedForm } from './formSettings';
 import { useIntakeDraft } from './useIntakeDraft';
-import { classifyApiError, validateForm, type ApiFailure, type DuplicateMatch, type Problem } from './validate';
+import { classifyApiError, problemPlace, validateForm, type ApiFailure, type DuplicateMatch, type Problem } from './validate';
 import { useWakalahWording } from '../zakat/useWakalahWording';
 import { adultBadge, childBadge, useZakatInputs } from './zakat';
 import './intake.css';
@@ -44,7 +47,8 @@ function Section({ n, title, children }: { n: number; title: string; children: R
 interface CountryCtx { countryId: string; code: string; permissions: string[] }
 
 function IntakeFormView({ country }: { country: CountryCtx }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const countries = useCountries().data?.items;
   const row = countries?.find((c) => c.id === country.countryId);
   const currency = row?.currency ?? 'USD';
@@ -64,13 +68,18 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const [failure, setFailure] = useState<ApiFailure | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
+  // the files stay in this tab until the form is accepted, then go one by one to the documents they were promised for
+  const [files, setFiles] = useState<IntakeFiles>({});
+  const [toSend, setToSend] = useState<{ submissionId: string; files: PendingFile[] } | null>(null);
+  const attached = useMemo(() => ({ files, setFiles: (person: string, question: string, list: File[]) => setFiles((f) => ({ ...f, [fileKey(person, question)]: list })) }), [files]);
 
   const update = (patch: FormPatch) => {
     setTouched(true);
     setForm((f) => ({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }));
   };
   const people = useMemo(() => allPeople(form), [form]);
-  const payload = useMemo(() => toPayload(form, { currency, includeMedical, withIds: true, wakalahVersion }), [form, currency, includeMedical, wakalahVersion]);
+  const payload = useMemo(() => toPayload(form, { currency, country: country.code, includeMedical, withIds: true, wakalahVersion }), [form, currency, country.code, includeMedical, wakalahVersion]);
+  const facts = useMemo(() => factsOf(form, { currency, country: country.code, includeMedical, withIds: false }), [form, currency, country.code, includeMedical]);
   const draft = useIntakeDraft(country.countryId, payload, touched && !done);
 
   // ---- names and labels ----
@@ -93,14 +102,14 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const badgeOfChild = (c: PersonForm) => childBadge(c, form, applicant.assessment, inputs, currency);
 
   // ---- units ----
-  const units = useMemo(() => planUnits(form, currency), [form, currency]);
+  const units = useMemo(() => planUnits(form, currency, country.code), [form, currency, country.code]);
   const unitHeadLabel = (headKey: string) => labelOf(headKey);
 
   // ---- problems ----
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
   const clientProblems = useMemo(
-    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, wakalahVersion, resolved }) : []),
-    [attempted, form, row?.phoneCode, currency, includeMedical, wakalahVersion, resolved],
+    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, country: country.code, includeMedical, wakalahVersion, resolved }) : []),
+    [attempted, form, row?.phoneCode, currency, country.code, includeMedical, wakalahVersion, resolved],
   );
   const idServer: Problem[] = failure?.kind === 'id' && failure.memberKey
     ? [{ path: ['units', 0, 'members', people.findIndex((p) => p.key === failure.memberKey), 'idNumber'], key: 'intake.err.idRange' }]
@@ -116,13 +125,19 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     const prefix = `units.0.members.${idx}.`;
     return Object.fromEntries(Object.entries(errors).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
   };
-  const summary = problems.map((p) => {
-    const idx = p.path[0] === 'units' && p.path[2] === 'members' ? Number(p.path[3]) : -1;
-    const medKey = p.path[0] === 'medical' && p.path[1] === 'persons' ? Object.keys(form.medical)[Number(p.path[2])] : undefined;
-    const who = idx >= 0 && people[idx] ? `${labelOf(people[idx]!.key)}: ` : medKey ? `${labelOf(medKey)}: ` : '';
-    return `${who}${t(p.key)}`;
-  });
-  const uniqueSummary = [...new Set(summary)];
+  /** The problems under one path, by what is left of it: `answers.family.` gives them by question id. */
+  const under = (...at: string[]): Record<string, string> => Object.fromEntries(at.flatMap((prefix) => Object.entries(errors).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v])));
+  const familyErrors = under('answers.family.', `documents.${form.adults[0]?.key ?? ''}.`);
+  const personErrors = (key: string) => under(`answers.people.${key}.`, `documents.${key}.`);
+  const answer = (id: string, v: string | string[]) => update((f) => ({ answers: { ...f.answers, [id]: v } }));
+  const familyDoc = (id: string, d: DocForm) => update((f) => ({ adults: f.adults.map((a, i) => (i === 0 ? { ...a, docs: { ...a.docs, [id]: d } } : a)) }));
+
+  // what is still needed, one line each: whose it is, which field, and what is wrong with it
+  const uniqueSummary = [...new Set(problems.map((p) => {
+    const at = problemPlace(p.path, { people, children: form.children, medical: Object.keys(form.medical), aidTitle: (n) => t('field.intake.aidN', { n }) });
+    const question = at.question ? INTAKE_QUESTION.get(at.question)?.label[lang] : undefined;
+    return [at.person ? labelOf(at.person) : at.title, question ?? (at.field ? t(at.field) : undefined), t(p.key)].filter(Boolean).join(': ');
+  }))];
 
   // ---- submit ----
   // never submitted without the version the entry opened on
@@ -132,16 +147,18 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     setFailure(null);
     setServerProblems([]);
     if (published.state !== 'ready' || wording.state !== 'ready') return;
-    if (validateForm(form, { phoneCode: row?.phoneCode, currency, includeMedical, wakalahVersion, resolved }).length > 0) return;
+    if (validateForm(form, { phoneCode: row?.phoneCode, currency, country: country.code, includeMedical, wakalahVersion, resolved }).length > 0) return;
     setSubmitting(true);
     try {
       const id = await draft.flush();
       if (!id) return;
-      const r = await api<{ householdIds: string[] }>(`/api/intake/drafts/${id}/submit`, {
+      const r = await api<{ householdIds: string[]; uploads?: PromisedUpload[] }>(`/api/intake/drafts/${id}/submit`, {
         headers: { 'x-country-id': country.countryId, 'Idempotency-Key': uuid() },
         json: { ...(confirmDuplicates ? { confirmDuplicates: true } : {}), ...(formSettings.version !== null ? { formVersion: formSettings.version } : {}) },
       });
       setDuplicates(null);
+      const pending = pendingFiles(r.uploads ?? [], files);
+      if (pending.length > 0) setToSend({ submissionId: id, files: pending });
       setDone(r.householdIds);
     } catch (e) {
       const f = classifyApiError(e);
@@ -149,8 +166,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       else {
         setDuplicates(null);
         if (f.kind === 'validation') setServerProblems(f.problems);
-        // a new wakalah text was approved meanwhile: show it, and ask for the acknowledgement again; every other answer stays
-        if (f.kind === 'wakalahChanged') { update({ wakalahAck: false }); wording.replace(); }
+        // a new wakalah text was approved meanwhile: show it, and ask everyone to agree again; every other answer stays
+        if (f.kind === 'wakalahChanged') { update({ wakalahAck: false, agreed: [] }); wording.replace(); }
         setFailure(f);
       }
     } finally {
@@ -168,6 +185,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   });
   const failureMessage = failure && (failure.kind === 'wakalahChanged' ? t('intake.api.wakalahChanged') : failure.kind === 'message' ? t(failure.key) : failure.kind === 'consent' ? t('intake.api.consentMissing', { names: failure.personKeys.map(labelOf).join(', ') }) : null);
 
+  if (done && toSend) return <SendFiles countryId={country.countryId} submissionId={toSend.submissionId} files={toSend.files} labelOf={labelOf} onDone={() => setToSend(null)} />;
   if (done) {
     return (
       <div className="card">
@@ -187,6 +205,17 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
         <Notice kind="error">{draft.failure.kind === 'message' ? t(draft.failure.key) : t('common.error')}</Notice>
       )}
 
+      {/* the language the family uses: what they are sent later is in it */}
+      <div className="grid">
+        <EField id="in-language" label={t('intake.formLanguage')}>
+          {(id, a) => (
+            <select id={id} {...a} value={form.preferredLanguage} onChange={(e) => update({ preferredLanguage: e.target.value as 'ar' | 'en' })}>
+              {(['ar', 'en'] as const).map((l) => <option key={l} value={l}>{t(`messages.language.${l}`)}</option>)}
+            </select>
+          )}
+        </EField>
+      </div>
+
       <Section n={sec()} title={t('intake.s.familyType')}>
         {/* Intake.dc.html draws the family types as large selectable cards; they stay real radios (arrow keys, labels). */}
         <fieldset className="in-ftype-group">
@@ -200,6 +229,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
           </div>
           <Err k={errors.familyType} />
         </fieldset>
+        {type !== '' && <Questions scope="family" block="home" facts={facts.family} answers={form.answers} errors={familyErrors} onAnswer={answer} />}
       </Section>
 
       {type !== '' && (
@@ -217,9 +247,17 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
               badge={adultBadges[i]!}
               others={labelled}
               relations={relations}
-              onChange={(patch) => update((f) => ({ adults: f.adults.map((x) => (x.key === a.key ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x)) }))}
+              facts={facts.person(a.key)}
+              listErrors={personErrors(a.key)}
+              onChange={(patch) => update((f) => {
+                const adults = f.adults.map((x) => (x.key === a.key ? { ...x, ...(typeof patch === 'function' ? patch(x) : patch) } : x));
+                // the father's status starts from what the mother said about herself, until staff choose another
+                const [was, now] = [f.adults[0]!.maritalStatus, adults[0]!.maritalStatus];
+                const follows = f.familyType === 'single_mother' && was !== now && (f.father.status === '' || f.father.status === fatherStatusFrom(was));
+                return { adults, ...(follows ? { father: { ...f.father, status: fatherStatusFrom(now) } } : {}) };
+              })}
               onRelation={(rel) => { setTouched(true); setForm((f) => setRelation(f, a.key, rel)); }}
-              {...(i > 0 ? { onRemove: () => update((f) => ({ adults: f.adults.filter((x) => x.key !== a.key), unticked: f.unticked.filter((k) => k !== a.key) })) } : {})}
+              {...(i > 0 ? { onRemove: () => update((f) => removePerson(f, a.key)) } : {})}
             />
           ))}
           {type !== 'elderly' && <button type="button" className="in-add" onClick={() => update((f) => ({ adults: [...f.adults, newPerson('a')] }))}>{t('intake.adult.add')}</button>}
@@ -229,25 +267,29 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && (
         <Section n={sec()} title={t('intake.s.address')}>
-          <Address form={form} errors={errors} onChange={update} />
+          <Address form={form} facts={facts.family} errors={errors} listErrors={familyErrors} onChange={update} onDoc={familyDoc} />
         </Section>
       )}
 
       {showChildren && (
         <Section n={sec()} title={t(type === 'kin' || type === 'nonkin' ? 'intake.s.childrenCare' : 'intake.s.children')}>
-          <Children form={form} onChange={update} memberErrors={memberErrors} errors={errors} badgeOf={badgeOfChild} others={labelled} childTitle={childTitle} />
-        </Section>
-      )}
-
-      {type !== '' && includeMedical && (
-        <Section n={sec()} title={t('intake.s.medical')}>
-          <Medical form={form} people={labelled} errors={errors} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} />
+          <Children form={form} onChange={update} memberErrors={memberErrors} errors={errors} badgeOf={badgeOfChild} others={labelled} childTitle={childTitle}
+            facts={facts} familyErrors={familyErrors} personErrors={personErrors} onDoc={familyDoc} />
         </Section>
       )}
 
       {type !== '' && (
-        <Section n={sec()} title={t('intake.s.documents')}>
-          <MissingDocuments form={form} people={labelled} onChange={(fn) => update((f) => ({ missing: fn(f.missing) }))} />
+        <Section n={sec()} title={t('intake.s.medical')}>
+          <Questions scope="family" block="medical" facts={facts.family} answers={form.answers} errors={familyErrors} onAnswer={answer} />
+          {form.answers.medicalNeed === 'yes' && (includeMedical
+            ? <><Medical form={form} country={country.code} people={labelled} errors={errors} onChange={(fn) => update((f) => ({ medical: fn(f.medical) }))} /><Err k={errors['medical.persons']} /></>
+            : <p className="in-meta">{t('field.intake.medicalNotAsked')}</p>)}
+        </Section>
+      )}
+
+      {type !== '' && (
+        <Section n={sec()} title={t('field.intake.aidTitle')}>
+          <Aid form={form} people={labelled} facts={facts.family} errors={errors} onChange={update} />
         </Section>
       )}
 
@@ -322,7 +364,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && (
         <div className="in-footer">
-          {!consentComplete(form) && <p className="in-meta">{t(form.unticked.length > 0 ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
+          {!consentComplete(form) && <p className="in-meta">{t(!everyoneAgreed(form) ? 'intake.blocked.consent' : 'intake.blocked.ack')}</p>}
           {uniqueSummary.length > 0 && (
             <div role="alert" className="notice error" data-testid="problems">
               <p>{t('intake.blocked.fix')}</p>
@@ -344,7 +386,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
       )}
     </form>
   );
-  return <FormSettingsContext.Provider value={formSettings}>{body}</FormSettingsContext.Provider>;
+  return <FormSettingsContext.Provider value={formSettings}><IntakeFilesContext.Provider value={attached}>{body}</IntakeFilesContext.Provider></FormSettingsContext.Provider>;
 }
 
 export function Intake() {

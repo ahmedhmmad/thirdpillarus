@@ -64,7 +64,7 @@ describe('field intake kit', () => {
     const k = await kitOf(p);
     expect(k).toMatchObject({ countryId: gz, countryCode: 'GZ', phoneCode: '+970', currency: 'ILS', holdsMedical: false });
     expect(Math.abs(Date.parse(k.issuedAt) - Date.now())).toBeLessThan(60_000);
-    expect(k.documentTypes).toContainEqual({ id: expect.any(String), nameEn: 'Birth Certificate', nameAr: 'شهادة الميلاد' });
+    expect(k.documentTypes).toContainEqual({ id: expect.any(String), nameEn: 'Birth Certificate', nameAr: 'شهادة الميلاد', fields: ['birth_certificate'] });
     expect(k.privacyNotice).toMatchObject({ version: 'v1.1', textEn: expect.stringContaining('We collect information'), textAr: expect.stringMatching(/[\u0600-\u06ff]/) });
     expect(k.messaging.whatsapp.textEn).toContain('WhatsApp');
     expect(k.messaging.sms.textEn).toContain('SMS');

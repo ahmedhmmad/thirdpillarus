@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { EvacuationUpdateSchema, Money, type CurrencyCode } from '@bms/shared';
+import { choiceLabel, EvacuationUpdateSchema, Money, type CurrencyCode } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { formatDay, formatMoney, type Lang } from '../../i18n/format';
@@ -41,9 +41,9 @@ export function Medical({ household, countryId, canEditEvacuation = false, onCha
               return (
                 <tr key={n.id}>
                   <td dir="auto" className="hh-name">{who}</td>
-                  <td dir="auto">{n.conditions.join(', ')}</td>
+                  <td dir="auto">{n.conditions.map((c) => choiceLabel('conditions', c, lang)).join(lang === 'ar' ? '، ' : ', ')}{n.mobility && n.mobility !== 'none' ? ` · ${choiceLabel('mobility', n.mobility, lang)}` : ''}</td>
                   <td dir="auto">{n.diagnosis}</td>
-                  <td dir="auto">{n.treatment}</td>
+                  <td dir="auto">{[n.treatment && choiceLabel('treatment', n.treatment, lang), n.details?.medication, n.details?.doctor].filter(Boolean).join(' · ')}</td>
                   <td>{n.urgency ? t(`intake.medical.urgencies.${n.urgency}`, { defaultValue: t('beneficiaries.other') }) : ''}</td>
                   <td>
                     {n.evacuated

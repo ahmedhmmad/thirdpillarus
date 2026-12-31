@@ -194,10 +194,9 @@ describe('Egypt programs (0122, 0123)', () => {
   });
 
   it('gives the suggestion job the answer to "Would you rent?"', async () => {
-    const yes = await family({ housing: { type: 'displaced', wouldRent: true } });
-    const none = await family({ housing: { type: 'displaced' } });
+    const said = (wouldRent?: string) => family({ housing: { type: 'displaced', ...(wouldRent ? { answers: { wouldRent } } : {}) } });
+    const homes = [await said('yes'), await said('no'), await said('unsure'), await said()];
     const rows = (await sql<Row>`select id, would_rent from app.suggestion_households(null, 1000)`.execute(db.asRole('app_worker'))).rows;
-    expect(rows.find((r) => r.id === yes.hh)!.would_rent).toBe(true);
-    expect(rows.find((r) => r.id === none.hh)!.would_rent).toBeNull();
+    expect(homes.map((x) => rows.find((r) => r.id === x.hh)!.would_rent)).toEqual([true, false, null, null]);
   });
 });

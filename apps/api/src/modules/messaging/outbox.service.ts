@@ -5,7 +5,7 @@ import {
   CountryReachSettingsSchema, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
   type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
 } from '@bms/shared';
-import { quietUntil } from '@bms/messaging';
+import { emailWithdrawn, quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { NotifyService } from '../notify/notify.service';
@@ -140,15 +140,16 @@ export class OutboxService {
   /**
    * The family email of one message (design 5.2): sent only where the country allows family email, to an address the person gave consent
    * for on the email channel (purposes of the message type), with the language of the household. The address comes from the consent log, not
-   * from a contact row. Returns null when the person has no email in force for this message (nothing is recorded: staff see the consent block).
+   * from a contact row. The approval email goes to an address given on the application whatever was chosen about messages (owner, 2026-12-30),
+   * unless the person withdrew email since. Returns null when the person has no email in force for this message (nothing is recorded: staff see the consent block).
    * Email obeys the same kill switches and quiet hours as WhatsApp and SMS (the global and country pause hold it, quiet hours set `not_before`);
    * the worker checks them and consent again right before it sends. The row names the link by reference, as a phone message does.
    */
   async queueHouseholdEmail(tx: Kysely<DB>, m: HouseholdMessage): Promise<QueueResult | null> {
     const existing = await this.byKey(tx, m.idempotencyKey);
     if (existing) return existing;
-    const p = (await sql<{ country_id: string; preferred_language: 'ar' | 'en'; settings: unknown }>`
-      select p.country_id, h.preferred_language, c.settings from persons p
+    const p = (await sql<{ country_id: string; preferred_language: 'ar' | 'en'; settings: unknown; given: string | null }>`
+      select p.country_id, h.preferred_language, c.settings, nullif(trim(p.details ->> 'email'), '') as given from persons p
       join households h on h.id = p.household_id and h.country_id = p.country_id
       join countries c on c.id = p.country_id
       where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
@@ -162,7 +163,8 @@ export class OutboxService {
       where person_id = ${m.personId}::uuid and channel = 'email' and contact_key like 'e:%' and purpose = any (${sql.val(purposes)}::text[]) and status = 'granted'
       group by contact_key having count(*) = ${purposes.length}
       order by contact_key limit 1`.execute(tx)).rows;
-    const address = rows[0]?.address;
+    const given = !rows[0] && m.purpose === 'approval_digital_id' && p.given && !(await emailWithdrawn(tx, m.personId, p.given)) ? p.given.toLowerCase() : null;
+    const address = rows[0]?.address ?? given;
     if (!address) return null;
 
     const language = m.language ?? p.preferred_language;

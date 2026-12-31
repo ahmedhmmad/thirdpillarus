@@ -1,15 +1,19 @@
 import { Body, Controller, Get, HttpCode, HttpException, Inject, Param, Post, Req, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { z } from 'zod';
-import { PUBLIC_CONSENT_WORDING, PublicDraftSchema, PublicSubmitSchema, type FormOverrides, type PublicConsentWording, type PublicDraft } from '@bms/shared';
+import {
+  PUBLIC_CONSENT_WORDING, PUBLIC_UPLOAD_HOURS, PublicDraftSchema, PublicSubmitSchema, PublicUploadConfirmSchema, PublicUploadSchema,
+  type FormOverrides, type PublicConsentWording, type PublicDraft, type PublicUploadConfirmInput, type PublicUploadInput, type PublicUploadSlot,
+} from '@bms/shared';
 import { Public } from '../../platform/permission';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { clientIp, type IpRequest } from './client-ip';
 import { PUBLIC_APP_ORIGIN } from './public.tokens';
 import { DRAFT_COOKIE, PUBLIC_CSRF_COOKIE, PUBLIC_CSRF_HEADER, clearedDraftCookie, cookieValues, csrfCookie, csrfOk, draftCookie, newCsrfToken, originOk } from './csrf';
-import { DraftRefusal, DraftsService } from './drafts.service';
+import { DraftRefusal, DraftsService, type SubmitResult } from './drafts.service';
 import { logRefusal, noStore } from './digital-id.controller';
-import { PublicDb, type ApplyConfigRow } from './public-db';
+import { PublicDb, type ApplyConfigRow, type WakalahShown } from './public-db';
+import { UploadsService } from './uploads.service';
 import { RateLimitService } from './rate-limit.service';
 import { TURNSTILE_PORT, type TurnstilePort } from './turnstile';
 
@@ -42,6 +46,17 @@ const MESSAGES = {
   application_invalid: { en: 'Some answers are not valid. Please check the highlighted questions.', ar: 'بعض الإجابات غير صالحة. يرجى مراجعة الأسئلة المحدّدة.' },
   invalid_id_number: { en: 'This ID number is not valid. Check it and try again.', ar: 'رقم الهوية هذا غير صالح. تحقق منه وحاول مرة أخرى.' },
   draft_too_large: { en: 'The answers are too long to save.', ar: 'الإجابات أطول من أن تُحفظ.' },
+  wakalah_wording_changed: {
+    en: 'The authorization text has changed since you opened this page. Read the new text, accept it, then send again. Your answers are saved.',
+    ar: 'تغيّر نص الوكالة منذ أن فتحت هذه الصفحة. اقرأ النص الجديد ووافق عليه، ثم أرسل من جديد. إجاباتك محفوظة.',
+  },
+  upload_closed: {
+    en: 'The time to send files from this page has ended. Your application was sent; our team will ask you for the files.',
+    ar: 'انتهى وقت إرسال الملفات من هذه الصفحة. تم إرسال طلبك، وسيطلب منك فريقنا الملفات.',
+  },
+  upload_not_expected: { en: 'This application does not wait for this file.', ar: 'هذا الطلب لا ينتظر هذا الملف.' },
+  upload_complete: { en: 'All the files for this question have already arrived.', ar: 'وصلت كل ملفات هذا السؤال من قبل.' },
+  upload_not_arrived: { en: 'The file did not arrive in full. Send it again.', ar: 'لم يصل الملف كاملًا. أرسله مرة أخرى.' },
   form_version_unknown: {
     en: 'This form has changed since the page was opened. Reload the page and fill it in again.',
     ar: 'تغيّر هذا النموذج منذ فتح الصفحة. أعد تحميل الصفحة واملأه من جديد.',
@@ -55,6 +70,9 @@ function refuse(res: Reply, status: number, code: Refusal, reason: string | null
   if (retryAfter !== undefined) res.setHeader('Retry-After', retryAfter);
   throw new HttpException({ code, message: MESSAGES[code], ...extra, ...(retryAfter !== undefined ? { retryAfterSeconds: retryAfter } : {}) }, status);
 }
+
+/** What the page is told once an application is in: its reference, and the files it still has to send. */
+interface Sent { reference: string; households: number; uploads: PublicUploadSlot[] }
 
 const CountryParam = z.string().regex(/^[A-Za-z]{2}$/);
 const uuid = z.string().uuid();
@@ -81,6 +99,7 @@ export class ApplyController {
     @Inject(PublicDb) private readonly db: PublicDb,
     @Inject(RateLimitService) private readonly limits: RateLimitService,
     @Inject(DraftsService) private readonly drafts: DraftsService,
+    @Inject(UploadsService) private readonly uploads: UploadsService,
     @Inject(TURNSTILE_PORT) private readonly turnstile: TurnstilePort,
     @Inject(PUBLIC_APP_ORIGIN) private readonly appOrigin: string,
   ) {}
@@ -115,7 +134,7 @@ export class ApplyController {
   @Get(':countryCode/config')
   @Public()
   async config(@Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string): Promise<{
-    country: { code: string; nameAr: string; nameEn: string; phoneCode: string };
+    country: { code: string; nameAr: string; nameEn: string; phoneCode: string; currency: string };
     languages: ['ar', 'en'];
     applicationsOpen: boolean;
     pausedMessage: Bilingual | null;
@@ -123,6 +142,7 @@ export class ApplyController {
     turnstileSiteKey: string | null;
     familyEmailAllowed: boolean;
     consent: PublicConsentWording;
+    wakalah: WakalahShown;
     csrfToken: string;
   }> {
     await this.arrive(req, res);
@@ -131,7 +151,7 @@ export class ApplyController {
     const csrf = cookieValues(req.headers.cookie, PUBLIC_CSRF_COOKIE).find((v) => v.length >= 32) ?? newCsrfToken();
     res.setHeader('Set-Cookie', csrfCookie(csrf));
     return {
-      country: { code: cfg.code, nameAr: cfg.nameAr, nameEn: cfg.nameEn, phoneCode: cfg.phoneCode },
+      country: { code: cfg.code, nameAr: cfg.nameAr, nameEn: cfg.nameEn, phoneCode: cfg.phoneCode, currency: cfg.currency },
       languages: ['ar', 'en'],
       applicationsOpen: cfg.applicationsOpen,
       pausedMessage: cfg.applicationsOpen ? null : pausedText(cfg),
@@ -139,6 +159,7 @@ export class ApplyController {
       turnstileSiteKey: cfg.turnstileSiteKey,
       familyEmailAllowed: cfg.familyEmailAllowed,
       consent: PUBLIC_CONSENT_WORDING,
+      wakalah: cfg.wakalah,
       csrfToken: csrf,
     };
   }
@@ -168,7 +189,7 @@ export class ApplyController {
       res.setHeader('Set-Cookie', clearedDraftCookie());
       refuse(res, 410, 'draft_expired', null);
     }
-    if (d.state === 'gone') res.setHeader('Set-Cookie', clearedDraftCookie());
+    res.setHeader('Set-Cookie', clearedDraftCookie());
     return none(); // gone or already sent: the page starts a new application
   }
 
@@ -226,7 +247,7 @@ export class ApplyController {
     @Res({ passthrough: true }) res: Reply,
     @Param('countryCode') code: string,
     @Body(new ZodPipe(PublicSubmitSchema)) body: z.output<typeof PublicSubmitSchema>,
-  ): Promise<{ reference: string; households: number }> {
+  ): Promise<Sent> {
     const ip = await this.arrive(req, res);
     this.guardWrite(req, res);
     const cfg = await this.country(res, code);
@@ -236,7 +257,7 @@ export class ApplyController {
     // A repeat of a submit that already went through (a double tap, a retry after a lost answer) answers from what it made: no second
     // human check (a Turnstile token is single use) and no second household.
     const seen = await this.drafts.load(draftId, cfg.countryId);
-    if (seen.state === 'submitted' && seen.submitKey === body.submitKey) return this.done(res, seen.householdIds);
+    if (seen.state === 'submitted' && seen.submitKey === body.submitKey) return this.done(res, draftId, await this.drafts.submit(draftId, cfg, body, () => Promise.resolve('failed')));
     if (seen.state === 'expired' || seen.state === 'gone') {
       res.setHeader('Set-Cookie', clearedDraftCookie());
       refuse(res, 410, 'draft_expired', null);
@@ -248,8 +269,7 @@ export class ApplyController {
     if (wait > 0) refuse(res, 429, 'too_many_requests', 'submit_rate', {}, wait);
 
     try {
-      const r = await this.drafts.submit(draftId, { id: cfg.countryId, phoneCode: cfg.phoneCode, familyEmailAllowed: cfg.familyEmailAllowed }, body.submitKey, () => this.turnstile.verify(body.turnstileToken, ip));
-      return this.done(res, r.householdIds);
+      return this.done(res, draftId, await this.drafts.submit(draftId, cfg, body, () => this.turnstile.verify(body.turnstileToken, ip)));
     } catch (e) {
       if (e instanceof DraftRefusal) {
         if (e.code === 'draft_expired') res.setHeader('Set-Cookie', clearedDraftCookie());
@@ -262,16 +282,54 @@ export class ApplyController {
         }
         refuse(res, e.getStatus(), e.code as Refusal, null, e.extra);
       }
-      if (e instanceof HttpException && e.getStatus() === 422) {
-        const b = e.getResponse() as { code?: string; fields?: string[] };
-        if (b.code === 'application_invalid') refuse(res, 422, 'application_invalid', null, { fields: b.fields ?? [] });
-      }
       throw e;
     }
   }
 
-  private done(res: Reply, householdIds: string[]): { reference: string; households: number } {
-    res.setHeader('Set-Cookie', clearedDraftCookie()); // the answers are in the review queue now: the cookie has nothing left to open
-    return { reference: referenceOf(householdIds[0]!), households: householdIds.length };
+  /** The answers are in the review queue now. While files are still to come the cookie stays, for as long as they may be sent; it opens nothing else. */
+  private done(res: Reply, draftId: string, r: SubmitResult): Sent {
+    res.setHeader('Set-Cookie', r.uploads.length > 0 ? draftCookie(draftId, PUBLIC_UPLOAD_HOURS * 3600) : clearedDraftCookie());
+    return { reference: referenceOf(r.householdIds[0]!), households: r.householdIds.length, uploads: r.uploads };
   }
+
+  /** The same guards for both upload routes; the draft cookie names the application. */
+  private async sentDraft(req: ApplyRequest, res: Reply, code: string): Promise<{ draftId: string; countryId: string }> {
+    await this.arrive(req, res);
+    this.guardWrite(req, res);
+    const cfg = await this.country(res, code);
+    const draftId = this.draftIdOf(req);
+    if (!draftId) refuse(res, 410, 'upload_closed', null);
+    const wait = await this.limits.hit('upload', draftId);
+    if (wait > 0) refuse(res, 429, 'too_many_requests', 'upload_rate', {}, wait);
+    return { draftId, countryId: cfg.countryId };
+  }
+
+  /** A link to send one promised file to. */
+  @Post(':countryCode/upload')
+  @Public()
+  @HttpCode(200)
+  async upload(
+    @Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string, @Body(new ZodPipe(PublicUploadSchema)) body: PublicUploadInput,
+  ): Promise<{ documentId: string; uploadUrl: string }> {
+    const { draftId, countryId } = await this.sentDraft(req, res, code);
+    return this.uploads.request(draftId, countryId, body).catch((e: unknown) => refuseDraft(res, e));
+  }
+
+  /** The file arrived (checked against storage); with `last`, this browser is done with the application. */
+  @Post(':countryCode/upload/confirm')
+  @Public()
+  @HttpCode(200)
+  async confirmUpload(
+    @Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string, @Body(new ZodPipe(PublicUploadConfirmSchema)) body: PublicUploadConfirmInput,
+  ): Promise<{ ok: true }> {
+    const { draftId, countryId } = await this.sentDraft(req, res, code);
+    await this.uploads.confirm(draftId, countryId, body).catch((e: unknown) => refuseDraft(res, e));
+    if (body.last) res.setHeader('Set-Cookie', clearedDraftCookie());
+    return { ok: true };
+  }
+}
+
+function refuseDraft(res: Reply, e: unknown): never {
+  if (e instanceof DraftRefusal) refuse(res, e.getStatus(), e.code as Refusal, null, e.extra);
+  throw e;
 }

@@ -1,31 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import { PARENT_STATUS } from '@bms/shared';
+import type { IntakeFacts } from '@bms/shared';
 import { TextInput } from '../../ui/inputs';
 import { PillGroup } from '../../ui/PillGroup';
-import { newPerson, type FormPatch, type IntakeForm, type PersonForm, type StatusForm } from './model';
-import { Err, EField, PersonFields } from './PersonFields';
+import { newPerson, removePerson, setChildRelation, type DocForm, type FormPatch, type IntakeForm, type PersonForm, type StatusForm } from './model';
+import { Err, EField, PersonFields, StatusFields } from './PersonFields';
+import { Questions } from './Questions';
 import type { Badge } from './zakat';
-
-function StatusFields({ idp, label, value, onChange, errors }: { idp: string; label: string; value: StatusForm; onChange: (patch: Partial<StatusForm>) => void; errors: Record<string, string> }) {
-  const { t } = useTranslation();
-  return (
-    <div className="grid">
-      <EField id={`${idp}-status`} label={label} err={errors[`${idp}.status`]} required>
-        {(id, a) => (
-          <select id={id} {...a} value={value.status} onChange={(e) => onChange({ status: e.target.value as StatusForm['status'] })}>
-            <option value="">{t('intake.choose')}</option>
-            {PARENT_STATUS.map((s) => <option key={s} value={s}>{t(`intake.parentStatus.${s}`)}</option>)}
-          </select>
-        )}
-      </EField>
-      {value.status === 'other' && (
-        <EField id={`${idp}-explain`} label={t('intake.parentStatus.explain')} err={errors[`${idp}.explanation`]} required>
-          {(id, a) => <TextInput id={id} {...a} value={value.explanation} onValueChange={(v) => onChange({ explanation: v })} />}
-        </EField>
-      )}
-    </div>
-  );
-}
 
 interface Props {
   form: IntakeForm;
@@ -35,10 +15,15 @@ interface Props {
   badgeOf: (p: PersonForm) => Badge;
   others: Array<{ key: string; label: string }>;
   childTitle: (i: number) => string;
+  facts: { family: IntakeFacts; person: (key: string) => IntakeFacts };
+  /** By question id: the family's own answers and documents, and those of one person. */
+  familyErrors: Record<string, string>;
+  personErrors: (key: string) => Record<string, string>;
+  onDoc: (id: string, d: DocForm) => void;
 }
 
 /** Section 4: the children, plus the other parent's or the caretaker's status where the family type needs it. */
-export function Children({ form, onChange, memberErrors, errors, badgeOf, others, childTitle }: Props) {
+export function Children({ form, onChange, memberErrors, errors, badgeOf, others, childTitle, facts, familyErrors, personErrors, onDoc }: Props) {
   const { t } = useTranslation();
   const type = form.familyType;
   const patchChild = (key: string, patch: Partial<PersonForm> | ((p: PersonForm) => Partial<PersonForm>)) =>
@@ -49,13 +34,25 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
     <PillGroup name="fa-sayyid" legend={t('intake.father.sayyid')} value={form.fatherSayyid} required err={errors.fatherSayyid}
       options={(['yes', 'no', 'unsure'] as const).map((v) => [v, t(`intake.tri.${v}`)] as const)} onChange={(v) => onChange({ fatherSayyid: v as IntakeForm['fatherSayyid'] })} />
   );
+  const family = (block: 'children' | 'father' | 'care') => (
+    <Questions scope="family" block={block} facts={facts.family} answers={form.answers} errors={familyErrors} owner={form.adults[0]?.key ?? ''} docs={form.adults[0]?.docs ?? {}}
+      onAnswer={(id, v) => onChange((f) => ({ answers: { ...f.answers, [id]: v } }))} onDoc={onDoc} />
+  );
+  const childErrors = (i: number) => { const at = `children.${i}.`; return Object.fromEntries(Object.entries(errors).filter(([k]) => k.startsWith(at)).map(([k, v]) => [k.slice(at.length), v])); };
+  /** Whose father a child can share: the family's, or that of a child described before. */
+  const fathersKnown = (i: number) => [
+    ...(type === 'single_mother' ? [{ key: 'family', label: t('field.intake.sameFatherFamily') }] : []),
+    ...form.children.slice(0, i).filter((x) => facts.person(x.key).ownFather === 'ask').map((x) => ({ key: x.key, label: others.find((o) => o.key === x.key)?.label ?? x.key })),
+  ];
   return (
     <>
+      {family('children')}
       {(type === 'single_mother' || type === 'single_father') && (
         <div className="tile in-parent">
           <h3>{t(type === 'single_mother' ? 'intake.father.title' : 'intake.mother.title')}</h3>
-          {sayyid}
+          {type === 'single_mother' && sayyid}
           <StatusFields idp="fatherDetails" label={t('intake.father.status')} value={form.father} onChange={father} errors={errors} />
+          {family('father')}
         </div>
       )}
       {(type === 'kin' || type === 'nonkin') && (
@@ -94,6 +91,7 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
             onChange={(patch) => onChange((f) => ({ caretaker: { ...f.caretaker, mother: { ...f.caretaker.mother, ...patch } } }))}
             errors={errors}
           />
+          {family('care')}
           {type === 'nonkin' && <p className="in-meta">{t('intake.caretaker.safeguarding')}</p>}
         </div>
       )}
@@ -110,8 +108,14 @@ export function Children({ form, onChange, memberErrors, errors, badgeOf, others
           errors={memberErrors(c.key)}
           badge={badgeOf(c)}
           others={others}
+          facts={facts.person(c.key)}
+          listErrors={personErrors(c.key)}
+          childErrors={childErrors(i)}
+          adults={form.adults}
+          fathersKnown={fathersKnown(i)}
+          onRelation={(relation) => onChange((f) => setChildRelation(f, c.key, relation))}
           onChange={(patch) => patchChild(c.key, patch)}
-          onRemove={() => onChange((f) => ({ children: f.children.filter((x) => x.key !== c.key), unticked: f.unticked.filter((k) => k !== c.key) }))}
+          onRemove={() => onChange((f) => removePerson(f, c.key))}
         />
       ))}
       <button type="button" className="in-add" onClick={() => onChange((f) => ({ children: [...f.children, newPerson('c')] }))}>{t('intake.child.add')}</button>

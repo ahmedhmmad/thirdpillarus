@@ -1055,6 +1055,16 @@
   "field_hub_transfer": "نقل الهاتف الرئيسي",
   "field_hub_transferFailed": "تعذّر تأكيد النقل. تحقق من اتصال هذا الهاتف بالإنترنت وأعد المحاولة. إن تكرر ذلك فاطلب من مدير المكتب التحقق من الهاتف الرئيسي الحالي.",
   "field_hub_transferred": "تمت الموافقة على النقل إلى هذا الهاتف. عندما تظهر عليه رسالة بأنه الهاتف الرئيسي، نزّل التوزيع من جديد على كل هواتف المسح وصِلها بنقطة اتصاله.",
+  "field_intake_aidAdd": "إضافة مساعدة تلقتها الأسرة",
+  "field_intake_aidFamily": "الأسرة كلها",
+  "field_intake_aidFor": "لمن كانت؟",
+  "field_intake_aidN": "المساعدة {n}",
+  "@field_intake_aidN": {
+    "placeholders": {
+      "n": {}
+    }
+  },
+  "field_intake_aidTitle": "المساعدات من جمعيات أخرى",
   "field_intake_allDone": "كل المطلوب مكتمل. بعد الإنهاء لا يمكن تغيير الإجابات على هذا الهاتف.",
   "field_intake_applicant": "مقدّم الطلب الرئيسي",
   "field_intake_back": "رجوع",
@@ -1093,7 +1103,9 @@
       "reason": {}
     }
   },
+  "field_intake_docNoType": "لا يوجد نوع مستند معدّ لهذه الورقة، لذلك لا يمكن إضافة صورة لها. اختر «ليس لديّ هذا الآن»، واطلب من مدير النظام إضافة النوع.",
   "field_intake_docNoTypes": "لا توجد أنواع مستندات لهذه الدولة، فلا يمكن إضافة مستند. اطلب من مدير النظام إضافتها.",
+  "field_intake_docNotNow": "ليس لديّ هذا الآن",
   "field_intake_docOldType": "نوع مستند لم يعد مستخدمًا",
   "field_intake_docRemove": "حذف صورة {document}",
   "@field_intake_docRemove": {
@@ -1102,8 +1114,10 @@
     }
   },
   "field_intake_docSaved": "حُفظت الصورة",
+  "field_intake_docTake": "التقاط صورة",
+  "field_intake_docTakeMore": "التقاط صورة أخرى",
   "field_intake_docWhich": "ما هو المستند؟",
-  "field_intake_docsHelp": "صوّر المستندات التي تعرضها الأسرة عليك. إن لم يكن مستند مطلوب متوفرًا الآن فحدّده كناقص.",
+  "field_intake_docsHelp": "التقط صورة لكل ورقة تعرضها عليك الأسرة. إن لم تكن إحداها موجودة الآن، فاختر «ليس لديّ هذا الآن» وحدّد السبب.",
   "field_intake_documentPhotos": "صور المستندات: {n}",
   "@field_intake_documentPhotos": {
     "placeholders": {
@@ -1145,6 +1159,7 @@
     }
   },
   "field_intake_medicalDeleted": "لم تعد تملك الصلاحية الطبية، فحُذفت الإجابات الطبية لهذا التسجيل من هذا الهاتف. إن كنت تحتاج الصلاحية فاطلبها من مدير النظام.",
+  "field_intake_medicalNotAsked": "ليست لديك صلاحية الشؤون الطبية، لذلك لا تُطلب التفاصيل هنا. سيرى المراجع أن في الأسرة من يحتاج إلى دعم طبي. لكتابة التفاصيل بنفسك، اطلب الصلاحية من مدير النظام.",
   "field_intake_medicalNotSaved": "أُرسل دون الإجابات الطبية لأنك لم تعد تملك الصلاحية الطبية. أبلغ مدير المكتب لإضافتها.",
   "field_intake_missingAgree": "{name}: لم تُسجَّل موافقته",
   "@field_intake_missingAgree": {
@@ -1167,6 +1182,7 @@
   "field_intake_missingRead": "لم يُؤكَّد بعد أن نص الوكالة وإشعار الخصوصية قد قُرئا",
   "field_intake_missingTitle": "أكمل ما يلي أولًا:",
   "field_intake_month": "الشهر",
+  "field_intake_nameHelp": "يكفي الاسم بلغة واحدة: الاسم الأول واسم العائلة، واسم الأب إن كان معروفًا.",
   "field_intake_new": "بدء تسجيل جديد",
   "field_intake_newTextNeeded": "تغيّر نص الوكالة، لكن هذا الهاتف ما زال يحمل النص القديم. اتصل بالإنترنت لتحميل النص الجديد ثم خذ الموافقة من جديد. بقية إجاباتك محفوظة.",
   "field_intake_next": "متابعة",
@@ -1188,12 +1204,17 @@
       "name": {}
     }
   },
+  "field_intake_ownFatherSayyid": "هل والد هذا الطفل سيد / شريف (من بني هاشم)؟",
+  "field_intake_ownFatherStatus": "الحالة الحالية للأب",
+  "field_intake_ownFatherTitle": "والد الطفل",
   "field_intake_ownerFixes": "لا يصحّحه أو يرسله إلا من سجّله. على {name} تسجيل الدخول على هذا الهاتف.",
   "@field_intake_ownerFixes": {
     "placeholders": {
       "name": {}
     }
   },
+  "field_intake_parentNone": "لا أحد منهم",
+  "field_intake_parentOf": "مَن مِن البالغين في هذا النموذج هو والد هذا الطفل أو والدته؟",
   "field_intake_people": "عدد الأشخاص في الاستمارة: {n}",
   "@field_intake_people": {
     "placeholders": {
@@ -1213,6 +1234,9 @@
   },
   "field_intake_requiredNote": "الحقول المعلّمة بـ * مطلوبة.",
   "field_intake_resendHelp": "عند معالجة السبب، أرسله مرة أخرى.",
+  "field_intake_sameFather": "هل والد هذا الطفل هو نفسه أب سبق وصفه؟",
+  "field_intake_sameFatherFamily": "نعم، والد أطفال الأسرة",
+  "field_intake_sameFatherNo": "لا، سيوصف هنا",
   "field_intake_saveFailed": "تعذّر الحفظ في هذا الهاتف. أفرغ بعض مساحة التخزين ثم حاول مرة أخرى. إن تكرر ذلك فاطلب المساعدة من مدير النظام.",
   "field_intake_saved": "حُفظ في هذا الهاتف",
   "field_intake_sent": "أُرسل، وهو بانتظار المراجعة.",
@@ -1702,7 +1726,6 @@
   "intake_address_details": "الشارع والمبنى والطابق والشقة",
   "intake_address_governorate": "المحافظة / المدينة",
   "intake_address_housing": "وضع السكن الحالي",
-  "intake_address_wouldRent": "هل ترغب الأسرة في استئجار مسكن إن أمكن ذلك؟",
   "intake_adult_add": "إضافة بالغ",
   "intake_adult_n": "البالغ {n}",
   "@intake_adult_n": {
@@ -1721,7 +1744,7 @@
   "intake_api_formVersionUnknown": "تغيّر هذا النموذج بعد فتح الصفحة: النسخة التي مُلئ بها غير موجودة لهذا الموقع. أعد تحميل الصفحة وراجع الإجابات ثم أرسل مرة أخرى.",
   "intake_api_invalidDocumentType": "نوع المستند غير صالح.",
   "intake_api_tooManyRequests": "طلبات إدخال كثيرة جدًا من حسابك خلال دقيقة. انتظر دقيقة ثم حاول مرة أخرى.",
-  "intake_api_wakalahChanged": "اعتُمد نص جديد للوكالة أثناء فتح هذه الاستمارة، فلم يُرسل شيء. إجاباتك محفوظة: اقرأ النص الجديد في قسم الموافقة على الشخص، وعلّم المربع من جديد، ثم أرسل.",
+  "intake_api_wakalahChanged": "اعتُمد نص جديد للوكالة أثناء فتح هذه الاستمارة، فلم يُرسل شيء. إجاباتك محفوظة: اقرأ النص الجديد في قسم الموافقة على الجميع، وليعلّموا المربعات من جديد، ثم أرسل.",
   "intake_blocked_ack": "علّم إشعار الخصوصية والوكالة للمتابعة.",
   "intake_blocked_consent": "علّم موافقة كل شخص للمتابعة.",
   "intake_blocked_fix": "صحّح ما يلي قبل الإرسال:",
@@ -1772,7 +1795,7 @@
     }
   },
   "intake_consent_wakalahFailed": "تعذّر تحميل نص الوكالة، فلا يمكن إرسال الاستمارة الآن. إجاباتك محفوظة: أعد المحاولة.",
-  "intake_consent_wakalahNew": "اعتُمد نص جديد للوكالة ({version}) أثناء فتح هذه الاستمارة. اقرأه على الشخص ثم علّم المربع من جديد.",
+  "intake_consent_wakalahNew": "اعتُمد نص جديد للوكالة ({version}) أثناء فتح هذه الاستمارة. اقرأه على الجميع ثم علّموا المربعات من جديد.",
   "@intake_consent_wakalahNew": {
     "placeholders": {
       "version": {}
@@ -1788,6 +1811,12 @@
   "intake_docs_reasons_lost": "مفقود أو تالف",
   "intake_docs_reasons_never_had": "لم يكن لديه مستند",
   "intake_docs_reasons_other": "أخرى",
+  "intake_docs_removeFile": "حذف {name}",
+  "@intake_docs_removeFile": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "intake_docs_type": "المستند",
   "intake_docs_unavailable": "قائمة المستندات غير متاحة لك.",
   "intake_draft_error": "تعذّر حفظ المسودة",
@@ -1802,12 +1831,18 @@
   "intake_dup_on_name_dob": "نفس الاسم وتاريخ الميلاد",
   "intake_dup_on_phone": "نفس رقم الهاتف",
   "intake_dup_title": "قد تكون هذه الأسرة مسجلة مسبقًا",
+  "intake_err_adultsCount": "عدد البالغين في النموذج أكبر من العدد المذكور. صحّح العدد أو احذف البالغ الزائد",
+  "intake_err_aidList": "أضف المساعدات التي تلقتها الأسرة، أو أجب بـ«لا»",
   "intake_err_amount": "أدخل رقمًا لا يقل عن 0",
   "intake_err_caretakerKind": "تحقق من نوع الراعي",
-  "intake_err_childNotYounger": "يجب أن يكون الابن أو الابنة أصغر من الوالدين. تحقق من تاريخ ميلاد الطفل وتاريخ ميلاد الوالدين. إن لم يكن ابنهما، فاختر «طفل آخر يعيش مع الأسرة».",
+  "intake_err_cashRequired": "أدخل النقد في اليد وفي البنك: هو مطلوب عندما يكون لدى الشخص دخل أو أصول (أدخل 0 إن لم يكن هناك نقد).",
+  "intake_err_childNotYounger": "يجب أن يكون الابن أو الابنة أصغر من الوالدين. تحقق من تاريخ ميلاد الطفل وتاريخ ميلاد الوالدين. إن لم يكن ابنهما، فاختر صلة أخرى بمقدّم الطلب الرئيسي.",
   "intake_err_childRequired": "أضف طفلًا واحدًا على الأقل",
+  "intake_err_childrenCount": "عدد الأطفال في النموذج لا يطابق العددين المذكورين (أطفالك والأطفال الآخرون). صحّح العددين، أو أضف طفلًا أو احذفه",
   "intake_err_consent": "لا يوجد سجل موافقة لأحد الأشخاص",
+  "intake_err_count": "أدخل عددًا صحيحًا (0 إن لم يوجد)",
   "intake_err_date": "أدخل تاريخًا صالحًا",
+  "intake_err_dateFuture": "لا يمكن أن يكون هذا التاريخ في المستقبل",
   "intake_err_elderlyAlone": "المسنّ يعيش وحده: لا أشخاص آخرون",
   "intake_err_evacuatedOnFuture": "لا يمكن أن يكون تاريخ الإجلاء في المستقبل. تحقق من التاريخ مع الأسرة.",
   "intake_err_evacuatedOnNotEvacuated": "احذف تاريخ الإجلاء، أو أجب بنعم عن الإجلاء الطبي.",
@@ -1816,12 +1851,13 @@
   "intake_err_explain": "وضّح الحالة",
   "intake_err_fatherHead": "مقدّم الطلب في أسرة الأب الوحيد رجل",
   "intake_err_idRange": "يجب أن يتكون رقم الهوية من 5 إلى 32 رقمًا أو حرفًا",
-  "intake_err_idRequired": "أدخل رقم الهوية: نحتاج إليه لاكتشاف الأسر المسجلة مسبقًا. إن لم يكن لدى الشخص رقم، فاختر «لا يوجد رقم هوية» ثم حدّد السبب",
+  "intake_err_idRequired": "أدخل رقم الهوية أو جواز السفر: نحتاج إليه لاكتشاف الأسر المسجلة من قبل. إن لم يكن للشخص رقم، فاختر «لا يوجد رقم هوية» وحدّد السبب",
   "intake_err_incomeRequired": "أدخل الدخل الشهري: هو مطلوب عندما يكون لدى الشخص دخل أو أصول (أدخل 0 إن لم يكن هناك دخل هذا الشهر).",
   "intake_err_invalid": "هذه الإجابة غير صالحة",
+  "intake_err_medicalWho": "اختر شخصًا واحدًا على الأقل يحتاج إلى دعم طبي، أو أجب بـ«لا»",
   "intake_err_motherHead": "مقدّم الطلب في أسرة الأم الوحيدة امرأة",
-  "intake_err_nameAr": "أكمل الاسم بالعربية: الاسم الأول والأب والجد والعائلة",
-  "intake_err_nameEn": "أكمل الاسم بالإنجليزية: الاسم الأول والأب والجد والعائلة",
+  "intake_err_nameAr": "أدخل الاسم: الاسم الأول واسم العائلة على الأقل، بالعربية أو بالإنجليزية",
+  "intake_err_nameEn": "الاسم بالإنجليزية غير مكتمل: أدخل الاسم الأول واسم العائلة، أو اتركه فارغًا بالكامل",
   "intake_err_needWife": "أسرة الأبوين تحتاج إلى الزوجة",
   "intake_err_noChildren": "هذا النوع من الأسر لا يضم أطفالًا",
   "intake_err_oneHead": "يجب أن يكون بالغ واحد فقط هو مقدّم الطلب",
@@ -1845,6 +1881,16 @@
   "intake_father_sayyid": "هل أبو الأطفال سيد / شريف (من بني هاشم)؟",
   "intake_father_status": "الحالة الحالية للوالد الآخر",
   "intake_father_title": "بيانات الأب",
+  "intake_files_failed": "قُبل النموذج، لكن تعذّر إرسال هذه الملفات. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.",
+  "intake_files_later": "المتابعة من دونها",
+  "intake_files_sending": "قُبل النموذج. يجري إرسال ملفاته: بقي {remaining} من {total}. أبقِ هذه الصفحة مفتوحة.",
+  "@intake_files_sending": {
+    "placeholders": {
+      "remaining": {},
+      "total": {}
+    }
+  },
+  "intake_formLanguage": "لغة الاستمارة",
   "intake_formVersion_failed": "تعذّر تحميل إعدادات النموذج. أعد المحاولة قبل الإرسال.",
   "intake_formVersion_retry": "إعادة المحاولة",
   "intake_gender_female": "أنثى",
@@ -1880,6 +1926,7 @@
   "intake_parentStatus_abandoned": "ترك الأطفال ولا يوجد تواصل",
   "intake_parentStatus_deceased": "متوفى",
   "intake_parentStatus_detention": "معتقل",
+  "intake_parentStatus_divorced": "مطلّق/ة",
   "intake_parentStatus_explain": "يرجى التوضيح",
   "intake_parentStatus_missing": "مفقود",
   "intake_parentStatus_other": "أخرى",
@@ -1910,13 +1957,24 @@
   "intake_person_sayyid": "هل هذا الشخص سيد / شريف (من نسل النبي ﷺ)؟",
   "intake_relation_brother": "أخو مقدّم الطلب",
   "intake_relation_co_wife": "ضرّة",
+  "intake_relation_cousin": "ابن/ابنة العم أو الخال",
+  "intake_relation_daughter": "ابنة",
+  "intake_relation_daughter_in_law": "زوجة الابن",
   "intake_relation_father": "والد مقدّم الطلب",
   "intake_relation_father_in_law": "حمو",
+  "intake_relation_grandchild": "حفيد/ة",
   "intake_relation_mother": "والدة مقدّم الطلب",
   "intake_relation_mother_in_law": "حماة",
+  "intake_relation_niece_nephew": "ابن/ابنة الأخ أو الأخت",
+  "intake_relation_not_related": "لا تربطه قرابة",
+  "intake_relation_other_child_relative": "قريب آخر",
   "intake_relation_other_female_relative": "قريبة أخرى (أنثى)",
   "intake_relation_other_male_relative": "قريب آخر (ذكر)",
+  "intake_relation_sibling": "أخ أو أخت",
   "intake_relation_sister": "أخت مقدّم الطلب",
+  "intake_relation_son": "ابن",
+  "intake_relation_son_in_law": "زوج الابنة",
+  "intake_relation_stepchild": "ربيب/ربيبة",
   "intake_relation_wife": "زوجة مقدّم الطلب",
   "intake_remove": "حذف",
   "intake_s_address": "العنوان والسكن",
@@ -1983,8 +2041,8 @@
   "intake_zakat_outcome_not_eligible_nisab": "غير مستحق (يملك النصاب)",
   "intake_zakat_outcome_not_eligible_non_muslim": "غير مستحق (صدقة فقط)",
   "intake_zakat_reason_expired": "منتهٍ",
-  "intake_zakat_reason_guardian_missing": "الوصي غير معروف",
-  "intake_zakat_reason_guardian_wealth_unknown": "ثروة الوصي غير معروفة",
+  "intake_zakat_reason_guardian_missing": "لم يُقيَّم الوالد بعد",
+  "intake_zakat_reason_guardian_wealth_unknown": "ثروة الوالد غير معروفة",
   "intake_zakat_reason_incomplete": "الإجابات ناقصة",
   "intake_zakat_reason_no_rate": "لا توجد أسعار مؤكدة",
   "intake_zakat_reason_no_settings": "لا توجد إعدادات زكاة بعد",

@@ -6,7 +6,7 @@ import { planUnits, toPayload, type IntakeForm } from './model';
 import { issueKey, validateForm } from './validate';
 
 interface Vector {
-  name: string; today: string; phoneCode: string; currency: string; includeMedical: boolean; questions: Record<string, ResolvedQuestion>;
+  name: string; today: string; phoneCode: string; country: string; currency: string; includeMedical: boolean; questions: Record<string, ResolvedQuestion>;
   form: IntakeForm; payload: Record<string, unknown>; problems: Array<{ path: Array<string | number>; key: string }>; signers: Record<string, string>;
 }
 const vectors = file.vectors as unknown as Vector[];
@@ -21,7 +21,7 @@ describe('intake vectors on the web', () => {
   it('the web builds the expected payload for every vector', () => {
     for (const v of vectors) {
       on(v);
-      const payload = toPayload(v.form, { currency: v.currency, includeMedical: v.includeMedical, withIds: true, wakalahVersion });
+      const payload = toPayload(v.form, { currency: v.currency, country: v.country, includeMedical: v.includeMedical, withIds: true, wakalahVersion });
       expect(JSON.parse(JSON.stringify(payload)), v.name).toEqual(v.payload);
     }
   });
@@ -30,7 +30,7 @@ describe('intake vectors on the web', () => {
     for (const v of vectors) {
       on(v);
       const resolved = { ...file.defaultQuestions, ...v.questions } as Record<string, ResolvedQuestion>;
-      const ctx = { phoneCode: v.phoneCode, currency: v.currency, includeMedical: v.includeMedical, wakalahVersion };
+      const ctx = { phoneCode: v.phoneCode, currency: v.currency, country: v.country, includeMedical: v.includeMedical, wakalahVersion };
       expect(validateForm(v.form, { ...ctx, resolved }), v.name).toEqual(v.problems);
       // no published version: today's form gives the same answers as the default settings
       if (Object.keys(v.questions).length === 0) expect(validateForm(v.form, ctx), v.name).toEqual(v.problems);
@@ -41,7 +41,7 @@ describe('intake vectors on the web', () => {
     for (const v of vectors) {
       if (Object.keys(v.signers).length === 0) continue;
       on(v);
-      const signers = Object.fromEntries(planUnits(v.form, v.currency).flatMap((u) => u.members.map((m) => [m.key, ageOn(m.dob, new Date()) < 18 ? u.headKey : m.key])));
+      const signers = Object.fromEntries(planUnits(v.form, v.currency, v.country).flatMap((u) => u.members.map((m) => [m.key, ageOn(m.dob, new Date()) < 18 ? u.headKey : m.key])));
       expect(signers, v.name).toEqual(v.signers);
     }
   });

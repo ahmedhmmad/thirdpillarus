@@ -953,8 +953,15 @@ describe('Phase 4b infrastructure', () => {
 
   it('/apply/* responses carry a CSP that allows challenges.cloudflare.com; /id does not', () => {
     const b = behaviours();
-    const csp = (p: any) => p.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy as string;
+    // the address of the files bucket is known only at deploy: the policy that names it is a join
+    const csp = (p: any): string => {
+      const v = p.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy;
+      return typeof v === 'string' ? v : v['Fn::Join'][1].map((x: any) => (typeof x === 'string' ? x : JSON.stringify(x))).join('');
+    };
     const apply = b['/apply/*'].policy;
+    // the family's documents go from the browser straight to the files bucket; the other public page sends nothing anywhere
+    expect(csp(apply)).toMatch(/connect-src 'self' https:\/\/[^;]*FilesBucket[^;]*RegionalDomainName/);
+    expect(csp(b['/id'].policy)).toMatch(/connect-src 'self'(;|$)/);
     expect(csp(apply)).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/);
     expect(csp(apply)).toMatch(/frame-src [^;]*https:\/\/challenges\.cloudflare\.com/);
     const id = b['/id'].policy;

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { CURRENCY_CODES, CreateOutsideAidSchema, Money, type CurrencyCode, type OutsideAidEntry } from '@bms/shared';
+import { choiceLabel, CURRENCY_CODES, CreateOutsideAidSchema, INTAKE_CHOICES, Money, type CurrencyCode, type OutsideAidEntry } from '@bms/shared';
 import { api } from '../../api/client';
 import { formatMoney, type Lang } from '../../i18n/format';
 import { Ltr } from '../../ui/Ltr';
@@ -77,8 +77,8 @@ export function OutsideAid({ householdId, countryId, currency, canEdit, lang }: 
                   {items.map((e) => (
                     <tr key={e.id}>
                       <td dir="auto" className="hh-name">{e.organisation}</td>
-                      <td dir="auto">{e.aidType}</td>
-                      <td>{money(e, lang)}</td>
+                      <td dir="auto">{choiceLabel('aidType', e.aidType, lang)}{e.givenToName ? ` · ${(lang === 'ar' ? e.givenToName.ar || e.givenToName.en : e.givenToName.en || e.givenToName.ar) ?? ''}` : ''}</td>
+                      <td>{[money(e, lang), e.frequency && choiceLabel('frequency', e.frequency, lang)].filter(Boolean).join(' · ')}</td>
                       <td><Ltr>{e.fromDate}</Ltr></td>
                       <td>{e.toDate ? <Ltr>{e.toDate}</Ltr> : t('outsideAid.ongoing')}</td>
                       <td dir="auto">{e.note ?? ''}</td>
@@ -102,7 +102,14 @@ export function OutsideAid({ householdId, countryId, currency, canEdit, lang }: 
           <h3>{editing ? t('outsideAid.edit') : t('outsideAid.add')}</h3>
           <div className="grid">
             <EField id="oa-org" label={t('outsideAid.organisation')} err={errors.organisation}>{(i, a) => <TextInput id={i} {...a} value={f.organisation} onValueChange={(v) => set({ organisation: v })} />}</EField>
-            <EField id="oa-type" label={t('outsideAid.aidType')} err={errors.aidType}>{(i, a) => <TextInput id={i} {...a} value={f.aidType} onValueChange={(v) => set({ aidType: v })} />}</EField>
+            <EField id="oa-type" label={t('outsideAid.aidType')} err={errors.aidType}>{(i, a) => (
+              <select id={i} {...a} value={f.aidType} onChange={(e) => set({ aidType: e.target.value })}>
+                <option value="">{t('intake.choose')}</option>
+                {/* a type written in words before the list existed stays as it is */}
+                {f.aidType && !INTAKE_CHOICES.aidType![f.aidType] && <option value={f.aidType}>{f.aidType}</option>}
+                {Object.entries(INTAKE_CHOICES.aidType!).map(([k, l]) => <option key={k} value={k}>{l[lang]}</option>)}
+              </select>
+            )}</EField>
             <EField id="oa-amount" label={t('outsideAid.amountOptional')} err={errors.amount ?? errors.currency}>{(i, a) => <NumberInput id={i} {...a} value={f.amount} onValueChange={(v) => set({ amount: v })} />}</EField>
             <EField id="oa-currency" label={t('outsideAid.currency')}>
               {(i) => <select id={i} value={f.currency} onChange={(e) => set({ currency: e.target.value })}>{CURRENCY_CODES.map((c) => <option key={c} value={c}>{c}</option>)}</select>}

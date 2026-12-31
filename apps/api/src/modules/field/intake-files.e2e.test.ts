@@ -21,12 +21,17 @@ describe('field intake files', () => {
   const phone = async (roles: Array<[string, string]> = [[gz, 'intake_only']]) => { const p = await intakePhone(h, gz, roles); await p.kit(); return p; };
   /** A registration that declares these files, accepted. Answers its id and the person ids by form key. */
   const registered = async (p: Pick<IntakePhone, 'send'>, files: IntakeFileDecl[], over: { missing?: string[]; wakalah?: Record<string, Record<string, unknown>> } = {}) => {
+    const form = motherForm(String(++n), over.wakalah ? { wakalah: over.wakalah } : {});
     const x = intakeItem(gz, {
-      ...motherForm(String(++n), over.wakalah ? { wakalah: over.wakalah } : {}),
+      ...form,
+      // every paper the form asks for is at hand: the server then asks for each one that is not attached
+      documents: (form as unknown as { documents: object[] }).documents.map((d) => ({ ...d, state: 'file', reason: undefined })),
       missingDocuments: (over.missing ?? []).map((documentTypeId) => ({ personKey: 'elder', documentTypeId, reason: 'lost' })),
     }, { files });
     expect((await p.send(x)).body.items).toEqual([{ id: x.intake.id, status: 'accepted' }]);
     const people = await h.admin<{ id: string; key: string; household: string }>(`select q.id, split_part(q.name_en, ' ', 1) as key, q.household_id as household from persons q join intake_submissions s on q.household_id = any(s.household_ids) where s.id = $1`, [x.intake.id]);
+    // these tests are about the papers they name, so what the form asked for besides is taken away
+    await h.admin(`delete from documents where household_id = $1 and status = 'requested'`, [people[0]!.household]);
     return { id: x.intake.id, person: Object.fromEntries(people.map((q) => [q.key, q.id])), household: people[0]!.household };
   };
   const row = async (f: IntakeFileDecl) => (await h.admin<{ s3_key: string; uploaded_at: Date | null }>(`select s3_key, uploaded_at from intake_files where id = $1`, [f.id]))[0]!;

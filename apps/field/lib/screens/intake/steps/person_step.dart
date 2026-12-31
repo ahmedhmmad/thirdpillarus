@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../intake/form.dart';
+import '../../../intake/questions.dart';
 import '../../../intake/signers.dart';
 import '../../../theme.dart';
 import '../ask.dart';
@@ -50,6 +51,16 @@ class PersonStep extends StatelessWidget {
     final at = 'units.0.members.${flow.indexOf(p)}';
     final age = isRealDay(p.dob) ? ageOn(p.dob, flow.services.clock()) : null;
     void set(void Function() change) => flow.edit((_) => change());
+    final facts = flow.facts.person(p.key);
+    List<Widget> listed(String block) => ask.questions(
+      'person',
+      facts,
+      p.answers,
+      'answers.people.${p.key}',
+      block,
+    );
+    // Asked of adults; one that was given for a child before stays to be seen and corrected.
+    final hasId = !child || p.noId || p.idNumber.isNotEmpty;
 
     final sexFixed = applicant
         ? const {'single_mother', 'single_father', 'two_parents'}.contains(type)
@@ -92,15 +103,20 @@ class PersonStep extends StatelessWidget {
                     (r, relationWord(t, r)),
               ],
               (v) => flow.edit((f) => f.chooseRelation(p.key, v)),
+              required: flow.asks('member.role'),
             ),
           if (child)
-            ask.pills(
-              '$at.kind',
-              t.intake_child_kind,
-              p.kind,
-              childKinds(t),
-              (v) => set(() => p.kind = v),
+            ask.select(
+              '$at.relationToHead',
+              ask.words('member.role', t.intake_person_relation),
+              p.relation,
+              [for (final r in childRelations) (r, relationWord(t, r))],
+              (v) => flow.edit((f) => f.chooseChildRelation(p.key, v)),
+              required: flow.asks('member.role'),
             ),
+          ask.group('$at.nameArParts', '', [
+            IntakeHint(t.field_intake_nameHelp),
+          ]),
           for (final (field, title, name, kind) in [
             (
               'nameArParts',
@@ -122,7 +138,9 @@ class PersonStep extends StatelessWidget {
                 name[part]!,
                 (v) => set(() => name[part] = v),
                 kind: kind,
-                required: true,
+                required:
+                    requiredNameParts.contains(part) &&
+                    _nameNeeded(field == 'nameArParts'),
               ),
           ask.date(
             '$at.dob',
@@ -139,41 +157,42 @@ class PersonStep extends StatelessWidget {
             sexFixed ? null : (v) => set(() => p.gender = v),
             required: true,
           ),
-          if (p.noId)
+          if (hasId && p.noId)
             ask.select(
               '$at.idNumber',
               t.intake_person_noIdReason,
               p.noIdReason,
               missingReasons(t),
               (v) => set(() => p.noIdReason = v),
-              required: true,
+              required: !child,
             )
-          else
+          else if (hasId)
             ask.text(
               '$at.idNumber',
               ask.words('member.idNumber', t.intake_person_idNumber),
               p.idNumber,
               (v) => set(() => p.idNumber = v),
               kind: IntakeInput.id,
-              required: true,
+              required: !child,
             ),
-          IntakeCheck(
-            key: const Key('no-id'),
-            value: p.noId,
-            label: t.intake_person_noId,
-            onChanged: (v) => set(() {
-              p.noId = v;
-              p.idNumber = '';
-              p.noIdReason = '';
-            }),
-          ),
+          if (hasId)
+            IntakeCheck(
+              key: const Key('no-id'),
+              value: p.noId,
+              label: t.intake_person_noId,
+              onChanged: (v) => set(() {
+                p.noId = v;
+                p.idNumber = '';
+                p.noIdReason = '';
+              }),
+            ),
           ask.text(
             '$at.phone',
             ask.words('phone', t.intake_person_phone),
             p.phone,
             (v) => set(() => p.phone = v),
             kind: IntakeInput.phone,
-            required: applicant && flow.asks('phone', usually: false),
+            required: !child && flow.asks('phone'),
           ),
           if (!child || (age ?? 0) >= 15)
             ask.select(
@@ -183,28 +202,22 @@ class PersonStep extends StatelessWidget {
               maritalStatuses(t),
               applicant && type == 'two_parents'
                   ? null
-                  : (v) => set(() => p.maritalStatus = v),
-              required:
-                  !child && flow.asks('member.maritalStatus', usually: false),
+                  : (v) => flow.edit((f) => f.chooseMarital(p, v)),
+              required: !child && flow.asks('member.maritalStatus'),
             ),
-          if (child &&
-              (age ?? 0) >= 15 &&
-              const {'divorced', 'widowed'}.contains(p.maritalStatus))
-            IntakeCheck(
-              key: const Key('has-children'),
-              value: p.hasChildrenWithThem,
-              label: t.intake_child_hasChildren,
-              onChanged: (v) => set(() => p.hasChildrenWithThem = v),
-            ),
+          ...listed('married'),
+          ...listed('adult'),
           if (child)
             ask.select(
-              'children.${form.children.indexOf(p)}.schooling',
+              '$at.schooling',
               ask.words('member.schooling', t.intake_child_schooling),
               p.schooling,
               schoolings(t),
               (v) => set(() => p.schooling = v),
-              required: flow.asks('member.schooling', usually: false),
+              required: flow.asks('member.schooling'),
             ),
+          ...listed('child'),
+          ...listed('orphan'),
           if (!applicant && form.people.length > 1)
             ask.select(
               '$at.attachedTo',
@@ -231,6 +244,8 @@ class PersonStep extends StatelessWidget {
             ),
         ],
       ),
+      if (facts['ownFather'] case final own? when own != 'none')
+        _ownFather(facts, '$own', listed('father')),
       IntakeCard(
         title: t.intake_zakat_label,
         tile: !applicant,
@@ -262,7 +277,7 @@ class PersonStep extends StatelessWidget {
             p.hasWealth,
             yesNo(t),
             (v) => set(() => p.hasWealth = v),
-            required: flow.asks('member.hasWealth', usually: false),
+            required: flow.asks('member.hasWealth'),
           ),
           if (p.hasWealth == 'yes')
             for (final field in wealthFields)
@@ -272,7 +287,7 @@ class PersonStep extends StatelessWidget {
                 p.wealth[field] ?? '',
                 (v) => set(() => p.wealth[field] = v),
                 kind: IntakeInput.amount,
-                required: field == 'monthlyIncome',
+                required: askedAmounts.contains(field),
               ),
         ],
       ),
@@ -286,4 +301,78 @@ class PersonStep extends StatelessWidget {
   }
 
   static const _main = 'main';
+
+  /// Whether the parts in this language must be filled in: one language is enough, and a name that is begun is finished.
+  bool _nameNeeded(bool arabic) {
+    final (name, other) = arabic
+        ? (person.nameAr, person.nameEn)
+        : (person.nameEn, person.nameAr);
+    return name.isNotEmpty || (arabic && other.isEmpty);
+  }
+
+  /// The own father of a child who is not the family's: who he is decides about the child's zakat, and whether they are an orphan.
+  Widget _ownFather(Facts facts, String own, List<Widget> listed) {
+    final Ask(:t, :flow) = ask;
+    final form = flow.form;
+    final p = person;
+    final at = 'children.${form.children.indexOf(p)}';
+    final father = p.father;
+    final shared = [
+      if (form.familyType == 'single_mother')
+        ('family', t.field_intake_sameFatherFamily),
+      for (final c in form.children)
+        if (c.key != p.key && c.kind == 'other' && c.father.sameAs.isEmpty)
+          (c.key, personName(t, form, c)),
+      // One chosen before stays to be seen.
+      if (father.sameAs.isNotEmpty && father.sameAs != 'family')
+        for (final c in form.children)
+          if (c.key == father.sameAs && c.father.sameAs.isNotEmpty)
+            (c.key, personName(t, form, c)),
+    ];
+    return IntakeCard(
+      key: const Key('own-father'),
+      title: t.field_intake_ownFatherTitle,
+      tile: true,
+      children: [
+        if (p.relation == 'stepchild')
+          ask.select(
+            '$at.parentKey',
+            t.field_intake_parentOf,
+            p.parentKey,
+            [
+              for (final a in form.adults) (a.key, personName(t, form, a)),
+              (_none, t.field_intake_parentNone),
+            ],
+            (v) => flow.edit((_) => p.parentKey = v),
+            required: true,
+          ),
+        if ((own == 'ask' || own == 'shared') && shared.isNotEmpty)
+          ask.select(
+            '$at.sameFatherAs',
+            t.field_intake_sameFather,
+            father.sameAs.isEmpty ? _none : father.sameAs,
+            [(_none, t.field_intake_sameFatherNo), ...shared],
+            (v) => flow.edit((f) => f.shareFather(p.key, v == _none ? '' : v)),
+          ),
+        if (own == 'ask') ...[
+          ask.pills(
+            '$at.father.sayyid',
+            t.field_intake_ownFatherSayyid,
+            father.sayyid,
+            yesNoUnsure(t),
+            (v) => flow.edit((_) => father.sayyid = v),
+            required: true,
+          ),
+          ...ask.parentStatus(
+            '$at.father.status',
+            t.field_intake_ownFatherStatus,
+            father.status,
+          ),
+        ],
+        ...listed,
+      ],
+    );
+  }
+
+  static const _none = 'none';
 }

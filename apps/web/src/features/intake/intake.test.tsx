@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from '../../i18n';
-import { initialForm, applyFamilyType, newPerson, setRelation, toPayload, type IntakeForm } from './model';
+import { initialForm, applyFamilyType, newMedical, newPerson, ownFatherSayyid, removePerson, setChildRelation, setRelation, toPayload, type IntakeForm } from './model';
 import { AUTOSAVE_MS } from './useIntakeDraft';
 import { Consent } from './Consent';
 import { Intake } from './Intake';
@@ -74,18 +74,23 @@ function setup(opts: Opts = {}) {
 
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 /** Picks an answer pill: a radio inside the group named by the question. */
-const answer = (scope: Pick<typeof screen, 'getByRole'>, question: string, option: string) =>
+const answer = (scope: Pick<typeof screen, 'getByRole'>, question: string | RegExp, option: string) =>
   fireEvent.click(within(scope.getByRole('group', { name: question })).getByRole('radio', { name: option }));
 const adult1 = () => within(screen.getByRole('group', { name: 'Adult 1' }));
 type Scope = ReturnType<typeof within>;
 const nameBox = (scope: Scope, part = 'First name', language = 'English') => within(scope.getByRole('group', { name: `Name (${language})` })).getByLabelText(part) as HTMLInputElement;
-/** Everything the form needs to know who somebody is: the name in both languages, and why there is no ID number. */
+/** Everything the form needs to know who somebody is: the name in one language, and why there is no ID number. */
 function identify(scope: Scope, first: string) {
-  for (const language of ['English', 'Arabic']) {
-    for (const [part, value] of [['First name', first], ["Father's name", 'Ali'], ["Grandfather's name", 'Omar'], ['Family name', 'Khatib']] as const) change(nameBox(scope, part, language), value);
-  }
-  fireEvent.click(scope.getByLabelText('No ID number'));
+  for (const [part, value] of [['First name', first], ['Family name', 'Khatib']] as const) change(nameBox(scope, part), value);
+  const noId = scope.queryByLabelText('No ID number'); // a child has a document question instead
+  if (!noId) return;
+  fireEvent.click(noId);
   change(scope.getByLabelText('Why is there no ID number?'), 'being_issued');
+}
+/** Every required document still open: "I don't have this now", being issued. */
+function noPapers() {
+  for (const box of screen.getAllByLabelText("I don't have this now") as HTMLInputElement[]) if (!box.checked) fireEvent.click(box);
+  for (const why of screen.getAllByLabelText(/: Why it is missing$/) as HTMLSelectElement[]) if (!why.value) change(why, 'being_issued');
 }
 const choose = async (label: string) => fireEvent.click(vi.isFakeTimers() ? screen.getByLabelText(label) : await screen.findByLabelText(label));
 const draftBodies = (calls: Call[]) => calls.filter((c) => c.path.startsWith('/api/intake/drafts') && c.method !== 'GET' && !c.path.endsWith('/submit'));
@@ -99,26 +104,56 @@ afterEach(() => {
 });
 
 /** A valid single-mother form, as far as the client and the schema are concerned. */
-async function fillSingleMother() {
+async function fillSingleMother(city = 'Governorate / city', agree = true) {
   await choose('Single mother with children');
   identify(adult1(), 'Fatima');
   change(adult1().getByLabelText('Date of birth'), '1990-01-01');
   answer(adult1(), 'Is this person Muslim?', 'Yes');
   answer(adult1(), 'Is this person Sayyid / Sharif (descendant of the Prophet)?', 'No');
   answer(adult1(), 'Does this person have any income or assets?', 'No');
-  change(screen.getByLabelText('Governorate / city'), 'Gaza');
+  change(adult1().getByLabelText('Phone number'), '0599123456');
+  change(adult1().getByLabelText('Marital status'), 'widowed');
+  change(screen.getByLabelText(/How many adults live in this home/), '1');
+  change(screen.getByLabelText(/How many other families live in this home/), '0');
+  change(screen.getByLabelText(city), 'Gaza');
   change(screen.getByLabelText('Area / neighbourhood'), 'Rimal');
+  change(screen.getByLabelText('Building or street name'), 'Al Amal');
+  change(screen.getByLabelText('Building number'), '7');
+  change(screen.getByLabelText('Apartment / unit number'), '3');
   change(screen.getByLabelText('Current living situation'), 'renting');
-  change(screen.getByLabelText('Other parent\'s current status'), 'deceased');
+  change(screen.getByLabelText('Monthly rent (local currency)'), '500');
+  change(screen.getByLabelText('Living there since'), '2024-01-01');
+  // the father's status follows from "widowed"
+  expect((screen.getByLabelText('Other parent\'s current status') as HTMLSelectElement).value).toBe('deceased');
+  change(screen.getByLabelText('Father’s full name'), 'Ali Khatib');
+  change(screen.getByLabelText('Date of death'), '2024-02-02');
+  answer(screen, 'Place of death', 'Gaza');
+  change(screen.getByLabelText('Cause of death'), 'conflict');
+  change(screen.getByLabelText('Your own children (0 if none)'), '1');
+  change(screen.getByLabelText('Other children living with you (0 if none)'), '0');
   answer(screen, 'Is the children\'s father Sayyid / Sharif (Banu Hashim)?', 'No');
   fireEvent.click(screen.getByRole('button', { name: 'Add a child or dependent' }));
   const kid = within(screen.getByRole('group', { name: 'Dependent 1' }));
   identify(kid, 'Omar');
   change(kid.getByLabelText('Date of birth'), '2018-05-05');
-  change(kid.getByLabelText('Sex'), 'male');
+  change(kid.getByLabelText('Relationship to the main applicant'), 'son');
+  expect((kid.getByLabelText('Sex') as HTMLSelectElement).value).toBe('male');
+  change(kid.getByLabelText('Schooling'), 'not_in_school');
   answer(kid, 'Is this child Muslim?', 'Yes');
-  fireEvent.click(screen.getByLabelText(/I have read the wakalah/));
-  fireEvent.click(screen.getByLabelText('I have read the privacy notice'));
+  answer(kid, 'Does this child have any income or assets?', 'No');
+  answer(screen, 'Does anyone in the family have a medical condition or need medical support?', 'No');
+  answer(screen, /^Have you received aid from other charities/, 'No');
+  noPapers();
+  if (agree) everyoneAgrees();
+}
+
+/** Each person's box, the wakalah and the privacy notice: none of them is ticked to begin with. */
+function everyoneAgrees() {
+  for (const box of document.querySelectorAll<HTMLInputElement>('input[data-consent]')) if (!box.checked) fireEvent.click(box);
+  for (const name of [/I have read the wakalah/, 'I have read the privacy notice']) {
+    const box = screen.getByLabelText(name) as HTMLInputElement;
+    if (!box.checked) fireEvent.click(box);
+  }
 }
 
 describe('intake form', () => {
@@ -175,6 +210,22 @@ describe('intake form', () => {
     expect(put.headers.get('x-country-id')).toBe(GZ);
   });
 
+  it('starts with no consent ticked: each adult ticks for themselves, the head for the children', async () => {
+    setup();
+    await fillSingleMother(undefined, false);
+    const boxes = [...document.querySelectorAll<HTMLInputElement>('input[data-consent]')];
+    expect(boxes.length).toBe(2);
+    expect(boxes.map((b) => b.checked)).toEqual([false, false]);
+    expect((screen.getByLabelText(/I have read the wakalah/) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('I have read the privacy notice') as HTMLInputElement).checked).toBe(false);
+    everyoneAgrees();
+    const submit = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+    // somebody added afterwards has not agreed
+    fireEvent.click(screen.getByRole('button', { name: 'Add a child or dependent' }));
+    expect(submit.disabled).toBe(true);
+  });
+
   it('keeps the submit button disabled while any consent or acknowledgement is unticked', async () => {
     setup();
     await fillSingleMother();
@@ -216,15 +267,20 @@ describe('intake form', () => {
     expect(screen.queryByText(/consent_missing/)).toBeNull();
   });
 
-  it('renders the medical section only for a user holding medical', async () => {
+  it('asks everybody whether somebody needs medical support, and the details only of a user holding medical', async () => {
     const a = setup();
     await choose('Single mother with children');
-    expect(screen.queryByRole('heading', { name: /Medical needs/ })).toBeNull();
+    answer(screen, /^Does anyone in the family have a medical condition/, 'Yes');
+    expect(screen.queryByLabelText(/needs medical support$/)).toBeNull();
+    expect(screen.getByText(/You do not hold the medical permission/)).toBeTruthy();
     a.view.unmount();
     cleanup();
     setup({ permissions: ['intake', 'medical'] });
     await choose('Single mother with children');
-    expect(screen.getByRole('heading', { name: /Medical needs/ })).toBeTruthy();
+    answer(screen, /^Does anyone in the family have a medical condition/, 'Yes');
+    fireEvent.click(screen.getByLabelText('Adult 1 needs medical support'));
+    expect(screen.getByLabelText('Cancer')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Medically evacuated from Gaza?' })).toBeNull(); // the form of Gaza
   });
 
   it('counts the family units the form will create, parents of a two-parent form on their own by default', async () => {
@@ -244,12 +300,13 @@ describe('intake form', () => {
     await choose('Single mother with children');
     expect(adult1().getByLabelText('Date of birth').getAttribute('aria-required')).toBe('true');
     expect(screen.getByLabelText('Governorate / city').getAttribute('aria-required')).toBe('true');
-    expect(adult1().getByLabelText('Phone number').getAttribute('aria-required')).toBeNull();
+    expect(adult1().getByLabelText('Phone number').getAttribute('aria-required')).toBe('true');
+    expect(nameBox(adult1(), "Father's name").getAttribute('aria-required')).toBeNull();
     const muslim = within(adult1().getByRole('group', { name: 'Is this person Muslim?' })).getAllByRole('radio') as HTMLInputElement[];
     expect(muslim.map((r) => r.required)).toEqual([true, true, true]);
     expect(muslim.some((r) => r.checked)).toBe(false); // no answer yet, as the old empty option
     const wealth = within(adult1().getByRole('group', { name: 'Does this person have any income or assets?' })).getAllByRole('radio') as HTMLInputElement[];
-    expect(wealth.map((r) => r.required)).toEqual([false, false]);
+    expect(wealth.map((r) => r.required)).toEqual([true, true]);
   });
 
   it('shows a neutral state when the user cannot read zakat settings', async () => {
@@ -282,9 +339,10 @@ describe('the published form settings', () => {
   const published = (version: number, overrides: object) => ({ 'GET /api/intake/form': () => ({ body: { version, overrides } }) });
 
   it('labels follow the published version and the submit sends its number', async () => {
-    const { calls } = setup({ routes: published(4, { details: { labelEn: 'Apartment and street' }, housing: { required: false } }) });
-    await fillSingleMother();
-    expect(screen.getByLabelText('Apartment and street')).toBeTruthy();
+    const { calls } = setup({ routes: published(4, { governorate: { labelEn: 'City or camp' }, housing: { required: false } }) });
+    await choose('Single mother with children');
+    expect(await screen.findByLabelText('City or camp')).toBeTruthy();
+    await fillSingleMother('City or camp');
     expect(screen.getByLabelText('Area / neighbourhood')).toBeTruthy(); // no override: today's label
     change(screen.getByLabelText('Current living situation'), ''); // optional in version 4
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
@@ -297,14 +355,15 @@ describe('the published form settings', () => {
   });
 
   it('an optional question can be left empty, and a required one cannot', async () => {
-    setup({ routes: published(5, { area: { required: false }, details: { required: true } }) });
+    setup({ routes: published(5, { area: { required: false } }) });
     await fillSingleMother();
     change(screen.getByLabelText('Area / neighbourhood'), '');
+    change(screen.getByLabelText('Current living situation'), '');
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
     const problems = await screen.findByTestId('problems');
-    expect(within(problems).getAllByText('Required')).toHaveLength(1);
+    expect(within(problems).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Current living situation: Required']);
     expect(screen.getByLabelText('Area / neighbourhood').getAttribute('aria-invalid')).not.toBe('true');
-    expect(screen.getByLabelText('Street, building, floor, apartment').getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByLabelText('Current living situation').getAttribute('aria-invalid')).toBe('true');
   });
 });
 
@@ -400,27 +459,103 @@ describe('who somebody is', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
     return (await screen.findByTestId('problems')).textContent;
   };
-  it('a missing part of the name is refused, with the box marked and what is needed', async () => {
+  it('one language is enough, without the father; a name begun in the other language must be complete', async () => {
     const { calls } = setup();
     await fillSingleMother();
-    change(nameBox(adult1(), "Grandfather's name", 'Arabic'), ' ');
-    expect(await problems()).toContain('Fill in the name in Arabic: first name, father, grandfather and family');
-    expect(nameBox(adult1(), "Grandfather's name", 'Arabic').getAttribute('aria-invalid')).toBe('true');
-    expect(nameBox(adult1(), "Father's name", 'Arabic').getAttribute('aria-invalid')).not.toBe('true');
+    change(nameBox(adult1(), 'Family name'), ' ');
+    expect(await problems()).toContain('enter the first name and the family name');
+    expect(nameBox(adult1(), 'Family name').getAttribute('aria-invalid')).toBe('true');
+    expect(nameBox(adult1(), "Father's name").getAttribute('aria-invalid')).not.toBe('true');
     expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(false);
   });
   it('an ID number is needed, or the reason there is none; ticking the box clears a number typed before', async () => {
     const { calls } = setup();
     await fillSingleMother();
     fireEvent.click(adult1().getByLabelText('No ID number'));
-    expect(await problems()).toContain('Enter the ID number');
+    expect(await problems()).toContain('Enter the ID or passport number');
     change(adult1().getByLabelText('National ID / passport no.'), '401234567');
+    noPapers(); // with a number there is a document to show
     fireEvent.click(adult1().getByLabelText('No ID number'));
     expect(await problems()).toContain('choose the reason');
     change(adult1().getByLabelText('Why is there no ID number?'), 'lost');
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(true));
-    expect(memberOf(draftBodies(calls).at(-1)!)).toMatchObject({ idNumber: '', noIdReason: 'lost', nameArParts: { first: 'Fatima', father: 'Ali', grandfather: 'Omar', family: 'Khatib' } });
+    expect(memberOf(draftBodies(calls).at(-1)!)).toMatchObject({ idNumber: '', noIdReason: 'lost', nameEnParts: { first: 'Fatima', family: 'Khatib' } });
+  });
+});
+
+describe('what is still needed', () => {
+  it('lists each missing answer with whose it is and which field', async () => {
+    const { calls } = setup();
+    await fillSingleMother();
+    change(adult1().getByLabelText('Phone number'), '');
+    change(screen.getByLabelText('Date of death'), '');
+    const kid = within(screen.getByRole('group', { name: 'Dependent 1' }));
+    fireEvent.click(kid.getAllByLabelText("I don't have this now")[1]!); // the birth certificate, neither attached nor explained
+    change(screen.getByLabelText(/How many adults live in this home/), '0');
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    const lines = within(await screen.findByTestId('problems')).getAllByRole('listitem').map((x) => x.textContent);
+    expect(lines.sort()).toEqual([
+      'Date of death: Required',
+      'Fatima Khatib: Phone number: Required',
+      'How many adults live in this home, including the main applicant?: There are more adults on this form than the number given. Correct the number, or remove the extra adult',
+      'Omar Khatib: Birth certificate (scan or photo): Required',
+    ]);
+    expect(calls.some((c) => c.path.endsWith('/submit'))).toBe(false);
+  });
+});
+
+describe('the documents', () => {
+  const uploads = [{ personKey: '', question: 'photo' }];
+  const attach = (label: string, file: File) => fireEvent.change(adult1().getByLabelText(label), { target: { files: [file] } });
+  const PHOTO = 'Portrait photo for the digital ID and printed card';
+
+  it('an attached file is promised on the form and sent once the form is accepted; a failed one is listed and can be sent again', async () => {
+    let ok = false;
+    const { calls } = setup({ routes: {
+      'POST /api/intake/drafts/d1/submit': () => { uploads[0]!.personKey = memberOf(draftBodies(calls).at(-1)!).key as string; return { status: 201, body: { householdIds: ['h1'], uploads } }; },
+      'POST /api/intake/drafts/d1/files': () => ({ status: 201, body: { documentId: 'doc1', uploadUrl: 'http://localhost/store/doc1' } }),
+      'PUT /store/doc1': () => ({ status: ok ? 200 : 500 }),
+      'POST /api/intake/drafts/d1/files/doc1/confirm': () => ({ status: 201, body: { documentId: 'doc1', status: 'uploaded' } }),
+    } });
+    await fillSingleMother();
+    fireEvent.click(adult1().getByLabelText("I don't have this now")); // it is here after all
+    attach(PHOTO, new File(['x'], 'notes.txt', { type: 'text/plain' }));
+    expect(adult1().getByLabelText(PHOTO).getAttribute('aria-invalid')).toBe('true'); // not a kind that is taken
+    attach(PHOTO, new File(['abc'], 'fatima.jpg', { type: 'image/jpeg' }));
+    expect(adult1().getByText('fatima.jpg')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
+    expect(await screen.findByText(/these files could not be sent/)).toBeTruthy();
+    expect(screen.getByText(/fatima\.jpg/)).toBeTruthy();
+    const docs = (draftBodies(calls).filter((c) => !c.path.includes('/files')).at(-1)!.body as { payload: { documents: unknown[] } }).payload.documents;
+    expect(docs).toContainEqual({ personKey: uploads[0]!.personKey, question: 'photo', state: 'file' });
+    ok = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/1 family unit was created/)).toBeTruthy();
+    expect(calls.find((c) => c.path.endsWith('/files'))!.body).toEqual({ personKey: uploads[0]!.personKey, question: 'photo', contentType: 'image/jpeg', size: 3 });
+    expect(calls.filter((c) => c.path.endsWith('/confirm'))).toHaveLength(1);
+  });
+});
+
+describe('another child of the home', () => {
+  const adults = () => {
+    let f = applyFamilyType(initialForm(), 'two_parents');
+    f = { ...f, adults: f.adults.map((a, i) => ({ ...a, sayyid: i === 0 ? 'yes' as const : 'no' as const })), children: [newPerson('c'), newPerson('c')] };
+    return f;
+  };
+  it('a stepchild follows their own father: on the form, described, or the same as a child before', () => {
+    let f = adults();
+    const [a, b] = f.children.map((c) => c.key) as [string, string];
+    f = setChildRelation(setChildRelation(f, a, 'stepchild'), b, 'grandchild');
+    f.children[0] = { ...f.children[0]!, parentKey: f.adults[0]!.key };
+    expect(ownFatherSayyid(f, f.children[0]!)).toBe('yes'); // his own child
+    f.children[0] = { ...f.children[0]!, parentKey: f.adults[1]!.key, father: { sayyid: 'no', status: { status: 'deceased', explanation: '' }, sameAs: '' } };
+    f.children[1] = { ...f.children[1]!, father: { ...f.children[1]!.father, sameAs: a } };
+    expect([ownFatherSayyid(f, f.children[0]!), ownFatherSayyid(f, f.children[1]!)]).toEqual(['no', 'no']);
+    const sent = toPayload(f, { currency: 'USD', country: 'GZ', includeMedical: false, withIds: false }) as { children: unknown[] };
+    expect(sent.children[1]).toMatchObject({ personKey: b, sameFatherAs: a, father: { sayyid: 'no', status: { status: 'deceased' } } });
+    // the child before leaves the form: nothing points at them any more
+    expect(removePerson(f, a).children[0]!.father.sameAs).toBe('');
   });
 });
 
@@ -429,8 +564,7 @@ describe('error association', () => {
     setup();
     await choose('Single mother with children');
     change(adult1().getByLabelText('National ID / passport no.'), '12');
-    fireEvent.click(screen.getByLabelText(/I have read the wakalah/));
-    fireEvent.click(screen.getByLabelText('I have read the privacy notice'));
+    everyoneAgrees();
     fireEvent.click(screen.getByRole('button', { name: 'Submit intake' }));
     await screen.findByTestId('problems');
     const invalid = Array.from(document.querySelectorAll('[aria-invalid="true"]'));
@@ -494,7 +628,7 @@ describe('payload and validation', () => {
     const income = (hasWealth: 'yes' | 'no') => {
       const f = base();
       f.adults[0] = { ...f.adults[0]!, hasWealth, wealth: { ...f.adults[0]!.wealth, monthlyIncome: '' } };
-      return validateForm(f, { phoneCode: '+970', currency: 'USD', includeMedical: false }).filter((p) => p.path.join('.') === 'units.0.members.0.wealth.monthlyIncome');
+      return validateForm(f, { phoneCode: '+970', currency: 'USD', country: 'GZ', includeMedical: false }).filter((p) => p.path.join('.') === 'units.0.members.0.wealth.monthlyIncome');
     };
     expect(income('no')).toEqual([]);
     expect(income('yes')).toEqual([{ path: ['units', 0, 'members', 0, 'wealth', 'monthlyIncome'], key: 'intake.err.incomeRequired' }]);
@@ -505,16 +639,17 @@ describe('payload and validation', () => {
     f.adults[0]!.phone = '٠٥٩٩١٢٣٤٥٦';
     f.adults[0]!.hasWealth = 'yes';
     f.adults[0]!.wealth.cash = '٣٫٥';
-    const m = (toPayload(f, { currency: 'ILS', includeMedical: false, withIds: true }) as { units: Array<{ members: Array<Record<string, unknown>> }> }).units[0]!.members[0]!;
+    const m = (toPayload(f, { currency: 'ILS', country: 'GZ', includeMedical: false, withIds: true }) as { units: Array<{ members: Array<Record<string, unknown>> }> }).units[0]!.members[0]!;
     expect(m.phone).toBe('0599123456');
     expect((m.wealth as Record<string, string>).cash).toBe('3.5');
   });
 
   it('omits medical for a user without the permission', () => {
     const f = base();
-    f.medical = { [f.adults[0]!.key]: { condition: 'x', urgency: 'routine' } };
-    expect(toPayload(f, { currency: 'ILS', includeMedical: false, withIds: true })).not.toHaveProperty('medical');
-    expect(toPayload(f, { currency: 'ILS', includeMedical: true, withIds: true })).toHaveProperty('medical');
+    f.medical = { [f.adults[0]!.key]: { ...newMedical(), condition: 'x' } };
+    f.answers = { medicalNeed: 'yes' };
+    expect(toPayload(f, { currency: 'ILS', country: 'GZ', includeMedical: false, withIds: true })).not.toHaveProperty('medical');
+    expect(toPayload(f, { currency: 'ILS', country: 'GZ', includeMedical: true, withIds: true })).toHaveProperty('medical');
   });
 
   it('maps wakalah problems to localized keys, never English', () => {
@@ -524,7 +659,7 @@ describe('payload and validation', () => {
       [a!.key]: { on: true, scopes: ['other'], otherProject: '', consentMethod: 'verbal_witness', witnessName: 'A', witnessName2: '', validUntil: '2000-01-01' },
       [b!.key]: { on: true, scopes: [], otherProject: '', consentMethod: 'signature', witnessName: '', witnessName2: '', validUntil: '' },
     };
-    const keys = validateForm(f, { phoneCode: '+970', currency: 'ILS', includeMedical: false }).map((p) => p.key);
+    const keys = validateForm(f, { phoneCode: '+970', currency: 'ILS', country: 'GZ', includeMedical: false }).map((p) => p.key);
     expect(keys).toEqual(expect.arrayContaining(['intake.err.otherProject', 'intake.err.witnesses', 'intake.err.validUntilPast', 'intake.err.scopes']));
     expect(keys.every((k) => k.startsWith('intake.err.'))).toBe(true);
     expect(issueKey(['x'], 'Some new English message')).toBe('intake.err.invalid');
@@ -568,6 +703,9 @@ describe('the wakalah text', () => {
     const send = screen.getByRole('button', { name: 'Submit intake' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     fireEvent.click(ack);
+    // everyone agrees to the new text, not only whoever ticks the wakalah
+    expect(send.disabled).toBe(true);
+    everyoneAgrees();
     fireEvent.click(send);
     await waitFor(() => expect(submits(calls)).toHaveLength(2));
     expect(consentOf(draftBodies(calls).at(-1)!)).toMatchObject({ wakalahWordingVersion: 'v1.0', wakalahAcknowledged: true });
@@ -618,7 +756,8 @@ describe('staff intake messaging consent boxes', () => {
     const { calls } = setup();
     await fillSingleMother();
     const wording = STAFF_INTAKE_WHATSAPP_WORDING.en;
-    // no phone on the form yet: nothing to attach the consent to, so no box
+    // no phone on the form: nothing to attach the consent to, so no box
+    change(adult1().getByLabelText('Phone number'), '');
     expect(screen.queryByLabelText(wording)).toBeNull();
     change(adult1().getByLabelText('Phone number'), '0599123456');
     const whatsapp = screen.getByLabelText(wording) as HTMLInputElement;
@@ -648,7 +787,7 @@ describe('staff intake messaging consent boxes', () => {
   });
 
   it('say it in Arabic with the owner\'s Arabic wording', () => {
-    const form = { ...initialForm(), adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
+    const form = { ...initialForm(), agreed: ['k1'], adults: [newPerson('a', { key: 'k1', phone: '0599123456' })] };
     render(
       <I18nextProvider i18n={createI18n('ar')}>
         <Consent form={form} wording={{ shown: wording('v0.1'), state: 'ready', changed: false, retry: () => undefined, replace: () => undefined }} units={[{ kind: 'main', memberKeys: ['k1'] } as never]} labelOf={() => 'فاطمة'} indexOf={() => 0} isMinor={() => false} hasPhone={() => true} errors={{}} onChange={() => undefined} />

@@ -6,7 +6,7 @@
 --   * The cash of one family in a distribution can differ from the distribution's amount.
 --   * A partner pays up to an amount OR up to a number of families.
 --   * Program suggestions may now read medical answers; only staff with medical access see such a suggestion (a second, restrictive policy).
---   * "Would you rent?" for a displaced family (households.housing.wouldRent) reaches the suggestion job.
+--   * "Would you rent?" for a displaced family (households.housing.answers.wouldRent, a question of the registration form) reaches the suggestion job.
 -- Recovery: add-only. To undo: drop the added columns, triggers, functions and the two restrictive policies, and restore the function
 -- bodies of 0061 (public_next_distributions, public_digital_id_at), 0093 (schedules_active, schedule_run) and 0095 (suggestion_households).
 
@@ -210,7 +210,7 @@ language sql stable security definer
 set search_path = pg_catalog
 as $$
   select h.id, h.country_id, h.family_type, h.address ->> 'governorate', h.housing ->> 'type',
-    case h.housing ->> 'wouldRent' when 'true' then true when 'false' then false end,
+    case h.housing #>> '{answers,wouldRent}' when 'yes' then true when 'no' then false end,
     (select count(*)::int from public.persons p where p.household_id = h.id and not p.deceased),
     (select p.id from public.persons p where p.household_id = h.id and not p.deceased and p.role_in_household = 'head' order by p.created_at, p.id limit 1),
     coalesce((select jsonb_object_agg(x.person_id, x.keys) from (

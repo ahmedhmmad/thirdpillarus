@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { CountryReachSettingsSchema, EMAIL_SUBJECTS, PURPOSE_CONSENT, purposeDefaultEnabled, STAFF_EMAIL_TEMPLATES, type MessagePurpose, type StaffEmailTemplate } from '@bms/shared';
-import { hasConsent, quietUntil } from '@bms/messaging';
+import { emailWithdrawn, hasConsent, quietUntil } from '@bms/messaging';
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
 import { renderApprovalEmail } from '../messaging/approval-email';
@@ -133,7 +133,10 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   const tz = (await sql<{ time_zone: string }>`select time_zone from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0]!.time_zone;
   const until = quietUntil(now, tz, reach.quietStart, reach.quietEnd);
   if (until) return hold('quiet_hours', until);
-  if (!(await hasConsent(db, { personId: row.person_id, contactKey: `e:${row.email.toLowerCase()}`, channel: 'email', purposes: PURPOSE_CONSENT[row.purpose] }))) return suppress('no_consent');
+  // the approval email to an address given on the application goes whatever was chosen about messages, unless email was withdrawn since
+  const given = row.purpose === 'approval_digital_id' && (await sql<{ given: boolean }>`select app.outbox_email_given(${row.id}::uuid) as given`.execute(db)).rows[0]?.given === true;
+  const allowed = given ? !(await emailWithdrawn(db, row.person_id, row.email)) : await hasConsent(db, { personId: row.person_id, contactKey: `e:${row.email.toLowerCase()}`, channel: 'email', purposes: PURPOSE_CONSENT[row.purpose] });
+  if (!allowed) return suppress('no_consent');
 
   let link = '';
   if (typeof row.vars.linkRef === 'string') {

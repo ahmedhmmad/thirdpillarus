@@ -1,13 +1,14 @@
 import { Body, Controller, Get, Headers, HttpException, Inject, Param, Post, Put, Req, type OnModuleInit } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { ApiBody, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { uuidSchema } from '@bms/shared';
+import { DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES, uuidSchema } from '@bms/shared';
 import { z } from 'zod';
 import { Idempotent, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { RateLimitService } from '../public/rate-limit.service';
 import { IntakeService } from './intake.service';
+import { IntakeUploadsService, type IntakeFileRequest } from './intake-uploads.service';
 
 /**
  * The per-user limit of staff intake (120 a minute, rate-limit.service.ts). Keyed by user, never by address: a flood on the public form,
@@ -29,6 +30,16 @@ const DraftCreateSchema = z.object({ payload: z.record(z.unknown()).optional() }
 const DraftSaveSchema = z.object({ payload: z.record(z.unknown()) });
 const SubmitSchema = z.object({ confirmDuplicates: z.boolean().optional(), formVersion: z.number().int().positive().max(1_000_000).nullable().optional() });
 
+const FileRequestSchema = z.object({
+  personKey: z.string().min(1).max(100), question: z.string().min(1).max(100), contentType: z.enum(DOCUMENT_CONTENT_TYPES), size: z.number().int().min(1).max(MAX_DOCUMENT_BYTES),
+}).strict();
+
+class FileRequestDoc {
+  @ApiProperty({ type: String, description: 'The person, by the key used on the form' }) personKey!: string;
+  @ApiProperty({ type: String, description: 'The question the form answered with a file' }) question!: string;
+  @ApiProperty({ type: String, enum: DOCUMENT_CONTENT_TYPES }) contentType!: string;
+  @ApiProperty({ type: Number, description: 'Size in bytes' }) size!: number;
+}
 class DraftCreateDoc {
   @ApiPropertyOptional({ type: 'object', additionalProperties: true, description: 'The intake form so far. Any idNumber is sealed and removed before storage.' }) payload?: Record<string, unknown>;
 }
@@ -51,7 +62,11 @@ function limitsFrom(refs: ModuleRef): RateLimitService {
 @Controller('api/intake/drafts')
 export class IntakeController implements OnModuleInit {
   private limits!: RateLimitService;
-  constructor(@Inject(IntakeService) private readonly intake: IntakeService, @Inject(ModuleRef) private readonly refs: ModuleRef) {}
+  constructor(
+    @Inject(IntakeService) private readonly intake: IntakeService,
+    @Inject(IntakeUploadsService) private readonly uploads: IntakeUploadsService,
+    @Inject(ModuleRef) private readonly refs: ModuleRef,
+  ) {}
 
   onModuleInit(): void {
     this.limits = limitsFrom(this.refs);
@@ -78,6 +93,20 @@ export class IntakeController implements OnModuleInit {
   async submit(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SubmitSchema)) body: z.output<typeof SubmitSchema>, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
     await staffLimit(this.limits, req.ctx);
     return this.intake.submit(req.ctx, countryId, id, body.confirmDuplicates === true, { formVersion: body.formVersion ?? null });
+  }
+
+  /** A file the submitted form said it has: where to send it. For the sender, who may not be allowed to open the family. */
+  @Post(':id/files')
+  @Permission('intake', 'country')
+  @ApiBody({ type: FileRequestDoc })
+  file(@Param('id', uuidParam) id: string, @Body(new ZodPipe(FileRequestSchema)) body: IntakeFileRequest, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.uploads.request(req.ctx, countryId, id, body);
+  }
+
+  @Post(':id/files/:documentId/confirm')
+  @Permission('intake', 'country')
+  fileArrived(@Param('id', uuidParam) id: string, @Param('documentId', uuidParam) documentId: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.uploads.confirm(req.ctx, countryId, id, documentId);
   }
 }
 

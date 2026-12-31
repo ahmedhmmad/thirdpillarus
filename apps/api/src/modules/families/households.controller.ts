@@ -148,9 +148,9 @@ export class HouseholdsController {
   /** "Would you rent?" of a displaced family. */
   @Patch('households/:id/would-rent')
   @Permission('records_edit', 'country')
-  @ApiBody({ description: 'WouldRentSchema: {wouldRent}' })
+  @ApiBody({ description: 'WouldRentSchema: {wouldRent: yes | no | unsure}' })
   patchWouldRent(@Param('id', uuidParam) id: string, @Body(new ZodPipe(WouldRentSchema)) body: WouldRentInput, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
-    return this.households.patchWouldRent(req.ctx, countryId, id, body.wouldRent);
+    return this.households.patchWouldRent(req.ctx, countryId, id, body);
   }
 
   /** Evacuation answers only (evacuated, and the date when Yes). Needs `medical` and `records_edit` in the country; retags the family. */

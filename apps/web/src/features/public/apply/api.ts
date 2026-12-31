@@ -1,3 +1,4 @@
+import type { PublicSubmitInput, PublicUploadSlot } from '@bms/shared/src/schemas/public-application';
 import type { ApplyConfig, Draft, FormOverrides } from './types';
 
 /** The test token the server's fake accepts (and Cloudflare documents). Used only when the page has no site key, i.e. a staging build with the fake check. */
@@ -33,8 +34,26 @@ export const getDraft = (cc: string): Promise<{ draft: Draft | null; savedAt?: s
 /** The published form settings of a country ({version: null, overrides: {}} when none is published). */
 export const getForm = (cc: string): Promise<{ version: number | null; overrides: FormOverrides }> => call(`/api/public/form/${encodeURIComponent(cc)}`, { method: 'GET' });
 export const saveDraft = (cc: string, csrf: string, draft: Draft): Promise<{ saved: true }> => call(`${base(cc)}/draft`, { method: 'POST', csrf, body: draft });
-export const submitApplication = (cc: string, csrf: string, submitKey: string, turnstileToken: string): Promise<{ reference: string; households: number }> =>
-  call(`${base(cc)}/submit`, { method: 'POST', csrf, body: { submitKey, turnstileToken } });
+export interface Sent { reference: string; households: number; uploads: PublicUploadSlot[] }
+/** The medical answers go with the submit only: no draft ever holds them. `wakalahVersion` is the wording the family read. */
+export const submitApplication = (cc: string, csrf: string, body: PublicSubmitInput): Promise<Sent> => call(`${base(cc)}/submit`, { method: 'POST', csrf, body });
+
+/** Sends one promised file: a link for it, the file itself (with its progress), then the server checks that it arrived. */
+export async function sendFile(cc: string, csrf: string, submitKey: string, slot: PublicUploadSlot, file: File, onProgress: (part: number) => void): Promise<void> {
+  const { documentId, uploadUrl } = await call<{ documentId: string; uploadUrl: string }>(`${base(cc)}/upload`, { method: 'POST', csrf, body: { submitKey, ...slot, contentType: file.type, size: file.size } });
+  await new Promise<void>((resolve, reject) => {
+    const x = new XMLHttpRequest(); // fetch does not report how much of a file was sent
+    x.open('PUT', uploadUrl);
+    x.setRequestHeader('content-type', file.type);
+    x.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new ApplyError(x.status, 'file_not_sent')));
+    x.onerror = x.onabort = x.ontimeout = () => reject(new ApplyError(0, 'file_not_sent'));
+    x.send(file);
+  });
+  await call(`${base(cc)}/upload/confirm`, { method: 'POST', csrf, body: { submitKey, documentId } });
+}
+/** Nothing more to send: the server forgets this browser's application. */
+export const finishUploads = (cc: string, csrf: string, submitKey: string): Promise<unknown> => call(`${base(cc)}/upload/confirm`, { method: 'POST', csrf, body: { submitKey, last: true } });
 
 /** `/apply/i#<token>`: the token travels in the body (never the URL); the answer sets the draft cookie and names the country to continue in. */
 export const openInvitation = (token: string): Promise<{ countryCode: string; language: 'ar' | 'en'; earlierAnswersExpired: boolean; resumed: boolean }> =>

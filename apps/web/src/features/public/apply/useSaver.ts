@@ -45,7 +45,9 @@ export function useSaver({ cc, csrf, latest, onSaved, onRefused }: Options): { s
         dirty.current = true;
         if (e instanceof ApplyError && (e.status === 410 || e.status === 409 || e.code === 'invalid_id_number' || e.code === 'draft_too_large')) {
           dirty.current = false;
-          stopped.current = true;
+          // an answer the server refused can be corrected and saved again; an expired or closed application cannot
+          stopped.current = e.status === 410 || e.status === 409;
+          if (!stopped.current) setStatus('retry');
           onRefused(e);
           return false;
         }

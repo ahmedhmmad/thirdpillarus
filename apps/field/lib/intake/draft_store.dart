@@ -106,8 +106,12 @@ class IntakeDraft {
 
   /// Of the form it was started with, which it keeps.
   int? get formVersion => _formSettings['version'] as int?;
-  Map<String, dynamic> get questions =>
-      _formSettings['questions'] as Map<String, dynamic>;
+
+  /// Those of [kit] when it is the same version: the server reads that version by the rules it has today, which the kit knows best.
+  Map<String, dynamic> questions(IntakeKit kit) =>
+      formVersion == kit.formVersion
+      ? kit.questions
+      : _formSettings['questions'] as Map<String, dynamic>;
 
   /// When the last consent was given, and the versions of the texts it was given on; null while there is none.
   DateTime? get signedAt => _row.signedAt;
@@ -289,14 +293,16 @@ class DraftStore {
       }
       final draft = IntakeDraft._(row);
       final form = draft.form;
+      final files = placePhotos(form, draft.files, kit);
       final signedAt = draft.signedAt;
       final versions = draft.consentVersions;
       final context = IntakeContext(
         today: signedAt ?? _clock(),
+        country: kit.countryCode,
         phoneCode: kit.phoneCode,
         currency: kit.currency,
         includeMedical: kit.holdsMedical,
-        questions: draft.questions,
+        questions: draft.questions(kit),
         versions: versions ?? kit.versions,
       );
       final signers = signersOf(form, context.today);
@@ -304,7 +310,7 @@ class DraftStore {
       // A signature given for other scopes, another end date or other people is none for these.
       final terms = wakalahTerms(form, signers);
       final has = {
-        for (final r in draft.files)
+        for (final r in files)
           if (r.terms == terms[r.personKey]) (r.personKey, r.kind),
       };
       final approvedAt = kit.wakalahApprovedAt;
@@ -331,7 +337,7 @@ class DraftStore {
             r.personKey,
             r.kind == 'consent_strokes' ? 'consent_signature' : r.kind,
           ));
-      final kept = draft.files.where(sent).toList();
+      final kept = files.where(sent).toList();
       final stored = {
         for (final f in await (db.select(
           db.files,
@@ -381,7 +387,7 @@ class DraftStore {
           updatedAt: Value(now),
         ),
       );
-      return files.forget(draft.files.where((r) => !sent(r)));
+      return this.files.forget(files.where((r) => !sent(r)));
     });
     if (left == null) return;
     await files.erase(left);

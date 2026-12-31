@@ -5,6 +5,7 @@ import { Money } from '../money';
 import { normalizePhone } from '../phone';
 import { uuidSchema } from './common';
 import { resolveForm, type ResolvedQuestion } from '../forms/catalog';
+import { checkAnswers, MAX_AID_ENTRIES, MAX_ANSWER } from '../forms/intake-answers';
 
 export const FAMILY_TYPES = ['two_parents', 'single_mother', 'single_father', 'kin', 'nonkin', 'no_children', 'elderly'] as const;
 export const HOUSEHOLD_STATUSES = ['draft', 'pending_review', 'active', 'active_imported', 'waiting_list', 'denied', 'inactive'] as const;
@@ -12,7 +13,7 @@ export const ROLE_IN_HOUSEHOLD = ['head', 'spouse', 'child', 'other_child', 'par
 export const TRI = ['yes', 'no', 'unsure'] as const;
 export const HOUSING = ['renting', 'sharing', 'homeless', 'hospital', 'owned', 'damaged', 'displaced', 'other'] as const;
 export const SCHOOLING = ['in_school', 'not_in_school', 'too_young', 'university'] as const;
-export const PARENT_STATUS = ['deceased', 'missing', 'detention', 'separated_here', 'separated_elsewhere', 'unable', 'remarried', 'abandoned', 'unknown', 'other'] as const;
+export const PARENT_STATUS = ['deceased', 'missing', 'detention', 'separated_here', 'separated_elsewhere', 'divorced', 'unable', 'remarried', 'abandoned', 'unknown', 'other'] as const;
 export const WAKALAH_SCOPES = ['orphan', 'rent', 'school', 'other'] as const;
 export const CONSENT_METHODS = ['signature', 'thumbprint', 'verbal_witness'] as const;
 export const DOC_MISSING_REASONS = ['lost', 'elsewhere', 'being_issued', 'never_had', 'other'] as const;
@@ -21,6 +22,7 @@ export type FamilyType = (typeof FAMILY_TYPES)[number];
 export type HouseholdStatus = (typeof HOUSEHOLD_STATUSES)[number];
 export type RoleInHousehold = (typeof ROLE_IN_HOUSEHOLD)[number];
 export type Tri = (typeof TRI)[number];
+export type DocMissingReason = (typeof DOC_MISSING_REASONS)[number];
 export type ParentStatus = (typeof PARENT_STATUS)[number];
 export type WakalahScope = (typeof WAKALAH_SCOPES)[number];
 export type ConsentMethod = (typeof CONSENT_METHODS)[number];
@@ -88,12 +90,17 @@ export const isValidIdNumber = (plain: string): boolean => ID_NUMBER_RE.test(can
 
 const nameText = z.string().trim().min(1).max(200);
 
-/** The four parts of a name, in the order it is written. */
+/** The parts of a name, in the order it is written. */
 export const NAME_PARTS = ['first', 'father', 'grandfather', 'family'] as const;
 export type NamePart = (typeof NAME_PARTS)[number];
+/** The parts the forms ask for, and the ones that may not be left out. */
+export const ASKED_NAME_PARTS = ['first', 'father', 'family'] as const;
+export type AskedNamePart = (typeof ASKED_NAME_PARTS)[number];
+export const REQUIRED_NAME_PARTS: readonly NamePart[] = ['first', 'family'];
 export const MAX_NAME_PART = 60;
 const namePart = z.string().trim().min(1).max(MAX_NAME_PART);
-export const NamePartsSchema = z.object({ first: namePart, father: namePart, grandfather: namePart, family: namePart });
+/** The forms ask for the first name, the father's name and the family name; only the father's may be left out. An older form also sent the grandfather's. */
+export const NamePartsSchema = z.object({ first: namePart, father: namePart.optional(), grandfather: namePart.optional(), family: namePart });
 export type NameParts = z.output<typeof NamePartsSchema>;
 /** The full name, as every list, card and message shows it. */
 export const fullName = (p: { [K in NamePart]?: string | undefined }): string => NAME_PARTS.map((k) => p[k]?.trim() ?? '').filter(Boolean).join(' ');
@@ -108,10 +115,11 @@ const nonNegativeAmount = z.preprocess(
 
 /** Asked only when the person has income or assets (the wealth object is sent only then): a blank is refused, never stored as 0. */
 export const MONTHLY_INCOME_REQUIRED = 'monthly income is required when the person has income or assets';
-const monthlyIncomeAmount = z.preprocess(
+export const CASH_REQUIRED = 'cash on hand and in bank is required when the person has income or assets';
+const askedAmount = (blank: string) => z.preprocess(
   (v) => (typeof v === 'string' ? normalizeDigits(v.trim()) : v),
   z.string().superRefine((s, ctx) => {
-    if (s === '') ctx.addIssue({ code: 'custom', message: MONTHLY_INCOME_REQUIRED });
+    if (s === '') ctx.addIssue({ code: 'custom', message: blank });
     else if (!/^\d+(\.\d+)?$/.test(s)) ctx.addIssue({ code: 'custom', message: 'expected a non-negative decimal amount' });
   }),
 );
@@ -119,8 +127,8 @@ const monthlyIncomeAmount = z.preprocess(
 export const WealthAnswersSchema = z
   .object({
     currency: z.enum(CURRENCY_CODES),
-    monthlyIncome: monthlyIncomeAmount,
-    cash: nonNegativeAmount,
+    monthlyIncome: askedAmount(MONTHLY_INCOME_REQUIRED),
+    cash: askedAmount(CASH_REQUIRED),
     gold: nonNegativeAmount,
     silver: nonNegativeAmount,
     otherAssets: nonNegativeAmount,
@@ -130,7 +138,7 @@ export const WealthAnswersSchema = z
   .strict()
   .superRefine((v, ctx) => {
     for (const k of ['monthlyIncome', 'cash', 'gold', 'silver', 'otherAssets', 'owedToThem', 'debts'] as const) {
-      if (v[k] === '') continue; // already refused above (a blank monthly income)
+      if (v[k] === '') continue; // already refused above (a blank income or cash)
       try {
         Money.parse(v[k], v.currency);
       } catch (e) {
@@ -186,7 +194,7 @@ export function makePersonInputSchema(countryPhoneCode?: string) {
       hasChildrenWithThem: z.boolean().optional(),
     })
     .superRefine((v, ctx) => {
-      if (!v.nameAr && !v.nameEn && !v.nameArParts && !v.nameEnParts) ctx.addIssue({ code: 'custom', path: ['nameAr'], message: 'name_ar or name_en is required' });
+      if (!v.nameAr && !v.nameEn && !v.nameArParts && !v.nameEnParts) ctx.addIssue({ code: 'custom', path: ['nameArParts'], message: 'required' });
     })
     .transform((v) => ({
       ...v,
@@ -209,6 +217,18 @@ export function checkEvacuation(m: { evacuated?: boolean | undefined; evacuatedO
   else if (m.evacuatedOn && m.evacuatedOn > todayUtc(asOf)) bad([...at, 'evacuatedOn'], EVACUATION_DATE_FUTURE);
 }
 export const INTAKE_MEDICAL_URGENCY = ['routine', 'urgent', 'critical'] as const;
+
+const answersSchema = z.record(z.string().max(64), z.union([z.string().max(MAX_ANSWER), z.array(z.string().max(64)).max(20)]));
+/** The answers to the question list (forms/intake-questions.ts), by question id. What each needs is checked by checkAnswers. */
+export const IntakeAnswersSchema = z.object({
+  family: answersSchema.default({}),
+  people: z.record(keySchema, answersSchema).default({}),
+  aid: z.array(answersSchema).max(MAX_AID_ENTRIES).default([]),
+});
+/** A document of the list: attached (sent after the registration is accepted), or not there now and why. */
+export const DocumentAnswerSchema = z.object({
+  personKey: keySchema, question: z.string().min(1).max(64), state: z.enum(['file', 'missing']), reason: z.enum(DOC_MISSING_REASONS).optional(),
+});
 
 export function makeFamilyUnitInputSchema(countryPhoneCode?: string) {
   const person = makePersonInputSchema(countryPhoneCode);
@@ -238,9 +258,17 @@ export function makeIntakeInputSchema(countryPhoneCode?: string, asOf?: Date) {
     address: AddressSchema,
     housing: z.enum(HOUSING),
     /** Asked of a displaced family only: would it rent a home if helped with the rent? Left out: not asked. */
-    wouldRent: z.boolean().optional(),
     children: z
-      .array(z.object({ personKey: keySchema, schooling: z.enum(SCHOOLING).optional() }))
+      .array(z.object({
+        personKey: keySchema,
+        schooling: z.enum(SCHOOLING).optional(),
+        /** The adult of the form who is this child's own father or mother, for a child who is not the couple's (a stepchild). */
+        parentKey: keySchema.optional(),
+        /** The child's own father when he is not on the form. Without his Sayyid answer the child needs a review. */
+        father: z.object({ sayyid: TriSchema.optional(), status: ParentStatusSchema.optional() }).optional(),
+        /** The father is the one already given: for another child (their key), or for the children of the family ('family'). `father` repeats his answers. */
+        sameFatherAs: keySchema.optional(),
+      }))
       .default([]),
     fatherDetails: z.object({ sayyid: TriSchema.optional(), status: ParentStatusSchema.optional() }).optional(),
     caretaker: z
@@ -262,9 +290,12 @@ export function makeIntakeInputSchema(countryPhoneCode?: string, asOf?: Date) {
           /** Medically evacuated (staff intake asks it; refineIntake refuses a submit without it). The date is required when Yes and refused when No. */
           evacuated: z.boolean().optional(),
           evacuatedOn: isoDate.optional(),
+          answers: answersSchema.optional(),
         })),
       })
       .optional(),
+    answers: IntakeAnswersSchema.default({}),
+    documents: z.array(DocumentAnswerSchema).max(400).default([]),
     caseWorkerNotes: z.string().trim().max(5000).optional(),
     /** Required documents the family cannot supply now (general document types only). Opens a missing_documents review item. */
     missingDocuments: z
@@ -322,7 +353,7 @@ export function childrenNotYounger(
  * Cross-field checks for an intake form (use with `.superRefine(refineIntake)` or makeValidatedIntakeSchema).
  * A person who exists but has `agreed: false` is NOT an issue here: the API answers that with 422 consent_missing.
  */
-export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaOptional?: boolean; asOf?: Date | undefined; sealedIdKeys?: ReadonlySet<string> | undefined } = {}): void {
+export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaOptional?: boolean; asOf?: Date | undefined; sealedIdKeys?: ReadonlySet<string> | undefined; country?: string | undefined } = {}): void {
   const bad = (path: (string | number)[], message: string) => ctx.addIssue({ code: 'custom', path, message });
   const members = v.units.flatMap((u) => u.members);
   const keys = new Set<string>();
@@ -357,11 +388,13 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   });
   v.children.forEach((c, i) => {
     if (!keys.has(c.personKey)) bad(['children', i, 'personKey'], 'unknown person');
+    if (c.parentKey && !members.some((m) => m.key === c.parentKey && !CHILD_ROLES.includes(m.roleInHousehold))) bad(['children', i, 'parentKey'], 'the parent must be an adult of the form');
   });
   (v.medical?.persons ?? []).forEach((m, i) => {
     if (!keys.has(m.personKey)) bad(['medical', 'persons', i, 'personKey'], 'unknown person');
     // Evacuation (tag and program rules read it): a missing date is never guessed.
-    checkEvacuation(m, ['medical', 'persons', i], bad, opts.asOf);
+    // In Gaza the question is not asked.
+    if (opts.country !== 'GZ' || m.evacuated !== undefined) checkEvacuation(m, ['medical', 'persons', i], bad, opts.asOf);
   });
 
   // consent: one entry per person, no unknown or repeated entries, both acknowledgements
@@ -420,18 +453,13 @@ export function refineIntake(v: IntakeInput, ctx: z.RefinementCtx, opts: { areaO
   ];
   for (const [path, s] of statuses) if (s?.status === 'other' && !s.explanation) bad([...path, 'explanation'], 'explain the status');
 
-  // The name in four parts, in both languages, and the ID number or why there is none. A family applying online writes its name in one
-  // language, and its ID number follows the form settings (makeValidatedIntakeSchema); staff complete both at review.
+  // The name in Arabic or in English, and for adults the ID number or why there is none. The ID number of the public form follows the form
+  // settings (makeValidatedIntakeSchema).
   const online = v.consent.wakalahDeferred === true;
   v.units.forEach((u, ui) => u.members.forEach((m, mi) => {
     const at = (f: string) => ['units', ui, 'members', mi, f];
-    if (online) {
-      if (!m.nameArParts && !m.nameEnParts) bad(at('nameArParts'), 'required');
-      return;
-    }
-    if (!m.nameArParts) bad(at('nameArParts'), 'required');
-    if (!m.nameEnParts) bad(at('nameEnParts'), 'required');
-    if (!m.idNumber && !m.noIdReason && !opts.sealedIdKeys?.has(m.key)) bad(at('idNumber'), 'required');
+    if (!m.nameArParts && !m.nameEnParts) bad(at('nameArParts'), 'required');
+    if (!online && !CHILD_ROLES.includes(m.roleInHousehold) && !m.idNumber && !m.noIdReason && !opts.sealedIdKeys?.has(m.key)) bad(at('idNumber'), 'required');
   }));
 }
 
@@ -446,15 +474,18 @@ const STAFF_DEFAULTS = resolveForm({}, 'staff');
 /**
  * makeIntakeInputSchema plus the cross-field checks of refineIntake; what the API validates a submit with.
  * With `resolved` (a form version's questions), only what differs from today's staff defaults changes: an optional area, housing or
- * relationship may be left empty (a missing relationship is stored as other_adult: the column has no empty value), and a question made
- * required must be answered. Wealth amounts stay required whenever a person has income or assets (the wealth object is sent only then).
- * `asOf` is the day the "in the past" and "in the future" checks compare with: the day a phone registration was signed, default today.
+ * relationship may be left empty (a missing relationship is stored as other_adult: the column has no empty value). Wealth amounts stay required whenever a person has income or assets (the wealth object is sent only then).
+ * With `list` (the country and whether the form has the medical section) the whole question list applies too; everything that takes a
+ * submit gives it. `asOf` is the day the "in the past" and "in the future" checks compare with: the day a phone registration was signed, default today.
  */
-export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>, asOf?: Date) {
+export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>, asOf?: Date, list?: { country: string; medical: boolean }) {
   const base = makeIntakeInputSchema(countryPhoneCode, asOf);
-  if (!resolved) return base.superRefine((v, ctx) => refineIntake(v, ctx, { asOf, sealedIdKeys }));
+  const answers = (v: IntakeInput, ctx: z.RefinementCtx) => {
+    if (!list) return;
+    checkAnswers(v, { ...list, asOf, phoneCode: countryPhoneCode, required: (id) => (resolved ?? STAFF_DEFAULTS)[id]?.required === true }, (path, message) => ctx.addIssue({ code: 'custom', path, message }));
+  };
+  if (!resolved) return base.superRefine((v, ctx) => { refineIntake(v, ctx, { asOf, sealedIdKeys, country: list?.country }); answers(v, ctx); });
   const optional = (id: string) => STAFF_DEFAULTS[id]!.required && resolved[id]?.required === false;
-  const required = (id: string) => !STAFF_DEFAULTS[id]!.required && resolved[id]?.required === true;
   const relaxed = base.extend({ housing: optional('housing') ? z.enum(HOUSING).optional() : z.enum(HOUSING) }) as unknown as typeof base;
   const roleOptional = optional('member.role');
   const withRoles = (v: unknown): unknown => {
@@ -468,22 +499,42 @@ export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: 
     };
   };
   return z.preprocess(withRoles, relaxed.superRefine((v, ctx) => {
-    refineIntake(v, ctx, { areaOptional: optional('area'), asOf, sealedIdKeys });
-    const bad = (path: (string | number)[]) => ctx.addIssue({ code: 'custom', path, message: 'required' });
-    if (required('details') && !v.address.details) bad(['address', 'details']);
-    const schooling = new Map(v.children.map((c) => [c.personKey, c.schooling]));
-    v.units.forEach((u, ui) => u.members.forEach((m, mi) => {
-      const at = (f: string) => ['units', ui, 'members', mi, f];
-      const child = CHILD_ROLES.includes(m.roleInHousehold);
-      if (required('phone') && ui === 0 && m.key === u.headKey && !m.phone) bad(at('phone'));
-      // staff entry always needs it (refineIntake); on the public form it is a setting
-      if (v.consent.wakalahDeferred && resolved['member.idNumber']?.required && !child && !m.idNumber && !sealedIdKeys?.has(m.key)) bad(at('idNumber'));
-      if (required('member.maritalStatus') && !child && !m.maritalStatus) bad(at('maritalStatus'));
-      if (required('member.hasWealth') && !m.wealth) bad(at('hasWealth'));
-      if (required('member.schooling') && child && !schooling.get(m.key)) bad(at('schooling'));
-    }));
-    if (required('medical.condition')) (v.medical?.persons ?? []).forEach((p, i) => { if (!p.condition) bad(['medical', 'persons', i, 'condition']); });
+    refineIntake(v, ctx, { areaOptional: optional('area'), asOf, sealedIdKeys, country: list?.country });
+    // staff entry always needs the ID number (refineIntake); on the public form it is a setting
+    if (v.consent.wakalahDeferred && resolved['member.idNumber']?.required) {
+      v.units.forEach((u, ui) => u.members.forEach((m, mi) => {
+        if (!CHILD_ROLES.includes(m.roleInHousehold) && !m.idNumber && !m.noIdReason && !sealedIdKeys?.has(m.key)) ctx.addIssue({ code: 'custom', path: ['units', ui, 'members', mi, 'idNumber'], message: 'required' });
+      }));
+    }
+    answers(v, ctx);
   })) as unknown as ReturnType<typeof base.superRefine>;
+}
+
+/**
+ * Everything that keeps a form from being submitted, in one go: unlike a parse, a missing date of birth does not hide the rest. The first
+ * problem of each place only. For the forms; the server's answer to a submit is makeValidatedIntakeSchema.
+ */
+export function intakeProblems(
+  payload: unknown, o: { phoneCode?: string | undefined; resolved?: Record<string, ResolvedQuestion> | undefined; sealedIdKeys?: ReadonlySet<string>; asOf?: Date; list: { country: string; medical: boolean } },
+): Array<{ path: (string | number)[]; message: string }> {
+  const parsed = makeValidatedIntakeSchema(o.phoneCode, o.resolved, o.sealedIdKeys, o.asOf, o.list).safeParse(payload);
+  if (parsed.success) return [];
+  const found: Array<{ path: (string | number)[]; message: string }> = parsed.error.issues.map((i) => ({ path: i.path, message: i.message }));
+  const base = makeIntakeInputSchema(o.phoneCode, o.asOf).safeParse(payload);
+  if (!base.success) {
+    // the checks across the form did not run: run them on the answers as they stand
+    const raw = payload as IntakeInput;
+    const v = { ...raw, children: raw.children ?? [], documents: raw.documents ?? [], missingDocuments: raw.missingDocuments ?? [], answers: { family: raw.answers?.family ?? {}, people: raw.answers?.people ?? {}, aid: raw.answers?.aid ?? [] } };
+    const add = (path: (string | number)[], message: string) => { found.push({ path, message }); };
+    const settings = o.resolved ?? STAFF_DEFAULTS;
+    refineIntake(v, { addIssue: (i: { path?: (string | number)[]; message?: string }) => add(i.path ?? [], i.message ?? '') } as unknown as z.RefinementCtx, {
+      areaOptional: settings.area?.required === false, asOf: o.asOf, sealedIdKeys: o.sealedIdKeys, country: o.list.country,
+    });
+    checkAnswers(v, { ...o.list, asOf: o.asOf, phoneCode: o.phoneCode, required: (id) => settings[id]?.required === true }, add);
+  }
+  const seen = new Set<string>();
+  // several rules speak about the family as a whole (path "units"): each is its own problem
+  return found.filter((p) => { const k = p.path.join('.') + (p.path.length === 1 ? p.message : ''); return !seen.has(k) && !!seen.add(k); });
 }
 
 /** Profile edit of the evacuation answers only (PATCH /api/persons/:id/evacuation): same rules as intake. */
@@ -492,5 +543,5 @@ export const EvacuationUpdateSchema = z.object({ evacuated: z.boolean(), evacuat
 export type EvacuationUpdate = z.output<typeof EvacuationUpdateSchema>;
 
 /** PATCH /api/households/:id/would-rent. */
-export const WouldRentSchema = z.object({ wouldRent: z.boolean() }).strict();
+export const WouldRentSchema = z.object({ wouldRent: z.enum(['yes', 'no', 'unsure']) }).strict();
 export type WouldRentInput = z.output<typeof WouldRentSchema>;

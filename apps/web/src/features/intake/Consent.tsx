@@ -98,7 +98,7 @@ function MessagingBoxes({ k, form, onChange }: { k: string; form: IntakeForm; on
 export function Consent({ form, wording, units, labelOf, indexOf, isMinor, hasPhone, errors, onChange }: Props) {
   const { t, i18n } = useTranslation();
   const shown = wording.state === 'ready' ? wording.shown : null;
-  const toggle = (key: string, agreed: boolean) => onChange((f) => ({ unticked: agreed ? f.unticked.filter((k) => k !== key) : [...f.unticked.filter((k) => k !== key), key] }));
+  const toggle = (key: string, agreed: boolean) => onChange((f) => ({ agreed: [...f.agreed.filter((k) => k !== key), ...(agreed ? [key] : [])] }));
   return (
     <>
       <div className="tile in-terms">
@@ -128,7 +128,7 @@ export function Consent({ form, wording, units, labelOf, indexOf, isMinor, hasPh
         <div className="tile in-unit" key={u.memberKeys.join('|')} role="group" aria-label={t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: ui + 1 })}>
           <strong className="in-unit-title">{t(u.kind === 'main' ? 'intake.unit.main' : `intake.unit.${u.linkReason}`, { n: ui + 1 })}</strong>
           {u.memberKeys.map((k) => {
-            const agreed = !form.unticked.includes(k);
+            const agreed = form.agreed.includes(k);
             const base = `consent.perPerson.${indexOf(k)}.wakalah`;
             return (
               <div key={k} className="in-consent-row">

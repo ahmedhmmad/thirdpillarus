@@ -88,8 +88,8 @@ describe('form settings (versioned per location)', () => {
     const r = await h.put(`${base(gz)}/draft`, a, { overrides: { 'member.name': { required: false } } }).expect(400);
     expect(r.body.error).toBe('form_question_locked');
     expect(r.body.params.question).toContain('Full name');
-    // locked but already optional by default (national ID): allowed, a no-op
-    await h.put(`${base(gz)}/draft`, a, { overrides: { 'member.idNumber': { required: false } } }).expect(200);
+    // the ID number is required on every form (owner's field list, 2026-12-30): refused
+    await h.put(`${base(gz)}/draft`, a, { overrides: { 'member.idNumber': { required: false } } }).expect(400);
     // locked and required on the public form only (phone): refused
     await h.put(`${base(gz)}/draft`, a, { overrides: { phone: { required: false } } }).expect(400);
     // a question that is not locked may be made optional

@@ -1,6 +1,8 @@
 import '../../api/errors.dart';
 import '../../intake/flow.dart';
 import '../../intake/form.dart';
+import '../../intake/questions.dart';
+import '../../intake/questions_data.dart';
 import '../../l10n/app_localizations.dart';
 import '../../sync/queue_entry.dart';
 import '../../widgets/latin_digits.dart';
@@ -29,6 +31,17 @@ String relationWord(AppLocalizations t, String relation) => switch (relation) {
   'mother_in_law' => t.intake_relation_mother_in_law,
   'other_male_relative' => t.intake_relation_other_male_relative,
   'other_female_relative' => t.intake_relation_other_female_relative,
+  'son_in_law' => t.intake_relation_son_in_law,
+  'daughter_in_law' => t.intake_relation_daughter_in_law,
+  'son' => t.intake_relation_son,
+  'daughter' => t.intake_relation_daughter,
+  'stepchild' => t.intake_relation_stepchild,
+  'grandchild' => t.intake_relation_grandchild,
+  'niece_nephew' => t.intake_relation_niece_nephew,
+  'sibling' => t.intake_relation_sibling,
+  'cousin' => t.intake_relation_cousin,
+  'other_child_relative' => t.intake_relation_other_child_relative,
+  'not_related' => t.intake_relation_not_related,
   _ => '',
 };
 
@@ -54,9 +67,11 @@ Choices yesNoUnsure(AppLocalizations t) => [
   ('unsure', t.intake_tri_unsure),
 ];
 
-Choices childKinds(AppLocalizations t) => [
-  ('own', t.intake_child_own),
-  ('other', t.intake_child_other),
+/// The choices of a question of the list.
+Choices choicesOf(IntakeQuestion q, String languageCode) => [
+  for (final MapEntry(:key, :value)
+      in (intakeChoices[q.choices] ?? const {}).entries)
+    (key, value.of(languageCode)),
 ];
 
 Choices schoolings(AppLocalizations t) => [
@@ -83,6 +98,7 @@ Choices parentStatuses(AppLocalizations t) => [
   ('detention', t.intake_parentStatus_detention),
   ('separated_here', t.intake_parentStatus_separated_here),
   ('separated_elsewhere', t.intake_parentStatus_separated_elsewhere),
+  ('divorced', t.intake_parentStatus_divorced),
   ('unable', t.intake_parentStatus_unable),
   ('remarried', t.intake_parentStatus_remarried),
   ('abandoned', t.intake_parentStatus_abandoned),
@@ -139,25 +155,31 @@ String wordOf(Choices choices, String id) =>
 String namePartWord(AppLocalizations t, String part) => switch (part) {
   'first' => t.intake_person_part_first,
   'father' => t.intake_person_part_father,
-  'grandfather' => t.intake_person_part_grandfather,
   _ => t.intake_person_part_family,
 };
 
 /// The text of a problem (`intake.err.<code>`).
 String problemText(AppLocalizations t, String key) =>
     switch (key.split('.').last) {
+      'adultsCount' => t.intake_err_adultsCount,
+      'aidList' => t.intake_err_aidList,
       'amount' => t.intake_err_amount,
       'childNotYounger' => t.intake_err_childNotYounger,
       'childRequired' => t.intake_err_childRequired,
+      'childrenCount' => t.intake_err_childrenCount,
+      'count' => t.intake_err_count,
       'date' => t.intake_err_date,
+      'dateFuture' => t.intake_err_dateFuture,
       'elderlyAlone' => t.intake_err_elderlyAlone,
       'evacuatedOnFuture' => t.intake_err_evacuatedOnFuture,
+      'cashRequired' => t.intake_err_cashRequired,
       'evacuatedOnRequired' => t.intake_err_evacuatedOnRequired,
       'evacuatedRequired' => t.intake_err_evacuatedRequired,
       'explain' => t.intake_err_explain,
       'fatherHead' => t.intake_err_fatherHead,
       'idRange' => t.intake_err_idRange,
       'incomeRequired' => t.intake_err_incomeRequired,
+      'medicalWho' => t.intake_err_medicalWho,
       'motherHead' => t.intake_err_motherHead,
       'idRequired' => t.intake_err_idRequired,
       'nameAr' => t.intake_err_nameAr,
@@ -178,6 +200,78 @@ String problemText(AppLocalizations t, String key) =>
       _ => t.intake_err_invalid,
     };
 
+/// The words beside the answer at [path] of the payload, or null when a problem there is about the family as a whole. [flow] has the
+/// country's own words for the fixed questions.
+String? fieldName(AppLocalizations t, IntakeFlow flow, List<Object> path) {
+  final lang = t.localeName.startsWith('ar') ? 'ar' : 'en';
+  String own(String question, String usual) =>
+      flow.wordsOf(question, lang) ?? usual;
+  String? listed(Object id) => questionOf('$id')?.label.of(lang);
+  return switch (path) {
+    ['familyType'] => own('familyType', t.intake_s_familyType),
+    ['housing'] => own('housing', t.intake_address_housing),
+    ['address', 'governorate'] => own(
+      'governorate',
+      t.intake_address_governorate,
+    ),
+    ['address', 'area'] => own('area', t.intake_address_area),
+    ['caseWorkerNotes'] => t.intake_notes_label,
+    ['answers', 'family', final id] ||
+    ['answers', 'people', _, final id] ||
+    ['answers', 'aid', _, final id] ||
+    ['medical', 'persons', _, 'answers', final id] ||
+    ['documents', _, final id] => listed(id),
+    ['answers', 'aid'] => listed('aidReceived'),
+    ['medical', 'persons'] => listed('medicalNeed'),
+    ['medical', 'persons', _, final field] => switch (field) {
+      'condition' => own('medical.condition', t.intake_medical_condition),
+      'urgency' => own('medical.urgency', t.intake_medical_urgency),
+      'evacuated' => own('medical.evacuated', t.intake_medical_evacuated),
+      'evacuatedOn' => own('medical.evacuatedOn', t.intake_medical_evacuatedOn),
+      _ => null,
+    },
+    ['fatherSayyid'] => t.intake_father_sayyid,
+    ['fatherDetails', ..., 'explanation'] ||
+    ['caretaker', ..., 'explanation'] ||
+    ['children', ..., 'explanation'] => t.intake_parentStatus_explain,
+    ['fatherDetails', ...] => t.intake_father_status,
+    ['caretaker', final field, ...] => switch (field) {
+      'relationship' => t.intake_caretaker_relationship,
+      'careSince' => t.intake_caretaker_careSince,
+      'expectedLength' => t.intake_caretaker_expectedLength,
+      'description' => t.intake_caretaker_description,
+      'fatherStatus' => t.intake_caretaker_fatherStatus,
+      'motherStatus' => t.intake_caretaker_motherStatus,
+      _ => null,
+    },
+    ['children', _, 'parentKey'] => t.field_intake_parentOf,
+    ['children', _, 'father', 'sayyid'] => t.field_intake_ownFatherSayyid,
+    ['children', _, 'father', ...] => t.field_intake_ownFatherStatus,
+    ['units', _, 'members', _, 'schooling'] || ['children', _, 'schooling'] =>
+      own('member.schooling', t.intake_child_schooling),
+    ['units', _, 'members', _, final field, ...final rest] => switch (field) {
+      'nameArParts' || 'nameEnParts' => [
+        field == 'nameArParts'
+            ? t.intake_person_nameAr
+            : t.intake_person_nameEn,
+        if (rest.isNotEmpty) namePartWord(t, '${rest.first}'),
+      ].join(' · '),
+      'relationToHead' => own('member.role', t.intake_person_relation),
+      'dob' => own('member.dob', t.intake_person_dob),
+      'gender' => own('member.gender', t.intake_person_gender),
+      'idNumber' => own('member.idNumber', t.intake_person_idNumber),
+      'phone' => own('phone', t.intake_person_phone),
+      'maritalStatus' => own('member.maritalStatus', t.intake_person_marital),
+      'muslim' => own('member.muslim', t.intake_person_muslim),
+      'sayyid' => own('member.sayyid', t.intake_person_sayyid),
+      'hasWealth' => own('member.hasWealth', t.intake_wealth_ask),
+      'wealth' => own('wealth.${rest.first}', wealthWord(t, '${rest.first}')),
+      _ => null,
+    },
+    _ => null,
+  };
+}
+
 /// The heading of a group of questions.
 String stepTitle(
   AppLocalizations t,
@@ -192,6 +286,7 @@ String stepTitle(
         ? t.intake_s_childrenCare
         : t.intake_s_children,
   IntakeStep.medical => t.intake_s_medical,
+  IntakeStep.aid => t.field_intake_aidTitle,
   IntakeStep.documents => t.field_intake_documents,
   IntakeStep.notes => t.intake_s_notes,
   IntakeStep.consent => t.intake_s_consent,

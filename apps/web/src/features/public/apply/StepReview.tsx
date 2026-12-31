@@ -1,35 +1,56 @@
 import type { RefObject } from 'react';
-import { memberName } from './model';
+import { askedNow, choiceLabel, type IntakeBlock } from '@bms/shared/src/forms/intake-questions';
+import { publicFacts } from '@bms/shared/src/schemas/public-application';
+import { fieldLabel, personLabel } from './model';
+import type { StepProps } from './step';
 import { t, tt } from './strings';
-import type { Draft, Lang } from './types';
 
-/** Everything the family told us, each part with an Edit that returns to its step. The human check lives here, under the answers. */
-export function StepReview({ lang, draft, goTo, turnstileHost, checking, checkFailed, notice, label }: {
-  lang: Lang; draft: Draft; label: (id: string, today: string) => string; goTo: (step: number) => void; turnstileHost: RefObject<HTMLDivElement>; checking: boolean; checkFailed: boolean; notice: string | null;
+/** What the family told us, each part with an Edit that returns to its step. The human check lives here, under the answers. */
+export function StepReview({ lang, draft, form, medical, files, goTo, turnstileHost, checking, checkFailed, notice, label }: StepProps & {
+  goTo: (step: number) => void; turnstileHost: RefObject<HTMLDivElement>; checking: boolean; checkFailed: boolean; notice: string | null;
 }) {
   const s = tt(lang);
   const members = draft.members ?? [];
-  const row = (label: string, value: string | undefined) => (value ? <div className="apl-row"><dt>{label}</dt><dd dir="auto">{value}</dd></div> : null);
+  const facts = publicFacts(draft, form).family;
+  const row = (name: string, value: string | undefined) => (value ? <div key={name} className="apl-row"><dt>{name}</dt><dd dir="auto">{value}</dd></div> : null);
+  const answered = (...blocks: IntakeBlock[]) => blocks.flatMap((b) => askedNow('family', facts, b)).filter((q) => q.type !== 'file').map((q) => {
+    const a = draft.answers?.family?.[q.id];
+    return typeof a === 'string' && a.trim() ? row(q.label[lang], q.type === 'choice' ? choiceLabel(q.id, a, lang) : a) : null;
+  });
+  const toSend = Object.keys(files).filter((k) => draft.documents?.some((d) => `${d.personKey}.${d.question}` === k && d.state === 'file'));
   const sections: Array<[string, number, JSX.Element]> = [
     [t(lang, 'sectionHousehold'), 0, (
       <dl className="apl-dl">
         {row(label('familyType', t(lang, 'familyType')), draft.familyType ? s.ft[draft.familyType] : undefined)}
+        {answered('home')}
         {row(label('governorate', t(lang, 'governorate')), draft.governorate)}
         {row(label('area', t(lang, 'area')), draft.area)}
         {row(label('housing', t(lang, 'housing')), draft.housing ? s.housingOpt[draft.housing] : undefined)}
-        {draft.housing === 'displaced' && draft.wouldRent !== undefined ? row(t(lang, 'wouldRent').replace(/ \([^)]*\)$/, ''), t(lang, draft.wouldRent ? 'yes' : 'no')) : null}
-        {draft.otherParentStatus ? row(s.otherParent[draft.familyType === 'single_father' ? 'single_father' : 'single_mother'], s.parentStatus[draft.otherParentStatus]) : null}
+        {answered('address', 'housing')}
+        {draft.otherParentStatus && facts.familyType?.toString().startsWith('single') ? row(s.otherParent[draft.familyType === 'single_father' ? 'single_father' : 'single_mother'], s.parentStatus[draft.otherParentStatus]) : null}
+        {answered('father')}
       </dl>
     )],
     [t(lang, 'sectionPeople'), 1, (
-      <ul className="apl-people">
-        {members.map((m) => (
-          <li key={m.key}>
-            <strong dir="auto">{memberName(m)}</strong>
-            <span>{[m.role ? s.roleOpt[m.role] : '', m.dob].filter(Boolean).join(' · ')}</span>
-          </li>
-        ))}
-      </ul>
+      <>
+        <ul className="apl-people">
+          {members.map((m) => (
+            <li key={m.key}>
+              <strong dir="auto">{personLabel(draft, m, lang)}</strong>
+              <span>{[m.role === 'head' ? t(lang, 'head') : m.relation ? s.relation[m.relation] : '', m.dob].filter(Boolean).join(' · ')}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="apl-dl">
+          {answered('children', 'medical')}
+          {facts.medicalNeed === 'yes' ? row(t(lang, 'medicalWhoLabel'), members.filter((m) => medical.some((x) => x.personKey === m.key)).map((m) => personLabel(draft, m, lang)).join(' · ')) : null}
+          {answered('aid')}
+          {facts.aidReceived === 'yes' ? (draft.answers?.aid ?? []).map((a, i) => row(t(lang, 'aidEntry', { n: i + 1 }), typeof a.organisation === 'string' ? a.organisation : undefined)) : null}
+          {toSend.length > 0 ? (
+            <div className="apl-row"><dt>{t(lang, 'filesToSend')}</dt>{toSend.map((k) => <dd key={k} dir="auto">{fieldLabel(`documents.${k}`, draft, lang, label)}</dd>)}</div>
+          ) : null}
+        </dl>
+      </>
     )],
     [t(lang, 'sectionContact'), 2, (
       <dl className="apl-dl">

@@ -109,18 +109,27 @@ void main() {
       final id = await ready(tester, 'medical');
       await open(tester, id);
       expect(find.text('Medical needs'), findsOneWidget);
-      expect(find.text('STEP 5 OF 9'), findsOneWidget);
+      expect(find.text('STEP 5 OF 10'), findsOneWidget);
     });
 
-    screenTest('is no step without it', (tester) async {
+    screenTest('without it only whether somebody needs support is asked', (
+      tester,
+    ) async {
       await tester.runAsync(() => putKit(h.db, medical: false));
       final id = await ready(tester, 'child:c1');
       await open(tester, id);
       await notice(tester, 'medical answers of this registration were deleted');
-      expect(find.text('STEP 4 OF 8'), findsOneWidget);
+      expect(find.text('STEP 4 OF 10'), findsOneWidget);
       await tapKey(tester, 'intake-next');
-      expect(find.text('Documents'), findsOneWidget);
-      expect((await saved(tester, id)).form.medical, isEmpty);
+      expect(find.byKey(const Key('medical-not-asked')), findsOneWidget);
+      expect(find.byKey(const Key('needs-c1')), findsNothing);
+      await tapKey(tester, 'pill-no');
+      expect(find.byKey(const Key('medical-not-asked')), findsNothing);
+      await tapKey(tester, 'intake-next');
+      expect(find.text('STEP 6 OF 10'), findsOneWidget);
+      final form = (await saved(tester, id)).form;
+      expect(form.medical, isEmpty);
+      expect(form.answers['medicalNeed'], 'no');
     });
 
     screenTest('answers not saved yet are not deleted without a word', (
@@ -156,24 +165,121 @@ void main() {
       expect(flow.files.map((f) => f.personKey), isNot(contains('a2')));
     });
 
-    screenTest('a photo is kept for the person and the type', (tester) async {
-      final id = await ready(tester, 'documents');
+    // Its answer is taken back first: the child of the test family has none now.
+    void noPaper(IntakeForm f) =>
+        f.children.single.docs.remove('birthCertificate');
+
+    screenTest('a photo is kept for the person and the question', (
+      tester,
+    ) async {
+      final id = await ready(tester, 'documents', change: noPaper);
       h.photoCamera.next = tinyPng;
       await open(tester, id);
-      await tapKey(tester, 'photo-c1');
-      await tapKey(tester, 'option-${uuid(900)}');
-      final files = (await saved(tester, id)).files;
+      await tapKey(tester, 'photo-c1-birthCertificate');
+      final draft = await saved(tester, id);
+      final file = draft.files.where((f) => f.personKey == 'c1').single;
       expect(
-        files.where((f) => f.personKey == 'c1').single.documentTypeId,
-        uuid(900),
+        (file.documentTypeId, file.question),
+        (uuid(902), 'birthCertificate'),
+      );
+      expect(
+        draft.form.children.single.docs['birthCertificate']!.state,
+        'file',
       );
       expect(find.text('Photo saved'), findsNWidgets(2));
+      // One is enough, and there is nothing left to explain.
+      for (final key in ['photo', 'missing']) {
+        expect(find.byKey(Key('$key-c1-birthCertificate')), findsNothing);
+      }
+      await tester.runAsync(() => h.services.intakeFiles.remove(file.id));
+      await real(tester);
+      expect(
+        find.byKey(const Key('photo-c1-birthCertificate')),
+        findsOneWidget,
+        reason: 'without the photo it is asked again',
+      );
+      await tapKey(tester, 'intake-next');
+      expect(
+        find.byKey(const Key('error-documents.c1.birthCertificate')),
+        findsOneWidget,
+      );
+    });
+
+    screenTest('of the damage and of other papers there may be several', (
+      tester,
+    ) async {
+      final id = await ready(
+        tester,
+        'documents',
+        change: (f) => f.housing = 'damaged',
+      );
+      await open(tester, id);
+      for (final (i, q) in [
+        'damagePhotos',
+        'damagePhotos',
+        'otherDocuments',
+        'otherDocuments',
+      ].indexed) {
+        h.photoCamera.next = Uint8List.fromList([...tinyPng, i]);
+        await tapKey(tester, 'photo-a1-$q');
+      }
+      final files = (await saved(tester, id)).files;
+      expect(
+        [
+          for (final f in files)
+            if (f.personKey == 'a1' && !f.isConsent)
+              (f.question, f.documentTypeId),
+        ],
+        [
+          for (final q in ['damagePhotos', 'otherDocuments']) ...[
+            (q, uuid(904)),
+            (q, uuid(904)),
+          ],
+        ],
+      );
+    });
+
+    screenTest('only an ID document can be one the person never had', (
+      tester,
+    ) async {
+      final id = await ready(
+        tester,
+        'documents',
+        change: (f) => f.adults.first.docs.clear(),
+      );
+      await open(tester, id);
+      await tapKey(tester, 'missing-a1-photo');
+      expect(find.byKey(const Key('option-lost')), findsOneWidget);
+      expect(find.byKey(const Key('option-never_had')), findsNothing);
+      await tapKey(tester, 'option-lost');
+      await tapKey(tester, 'missing-a1-idDocument');
+      await tapKey(tester, 'option-never_had');
+      expect(
+        (await saved(
+          tester,
+          id,
+        )).form.adults.first.docs.map((q, d) => MapEntry(q, d.reason)),
+        {'photo': 'lost', 'idDocument': 'never_had'},
+      );
+    });
+
+    screenTest('with an old form of the phone only the reason can be given', (
+      tester,
+    ) async {
+      await tester.runAsync(() => putKit(h.db, fields: false));
+      final id = await ready(tester, 'documents', change: noPaper);
+      await open(tester, id);
+      expect(find.byKey(const Key('photo-c1-birthCertificate')), findsNothing);
+      expect(
+        find.byKey(const Key('missing-c1-birthCertificate')),
+        findsOneWidget,
+      );
     });
 
     screenTest('one photo that cannot be shrunk is refused in words', (
       tester,
     ) async {
-      final id = await ready(tester, 'documents');
+      final id = await ready(tester, 'documents', change: noPaper);
       h.photoCamera.next = tinyPng;
       await open(tester, id);
       for (final (failure, text) in [
@@ -181,8 +287,7 @@ void main() {
         (const FormatException(), 'could not be taken or prepared'),
       ]) {
         h.resizer.failure = failure;
-        await tapKey(tester, 'photo-c1');
-        await tapKey(tester, 'option-${uuid(900)}');
+        await tapKey(tester, 'photo-c1-birthCertificate');
         await notice(tester, text);
       }
       expect((await saved(tester, id)).files, hasLength(3));
@@ -191,32 +296,28 @@ void main() {
     screenTest('a paper that is not here is marked with the reason', (
       tester,
     ) async {
-      final id = await ready(tester, 'documents');
+      final id = await ready(tester, 'documents', change: noPaper);
       await open(tester, id);
-      await tapKey(tester, 'missing-a1');
-      await tapKey(tester, 'option-${uuid(900)}');
+      await tapKey(tester, 'missing-c1-birthCertificate');
       await tapKey(tester, 'option-lost');
       expect(find.text('Missing: Lost or destroyed'), findsOneWidget);
       await real(tester);
-      final missing = (await saved(tester, id)).form.missing.last;
-      expect(
-        (missing.personKey, missing.documentTypeId, missing.reason),
-        ('a1', uuid(900), 'lost'),
-      );
+      final docs = (await saved(tester, id)).form.children.single.docs;
+      final paper = docs['birthCertificate']!;
+      expect((paper.state, paper.reason), ('missing', 'lost'));
     });
 
     screenTest(
       'a photo from before Android closed the app is with its person, and in no other draft',
       (tester) async {
         final other = await ready(tester, 'documents');
-        final id = await ready(tester, 'documents');
+        final id = await ready(tester, 'documents', change: noPaper);
         // The app ends while the camera is open: nothing after the call runs.
         h.photoCamera.failure = null;
         final never = Completer<Uint8List?>();
         h.photoCamera.waiting = never;
         await open(tester, id);
-        await tapKey(tester, 'photo-c1');
-        await tapKey(tester, 'option-${uuid(900)}');
+        await tapKey(tester, 'photo-c1-birthCertificate');
         await close(tester);
 
         h.photoCamera
@@ -226,8 +327,12 @@ void main() {
         final files = (await saved(tester, id)).files;
         expect(files, hasLength(4));
         expect(
-          (files.last.personKey, files.last.documentTypeId),
-          ('c1', uuid(900)),
+          (
+            files.last.personKey,
+            files.last.documentTypeId,
+            files.last.question,
+          ),
+          ('c1', uuid(902), 'birthCertificate'),
         );
         expect((await saved(tester, other)).files, hasLength(3));
         await open(tester, id);
@@ -302,7 +407,7 @@ void main() {
       expect(find.byKey(const Key('not-signed')), findsOneWidget);
       final draft = await saved(tester, id);
       expect(draft.files.where((f) => f.isConsent), isEmpty);
-      expect(draft.files, hasLength(1), reason: 'the ID card stays');
+      expect(draft.files, hasLength(1), reason: 'the portrait stays');
     });
 
     for (final (what, step, change) in [
@@ -552,6 +657,7 @@ void main() {
       expect((draft.signedAt, draft.consentVersions), (null, null));
       expect(draft.files.where((f) => f.isConsent), isEmpty);
       expect(draft.form.privacyAck, isFalse);
+      expect(draft.form.agreed, isEmpty);
       expect(draft.form.messaging, isEmpty);
     });
 
@@ -631,13 +737,18 @@ void main() {
           f
             ..housing = ''
             ..privacyAck = false
-            ..unticked = ['a2'];
+            ..agreed.remove('a2');
           f.wakalah['c1']!.scopes = ['school'];
         },
       );
       await open(tester, id);
       await notice(tester, 'their signature or thumbprint was deleted');
-      for (final page in ['address', 'consent', 'signer:a1', 'signer:a2']) {
+      for (final page in [
+        'address-housing',
+        'consent-notRead',
+        'signer:a1-notSigned-a1',
+        'signer:a2-notAgreed-a2',
+      ]) {
         expect(find.byKey(Key('gap-$page')), findsOneWidget, reason: page);
       }
       await tapKey(tester, 'intake-finish');
@@ -645,7 +756,7 @@ void main() {
         await tester.runAsync(() => h.db.select(h.db.queueItems).get()),
         isEmpty,
       );
-      await tapKey(tester, 'gap-address');
+      await tapKey(tester, 'gap-address-housing');
       expect(find.byKey(const Key('error-housing')), findsOneWidget);
     });
 
@@ -797,6 +908,7 @@ void main() {
       });
       for (final step in [
         'medical',
+        'aid',
         'documents',
         'notes',
         'consent',
