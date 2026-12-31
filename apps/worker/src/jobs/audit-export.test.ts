@@ -85,8 +85,11 @@ describe('audit export', () => {
     expect(await reasons(d1.key)).toContain('before-export');
     expect(await reasons(d1.key)).not.toContain('straddler');
     expect(await reasons(d2.key)).toEqual(['straddler', 'next-day']);
-    // Nothing is exported twice either.
-    const all = [...(await reasons(d1.key)), ...(await reasons(d2.key))];
+    // Nothing is exported twice either (by id: the rows the migrations logged have no reason).
+    const ids = async (key: string) =>
+      gunzipSync((await s3.get(key))!).toString('utf8').trim().split('\n').slice(1).map((l) => String(JSON.parse(l).id));
+    const all = [...(await ids(d1.key)), ...(await ids(d2.key))];
+    expect(all).not.toContain('undefined');
     expect(new Set(all).size).toBe(all.length);
   });
 

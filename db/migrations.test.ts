@@ -152,7 +152,8 @@ describe('migrations', () => {
         ('food', 'طرود غذائية', 'Food parcels'), ('orphanage', 'ترميم', 'Orphanage repairs')`);
       await migrate(fresh.url);
       const rows = await query<{ code: string; choose_children: boolean; extra_cash_details: boolean }>(fresh.url,
-        `select code, choose_children, extra_cash_details from programs order by code`);
+        `select code, choose_children, extra_cash_details from programs
+         where code in ('orph', 'kafala', 'os_gz', 'cash', 'gc_gz', 'nq', 'food', 'orphanage') order by code`); // not the ones 0123 adds
       expect(rows).toEqual([
         { code: 'cash', choose_children: false, extra_cash_details: true },
         { code: 'food', choose_children: false, extra_cash_details: false },
