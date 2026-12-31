@@ -169,6 +169,12 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(read('api.env')).toBeUndefined();
   });
 
+  it('the family email address reaches the worker only when it is set', () => {
+    const http = { ...base, '/bms/origin-protocol': 'http' };
+    expect(render(http).read('worker.env')).not.toContain('SES_FAMILY_FROM');
+    expect(render({ ...http, '/bms/email-family-from': 'office@example.org' }).read('worker.env')).toContain('SES_FAMILY_FROM=office@example.org\n');
+  });
+
   it('a failed required read stops the script before any env file is written', () => {
     const { r, read } = render({ ...base, '/bms/origin-protocol': 'http' }, '/bms/email-from');
     expect(r.status).not.toBe(0);

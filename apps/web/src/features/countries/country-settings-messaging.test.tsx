@@ -88,6 +88,19 @@ describe('Country settings: Messaging & public', () => {
     expect(screen.getByText(/reissue their digital ID/)).toBeTruthy();
   });
 
+  it('email to families: the wording starts not approved; the switch and the footer details are saved trimmed', async () => {
+    setup();
+    const approved = screen.getByLabelText(R.familyEmailWordingApproved) as HTMLInputElement;
+    expect(approved.checked).toBe(false);
+    fireEvent.click(approved);
+    type(R.postalAddress, ' 12 Nile St, Cairo ');
+    type(R.contactEmail, 'office@example.org');
+    type(R.privacyUrl, 'https://example.org/privacy');
+    save();
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]!.body.settings).toMatchObject({ familyEmailWordingApproved: true, postalAddress: '12 Nile St, Cairo', contactEmail: 'office@example.org', privacyUrl: 'https://example.org/privacy', termsUrl: '' });
+  });
+
   it('an empty budget is sent as no limit, and the ID display toggles are sent', async () => {
     setup();
     fireEvent.click(screen.getByLabelText(R.idShow.photo));

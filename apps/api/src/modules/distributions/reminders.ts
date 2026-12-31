@@ -31,7 +31,7 @@ export function reminderDates(d: { date: string; lateUntil: string | null }, tim
  * Queues the reminders of a scheduled distribution, for every waiting recipient or only `recipientIds`, at the current schedule
  * version. The person messaged is the one the recipient row names, else the household's living head. A type that is off writes
  * nothing. A reminder that cannot go (no number, no consent, template) opens the household's message problem only when its date
- * is before the distribution day (call 6); on the day a call no longer helps.
+ * is before the distribution day (call 6) and no email goes in its place; on the day a call no longer helps.
  */
 export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, distributionId: string, recipientIds?: string[]): Promise<void> {
   const now = outbox.now();
@@ -66,29 +66,36 @@ export async function queueReminders(tx: Kysely<DB>, outbox: OutboxService, dist
   // Today only because the timing's own day has passed (or the timing is "immediate"): whoever was already told this date and place needs no other.
   const catchUp = d.date >= d.today && !(repeat !== 'none' && d.date === d.today) && (timing === 'immediate' || addDays(d.date, -Number(timing.slice(1))) !== d.today);
   const beforeDay = dates.some((x) => x < d.date);
-  const sent = new Set((await sql<{ k: string }>`
-    select concat_ws(':', vars ->> 'recipientId', vars ->> 'reminderDate', vars ->> 'distributionDate', vars ->> 'locationId') as k from outbox_messages
+  // the phone message and the email are counted apart: one never stands for the other
+  const out = (await sql<{ k: string; email: boolean }>`
+    select channel = 'email' as email, concat_ws(':', vars ->> 'recipientId', vars ->> 'reminderDate', vars ->> 'distributionDate', vars ->> 'locationId') as k from outbox_messages
     where left(idempotency_key, length(${reminderPrefix(distributionId)})) = ${reminderPrefix(distributionId)}
-      and status in ('processing', 'accepted', 'sent', 'delivered', 'read', 'awaiting_investigation')`.execute(tx)).rows.map((x) => x.k));
-  const told = new Set([...sent].map((k) => k.replace(/:[^:]*/, ''))); // the same without the reminder's own day
+      and status in ('processing', 'sending', 'accepted', 'sent', 'delivered', 'read', 'awaiting_investigation')`.execute(tx)).rows;
+  const saidBy = (email: boolean) => {
+    const sent = new Set(out.filter((x) => x.email === email).map((x) => x.k));
+    const told = new Set([...sent].map((k) => k.replace(/:[^:]*/, ''))); // the same without the reminder's own day
+    // the same day's reminder saying the same thing (date and place) already went out under an earlier version: never twice
+    return (recipient: string, day: string) => sent.has(`${recipient}:${day}:${d.date}:${d.location_id}`) || (catchUp && day === d.today && told.has(`${recipient}:${d.date}:${d.location_id}`));
+  };
+  const phoned = saidBy(false);
+  const emailed = saidBy(true);
   for (const r of recipients) {
     if (!r.person_id) {
       if (beforeDay) await openReviewItem(tx, 'message_problem', { countryId: d.country_id, householdId: r.household_id });
       continue;
     }
     for (const day of dates) {
-      // the same day's reminder saying the same thing (date and place) already went out under an earlier version: never twice
-      if (sent.has(`${r.id}:${day}:${d.date}:${d.location_id}`)) continue;
-      if (catchUp && day === d.today && told.has(`${r.id}:${d.date}:${d.location_id}`)) continue;
       const at = starts.get(day)!;
-      const res = await outbox.queueHouseholdMessage(tx, {
-        purpose: 'distribution_reminder', householdId: r.household_id, personId: r.person_id, trigger: distributionId,
-        idempotencyKey: reminderKey(distributionId, d.version, r.id, day),
+      const m = {
+        purpose: 'distribution_reminder' as const, householdId: r.household_id, personId: r.person_id, trigger: distributionId,
         notBefore: at.getTime() > now.getTime() ? at : null, openProblem: false,
         vars: { distributionId, recipientId: r.id, scheduleVersion: String(d.version), reminderDate: day, distributionDate: d.date, locationId: d.location_id },
-        ...(r.link ? { linkRef: `digital:${r.link}` } : {}),
-      });
-      if (res.status === 'suppressed' && day < d.date && PROBLEMS.has(res.reason ?? '')) {
+      };
+      const key = reminderKey(distributionId, d.version, r.id, day);
+      const byEmail = emailed(r.id, day) || (await outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `${key}:email` }))?.status === 'queued';
+      if (phoned(r.id, day)) continue;
+      const res = await outbox.queueHouseholdMessage(tx, { ...m, ...(r.link ? { linkRef: `digital:${r.link}` } : {}), idempotencyKey: key });
+      if (!byEmail && res.status === 'suppressed' && day < d.date && PROBLEMS.has(res.reason ?? '')) {
         await openReviewItem(tx, 'message_problem', { countryId: d.country_id, householdId: r.household_id });
       }
     }

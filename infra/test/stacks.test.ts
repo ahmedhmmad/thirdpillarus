@@ -285,6 +285,16 @@ describe('identity', () => {
     expect(JSON.stringify(roles)).toContain('compute');
   });
 
+  it('lets the host role send email from this account’s own addresses, and nothing else in SES', () => {
+    const stmts = (Object.values(t.identity.findResources('AWS::IAM::Policy')) as any[])
+      .flatMap((p) => [p.Properties.PolicyDocument.Statement].flat().map((st: any) => ({ st, roles: p.Properties.Roles })))
+      .filter(({ st }) => [st.Action].flat().some((a: string) => a.startsWith('ses:')));
+    expect(stmts).toHaveLength(1);
+    expect(stmts[0]!.st).toMatchObject({ Action: 'ses:SendEmail', Effect: 'Allow' });
+    expect(JSON.stringify(stmts[0]!.st.Resource)).toContain(':identity/*');
+    expect(JSON.stringify(stmts[0]!.roles)).toContain('compute');
+  });
+
   it('Cognito MFA is OPTIONAL with TOTP only', () => {
     t.identity.hasResourceProperties('AWS::Cognito::UserPool', {
       MfaConfiguration: 'OPTIONAL',

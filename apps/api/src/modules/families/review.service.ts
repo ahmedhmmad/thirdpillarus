@@ -581,7 +581,9 @@ export class ReviewService {
       await openReviewItem(tx, 'message_problem', { countryId, householdId });
       return;
     }
-    await this.outbox.queueHouseholdMessage(tx, { purpose, householdId, personId: head, trigger: itemId, idempotencyKey: decisionKey(itemId, no, purpose) });
+    const m = { purpose, householdId, personId: head, trigger: itemId };
+    await this.outbox.queueHouseholdMessage(tx, { ...m, idempotencyKey: decisionKey(itemId, no, purpose) });
+    await this.outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `${decisionKey(itemId, no, purpose)}:email` });
   }
 
   async safeguarding(ctx: RequestCtx, countryId: string, id: string, input: SafeguardingInput): Promise<{ id: string; status: 'done' }> {

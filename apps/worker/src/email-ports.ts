@@ -3,6 +3,10 @@ export interface OutgoingEmail {
   subject: string;
   html: string;
   text: string;
+  /** A family email: sent from, and answered to, the charity's own address (SES_FAMILY_FROM). */
+  family?: boolean;
+  /** Images shown inside the message (`cid:<cid>`), never at a web address. */
+  inline?: Array<{ cid: string; fileName: string; contentType: string; data: Uint8Array }>;
 }
 
 /** Sends one email. The SES implementation lives in ses-email-sender.ts; tests use a fake. */

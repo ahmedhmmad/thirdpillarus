@@ -354,19 +354,22 @@ export class IntakeService {
 
   /**
    * "Application received" (design 5.2) to the head of each new household, when the head has agreed to updates on a phone channel
-   * (the message itself picks WhatsApp, then SMS, and the worker checks consent again at send time). A head with no consent gets no row:
-   * the application is not a reason to message someone who did not agree. One key per household, so a replay queues nothing twice.
+   * (the message itself picks WhatsApp, then SMS, and the worker checks consent again at send time), and by email when the head agreed to
+   * email. A head with no consent gets no row: the application is not a reason to message someone who did not agree. One key per household
+   * and way of sending, so a replay queues nothing twice.
    */
   async queueApplicationReceived(tx: Kysely<DB>, householdIds: string[]): Promise<void> {
     for (const householdId of householdIds) {
-      const head = (await sql<{ id: string }>`
-        select p.id from persons p
+      const head = (await sql<{ id: string; phone: boolean }>`
+        select p.id, exists (select 1 from current_messaging_consent c where c.person_id = p.id and c.purpose = 'application_updates' and c.status = 'granted'
+                               and c.channel in ('whatsapp', 'sms') and c.contact_key like 'p:%') as phone
+        from persons p
         where p.household_id = ${householdId}::uuid and p.role_in_household = 'head' and not p.deceased
-          and exists (select 1 from current_messaging_consent c where c.person_id = p.id and c.purpose = 'application_updates' and c.status = 'granted'
-                        and c.channel in ('whatsapp', 'sms') and c.contact_key like 'p:%')
-        order by p.id::text limit 1`.execute(tx)).rows[0];
+        order by phone desc, p.id::text limit 1`.execute(tx)).rows[0];
       if (!head) continue;
-      await this.outbox.queueHouseholdMessage(tx, { purpose: 'application_received', householdId, personId: head.id, idempotencyKey: `application_received:${householdId}`, trigger: householdId });
+      const m = { purpose: 'application_received' as const, householdId, personId: head.id, trigger: householdId };
+      if (head.phone) await this.outbox.queueHouseholdMessage(tx, { ...m, idempotencyKey: `application_received:${householdId}` });
+      await this.outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `application_received:${householdId}:email` });
     }
   }
 

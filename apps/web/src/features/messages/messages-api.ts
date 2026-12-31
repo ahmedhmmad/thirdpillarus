@@ -125,7 +125,7 @@ export const useTemplates = (countryId: string, enabled: boolean) =>
 export const messageHeaders = headers;
 
 /** One message type's settings for a country (GET /api/messaging/types). `repeat` is only the distribution reminder's. */
-export interface TypeSetting { purpose: string; enabled: boolean; timing: string; repeat?: string; templateMapped: boolean }
+export interface TypeSetting { purpose: string; enabled: boolean; timing: string; repeat?: string; templateMapped: boolean; byEmail?: boolean }
 export interface TypeChange { purpose: string; enabled: boolean; timing: string; repeat?: string }
 
 export const useTypeSettings = (countryId: string) =>

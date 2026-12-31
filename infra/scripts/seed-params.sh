@@ -31,6 +31,7 @@ put /bms/db/boss-password "$(rnd)"
 #   /bms/db/host, /bms/cognito/*, /bms/audit-bucket
 #   /bms/app-base-url     https://<CloudFront domain or app domain>
 #   /bms/email-from       sender on the verified SES domain, e.g. no-reply@<sesDomain>
+#   /bms/email-family-from  optional: the address families see and answer to; must be verified in SES and be a mailbox staff read
 #   /bms/origin-protocol  http (staging before a domain; must match CDK -c originProtocol) | https (default)
 #   /bms/origin-domain    required for https; optional for http
 #   /bms/origin-tls/{cert,key}  https mode only

@@ -172,7 +172,9 @@ export class InvitationsService {
       insert into invitation_consents (invitation_id, purposes, channels, source, wording_version, recorded_by, recorded_at)
       values (${id}::uuid, ${sql.val(k.purposes)}::text[], ${sql.val(k.channels)}::text[], ${k.source}, ${k.wording},
               coalesce(${k.by}::uuid, app.setting_uuid('app.user_id')), ${k.at}::timestamptz)`.execute(tx);
-    await this.outbox.queueInvitationMessage(tx, { invitationId: id, idempotencyKey: `invitation:${id}` });
+    const email = p.email ? await this.outbox.queueInvitationEmail(tx, { invitationId: id, idempotencyKey: `invitation:${id}:email` }) : null;
+    // with no phone and no email to send, the phone row says why nothing went out
+    if (p.phone || !email) await this.outbox.queueInvitationMessage(tx, { invitationId: id, idempotencyKey: `invitation:${id}` });
     return { id, token };
   }
 
