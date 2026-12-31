@@ -308,7 +308,7 @@ describe('email.send job: family approval email', () => {
       expect(sender.sent[0]!.text).toContain('works until 15 January 2099.');
       expect(sender.sent[0]!.text).toContain(`https://bms.example.org/apply/i#tp1.INV${a.id}`);
       const b = await invite();
-      await admin(`update invitations set status = 'cancelled' where id = $1`, [b.id]);
+      await admin(`update invitations set status = 'cancelled', cancel_reason = 'test' where id = $1`, [b.id]);
       await sendEmail(deps(), b.box);
       expect(await state(b.box)).toMatchObject({ status: 'suppressed', suppress_reason: 'invitation_closed' });
       const c = await invite('{whatsapp}');
