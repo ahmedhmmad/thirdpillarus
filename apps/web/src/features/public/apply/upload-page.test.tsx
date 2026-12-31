@@ -39,6 +39,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.pushState({},
 
 const pdf = (name = 'paper.pdf', type = 'application/pdf') => new File(['1234'], name, { type });
 const choose = (label: RegExp, file: File) => fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+/** The page is done with the last sending: its button can be pressed again. */
+const ready = () => waitFor(() => expect((screen.getByRole('button', { name: 'Send files' }) as HTMLButtonElement).disabled).toBe(false));
 const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send files' }));
 
 describe('the page for missing documents (/apply/u#code)', () => {
@@ -49,13 +51,14 @@ describe('the page for missing documents (/apply/u#code)', () => {
   it('lists what is missing; one file is sent, then the other, and the code is never in an address', async () => {
     render(<UploadPage initialLang="ar" />);
     await screen.findByText('Documents we still need'); // the family's language, from the server
-    expect(document.documentElement.dir).toBe('ltr');
+    await waitFor(() => expect(document.documentElement.dir).toBe('ltr'));
     choose(/Birth Certificate/, pdf());
     send();
     await waitFor(() => expect(document.querySelector('[data-state="arrived"]')?.textContent).toContain('Birth Certificate'));
     expect(calls.map((c) => c.url)).toEqual(['open', 'upload', 'confirm'].map((x) => `/api/public/apply/documents/${x}`));
     expect(calls[1]!.body).toEqual({ token: TOKEN, documentId: 'd1', contentType: 'application/pdf', size: 4 });
     expect(calls.every((c) => c.body.token === TOKEN && !c.url.includes('tp1'))).toBe(true);
+    await ready();
     choose(/Lease Agreement/, pdf());
     send();
     expect(await screen.findByText('Thank you. All the documents have arrived.')).toBeTruthy();
@@ -85,6 +88,7 @@ describe('the page for missing documents (/apply/u#code)', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('This file did not arrive');
     expect(screen.getByText('paper.pdf')).toBeTruthy();
     putStatus = 200;
+    await ready();
     send();
     await waitFor(() => expect(document.querySelector('[data-state="arrived"]')).toBeTruthy());
   });
@@ -93,7 +97,7 @@ describe('the page for missing documents (/apply/u#code)', () => {
     respond = () => ({ status: 410, body: { code: 'link_expired', language: 'ar', helpline: '+970 59 000 0000', message: { en: 'expired', ar: 'انتهت صلاحية هذا الرابط' } } });
     render(<UploadPage initialLang="en" />);
     expect((await screen.findByRole('alert')).textContent).toMatch(/انتهت صلاحية هذا الرابط.*\+970 59 000 0000/);
-    expect(document.documentElement.dir).toBe('rtl');
+    await waitFor(() => expect(document.documentElement.dir).toBe('rtl'));
     cleanup();
     respond = () => ({ status: 502, body: {} });
     render(<UploadPage initialLang="en" />);
