@@ -227,6 +227,6 @@ button.dd-edit { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
 
 /* One family's own cash amount, and a partner's share as an amount or a number of families. */
 .dl-own, .dd-own, .dd-share { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
-.dl-own select, .dl-own input { inline-size: auto; min-inline-size: 0; max-inline-size: 16rem; }
+.dl-own select, .dl-own input { inline-size: auto; min-inline-size: 0; max-inline-size: min(100%, 20rem); }
 .dl-own input { inline-size: 8rem; }
 .dl-choices { grid-column: 1 / -1; }
