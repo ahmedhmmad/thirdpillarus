@@ -105,9 +105,11 @@ jobs:
               [ "$i" -eq 6 ] && { echo "${app}: scan never completed" >&2; exit 1; }
               sleep 10
             done
-            crit="$(aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageTag="$TAG" \
+            # --no-paginate: the counts cover the whole image; otherwise the CLI prints them once per page of findings.
+            crit="$(aws ecr describe-image-scan-findings --no-paginate --repository-name "$repo" --image-id imageTag="$TAG" \
               --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text)"
             [ "$crit" = "None" ] && crit=0
+            case "$crit" in '' | *[!0-9]*) echo "${app}: the scan result could not be read" >&2; exit 1 ;; esac
             echo "${app}: ${crit} CRITICAL findings"
             [ "$crit" -eq 0 ] || fail=1
           done

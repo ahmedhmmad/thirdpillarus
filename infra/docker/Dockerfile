@@ -27,6 +27,9 @@ RUN if [ "$APP" = worker ]; then \
       && apt-get install -y --no-install-recommends chromium \
       && rm -rf /var/lib/apt/lists/*; \
     fi
+# Nothing at run time needs perl (Debian needs it only to install packages), so it goes, last, from both images: less to attack, and
+# the release check is not blocked by perl findings Debian has no fix for. After this line apt-get cannot install anything.
+RUN dpkg --purge --force-remove-essential perl-base
 # Read only by the worker; the API never launches a browser.
 ENV PDF_CHROMIUM_PATH=/usr/bin/chromium
 WORKDIR /srv
