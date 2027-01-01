@@ -27,10 +27,10 @@ const CLOSE = {
 
 /** The owner's document of 2026-12-30, line by line. */
 const DOC: Array<[MessagePurpose, 'en' | 'ar', string, string[]]> = [
-  ['invitation', 'en', 'Apply For Assistance with Third Pillar Charity', [`${OPEN.en} Fatima Abu Hasan,`, 'You are invited to apply for assistance from Third Pillar Charity in Egypt.',
-    'Use your personal link to fill in the application. It takes about 15 minutes:', `Start my application: ${LINK}`, 'This link is only for your family and works until 15 January 2027.',
+  ['invitation', 'en', 'Apply For Assistance with Third Pillar Charity', [`${OPEN.en} Fatima,`, 'You are invited to apply for assistance from Third Pillar Charity in Egypt.',
+    'Use your personal link to fill in the application. It takes about 15 minutes:', `Start my application: ${LINK}`, 'This link is only for your family and works until 15 Jan 2027.',
     'If you have questions, message us on WhatsApp or call +20 2 555 0100.']],
-  ['invitation', 'ar', 'التقديم للحصول على مساعدة من مؤسسة ثيرد بيلر', [`${OPEN.ar} Fatima Abu Hasan،`, 'ندعوك للتقديم للحصول على مساعدة من مؤسسة ثيرد بيلر في مصر.',
+  ['invitation', 'ar', 'التقديم للحصول على مساعدة من مؤسسة ثيرد بيلر', [`${OPEN.ar} Fatima،`, 'ندعوك للتقديم للحصول على مساعدة من مؤسسة ثيرد بيلر في مصر.',
     'استخدم رابطك الخاص لتعبئة الطلب، ويستغرق ذلك حوالي 15 دقيقة:', `ابدأ طلبي: ${LINK}`, 'هذا الرابط خاص بأسرتك فقط، وصالح حتى 15 يناير 2027.', 'للاستفسار راسلنا عبر واتساب أو اتصل على +20 2 555 0100.']],
   ['application_received', 'en', 'Application Received (TP-0A1B2C3D)', [`${OPEN.en} Fatima,`, 'Thank you. We have received your family’s application to Third Pillar Charity.',
     'Your reference number is TP-0A1B2C3D. Please keep it for any questions.', 'Our team will review your application and contact you if we have any additional follow up required.', 'Need help? Message us on WhatsApp or call +20 2 555 0100']],
@@ -125,6 +125,70 @@ describe('family emails: the owner’s wording', () => {
 
   it('says nothing sensitive', () => {
     for (const [purpose, lang] of DOC) expect(mail(purpose, lang).html).not.toMatch(/zakat|income|medical|زكاة|الدخل|طبي/i);
+  });
+});
+
+/** The pictures in the owner's document: the label beside the logo and the heading, which is not always the subject. */
+const LOOK: Array<[MessagePurpose, 'en' | 'ar', string, string]> = [
+  ['invitation', 'en', 'INVITATION', 'Apply for assistance'], ['invitation', 'ar', 'دعوة', 'التقديم للحصول على مساعدة'],
+  ['application_received', 'en', 'APPLICATION', 'Application received'], ['application_received', 'ar', 'الطلب', 'تم استلام الطلب'],
+  ['approval_digital_id', 'en', 'FAMILY ID', 'Your application has been approved'], ['approval_digital_id', 'ar', 'بطاقة العائلة', 'تمت الموافقة على طلبكم'],
+  ['distribution_reminder', 'en', 'REMINDER', 'Reminder: aid distribution'], ['distribution_reminder', 'ar', 'تذكير', 'تذكير: موعد توزيع المساعدات'],
+  ['additional_document', 'en', 'DOCUMENTS', 'An additional document is needed'], ['additional_document', 'ar', 'الوثائق', 'مطلوب وثيقة إضافية'],
+  ['waiting_list', 'en', 'WAITING LIST', 'You are on the waiting list'], ['waiting_list', 'ar', 'قائمة الانتظار', 'طلبكم على قائمة الانتظار'],
+  ['not_approved', 'en', 'APPLICATION', 'An update on your application'], ['not_approved', 'ar', 'الطلب', 'تحديث بشأن طلبكم'],
+];
+
+describe('family emails: the owner’s pictures', () => {
+  it.each(LOOK)('%s (%s): label, heading, and the team in bold', (purpose, lang, label, heading) => {
+    const { html } = mail(purpose, lang);
+    expect(html).toMatch(new RegExp(`<td data-part="label"[^>]*>${label}</td>`));
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${heading}</h1>`));
+    expect(html).toContain(`<strong>${CLOSE[lang][2]}</strong>`);
+  });
+
+  it('received: the reference in its own box, and the upload line with a named link', () => {
+    for (const [lang, label, keep, line, link] of [
+      ['en', 'YOUR REFERENCE NUMBER', 'Please keep it for any questions.', 'Some documents are still needed. You can upload them here: ', 'Upload documents'],
+      ['ar', 'رقمك المرجعي', 'يرجى الاحتفاظ به لأي استفسار.', 'لا تزال بعض الوثائق مطلوبة. يمكنكم رفعها هنا: ', 'رفع الوثائق'],
+    ] as const) {
+      const m = mail('application_received', lang, { link: LINK });
+      expect(m.html).toContain(`>${label}</div>`);
+      expect(m.html).toContain('>TP-0A1B2C3D</div>');
+      expect(m.html).toContain(keep);
+      expect(m.html).toMatch(new RegExp(`${line}<a href="${LINK}"[^>]*>${link}</a>`));
+      expect(m.text).toContain(`${line}${LINK}`);
+    }
+  });
+
+  it('"Need help?" alone is bold, and so are the programs of the waiting list', () => {
+    expect(mail('approval_digital_id', 'en').html).toMatch(/<strong[^>]*>Need help\?<\/strong> Message us/);
+    expect(mail('approval_digital_id', 'ar').html).toMatch(/<strong[^>]*>هل تحتاجون مساعدة؟<\/strong> راسلونا/);
+    expect(mail('waiting_list', 'en').html).toContain('for <strong>Widow Support, Orphan Sponsorship</strong>.');
+  });
+
+  it('the distribution box holds what to bring, and the place over two lines', () => {
+    for (const purpose of ['approval_digital_id', 'distribution_reminder'] as const) {
+      const box = mail(purpose, 'en').html.split('data-part="distribution"')[1]!.split('</table></td></tr>')[0]!;
+      expect(box).toContain('Please bring your National ID Card/Passport &amp; Charity Digital ID.');
+      expect(box).toMatch(/Community centre\u2069<br>\u2068Deir al-Balah/);
+      expect(box).toContain('/brand/email-calendar.png');
+      expect(box).toContain('/brand/email-pin.png');
+    }
+  });
+
+  it('each missing document is a row of one box', () => {
+    const { html } = mail('additional_document', 'en');
+    const box = html.split('data-part="list"')[1]!.split('</table>')[0]!;
+    expect(box).toContain('Birth certificate');
+    expect(box).toContain('National ID');
+  });
+
+  it('a first name of two words is not cut in half', () => {
+    const greet = (en: string, ar: string) => [mail('waiting_list', 'en', { data: { ...data, name: { en, ar } } }).text, mail('waiting_list', 'ar', { data: { ...data, name: { en, ar } } }).text].map((t) => t.split('\n')[0]);
+    expect(greet('Abdul Rahman Saleh', 'عبد الرحمن صالح')).toEqual([`${OPEN.en} Abdul Rahman,`, `${OPEN.ar} عبد الرحمن،`]);
+    expect(greet('Abu Bakr Saleh', 'أبو بكر صالح')).toEqual([`${OPEN.en} Abu Bakr,`, `${OPEN.ar} أبو بكر،`]);
+    expect(greet('Noor Saleh', 'نور صالح')).toEqual([`${OPEN.en} Noor,`, `${OPEN.ar} نور،`]);
   });
 });
 

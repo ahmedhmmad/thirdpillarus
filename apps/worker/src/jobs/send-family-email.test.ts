@@ -355,8 +355,8 @@ describe('email.send job: family approval email', () => {
       await admin(`update outbox_messages set not_before = null where id = $1`, [a.box]);
       expect(await sendEmail(deps(), a.box)).toBe('sent');
       expect(await a.status()).toBe('sent');
-      expect(sender.sent[0]!.text).toContain('barakatuh Mona Ali,');
-      expect(sender.sent[0]!.text).toContain('works until 15 January 2099.');
+      expect(sender.sent[0]!.text).toContain('barakatuh Mona,');
+      expect(sender.sent[0]!.text).toContain('works until 15 Jan 2099.');
       expect(sender.sent[0]!.text).toContain(`https://bms.example.org/apply/i#tp1.INV${a.id}`);
       const b = await invite();
       await admin(`update invitations set status = 'cancelled', cancel_reason = 'test' where id = $1`, [b.id]);
