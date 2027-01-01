@@ -120,10 +120,11 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const headers = { 'x-country-id': countryId };
 
-  // The latest confirmed rate for the quote currency converts the local price to USD for the preview.
+  // The latest confirmed rate for the quote currency converts the local price to USD for the preview. Asked for once a price is typed: opening
+  // the page needs only the nisab.
   const fx = useQuery({
     queryKey: ['rate-for', priceCurrency, date, countryId],
-    enabled: type === 'metal',
+    enabled: type === 'metal' && price !== '',
     queryFn: () => api<{ usdPerUnit: string } | null>(`/api/rates/for?currency=${priceCurrency}&date=${date}`, { headers }),
   });
   const preview = useMemo(() => {
