@@ -4286,6 +4286,13 @@
         "stop_reply": "family replied STOP",
         "start_reply": "family replied START",
         "staff_withdrawal": "withdrawn by staff"
+      },
+      "stop": {
+        "button": "Stop emails",
+        "reason": "Why should emails stop? (for example: the person asked by phone)",
+        "reasonRequired": "Write why emails should stop.",
+        "confirm": "Stop all emails to this address",
+        "stopped": "Emails to this address are stopped for this person."
       }
     },
     "id": {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { resolveConsent, type ConsentEvent } from '@bms/messaging';
+import { emailWithdrawn, resolveConsent, type ConsentEvent } from '@bms/messaging';
 import { CHANNELS, CONSENT_PURPOSES, type Channel, type ConsentPurpose } from '@bms/shared';
 import { completeIntake } from '../../../test/complete';
 import { named } from '../../../test/named';
@@ -228,6 +228,21 @@ describe('messaging consent', () => {
     expect((await events(a))[0]).toMatchObject({ source: 'staff_recorded', wording_version: 'v1', consented_on: new Date('2026-12-01T00:00:00') });
     const other = await person(eg);
     await inGz(h.get(`/api/persons/${other}/messaging-consent`, viewer)).expect(404);
+  });
+
+  it('staff stop email on an address the person gave on the application or agreed on; never on another person\'s address', async () => {
+    const given = await person();
+    await h.admin(`update persons set details = '{"email": " Given@Example.org "}'::jsonb where id = $1`, [given]);
+    const agreed = await person();
+    await run((tx) => svc.record(tx, { personId: agreed, contact: { email: 'agreed@example.org' }, status: 'granted', purposes: ['application_updates', 'digital_id'], channels: ['email'], source: 'public_form', recordedBy: staffId }));
+    const stop = (id: string, email: string, as = worker) => inGz(h.post(`/api/persons/${id}/messaging-consent`, as, { contact: { email }, status: 'withdrawn', purposes: ['application_updates', 'digital_id'], channels: ['email'], reason: 'Asked by phone' }));
+    expect((await stop(given, 'agreed@example.org').expect(422)).body).toMatchObject({ error: 'consent_contact_not_on_person' });
+    await stop(given, 'given@example.org', viewer).expect(403);
+    await stop(given, 'given@example.org').expect(201);
+    await stop(agreed, 'Agreed@example.org').expect(201);
+    expect(await run((tx) => emailWithdrawn(tx, given, 'given@example.org'))).toBe(true);
+    expect(await run((tx) => svc.canSend(tx, { personId: agreed, contactKey: 'e:agreed@example.org', channel: 'email', purpose: 'digital_id' }))).toBe(false);
+    expect((await events(agreed)).at(-1)).toMatchObject({ source: 'staff_withdrawal', evidence: { reason: 'Asked by phone' }, recorded_by: staffId });
   });
 
   it('copyInvitationConsent keeps recorded_at, staff, wording and scope and never adds purposes', async () => {

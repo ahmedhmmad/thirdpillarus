@@ -22,6 +22,6 @@ describe('sesInput', () => {
   it('an inline image is attached under its content id', () => {
     const data = new Uint8Array([1, 2]);
     expect(sesInput({ ...msg, inline: [{ cid: 'qr', fileName: 'qr.png', contentType: 'image/png', data }] }, { from: 'x@example.org' }).Content?.Simple?.Attachments)
-      .toEqual([{ RawContent: data, ContentDisposition: 'INLINE', ContentId: 'qr', FileName: 'qr.png', ContentType: 'image/png' }]);
+      .toEqual([{ RawContent: data, ContentDisposition: 'INLINE', ContentId: 'qr', FileName: 'qr.png', ContentType: 'image/png', ContentTransferEncoding: 'BASE64' }]);
   });
 });

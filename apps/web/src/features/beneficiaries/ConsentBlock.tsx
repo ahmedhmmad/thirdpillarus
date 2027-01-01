@@ -1,18 +1,61 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { api } from '../../api/client';
+import { apiErrorText } from '../../api/error-text';
 import { Badge } from '../../ui/Badge';
+import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
-import { personName } from './reach-api';
+import { TextInput } from '../../ui/inputs';
+import { personName, reachKey } from './reach-api';
 import type { HouseholdReach, ReachChannel } from './types';
 
 const PURPOSES = ['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'] as const;
 const PHONE_CHANNELS: ReachChannel[] = ['whatsapp', 'sms'];
 const EMAIL_CHANNELS: ReachChannel[] = ['email'];
 
+/** "Stop emails": the person asked for no more email on this address. Every kind of message is withdrawn, with the reason; the send job checks it again. */
+function StopEmails({ personId, email, householdId, countryId }: { personId: string; email: string; householdId: string; countryId: string }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [missing, setMissing] = useState(false);
+  const id = `stop-${personId}-${email}`;
+  const stop = useMutation({
+    mutationFn: () => api(`/api/persons/${encodeURIComponent(personId)}/messaging-consent`, {
+      headers: { 'x-country-id': countryId },
+      json: { contact: { email }, status: 'withdrawn', purposes: PURPOSES, channels: EMAIL_CHANNELS, reason: reason.trim() },
+    }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: reachKey(householdId) });
+      setOpen(false);
+      setReason('');
+    },
+  });
+  return (
+    <>
+      <div className="hh-actions">
+        <button type="button" className="neutral" aria-expanded={open} disabled={stop.isPending} onClick={() => { setOpen(!open); setMissing(false); stop.reset(); }}>{t('reach.consent.stop.button')}</button>
+      </div>
+      {open && (
+        <form className="reach-revoke" noValidate onSubmit={(e) => { e.preventDefault(); setMissing(!reason.trim()); if (reason.trim()) stop.mutate(); }}>
+          <label htmlFor={id}>{t('reach.consent.stop.reason')}</label>
+          <TextInput id={id} value={reason} onValueChange={setReason} aria-invalid={missing || undefined} />
+          {missing && <p role="alert" className="error">{t('reach.consent.stop.reasonRequired')}</p>}
+          <div className="hh-actions"><button type="submit" className="danger" disabled={stop.isPending}>{t('reach.consent.stop.confirm')}</button></div>
+          {stop.isError && <Notice kind="error">{apiErrorText(stop.error, t)}</Notice>}
+        </form>
+      )}
+    </>
+  );
+}
+
 /**
  * "Privacy and messages" of Profile.dc.html: what each person agreed to, per contact point, channel and kind of message. A channel never
  * stands in for another (WhatsApp consent is not SMS consent), so each cell is its own Yes / No / not recorded.
  */
-export function ConsentBlock({ reach }: { reach: HouseholdReach }) {
+export function ConsentBlock({ reach, householdId, countryId, canEdit }: { reach: HouseholdReach; householdId: string; countryId: string; canEdit: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const people = reach.persons.filter((p) => p.contacts.length > 0 || reach.consent.some((c) => c.personId === p.id));
@@ -32,6 +75,7 @@ export function ConsentBlock({ reach }: { reach: HouseholdReach }) {
             const channels = c.kind === 'phone' ? PHONE_CHANNELS : EMAIL_CHANNELS;
             const latest = mine.map((k) => k.recordedAt).sort().at(-1);
             const source = mine.find((k) => k.recordedAt === latest)?.source;
+            const stopped = PURPOSES.every((pu) => mine.some((k) => k.purpose === pu && k.status === 'withdrawn'));
             return (
               <div key={c.key} className="reach-contact-consent">
                 <p className="reach-contact-line"><span className="hh-label">{t(c.kind === 'phone' ? 'reach.messages.phone' : 'reach.messages.email')}</span> <Ltr>{c.masked}</Ltr></p>
@@ -56,6 +100,9 @@ export function ConsentBlock({ reach }: { reach: HouseholdReach }) {
                   </tbody>
                 </table>
                 {latest && <p className="hh-meta">{t('reach.consent.recorded', { source: t(`reach.consent.sources.${source}`, { defaultValue: source ?? '' }) })} <Ltr>{latest.slice(0, 10)}</Ltr></p>}
+                {c.kind === 'email' && (stopped
+                  ? <p role="status">{t('reach.consent.stop.stopped')}</p>
+                  : canEdit && <StopEmails personId={p.id} email={c.key.slice(2)} householdId={householdId} countryId={countryId} />)}
               </div>
             );
           })}

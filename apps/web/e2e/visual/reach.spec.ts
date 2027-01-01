@@ -80,6 +80,10 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await expect(page.locator('[data-cell="whatsapp:digital_id"]').first()).toHaveText(T.reach.consent.yes);
   await expect(page.locator('[data-cell="sms:digital_id"]').first()).toHaveText(T.reach.consent.no);
   await expect(page.locator('[data-cell="sms:application_updates"]').first()).toHaveText(T.reach.consent.notRecorded);
+  // Email only: staff stop it here, with a reason, on a 44 px button.
+  await page.getByRole('button', { name: T.reach.consent.stop.button }).click();
+  await expect(page.getByLabel(T.reach.consent.stop.reason)).toBeVisible();
+  await expect(page.getByRole('button', { name: T.reach.consent.stop.confirm })).toHaveCSS('min-height', '44px');
   // Messages: the masked number keeps its direction in Arabic.
   await expect(page.locator('.reach-contact bdi').first()).toHaveCSS('direction', 'ltr');
   // A reply from the family is an incoming bubble (tile colours, the start corner squared) with its own text direction.
