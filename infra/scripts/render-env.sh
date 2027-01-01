@@ -91,7 +91,7 @@ case "$ALL_RECIPIENTS" in
   yes) [ "${ENV_NAME:-}" = prod ] || { echo "/bms/messaging-all-recipients is for production only (ENV_NAME=prod): the operator deletes it here" >&2; exit 2; } ;;
   *) echo "/bms/messaging-all-recipients must be yes, or not exist" >&2; exit 2 ;;
 esac
-# Open Exchange Rates app id (SecureString) for the worker's daily rates feed. Optional: without it the feed logs rates_feed.off and proposes nothing.
+# Open Exchange Rates app id (SecureString) for the worker's daily rates feed and the API's "Get today's prices" button. Optional: without it the feed logs rates_feed.off and the button says it is not set up.
 OXR_APP_ID="$(opt /bms/oxr-app-id)"
 [[ -z "$OXR_APP_ID" || "$OXR_APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "/bms/oxr-app-id must be letters and digits only" >&2; exit 2; }
 for v in OXR_APP_ID TWILIO_MODE ALL_RECIPIENTS ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM SES_FAMILY_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
@@ -111,6 +111,7 @@ fi
   [ -z "$FIELD_APP_MIN_VERSION" ] || echo "FIELD_APP_MIN_VERSION=$FIELD_APP_MIN_VERSION"
   [ -z "$FIELD_ONLINE_TIMEOUT_MS" ] || echo "FIELD_ONLINE_TIMEOUT_MS=$FIELD_ONLINE_TIMEOUT_MS"
   [ -z "$PUBLIC_RATE_KEY" ] || echo "PUBLIC_RATE_KEY=$PUBLIC_RATE_KEY"
+  [ -z "$OXR_APP_ID" ] || echo "OXR_APP_ID=$OXR_APP_ID"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
   [ -z "$FIELD_CLIENT_ID" ] || echo "COGNITO_FIELD_CLIENT_ID=$FIELD_CLIENT_ID"

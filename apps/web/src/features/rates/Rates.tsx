@@ -6,6 +6,7 @@ import { CURRENCY_CODES, metalToUsdPerGram24k } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText, refusal } from '../../api/error-text';
 import { formatDay, type Lang } from '../../i18n/format';
+import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { PageHeader } from '../../ui/PageHeader';
@@ -35,6 +36,8 @@ const ERROR_PARAMS: Record<string, string[]> = {
   metal_missing: ['currency'],
   missing_fx: ['currency'],
   invalid_rate: [],
+  open_distributions: ['currencies', 'refs', 'handovers'],
+  feed_off: [], feed_key: [], feed_limit: [], feed_unavailable: [],
 };
 
 const rateName = (code: string, t: TFunction): string => (code === 'XAU' ? t('rates.gold') : code === 'XAG' ? t('rates.silver') : code);
@@ -48,6 +51,46 @@ function rateErrorText(e: unknown, t: TFunction, lang: Lang): string {
 }
 
 const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
+
+interface FetchedRates {
+  date: string;
+  rates: Array<{ currency: string; usdPerUnit: string; status: 'proposed' | 'confirmed'; inUse: string | null }>;
+  missing: string[];
+}
+
+const isMetal = (code: string) => code === 'XAU' || code === 'XAG';
+
+/** What the price service sent, next to what is in use now, and what confirming does. */
+function FetchedPrices({ data, lang }: { data: FetchedRates; lang: Lang }) {
+  const { t } = useTranslation();
+  const figure = (code: string, v: string) => <Ltr>{roundDecimal(v, isMetal(code) ? 2 : 6)}</Ltr>;
+  const unit = (code: string) => t(code === 'XAU' ? 'rates.fetch.perGram' : code === 'XAG' ? 'rates.fetch.perGramSilver' : 'rates.fetch.perUnit');
+  return (
+    <>
+      <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="rt-fetched">
+        <table className="table">
+          <caption id="rt-fetched" className="rt-caption">{t('rates.fetch.date', { date: formatDay(data.date, lang) })}</caption>
+          <thead><tr>
+            <th scope="col">{t('rates.fetch.item')}</th><th scope="col" className="num">{t('rates.fetch.fetched')}</th>
+            <th scope="col" className="num">{t('rates.fetch.inUse')}</th><th scope="col">{t('rates.fetch.status')}</th>
+          </tr></thead>
+          <tbody>
+            {data.rates.map((r) => (
+              <tr key={r.currency}>
+                <td>{rateName(r.currency, t)} <span className="rt-unit">{unit(r.currency)}</span></td>
+                <td className="num">{figure(r.currency, r.usdPerUnit)}</td>
+                <td className="num">{r.inUse ? figure(r.currency, r.inUse) : t('rates.fetch.none')}</td>
+                <td><Badge tone={r.status === 'confirmed' ? 'success' : 'warn'} compact>{t(r.status === 'confirmed' ? 'rates.fetch.confirmed' : 'rates.fetch.waiting')}</Badge></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data.missing.length > 0 && <Notice kind="error">{t('rates.fetch.missing', { names: data.missing.map((c) => rateName(c, t)).join(lang === 'ar' ? '، ' : ', ') })}</Notice>}
+      {data.rates.some((r) => r.status === 'proposed') && <p className="rt-effect"><strong>{t('rates.fetch.effectTitle')}:</strong> {t('rates.fetch.effect')}</p>}
+    </>
+  );
+}
 
 function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code: string }> }) {
   const { t, i18n } = useTranslation();
@@ -69,7 +112,9 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
   const [currency, setCurrency] = useState<string>(NON_USD[0]!);
   const [usdPerUnit, setUsdPerUnit] = useState('');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-  // The reasons the server asked for: 'ratio' or a currency code. It names one problem at a time, so they add up.
+  const [fetched, setFetched] = useState<FetchedRates | null>(null);
+  // What the server asked for: 'ratio' or a currency code (a written reason), or 'distributions' (the refs it named, once agreed).
+  // It names one problem at a time, so they add up.
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const headers = { 'x-country-id': countryId };
 
@@ -99,6 +144,7 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       }),
     onSuccess: () => {
       setReasons({}); // written for the old price
+      setFetched(null); // the list may no longer be what is waiting
       setMsg({ kind: 'ok', text: t('rates.saved') });
     },
   });
@@ -110,6 +156,7 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
     }),
     onSuccess: (res) => {
       setReasons({});
+      if (confirmScope === null) setFetched((f) => f && f.date === date ? { ...f, rates: f.rates.map((r) => ({ ...r, status: 'confirmed', inUse: r.usdPerUnit })) } : f);
       const scopeName = countryIds.find((c) => c.countryId === confirmScope)?.code ?? t('rates.global');
       setMsg(res.confirmed === 0
         ? { kind: 'error', text: t('rates.nothingToConfirm', { date: formatDay(date, lang), scope: scopeName }) }
@@ -119,17 +166,85 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       const r = refusal(e);
       const key = r.code === 'ratio_warning' ? 'ratio' : r.code === 'large_change' ? r.vars.currency : undefined;
       if (key) setReasons((x) => ({ ...x, [key]: x[key] ?? '' }));
+      // never kept: a new list needs a new agreement
+      if (r.code === 'open_distributions') setReasons((x) => ({ ...x, distributions: '' }));
+    },
+  });
+  const openRefs = refusal(confirm.error).code === 'open_distributions' ? refusal(confirm.error).vars.refs ?? '' : reasons.distributions ?? '';
+  const pull = useMutation({
+    mutationFn: () => api<FetchedRates>('/api/rates/fetch', { method: 'POST', headers }),
+    onMutate: () => { setFetched(null); startOver(); },
+    onSuccess: (r) => {
+      setFetched(r);
+      // "Confirm the day's rates" then confirms exactly these
+      setDate(r.date);
+      setScope('global');
     },
   });
   const canSave = type === 'metal' ? Boolean(price) : Boolean(usdPerUnit);
   // Locked while a request runs, so a late answer is never about another day or scope.
-  const busy = save.isPending || confirm.isPending;
+  const busy = save.isPending || confirm.isPending || pull.isPending;
   const canConfirm = !busy && Object.values(reasons).every((r) => r.trim());
   const runConfirm = () => { setMsg(null); save.reset(); confirm.mutate(); };
   /** Another day or scope: what was said about the last one no longer applies. */
   const startOver = () => { setReasons({}); setMsg(null); save.reset(); confirm.reset(); };
 
+  // Confirming stands next to the fetched prices while they are shown, otherwise next to the form.
+  const openDistributions = confirm.isError && refusal(confirm.error).code === 'open_distributions';
+  const confirmError = confirm.isError && <Notice kind="error">{rateErrorText(confirm.error, t, lang)}</Notice>;
+  const asked = (
+    <>
+      {Object.entries(reasons).filter(([key]) => key !== 'distributions').map(([key, value]) => (
+        <Field key={key} id={`r-reason-${key}`} label={key === 'ratio' ? t('rates.reasonRatio') : t('rates.reasonFor', { name: rateName(key, t) })} required>
+          {(id, a11y) => (
+            <TextInput
+              id={id} {...a11y} value={value} disabled={confirm.isPending}
+              onValueChange={(v) => setReasons((x) => ({ ...x, [key]: v }))}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault(); // Enter would submit the form, which saves a rate
+                if (canConfirm) runConfirm();
+              }}
+            />
+          )}
+        </Field>
+      ))}
+      {openDistributions && confirmError /* above the box it is about */}
+      {reasons.distributions !== undefined && (
+        <label className="rt-agree">
+          <input type="checkbox" checked={reasons.distributions !== ''} disabled={confirm.isPending}
+            onChange={(e) => { const agreed = e.target.checked ? openRefs : ''; setReasons((x) => ({ ...x, distributions: agreed })); }} />
+          <span>{t('rates.fetch.agree', { refs: openRefs })}</span>
+        </label>
+      )}
+    </>
+  );
+  const confirmButton = <button type="button" className={fetched ? 'primary' : 'neutral'} disabled={!canConfirm} onClick={runConfirm}>{t('rates.confirmDay')}</button>;
+  const answer = (
+    <>
+      {!openDistributions && confirmError}
+      {msg && !save.isError && !confirm.isError && <Notice kind={msg.kind}>{msg.text}</Notice>}
+    </>
+  );
+
   return (
+    <>
+    <section className="card rt-fetch" aria-labelledby="rt-fetch-h">
+      <h2 id="rt-fetch-h">{t('rates.fetch.title')}</h2>
+      <p className="rt-help">{t('rates.fetch.help')}</p>
+      <div className="rt-actions">
+        <button type="button" className={fetched ? 'neutral' : 'primary'} disabled={busy} onClick={() => pull.mutate()}>{pull.isPending ? t('rates.fetch.working') : t('rates.fetch.button')}</button>
+      </div>
+      {pull.isError && <Notice kind="error">{rateErrorText(pull.error, t, lang)}</Notice>}
+      {fetched && (
+        <>
+          <FetchedPrices data={fetched} lang={lang} />
+          {asked}
+          {(fetched.rates.some((r) => r.status === 'proposed')) && <div className="rt-actions">{confirmButton}</div>}
+          {answer}
+        </>
+      )}
+    </section>
     <form className="card rt-form" onSubmit={(e) => { e.preventDefault(); setMsg(null); confirm.reset(); save.mutate(); }}>
       <div className="grid">
         <Field id="r-type" label={t('rates.type')}>
@@ -143,14 +258,14 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
         {type === 'metal' && (
           <Field id="r-scope" label={t('rates.scope')}>
             {(id) => (
-              <select id={id} value={scope} disabled={busy} onChange={(e) => { setScope(e.target.value); startOver(); }}>
+              <select id={id} value={scope} disabled={busy} onChange={(e) => { setScope(e.target.value); setFetched(null); startOver(); }}>
                 <option value="global">{t('rates.global')}</option>
                 {countryIds.map((c) => <option key={c.countryId} value={c.countryId}>{c.code}</option>)}
               </select>
             )}
           </Field>
         )}
-        <Field id="r-date" label={t('rates.date')}>{(id) => <input id={id} type="date" dir="ltr" value={date} disabled={busy} onChange={(e) => { setDate(e.target.value); startOver(); }} />}</Field>
+        <Field id="r-date" label={t('rates.date')}>{(id) => <input id={id} type="date" dir="ltr" value={date} disabled={busy} onChange={(e) => { setDate(e.target.value); setFetched(null); startOver(); }} />}</Field>
         {type === 'metal' ? (
           <>
             <Field id="r-metal" label={t('rates.metal')}>
@@ -190,29 +305,15 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
         </div>
       )}
 
-      {Object.entries(reasons).map(([key, value]) => (
-        <Field key={key} id={`r-reason-${key}`} label={key === 'ratio' ? t('rates.reasonRatio') : t('rates.reasonFor', { name: rateName(key, t) })} required>
-          {(id, a11y) => (
-            <TextInput
-              id={id} {...a11y} value={value} disabled={confirm.isPending}
-              onValueChange={(v) => setReasons((x) => ({ ...x, [key]: v }))}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault(); // Enter would submit the form, which saves a rate
-                if (canConfirm) runConfirm();
-              }}
-            />
-          )}
-        </Field>
-      ))}
-
+      {!fetched && asked}
       <div className="rt-actions">
-      <button type="submit" className="primary" disabled={!canSave || busy}>{t('rates.save')}</button>
-      <button type="button" className="neutral" disabled={!canConfirm} onClick={runConfirm}>{t('rates.confirmDay')}</button>
+        <button type="submit" className="primary" disabled={!canSave || busy}>{t('rates.save')}</button>
+        {!fetched && confirmButton}
       </div>
-      {(save.isError || confirm.isError) && <Notice kind="error">{rateErrorText(save.error ?? confirm.error, t, lang)}</Notice>}
-      {msg && !save.isError && !confirm.isError && <Notice kind={msg.kind}>{msg.text}</Notice>}
+      {save.isError && <Notice kind="error">{rateErrorText(save.error, t, lang)}</Notice>}
+      {!fetched && answer}
     </form>
+    </>
   );
 }
 

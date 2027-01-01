@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger, Optional, UnprocessableEntityException } from '@nestjs/common';
 import Decimal from 'decimal.js';
 import { sql, type Kysely } from 'kysely';
-import { metalToUsdPerGram24k, normalizeDigits, type CurrencyCode } from '@bms/shared';
+import { fetchFeedPrices, metalToUsdPerGram24k, normalizeDigits, RatesFeedError, type CurrencyCode, type FeedPrices } from '@bms/shared';
 import type { DB } from '../../platform/db';
 import { pgCode } from '../../platform/errors';
+import { logWarn, registerLogSecrets } from '../../platform/log';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { RECHECK_ENQUEUE, type RecheckEnqueue } from '../notify/recheck.port';
 import { SWEEP_ENQUEUE, type SweepEnqueue } from '../notify/sweep.port';
@@ -12,6 +13,17 @@ export const RATE_ALERTS = Symbol('BMS_RATE_ALERTS');
 /** Wired to Finance email by NotifyModule (FinanceRateAlerts); tests use a recording fake. */
 export interface RateAlerts {
   staleRate(ctx: RequestCtx, a: { currency: string; date: string; rateDate: string; countryId?: string }): void | Promise<void>;
+}
+
+/** The price service the button on the Rates page asks (the daily job in the worker has its own). No appId: the button says it is not set up. */
+export const RATES_FEED = Symbol('BMS_RATES_FEED');
+export interface RatesFeedConfig { appId?: string; fetch: typeof fetch }
+
+/** What a fetch brought. `inUse` is the confirmed rate the system uses for that day now; null when there is none. */
+export interface FetchedRates {
+  date: string;
+  rates: Array<{ currency: string; usdPerUnit: string; status: 'proposed' | 'confirmed'; inUse: string | null }>;
+  missing: string[];
 }
 
 export interface RateRow {
@@ -103,6 +115,7 @@ export class RatesService {
     @Inject(RATE_ALERTS) private readonly alerts: RateAlerts,
     @Optional() @Inject(RECHECK_ENQUEUE) private readonly recheck?: RecheckEnqueue,
     @Optional() @Inject(SWEEP_ENQUEUE) private readonly sweep?: SweepEnqueue,
+    @Optional() @Inject(RATES_FEED) private readonly feed?: RatesFeedConfig,
   ) {}
 
   async enter(ctx: RequestCtx, input: EnterInput): Promise<RateRow> {
@@ -148,6 +161,46 @@ export class RatesService {
     });
   }
 
+  /**
+   * Asks the price service now and saves what it says as proposed global rates: a new row when the day has none, a correction when its
+   * newest row (by hand or from the feed) has another value. Nothing uses a proposed rate until Finance confirms the day.
+   */
+  async fetchNow(ctx: RequestCtx): Promise<FetchedRates> {
+    if (!this.feed?.appId) throw new RateCheckError('feed_off', 'No price service key is set on this server. A System Admin must have it added. Until then enter the prices by hand.');
+    registerLogSecrets([this.feed.appId]);
+    let feed: FeedPrices;
+    try {
+      feed = await fetchFeedPrices(this.feed.appId, this.feed.fetch);
+    } catch (e) {
+      if (!(e instanceof RatesFeedError)) throw e;
+      logWarn('rates_fetch.failed', { reason: e.status ?? e.kind });
+      if (e.status === 401 || e.status === 403) throw new RateCheckError('feed_key', 'The price service refused our key. A System Admin must have it checked. Until then enter the prices by hand.');
+      if (e.status === 429) throw new RateCheckError('feed_limit', 'The price service says our plan has no requests left. Enter the prices by hand, or ask a System Admin to have the plan checked.');
+      throw new RateCheckError('feed_unavailable', 'The price service did not answer. Try again in a few minutes, or enter the prices by hand.');
+    }
+    return withTx(ctx, async (tx) => {
+      await sql`select pg_advisory_xact_lock(hashtext('bms.rates.fetch'))`.execute(tx); // two people pressing at once
+      const rates: FetchedRates['rates'] = [];
+      for (const r of feed.rates) {
+        const newest = async () => (await sql<DbRate & { same: boolean }>`
+          select ${COLS}, usd_per_unit = ${r.usdPerUnit}::numeric as same from rates
+          where rate_date = ${feed.date}::date and currency = ${r.currency} and country_id is null and ${NOT_SUPERSEDED}`.execute(tx)).rows[0];
+        const before = await newest();
+        if (!before?.same) {
+          // on conflict: the daily job or a hand entry saved one in this same moment; that one is then shown
+          await sql`
+            insert into rates (rate_date, currency, country_id, usd_per_unit, source, status, supersedes_id)
+            values (${feed.date}::date, ${r.currency}, null, ${r.usdPerUnit}::numeric, 'feed', 'proposed', ${before?.id ?? null}::uuid)
+            on conflict do nothing`.execute(tx);
+        }
+        const now = (await newest())!;
+        const used = await this.latestConfirmed(tx, r.currency, feed.date, null);
+        rates.push({ currency: r.currency, usdPerUnit: now.usd_per_unit, status: now.status, inUse: used?.usd_per_unit ?? null });
+      }
+      return { date: feed.date, rates, missing: feed.missing };
+    });
+  }
+
   /** Rows (RLS-filtered) for a date, corrections included. */
   async list(ctx: RequestCtx, date: string): Promise<RateRow[]> {
     return withTx(ctx, async (tx) => {
@@ -158,8 +211,9 @@ export class RatesService {
 
   /**
    * Confirms the proposed rates of the day (for the given scope). All validation (range, gold+silver pair,
-   * ratio band, >10% change) is enforced by app.confirm_day in the database; this only maps its errors.
-   * `reasons` acknowledges warnings: key 'ratio' for the gold/silver ratio, or a currency code for a >10% move.
+   * ratio band, >10% change, open distributions) is enforced by app.confirm_day in the database; this only maps its errors.
+   * `reasons` acknowledges warnings: key 'ratio' for the gold/silver ratio, a currency code for a >10% move,
+   * or 'distributions' with the reference codes of the open distributions the refusal named.
    * Answers how many rates were waiting, so 0 means nothing was confirmed.
    */
   async confirmDay(ctx: RequestCtx, date: string, countryId: string | null, reasons: Record<string, string>): Promise<number> {
@@ -189,7 +243,7 @@ export class RatesService {
         const m = /^([a-z_]+): ([\s\S]*)$/.exec((e as Error).message);
         const code = m?.[1] ?? 'rate_check';
         const text = m?.[2] ?? (e as Error).message;
-        throw new RateCheckError(code, text, rateParams(code, text));
+        throw new RateCheckError(code, text, code === 'open_distributions' ? JSON.parse((e as { detail: string }).detail) as Record<string, string> : rateParams(code, text));
       }
       throw e;
     }

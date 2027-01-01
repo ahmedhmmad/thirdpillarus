@@ -35,3 +35,27 @@ forEachLook('rates', async ({ page, lang, vp }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `rates-${lang}-${vp}`);
 });
+
+forEachLook('rates with fetched prices and an open distribution', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  const day = FIXED_NOW.slice(0, 10);
+  const rate = (currency: string, usdPerUnit: string, inUse: string | null, status = 'proposed') => ({ currency, usdPerUnit, inUse, status });
+  await mockApi(page, withLang(financeMe, lang), {
+    'POST /api/rates/fetch': { date: day, missing: [], rates: [
+      rate('EGP', '0.0200000000', '0.0200000000', 'confirmed'), rate('ILS', '0.2777777778', '0.2702702703'), rate('JOD', '1.4104372355', '1.4104372355', 'confirmed'),
+      rate('XAU', '130.5500000000', '129.1000000000'), rate('XAG', '1.9000000000', null),
+    ] },
+  });
+  await page.route('**/api/rates/confirm-day', (r) => r.fulfill({ status: 422, json: { error: 'open_distributions', message: '', params: { refs: 'DST-GZ-0012, DST-WB-0003', currencies: 'ILS', handovers: '42' } } }));
+  await page.goto('/rates');
+  await page.getByRole('button', { name: T.rates.fetch.button }).click();
+  await expect(page.locator('.rt-fetch tbody tr')).toHaveCount(5);
+  await page.getByRole('button', { name: T.rates.confirmDay }).click();
+  await expect(page.getByRole('checkbox')).toBeVisible();
+  await expect(page.getByRole('button', { name: T.rates.confirmDay })).toBeDisabled();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rt-fetch *');
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `rates-fetched-${lang}-${vp}`);
+});

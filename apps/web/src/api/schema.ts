@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rates/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RatesController_fetchNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rates/confirm-day": {
         parameters: {
             query?: never;
@@ -3883,12 +3899,29 @@ export interface components {
             source: "manual" | "feed";
             reason?: string;
         };
+        FetchedRateDoc: {
+            /** @example ILS */
+            currency: string;
+            /** @description USD per unit; for XAU and XAG USD per gram (24k) */
+            usdPerUnit: string;
+            /** @enum {string} */
+            status: "proposed" | "confirmed";
+            /** @description The confirmed rate in use for that day now */
+            inUse: string | null;
+        };
+        FetchedRatesDoc: {
+            /** @example 2026-12-10 */
+            date: string;
+            rates: components["schemas"]["FetchedRateDoc"][];
+            /** @description Prices the service did not send */
+            missing: string[];
+        };
         ConfirmDayDoc: {
             /** @example 2026-12-10 */
             date: string;
             /** Format: uuid */
             countryId?: string | null;
-            /** @description Acknowledgements: "ratio" or a currency code */
+            /** @description Acknowledgements: "ratio", a currency code, or "distributions" with the refs of the open_distributions refusal */
             reasons?: {
                 [key: string]: string;
             };
@@ -4475,6 +4508,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RatesController_fetchNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchedRatesDoc"];
+                };
             };
         };
     };

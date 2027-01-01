@@ -373,6 +373,8 @@ About 5,000 people and a few hundred thousand events over several years. A t4g.m
 
 ### Rates
 - **Entry:** Finance only. A country's own metal price needs the rates permission in that country; a rate for all countries can be entered and confirmed by Finance of any country. From Phase 4, an automatic feed proposes rates and Finance confirms them.
+- **On demand (added 2027-01-01):** Finance can also get the day's prices at any time with a button. They are saved as proposed, next to the rate in use; nothing uses them before Finance confirms.
+- **Open distributions (added 2027-01-01):** confirming a currency rate that changes the value used by an open distribution (scheduled, its date has come) is refused until Finance agrees to the distributions named. The database enforces it, and the agreement is in the audit log. Saved collections keep their rate. Metal prices never value a collection.
 - **Storage:** one row per date and currency (and per country, for local metal prices).
 - **Never edited once used.** A correction is a new row.
 - **Which rate an event uses:** the latest confirmed rate on or before its date, stored by id and by value. Local metal prices follow the same rule.
