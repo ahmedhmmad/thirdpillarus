@@ -3955,9 +3955,15 @@ export interface components {
             /** @description The confirmed price in use today; null when there is none */
             usdPerGram: string | null;
         };
-        NisabAnswerDoc: {
-            /** @description null: zakat settings are not set */
+        CountryNisabDoc: {
+            /** Format: uuid */
+            countryId: string;
+            /** @description null: no zakat settings are in force there */
             nisab: components["schemas"]["NisabDoc"] | null;
+        };
+        NisabAnswerDoc: {
+            /** @description Every country the caller holds `rates` in */
+            countries: components["schemas"]["CountryNisabDoc"][];
         };
         RoleGrantDoc: {
             /** Format: uuid */
@@ -4587,9 +4593,7 @@ export interface operations {
     };
     RatesController_nisab: {
         parameters: {
-            query?: {
-                countryId?: unknown;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -4603,13 +4607,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NisabAnswerDoc"];
                 };
-            };
-            /** @description permission_denied, or country_mismatch: countryId is not the x-country-id country */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

@@ -469,14 +469,7 @@
     "/api/rates/nisab": {
       "get": {
         "operationId": "RatesController_nisab",
-        "parameters": [
-          {
-            "name": "countryId",
-            "required": false,
-            "in": "query",
-            "schema": {}
-          }
-        ],
+        "parameters": [],
         "responses": {
           "200": {
             "description": "",
@@ -487,9 +480,6 @@
                 }
               }
             }
-          },
-          "403": {
-            "description": "permission_denied, or country_mismatch: countryId is not the x-country-id country"
           }
         }
       }
@@ -18745,12 +18735,16 @@
           "usdPerGram"
         ]
       },
-      "NisabAnswerDoc": {
+      "CountryNisabDoc": {
         "type": "object",
         "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
           "nisab": {
             "nullable": true,
-            "description": "null: zakat settings are not set",
+            "description": "null: no zakat settings are in force there",
             "allOf": [
               {
                 "$ref": "#/components/schemas/NisabDoc"
@@ -18759,7 +18753,23 @@
           }
         },
         "required": [
+          "countryId",
           "nisab"
+        ]
+      },
+      "NisabAnswerDoc": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "description": "Every country the caller holds `rates` in",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryNisabDoc"
+            }
+          }
+        },
+        "required": [
+          "countries"
         ]
       },
       "RoleGrantDoc": {

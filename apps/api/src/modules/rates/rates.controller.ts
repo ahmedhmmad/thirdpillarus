@@ -3,7 +3,8 @@ import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiProperty, ApiPropertyOpt
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
-import { ConfirmDaySchema, EnterRateSchema, NisabQuerySchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
+import { ConfirmDaySchema, EnterRateSchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
+import { PermissionsService } from '../identity/permissions.service';
 import { RatesService, type FetchedRates, type NisabBasis, type RateRow } from './rates.service';
 
 class MetalQuoteDoc {
@@ -41,8 +42,12 @@ class NisabDoc {
   @ApiProperty({ type: String, enum: ['global', 'local'] }) priceSource!: string;
   @ApiProperty({ type: String, nullable: true, description: 'The confirmed price in use today; null when there is none' }) usdPerGram!: string | null;
 }
+class CountryNisabDoc {
+  @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
+  @ApiProperty({ type: NisabDoc, nullable: true, description: 'null: no zakat settings are in force there' }) nisab!: NisabDoc | null;
+}
 class NisabAnswerDoc {
-  @ApiProperty({ type: NisabDoc, nullable: true, description: 'null: zakat settings are not set' }) nisab!: NisabDoc | null;
+  @ApiProperty({ type: [CountryNisabDoc], description: 'Every country the caller holds `rates` in' }) countries!: CountryNisabDoc[];
 }
 class FetchedRatesDoc {
   @ApiProperty({ type: String, example: '2026-12-10' }) date!: string;
@@ -68,7 +73,7 @@ function sameCountry(countryId: string | null | undefined, header: string): void
  */
 @Controller('api/rates')
 export class RatesController {
-  constructor(@Inject(RatesService) private readonly rates: RatesService) {}
+  constructor(@Inject(RatesService) private readonly rates: RatesService, @Inject(PermissionsService) private readonly perms: PermissionsService) {}
 
   @Post()
   @Permission('rates', 'country')
@@ -97,15 +102,13 @@ export class RatesController {
     return { ok: true, confirmed };
   }
 
-  /** What the nisab is worked out from now. Finance enters the prices but cannot open the zakat settings, so the page reads only this. */
+  /** What the nisab is worked out from now, in each country the caller holds `rates` in. Finance enters the prices but cannot open the zakat settings, so the page reads only this. */
   @Get('nisab')
   @Permission('rates', 'country')
-  @ApiQuery({ name: 'countryId', required: false })
   @ApiOkResponse({ type: NisabAnswerDoc })
-  @ApiResponse(MISMATCH)
-  async nisab(@Query(new ZodPipe(NisabQuerySchema)) q: { countryId?: string }, @Headers('x-country-id') country: string, @Req() req: { ctx: RequestCtx }): Promise<{ nisab: NisabBasis | null }> {
-    sameCountry(q.countryId, country);
-    return { nisab: await this.rates.nisabBasis(req.ctx, q.countryId ?? null) };
+  async nisab(@Req() req: { ctx: RequestCtx }): Promise<{ countries: Array<{ countryId: string; nisab: NisabBasis | null }> }> {
+    const open = (await this.perms.countriesWith(req.ctx.userId, 'rates')).filter((c) => req.ctx.countryIds.includes(c));
+    return { countries: await this.rates.nisabBasis(req.ctx, open) };
   }
 
   @Get('for')
