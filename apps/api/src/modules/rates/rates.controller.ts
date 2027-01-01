@@ -1,10 +1,10 @@
 import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiCreatedResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
-import { ConfirmDaySchema, EnterRateSchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
-import { RatesService, type FetchedRates, type RateRow } from './rates.service';
+import { ConfirmDaySchema, EnterRateSchema, NisabQuerySchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
+import { RatesService, type FetchedRates, type NisabBasis, type RateRow } from './rates.service';
 
 class MetalQuoteDoc {
   @ApiProperty({ type: String, description: 'Decimal text; Arabic-Indic digits accepted' }) price!: string;
@@ -34,6 +34,15 @@ class FetchedRateDoc {
   @ApiProperty({ type: String, description: 'USD per unit; for XAU and XAG USD per gram (24k)' }) usdPerUnit!: string;
   @ApiProperty({ type: String, enum: ['proposed', 'confirmed'] }) status!: string;
   @ApiProperty({ type: String, nullable: true, description: 'The confirmed rate in use for that day now' }) inUse!: string | null;
+}
+class NisabDoc {
+  @ApiProperty({ type: String, enum: ['XAU', 'XAG'], description: 'The threshold metal in force' }) metal!: string;
+  @ApiProperty({ type: String, example: '87.48' }) grams!: string;
+  @ApiProperty({ type: String, enum: ['global', 'local'] }) priceSource!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The confirmed price in use today; null when there is none' }) usdPerGram!: string | null;
+}
+class NisabAnswerDoc {
+  @ApiProperty({ type: NisabDoc, nullable: true, description: 'null: zakat settings are not set' }) nisab!: NisabDoc | null;
 }
 class FetchedRatesDoc {
   @ApiProperty({ type: String, example: '2026-12-10' }) date!: string;
@@ -86,6 +95,17 @@ export class RatesController {
     sameCountry(body.countryId, country);
     const confirmed = await this.rates.confirmDay(req.ctx, body.date, body.countryId ?? null, body.reasons);
     return { ok: true, confirmed };
+  }
+
+  /** What the nisab is worked out from now. Finance enters the prices but cannot open the zakat settings, so the page reads only this. */
+  @Get('nisab')
+  @Permission('rates', 'country')
+  @ApiQuery({ name: 'countryId', required: false })
+  @ApiOkResponse({ type: NisabAnswerDoc })
+  @ApiResponse(MISMATCH)
+  async nisab(@Query(new ZodPipe(NisabQuerySchema)) q: { countryId?: string }, @Headers('x-country-id') country: string, @Req() req: { ctx: RequestCtx }): Promise<{ nisab: NisabBasis | null }> {
+    sameCountry(q.countryId, country);
+    return { nisab: await this.rates.nisabBasis(req.ctx, q.countryId ?? null) };
   }
 
   @Get('for')

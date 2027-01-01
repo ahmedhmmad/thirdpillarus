@@ -466,6 +466,34 @@
         }
       }
     },
+    "/api/rates/nisab": {
+      "get": {
+        "operationId": "RatesController_nisab",
+        "parameters": [
+          {
+            "name": "countryId",
+            "required": false,
+            "in": "query",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NisabAnswerDoc"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "permission_denied, or country_mismatch: countryId is not the x-country-id country"
+          }
+        }
+      }
+    },
     "/api/rates/for": {
       "get": {
         "operationId": "RatesController_rateFor",
@@ -18680,6 +18708,58 @@
         },
         "required": [
           "date"
+        ]
+      },
+      "NisabDoc": {
+        "type": "object",
+        "properties": {
+          "metal": {
+            "type": "string",
+            "enum": [
+              "XAU",
+              "XAG"
+            ],
+            "description": "The threshold metal in force"
+          },
+          "grams": {
+            "type": "string",
+            "example": "87.48"
+          },
+          "priceSource": {
+            "type": "string",
+            "enum": [
+              "global",
+              "local"
+            ]
+          },
+          "usdPerGram": {
+            "type": "string",
+            "nullable": true,
+            "description": "The confirmed price in use today; null when there is none"
+          }
+        },
+        "required": [
+          "metal",
+          "grams",
+          "priceSource",
+          "usdPerGram"
+        ]
+      },
+      "NisabAnswerDoc": {
+        "type": "object",
+        "properties": {
+          "nisab": {
+            "nullable": true,
+            "description": "null: zakat settings are not set",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NisabDoc"
+              }
+            ]
+          }
+        },
+        "required": [
+          "nisab"
         ]
       },
       "RoleGrantDoc": {

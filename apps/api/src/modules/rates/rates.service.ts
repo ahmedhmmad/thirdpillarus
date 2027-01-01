@@ -26,6 +26,9 @@ export interface FetchedRates {
   missing: string[];
 }
 
+/** What the nisab line of the Rates page needs, for all countries (or one): the metal and weight in force, and today's price in use (null: none). */
+export interface NisabBasis { metal: 'XAU' | 'XAG'; grams: string; priceSource: 'global' | 'local'; usdPerGram: string | null }
+
 export interface RateRow {
   id: string;
   rateDate: string;
@@ -247,6 +250,20 @@ export class RatesService {
       }
       throw e;
     }
+  }
+
+  /** The nisab's basis as the zakat assessment reads it (the same two database functions); null until zakat settings exist. */
+  async nisabBasis(ctx: RequestCtx, countryId: string | null): Promise<NisabBasis | null> {
+    return withTx(ctx, async (tx) => {
+      const r = await sql<{ metal: 'gold' | 'silver'; grams: string; source: 'global' | 'local'; ok: boolean; gold: string | null; silver: string | null }>`
+        select s.threshold_metal as metal, s.price_source as source, p.ok, p.gold_usd as gold, p.silver_usd as silver,
+               trim_scale(case when s.threshold_metal = 'gold' then s.gold_nisab_grams else s.silver_nisab_grams end)::text as grams
+        from app.current_zakat_settings(${countryId}::uuid) s
+        cross join lateral app.zakat_prices(${countryId}::uuid, s.price_source, s.threshold_metal, null) p`.execute(tx);
+      const s = r.rows[0];
+      if (!s) return null;
+      return { metal: s.metal === 'gold' ? 'XAU' : 'XAG', grams: s.grams, priceSource: s.source, usdPerGram: s.ok ? (s.metal === 'gold' ? s.gold : s.silver) : null };
+    });
   }
 
   /** Latest confirmed rate on or before `date` across local and global scope (corrections win; local wins only on the same date). */

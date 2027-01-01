@@ -1,11 +1,11 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TFunction } from 'i18next';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CURRENCY_CODES, metalToUsdPerGram24k } from '@bms/shared';
+import { CURRENCY_CODES, metalToUsdPerGram24k, Money, nisabUsdMinor } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText, refusal } from '../../api/error-text';
-import { formatDay, type Lang } from '../../i18n/format';
+import { formatDay, formatMoney, type Lang } from '../../i18n/format';
 import { Badge } from '../../ui/Badge';
 import { Field, Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
@@ -51,6 +51,8 @@ function rateErrorText(e: unknown, t: TFunction, lang: Lang): string {
 }
 
 const NON_USD = CURRENCY_CODES.filter((c) => c !== 'USD');
+
+interface NisabBasis { metal: 'XAU' | 'XAG'; grams: string; priceSource: 'global' | 'local'; usdPerGram: string | null }
 
 interface FetchedRates {
   date: string;
@@ -118,10 +120,11 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const headers = { 'x-country-id': countryId };
 
-  // The latest confirmed rate for the quote currency converts the local price to USD for the preview.
+  // The latest confirmed rate for the quote currency converts the local price to USD for the preview. Asked for once a price is typed: opening
+  // the page needs only the nisab.
   const fx = useQuery({
     queryKey: ['rate-for', priceCurrency, date, countryId],
-    enabled: type === 'metal',
+    enabled: type === 'metal' && price !== '',
     queryFn: () => api<{ usdPerUnit: string } | null>(`/api/rates/for?currency=${priceCurrency}&date=${date}`, { headers }),
   });
   const preview = useMemo(() => {
@@ -133,6 +136,17 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       return null;
     }
   }, [type, price, priceCurrency, unit, karat, fx.data]);
+
+  // What the nisab is worked out from in this scope. Confirming a day refreshes it.
+  const qc = useQueryClient();
+  const basis = useQuery({
+    queryKey: ['nisab-basis', scope, countryId],
+    queryFn: () => api<{ nisab: NisabBasis | null }>(`/api/rates/nisab${scope === 'global' ? '' : `?countryId=${scope}`}`, { headers }),
+  });
+  const nisab = basis.data?.nisab;
+  // A typed price moves the nisab only when it is the threshold metal's, in the scope the settings take prices from.
+  const typedCounts = Boolean(preview && nisab && nisab.metal === metal && nisab.priceSource === (scope === 'global' ? 'global' : 'local'));
+  const nisabPrice = typedCounts ? preview : nisab?.usdPerGram ?? null;
 
   const save = useMutation({
     mutationFn: () =>
@@ -156,6 +170,8 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
     }),
     onSuccess: (res) => {
       setReasons({});
+      void qc.invalidateQueries({ queryKey: ['nisab-basis'] });
+      void qc.invalidateQueries({ queryKey: ['rate-for'] });
       if (confirmScope === null) setFetched((f) => f && f.date === date ? { ...f, rates: f.rates.map((r) => ({ ...r, status: 'confirmed', inUse: r.usdPerUnit })) } : f);
       const scopeName = countryIds.find((c) => c.countryId === confirmScope)?.code ?? t('rates.global');
       setMsg(res.confirmed === 0
@@ -246,6 +262,8 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
       )}
     </section>
     <form className="card rt-form" onSubmit={(e) => { e.preventDefault(); setMsg(null); confirm.reset(); save.mutate(); }}>
+      <h2>{t('rates.byHand')}</h2>
+      <p className="rt-help">{t('rates.byHandHelp')}</p>
       <div className="grid">
         <Field id="r-type" label={t('rates.type')}>
           {(id) => (
@@ -301,7 +319,17 @@ function RateForm({ countryIds }: { countryIds: Array<{ countryId: string; code:
           <span className="label">{t('rates.preview')}</span>
           <p>{t(metal === 'XAU' ? 'rates.usdPerGram' : 'rates.usdPerGramSilver')}: <strong className="rt-figure" data-testid="usd-per-gram">{preview ? <Ltr>{roundDecimal(preview, 2)}</Ltr> : '-'}</strong></p>
           {priceCurrency !== 'USD' && fx.isSuccess && !fx.data && <Notice kind="error">{t('rates.noFx', { currency: priceCurrency })}</Notice>}
-          <p data-testid="nisab-preview">{t('rates.nisab')}: {t('rates.nisabNotSet')}</p>
+          {basis.isSuccess && (
+            <p data-testid="nisab-preview">
+              {!nisab ? <>{t('rates.nisab')}: {t('rates.nisabNotSet')}</> : (
+                <>
+                  {t(typedCounts ? 'rates.nisabWithPrice' : 'rates.nisabNow')}: {nisabPrice
+                    ? <strong className="rt-figure"><Ltr>{formatMoney(Money.fromMinor(nisabUsdMinor(nisab.grams, nisabPrice), 'USD'), lang)}</Ltr></strong>
+                    : t('rates.nisabNoPrice')} ({t('rates.nisabOf', { grams: nisab.grams, metal: rateName(nisab.metal, t) })})
+                </>
+              )}
+            </p>
+          )}
         </div>
       )}
 

@@ -96,6 +96,7 @@ export async function mockApi(page: Page, me: unknown, extra: Record<string, unk
     'GET /api/countries': countries, 'GET /api/users': users, 'GET /api/programs': programs, 'GET /api/audit': audit,
     'GET /api/notifications': { items: [], unread: 0 },
     'GET /api/rates/for': { id: 'e', usdPerUnit: '0.0200000000', stale: false },
+    'GET /api/rates/nisab': { nisab: { metal: 'XAU', grams: '87.48', priceSource: 'global', usdPerGram: '100.0000000000' } },
     'GET /api/intake/form': { version: null, overrides: {} },
     'GET /api/wakalah/wording': () => wordingV01(),
     ...extra,

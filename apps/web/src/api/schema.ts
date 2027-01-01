@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rates/nisab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RatesController_nisab"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rates/for": {
         parameters: {
             query?: never;
@@ -3926,6 +3942,23 @@ export interface components {
                 [key: string]: string;
             };
         };
+        NisabDoc: {
+            /**
+             * @description The threshold metal in force
+             * @enum {string}
+             */
+            metal: "XAU" | "XAG";
+            /** @example 87.48 */
+            grams: string;
+            /** @enum {string} */
+            priceSource: "global" | "local";
+            /** @description The confirmed price in use today; null when there is none */
+            usdPerGram: string | null;
+        };
+        NisabAnswerDoc: {
+            /** @description null: zakat settings are not set */
+            nisab: components["schemas"]["NisabDoc"] | null;
+        };
         RoleGrantDoc: {
             /** Format: uuid */
             countryId: string;
@@ -4543,6 +4576,34 @@ export interface operations {
             };
         };
         responses: {
+            /** @description permission_denied, or country_mismatch: countryId is not the x-country-id country */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RatesController_nisab: {
+        parameters: {
+            query?: {
+                countryId?: unknown;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NisabAnswerDoc"];
+                };
+            };
             /** @description permission_denied, or country_mismatch: countryId is not the x-country-id country */
             403: {
                 headers: {

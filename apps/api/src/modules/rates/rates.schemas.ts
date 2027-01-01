@@ -41,3 +41,5 @@ export const RateForQuerySchema = z.object({
   date,
   countryId: z.string().uuid().optional(),
 });
+
+export const NisabQuerySchema = z.object({ countryId: z.string().uuid().optional() });

@@ -8,7 +8,7 @@ test('Finance enters a 21k EGP gold price and sees USD/gram and nisab preview be
   await page.getByLabel('Price per gram (21k)').fill('3500');
   // 3500 EGP * 0.02 USD/EGP = 70 USD per gram of 21k; * 24/21 = 80 USD per gram of 24k.
   await expect(page.getByTestId('usd-per-gram')).toHaveText('80.00');
-  await expect(page.getByTestId('nisab-preview')).toContainText('Zakat settings not set');
+  await expect(page.getByTestId('nisab-preview')).toContainText('Nisab with this price: 6,998.40 USD');
   expect(seen.some((r) => r.method === 'POST' && r.path === '/api/rates')).toBe(false); // nothing saved yet
   await page.getByRole('button', { name: 'Save rate' }).click();
   await expect.poll(() => seen.find((r) => r.method === 'POST' && r.path === '/api/rates')?.body).toMatchObject({
