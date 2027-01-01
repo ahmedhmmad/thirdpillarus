@@ -107,6 +107,31 @@ describe('prices on demand and open distributions', () => {
     });
   });
 
+  describe('what the nisab is worked out from', () => {
+    const nisab = (q = '') => at(h.get(`/api/rates/nisab${q}`, finance));
+    const settings = (o: { country?: string; metal?: string; source?: string } = {}) => h.admin(
+      `insert into zakat_settings_versions (country_id, gold_nisab_grams, silver_nisab_grams, threshold_metal, price_source, banu_hashim_may_receive, reassess_months, child_rule, reason, reference)
+       values ($1, 87.48, 612.36, $2, $3, false, 12, 'follow_guardian', 't', 't')`, [o.country ?? null, o.metal ?? 'gold', o.source ?? 'global']);
+
+    it('nothing until zakat settings exist; then the weight, and the price only once it is confirmed', async () => {
+      expect((await nisab().expect(200)).body).toEqual({ nisab: null });
+      await settings();
+      expect((await nisab().expect(200)).body).toEqual({ nisab: { metal: 'XAU', grams: '87.48', priceSource: 'global', usdPerGram: null } });
+      await pull().expect(201);
+      expect((await nisab().expect(200)).body.nisab.usdPerGram).toBeNull();
+      await confirm().expect(201);
+      expect((await nisab().expect(200)).body.nisab.usdPerGram).toBe('64.3014931373');
+    });
+
+    it('a country with its own version gets that one, with its own price only; another country is refused', async () => {
+      await settings({ country: gz, metal: 'silver', source: 'local' });
+      await pull().expect(201);
+      await confirm().expect(201);
+      expect((await nisab(`?countryId=${gz}`).expect(200)).body.nisab).toEqual({ metal: 'XAG', grams: '612.36', priceSource: 'local', usdPerGram: null });
+      expect((await nisab(`?countryId=${eg}`).expect(403)).body.error).toBe('country_mismatch');
+    });
+  });
+
   describe('a changed rate and an open distribution', () => {
     /** Everything confirmed, then a new ILS price waiting. */
     const changeIls = async () => {
