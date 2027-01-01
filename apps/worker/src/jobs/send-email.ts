@@ -182,7 +182,7 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
       purpose: row.purpose, language: row.language, data, link, baseUrl: base, stopLink: `${base}/apply/e#${code}`,
       contact: { helpline: reach.helpline, postalAddress: reach.postalAddress, contactEmail: reach.contactEmail, privacyUrl: reach.privacyUrl, termsUrl: reach.termsUrl },
     });
-    const inline = mail.qr ? [{ cid: QR_CID, fileName: 'family-id.png', contentType: 'image/png', data: await QRCode.toBuffer(mail.qr, { width: 336, margin: 1, errorCorrectionLevel: 'M' }) }] : undefined;
+    const inline = mail.qr ? [{ cid: QR_CID, fileName: 'family-id.png', contentType: 'image/png', data: await QRCode.toBuffer(mail.qr, { width: 336, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#02155A', light: '#FFFFFF' } }) }] : undefined;
     const { messageId } = await sender.send({ to: row.email, subject: mail.subject, html: mail.html, text: mail.text, family: true, unsubscribe: `${base}/api/public/apply/email/one-click/${code}`, ...(inline ? { inline } : {}) });
     await sql`update outbox_messages set status = 'sent', provider_id = ${messageId}, sent_at = now(), updated_at = now() where id = ${row.id}::uuid`.execute(db);
     log.info(JSON.stringify({ metric: 'messaging_send', status: 'sent', channel: 'email', purpose: row.purpose }));
