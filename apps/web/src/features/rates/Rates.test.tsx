@@ -23,8 +23,18 @@ const large = refused('large_change', { currency: 'EGP', percent: '25.0', since:
 const ratio = refused('ratio_warning', { ratio: '120.0' });
 const okDay = (confirmed?: number): Reply => ({ status: 201, body: { ok: true, ...(confirmed === undefined ? {} : { confirmed }) } });
 
+const PRICES = {
+  date: '2032-01-03', missing: [] as string[],
+  rates: [
+    { currency: 'ILS', usdPerUnit: '0.2564102564', status: 'proposed', inUse: '0.2500000000' },
+    { currency: 'EGP', usdPerUnit: '0.0200000000', status: 'confirmed', inUse: '0.0200000000' },
+    { currency: 'XAU', usdPerUnit: '64.3014931373', status: 'proposed', inUse: null },
+  ],
+};
+const open = (refs: string) => refused('open_distributions', { refs, currencies: 'ILS', handovers: '7' });
+
 /** `confirms` are the answers to confirm-day, in order; the last one repeats. */
-async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as 'en' | 'ar', save = (() => ({ status: 201, body: {} })) as () => Reply } = {}) {
+async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as 'en' | 'ar', save = (() => ({ status: 201, body: {} })) as () => Reply, pull = (() => ({ status: 201, body: PRICES })) as () => Reply } = {}) {
   const calls: Call[] = [];
   let n = 0;
   vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
@@ -34,6 +44,7 @@ async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as '
     const r: Reply = url.pathname === '/api/me' ? { body: me }
       : url.pathname === '/api/rates/for' ? { body: { usdPerUnit: '0.02' } }
       : url.pathname === '/api/rates/confirm-day' ? await confirms[Math.min(n++, confirms.length - 1)]!
+      : url.pathname === '/api/rates/fetch' ? pull()
       : url.pathname === '/api/rates' ? save()
       : { status: 404 };
     return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
@@ -211,5 +222,66 @@ describe('confirming the day', () => {
       expect((en.rates.err as Record<string, string>)[code], code).toBeTruthy();
       expect((ar.rates.err as Record<string, string>)[code], code).toBeTruthy();
     }
+  });
+});
+
+describe("today's prices", () => {
+  const pullNow = async (s: typeof en = en) => fireEvent.click(await screen.findByRole('button', { name: s.rates.fetch.button }));
+
+  it('shows each new price next to the one in use, says what confirming does, and confirms that day for all countries', async () => {
+    const { calls, sent } = await setup([okDay(2)]);
+    change(screen.getByLabelText(en.rates.scope), EG);
+    await pullNow();
+    const row = (await screen.findByText('0.256410')).closest('tr')!;
+    expect(row.textContent).toContain('0.250000');
+    expect(row.textContent).toContain(en.rates.fetch.waiting);
+    expect(screen.getByText('64.30').closest('tr')!.textContent).toContain(en.rates.fetch.none);
+    expect(screen.getByText(en.rates.fetch.effect, { exact: false })).toBeTruthy();
+    expect(calls.find((c) => c.path === '/api/rates/fetch')).toMatchObject({ method: 'POST', country: EG });
+    expect(sent()).toHaveLength(0); // fetching confirms nothing
+    await press();
+    await screen.findByText(en.rates.confirmed);
+    expect(sent()[0]!.body).toEqual({ date: '2032-01-03' });
+    expect(screen.queryByText(en.rates.fetch.waiting)).toBeNull();
+    expect(screen.queryByText(en.rates.fetch.effect, { exact: false })).toBeNull();
+  });
+
+  it('a price that did not come is named, and another date takes the list away', async () => {
+    await setup([okDay(1)], { pull: () => ({ status: 201, body: { ...PRICES, missing: ['XAG'] } }) });
+    await pullNow();
+    expect((await screen.findByRole('alert')).textContent).toContain('did not send: Silver');
+    change(screen.getByLabelText(en.rates.date), '2032-01-01');
+    expect(screen.queryByText('0.256410')).toBeNull();
+  });
+
+  it.each(['feed_off', 'feed_key', 'feed_limit', 'feed_unavailable'] as const)('%s says why and what to do', async (code) => {
+    await setup([okDay(1)], { pull: () => refused(code) });
+    await pullNow();
+    expect((await screen.findByRole('alert')).textContent).toBe(en.rates.err[code]);
+  });
+});
+
+describe('a rate that open distributions use', () => {
+  it.each(['en', 'ar'] as const)('blocks until Finance ticks the box, and sends the refs that were shown (%s)', async (lang) => {
+    const s = lang === 'ar' ? ar : en;
+    const { sent } = await setup([open('DST-GZ-0001'), open('DST-GZ-0001, DST-WB-0002'), okDay(1)], { lang });
+    const confirm = () => screen.getByRole('button', { name: s.rates.confirmDay }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    fireEvent.click(confirm());
+    const box = () => screen.findByRole('checkbox') as Promise<HTMLInputElement>;
+    expect((await box()).checked).toBe(false);
+    expect(screen.getByRole('alert').textContent).toContain('DST-GZ-0001');
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(await box());
+    fireEvent.click(confirm());
+    // another one opened meanwhile: the first agreement does not count for it
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('DST-WB-0002'));
+    expect((await box()).checked).toBe(false);
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(await box());
+    fireEvent.click(confirm());
+    await screen.findByText(s.rates.confirmed);
+    expect(sent().map((c) => (c.body as { reasons?: unknown }).reasons)).toEqual([undefined, { distributions: 'DST-GZ-0001' }, { distributions: 'DST-GZ-0001, DST-WB-0002' }]);
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

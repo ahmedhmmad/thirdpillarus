@@ -12,3 +12,10 @@
 .rt-figure { font-size: var(--fs-body); font-weight: 700; color: var(--c-navy); }
 
 .rt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
+
+/* Today's prices: the button, what it brought, and what confirming does. */
+.rt-fetch { margin-block-end: var(--sp-14); }
+.rt-fetch h2, .rt-help, .rt-effect { margin: 0; }
+.rt-caption { text-align: start; font-weight: 700; padding-block: var(--sp-6); }
+.rt-unit { color: var(--c-slate); font-size: var(--fs-meta); }
+.rt-agree { display: flex; align-items: flex-start; gap: var(--sp-10); }
