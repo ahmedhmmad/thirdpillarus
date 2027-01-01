@@ -5,18 +5,34 @@ import { EmptyState } from '../../ui/EmptyState';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
 import { TableWrap } from '../../ui/TableWrap';
+import { EmailTemplates } from './EmailTemplates';
 import { TWILIO_TEMPLATES_URL, useTemplates } from './messages-api';
 
 const stateTone = (s: string): Tone => (s === 'approved' ? 'success' : s === 'pending' ? 'warn' : s === 'rejected' || s === 'missing' || s === 'disabled' ? 'danger' : 'neutral');
 
-/** The synced Twilio templates, read-only: language, approval state, what this country uses it for, and where to edit it. */
+/** Message templates (TemplateEditor.dc.html), read-only: the emails as families see them, then the templates kept in Twilio. */
 export function TemplatesPage({ countryId }: { countryId: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="msg-templates">
+      <EmailTemplates countryId={countryId} />
+      <section className="msg-stack" aria-labelledby="msg-twilio">
+        <h2 id="msg-twilio">{t('messages.templates.twilio.title')}</h2>
+        <p className="msg-help">{t('messages.templates.twilio.help')}</p>
+        <TwilioTemplates countryId={countryId} />
+      </section>
+    </div>
+  );
+}
+
+/** The synced Twilio templates: language, approval state, what this country uses it for, and where to edit it. */
+function TwilioTemplates({ countryId }: { countryId: string }) {
   const { t } = useTranslation();
   const q = useTemplates(countryId, true);
   if (q.isPending) return <p aria-busy="true">{t('common.loading')}</p>;
   if (q.isError) return <Notice kind="error">{apiErrorText(q.error, t)}</Notice>;
   return (
-    <div className="msg-stack">
+    <>
       {q.data.length === 0 ? <EmptyState>{t('messages.templates.empty')}</EmptyState> : (
         <div className="card msg-card"><TableWrap label={t('messages.templates.title')}>
           <table className="table msg-table">
@@ -40,6 +56,6 @@ export function TemplatesPage({ countryId }: { countryId: string }) {
           </table>
         </TableWrap></div>
       )}
-    </div>
+    </>
   );
 }

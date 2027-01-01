@@ -27,6 +27,7 @@ let details: Record<string, MessageDetail>;
 let replies: ReplyRow[];
 let summary: object;
 let templates: TemplateRow[];
+let settings: object;
 let posts: Array<{ path: string; body: unknown; country: string | null }>;
 let calls: string[];
 let puts: Array<{ path: string; body: unknown; country: string | null }>;
@@ -55,7 +56,7 @@ function setup(path = '/messages') {
     if (url.pathname === '/api/households') {
       return json({ items: [{ id: 'hh1', refCode: 'TP-GZ-00418', head: { nameAr: null, nameEn: 'Sara Ali' }, familyType: null, dependents: 2, programs: [], zakat: null, status: 'active', approvedAt: null }], nextCursor: null });
     }
-    if (url.pathname === '/api/countries') return json({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null });
+    if (url.pathname === '/api/countries') return json({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', settings }], nextCursor: null });
     if (url.pathname === '/api/messages') return json({ items: lists[url.searchParams.get('tab') ?? 'sent'] ?? [], nextCursor: null });
     if (url.pathname === '/api/messages/summary') return json({ sent: 200, delivered: 188, failed: 9, whatsapp: 150, sms: 50, costMicros: 8_640_000, sentByPurpose: { application_received: 31 }, quietStart: '22:00', quietEnd: '06:30', paused: true, countryLocked: false, providers: { whatsapp: 'connected', sms: 'not_set' }, ...summary });
     if (url.pathname === '/api/messages/replies') return json({ items: replies, nextCursor: null });
@@ -74,6 +75,7 @@ beforeEach(() => {
   details = {};
   replies = [];
   templates = [];
+  settings = {};
   summary = {};
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -212,7 +214,48 @@ describe('Messages page', () => {
     const link = await screen.findByRole('link', { name: T.templates.edit });
     expect(link.getAttribute('href')).toBe('https://console.twilio.com/us1/develop/sms/content-template-builder');
     expect(screen.getByText(T.templates.states.approved)).toBeTruthy();
-    expect(screen.getByText(T.language.ar)).toBeTruthy();
+    expect(within(link.closest('tr')!).getByText(T.language.ar)).toBeTruthy();
+  });
+
+  describe('the emails on the templates page', () => {
+    const E = T.templates.email;
+    const frame = (name: string, language: string) => screen.findByTitle(E.preview.replace('{name}', name).replace('{language}', language)) as Promise<HTMLIFrameElement>;
+
+    it('shows each of the seven emails in both languages, with the subject and the details of the country', async () => {
+      settings = { familyEmailAllowed: true, familyEmailWordingApproved: true, helpline: '+20 2 555 0100', contactEmail: 'egypt@example.org' };
+      setup('/messages?tab=templates');
+      const group = await screen.findByRole('group', { name: E.choose });
+      expect(within(group).getAllByRole('button')).toHaveLength(7);
+      expect(screen.getByText('Apply For Assistance with Third Pillar Charity')).toBeTruthy();
+      fireEvent.click(within(group).getByRole('button', { name: T.purpose.waiting_list }));
+      expect(screen.getByText('Your application is on the waiting list')).toBeTruthy();
+      expect(screen.getByText('طلبكم على قائمة الانتظار')).toBeTruthy();
+      const [inEnglish, inArabic] = [await frame(T.purpose.waiting_list, T.language.en), await frame(T.purpose.waiting_list, T.language.ar)];
+      await waitFor(() => expect(inEnglish.getAttribute('srcdoc')).toContain('egypt@example.org'));
+      expect(inEnglish.getAttribute('srcdoc')).toContain('0100');
+      expect(inArabic.getAttribute('srcdoc')).toContain('dir="rtl"');
+      expect(screen.getByText(E.status.on)).toBeTruthy();
+      expect(screen.getByText(T.templates.fills.waitingPrograms)).toBeTruthy();
+    });
+
+    it('a preview runs no script and holds no link to follow', async () => {
+      setup('/messages?tab=templates');
+      const f = await frame(T.purpose.invitation, T.language.en);
+      expect(f.getAttribute('sandbox')).toBe('allow-same-origin');
+      expect(f.getAttribute('srcdoc')).toContain('Start my application');
+      expect(f.getAttribute('srcdoc')).not.toContain('href=');
+    });
+
+    it('says when an email is not sent: email is off, or the wording is not approved (the approval email does not wait for that)', async () => {
+      setup('/messages?tab=templates');
+      expect(await screen.findByText(E.status.off)).toBeTruthy();
+      cleanup();
+      settings = { familyEmailAllowed: true };
+      setup('/messages?tab=templates');
+      expect(await screen.findByText(E.status.approval)).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: T.purpose.approval_digital_id }));
+      expect(screen.getByText(E.status.on)).toBeTruthy();
+    });
   });
 
   it('replies show a masked number and mark an unknown one', async () => {

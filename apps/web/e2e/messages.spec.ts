@@ -149,6 +149,11 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await expect(page.locator('.msg-table tbody tr')).toHaveCount(3);
       await check();
       await snap(page, `messages-templates-${lang}-1280`, { fullPage: true });
+      await page.locator('.msg-mail-pick').getByRole('button', { name: L.messages.purpose.approval_digital_id }).click();
+      await expect(page.locator('iframe.msg-mail-frame[srcdoc*="data:image/png"]')).toHaveCount(2);
+      await expect.poll(() => page.locator('iframe.msg-mail-frame').first().evaluate((f) => f.clientHeight)).toBeGreaterThan(1000); // the frame has grown to the email
+      await check();
+      await snap(page, `messages-templates-approval-${lang}-1280`, { fullPage: true });
       await page.getByRole('link', { name: L.messages.templates.back }).click();
       // Replies to assign (Task 9): a shared number's earlier reply is offered unticked
       await page.getByRole('tab', { name: L.messages.tabs.replies }).click();

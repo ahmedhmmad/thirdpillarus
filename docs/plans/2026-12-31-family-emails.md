@@ -26,7 +26,7 @@
 
 ## Part 1: the emails (this branch)
 1. **Migration `0124_family_emails.sql`:** `app.family_email(outbox, now)` returns what one email row may show; owner read policy on open general documents. (0120–0123 are taken by open PRs.)
-2. **Renderer** `apps/worker/src/messaging/family-email.ts`: `renderFamilyEmail(input): { subject, html, text, qr }`. Replaces `approval-email.ts`. Test: every subject and body line of the document in both languages, RTL, escaping, no `{{` or `[` left over, missing contact details.
+2. **Renderer** `packages/shared/src/messaging/family-email.ts` (moved there so that the Message templates page shows the same emails): `renderFamilyEmail(input): { subject, html, text, qr }`. Replaces `approval-email.ts`. Test: every subject and body line of the document in both languages, RTL, escaping, no `{{` or `[` left over, missing contact details.
 3. **Worker** `send-email.ts`: all purposes, invitations (their own consent and expiry), reminders (still needed, not expired), the approval switch, QR attachment, From and Reply-To.
 4. **Queueing** `outbox.service.ts`: `queueHouseholdEmail` honours `notBefore` and `vars`; `queueInvitationEmail`; callers for received, waiting list, not approved, document, reminder.
 5. **Settings:** four contact fields and the switch, en and ar.

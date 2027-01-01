@@ -1,9 +1,9 @@
-import type { MessagePurpose } from '@bms/shared';
+import type { MessagePurpose } from '../schemas/messaging';
 
 /**
  * The seven family emails, word for word and as pictured in the owner's document "Email notifications – content for approval" (2026-12-30): a navy
  * header with the logo and the kind of message, a white card, tan buttons and the footer; tables, 600 px, right to left in Arabic, and readable
- * with images blocked. A contact detail the country has not filled in leaves its words out. The link is passed in by the worker and
+ * with images blocked. Shared, because the worker sends them and the Message templates page shows them; imported by path, not from the index. A contact detail the country has not filled in leaves its words out. The link is passed in by the worker and
  * is never stored. Nothing sensitive: no ID number, zakat status, income, medical information or photo.
  */
 type Lang = 'ar' | 'en';
