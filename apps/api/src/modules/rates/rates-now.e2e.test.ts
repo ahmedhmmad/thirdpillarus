@@ -108,28 +108,33 @@ describe('prices on demand and open distributions', () => {
   });
 
   describe('what the nisab is worked out from', () => {
-    const nisab = (q = '') => at(h.get(`/api/rates/nisab${q}`, finance));
+    const nisab = async (as = finance) => Object.fromEntries((await at(h.get('/api/rates/nisab', as)).expect(200)).body.countries.map((c: { countryId: string; nisab: unknown }) => [c.countryId, c.nisab]));
     const settings = (o: { country?: string; metal?: string; source?: string } = {}) => h.admin(
       `insert into zakat_settings_versions (country_id, gold_nisab_grams, silver_nisab_grams, threshold_metal, price_source, banu_hashim_may_receive, reassess_months, child_rule, reason, reference)
        values ($1, 87.48, 612.36, $2, $3, false, 12, 'follow_guardian', 't', 't')`, [o.country ?? null, o.metal ?? 'gold', o.source ?? 'global']);
 
-    it('nothing until zakat settings exist; then the weight, and the price only once it is confirmed', async () => {
-      expect((await nisab().expect(200)).body).toEqual({ nisab: null });
-      await settings();
-      expect((await nisab().expect(200)).body).toEqual({ nisab: { metal: 'XAU', grams: '87.48', priceSource: 'global', usdPerGram: null } });
-      await pull().expect(201);
-      expect((await nisab().expect(200)).body.nisab.usdPerGram).toBeNull();
-      await confirm().expect(201);
-      expect((await nisab().expect(200)).body.nisab.usdPerGram).toBe('64.3014931373');
-    });
-
-    it('a country with its own version gets that one, with its own price only; another country is refused', async () => {
+    it('settings of one country count there and nowhere else; then the global ones count in the others, with a price only once it is confirmed', async () => {
+      const both = await h.login(await h.newUser([[gz, 'finance'], [eg, 'finance']]));
+      expect(await nisab(both)).toEqual({ [gz]: null, [eg]: null });
       await settings({ country: gz, metal: 'silver', source: 'local' });
       await pull().expect(201);
       await confirm().expect(201);
-      expect((await nisab(`?countryId=${gz}`).expect(200)).body.nisab).toEqual({ metal: 'XAG', grams: '612.36', priceSource: 'local', usdPerGram: null });
-      expect((await nisab(`?countryId=${eg}`).expect(403)).body.error).toBe('country_mismatch');
+      const own = { metal: 'XAG', grams: '612.36', priceSource: 'local', usdPerGram: null }; // its own price only, and there is none
+      expect(await nisab(both)).toEqual({ [gz]: own, [eg]: null });
+      await settings();
+      expect(await nisab(both)).toEqual({ [gz]: own, [eg]: { metal: 'XAU', grams: '87.48', priceSource: 'global', usdPerGram: '64.3014931373' } });
+      await h.admin(`alter table rates disable trigger rates_guard`);
+      await h.admin(`delete from rates`);
+      await h.admin(`alter table rates enable trigger rates_guard`);
+      await pull().expect(201);
+      expect((await nisab(both))[eg]).toMatchObject({ usdPerGram: null });
+      expect(Object.keys(await nisab())).toEqual([gz]); // only the caller's own countries
     });
+  });
+
+  it('a price typed in US dollars needs no exchange rate', async () => {
+    const res = await at(h.post('/api/rates', finance, { rateDate: day, currency: 'XAU', source: 'manual', metal: { price: '115.2', priceCurrency: 'USD', unit: 'gram', karat: 24 } })).expect(201);
+    expect(res.body).toMatchObject({ usdPerUnit: '115.2000000000', status: 'proposed' });
   });
 
   describe('a changed rate and an open distribution', () => {

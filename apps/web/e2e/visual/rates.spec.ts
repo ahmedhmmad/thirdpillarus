@@ -11,11 +11,14 @@ forEachLook('rates', async ({ page, lang, vp }) => {
   await page.goto('/rates');
   await expect(page.locator('.page-header h1')).toHaveText(T.rates.title);
   await expect(page.locator('.page-header .eyebrow')).toHaveText(T.nav.admin);
+  // Typing a price is the exception: its form opens from the title.
+  await expect(page.getByLabel(T.rates.date, { exact: true })).toHaveCount(0);
+  await page.getByText(T.rates.byHand, { exact: true }).click();
   // The date starts at today: the fixed clock's day, so the baseline does not change from day to day.
   await expect(page.getByLabel(T.rates.date, { exact: true })).toHaveValue(FIXED_NOW.slice(0, 10));
 
   // The entry form is one card with an auto-fit grid of fields.
-  const form = page.locator('form.card');
+  const form = page.locator('.rt-form form');
   await expect(form.locator('.grid').first()).toHaveCSS('grid-template-columns', /px/);
 
   // Amounts read left to right and align to the inline end, in Arabic too.
@@ -26,14 +29,27 @@ forEachLook('rates', async ({ page, lang, vp }) => {
     await expect(cell).toHaveCSS('direction', 'ltr');
     await expect(cell).toHaveCSS('text-align', 'end');
   }
-  await expect(page.locator('.rt-preview')).toBeVisible();
+  await expect(page.locator('.rt-form .rt-preview')).toBeVisible();
 
   await expectNoPageOverflow(page);
-  await expectNoClippedText(page, 'form.card *');
+  await expectNoClippedText(page, '.rt-form *, .rt-fetch *');
   await expectContrast(page, 'main.app-main *');
   await expectFocusVisible(page, page.getByLabel(T.rates.type, { exact: true }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `rates-${lang}-${vp}`);
+});
+
+forEachLook('rates as it opens, with no zakat settings', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(financeMe, lang), { 'GET /api/rates/nisab': { countries: [{ countryId: financeMe.countries[0]!.countryId, nisab: null }] } });
+  await page.goto('/rates');
+  await expect(page.getByTestId('nisab-now')).toContainText(T.rates.nisabNotSet);
+  await expect(page.getByRole('button', { name: T.rates.confirmDay })).toBeVisible();
+  await expect(page.locator('.rt-form form')).toHaveCount(0);
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.rt-fetch *');
+  await expectContrast(page, 'main.app-main *');
+  await snap(page, `rates-opened-${lang}-${vp}`);
 });
 
 forEachLook('rates with fetched prices and an open distribution', async ({ page, lang, vp }) => {

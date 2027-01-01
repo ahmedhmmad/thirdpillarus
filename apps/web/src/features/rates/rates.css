@@ -1,5 +1,10 @@
 /* Rates: the shared look (no mockup page). The form follows CountrySettings "Currency and defaults". Tokens only. */
 
+/* Entering a price by hand is the exception: closed behind its title. */
+.rt-form { display: block; }
+.rt-form > summary { cursor: pointer; }
+.rt-form > summary h2 { display: inline; }
+.rt-form > form { display: flex; flex-direction: column; gap: var(--sp-14); margin-block-start: var(--sp-14); }
 .rt-form .grid { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--sp-14); }
 
 /* Amounts read left to right and align to the inline end, in Arabic too. */

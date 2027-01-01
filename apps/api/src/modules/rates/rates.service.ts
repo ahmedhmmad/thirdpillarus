@@ -26,7 +26,7 @@ export interface FetchedRates {
   missing: string[];
 }
 
-/** What the nisab line of the Rates page needs, for all countries (or one): the metal and weight in force, and today's price in use (null: none). */
+/** What a country's nisab is worked out from: the metal and weight in force there, and today's price in use (null: none). */
 export interface NisabBasis { metal: 'XAU' | 'XAG'; grams: string; priceSource: 'global' | 'local'; usdPerGram: string | null }
 
 export interface RateRow {
@@ -252,17 +252,22 @@ export class RatesService {
     }
   }
 
-  /** The nisab's basis as the zakat assessment reads it (the same two database functions); null until zakat settings exist. */
-  async nisabBasis(ctx: RequestCtx, countryId: string | null): Promise<NisabBasis | null> {
+  /**
+   * The nisab's basis in each of the countries, as the zakat assessment there reads it (the same two database functions): the country's own
+   * settings, else the global ones; null when neither is in force. Settings can be saved for one country only, so "all countries" has no single answer.
+   */
+  async nisabBasis(ctx: RequestCtx, countryIds: string[]): Promise<Array<{ countryId: string; nisab: NisabBasis | null }>> {
     return withTx(ctx, async (tx) => {
-      const r = await sql<{ metal: 'gold' | 'silver'; grams: string; source: 'global' | 'local'; ok: boolean; gold: string | null; silver: string | null }>`
-        select s.threshold_metal as metal, s.price_source as source, p.ok, p.gold_usd as gold, p.silver_usd as silver,
+      const r = await sql<{ country_id: string;  metal: 'gold' | 'silver'; grams: string; source: 'global' | 'local'; ok: boolean; gold: string | null; silver: string | null }>`
+        select c.id as country_id, s.threshold_metal as metal, s.price_source as source, p.ok, p.gold_usd as gold, p.silver_usd as silver,
                trim_scale(case when s.threshold_metal = 'gold' then s.gold_nisab_grams else s.silver_nisab_grams end)::text as grams
-        from app.current_zakat_settings(${countryId}::uuid) s
-        cross join lateral app.zakat_prices(${countryId}::uuid, s.price_source, s.threshold_metal, null) p`.execute(tx);
-      const s = r.rows[0];
-      if (!s) return null;
-      return { metal: s.metal === 'gold' ? 'XAU' : 'XAG', grams: s.grams, priceSource: s.source, usdPerGram: s.ok ? (s.metal === 'gold' ? s.gold : s.silver) : null };
+        from unnest(${sql.val(countryIds)}::uuid[]) c(id)
+        cross join lateral app.current_zakat_settings(c.id) s
+        cross join lateral app.zakat_prices(c.id, s.price_source, s.threshold_metal, null) p`.execute(tx);
+      return countryIds.map((countryId) => {
+        const s = r.rows.find((x) => x.country_id === countryId);
+        return { countryId, nisab: s ? { metal: s.metal === 'gold' ? 'XAU' : 'XAG', grams: s.grams, priceSource: s.source, usdPerGram: s.ok ? (s.metal === 'gold' ? s.gold : s.silver) : null } : null };
+      });
     });
   }
 
