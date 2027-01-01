@@ -19,6 +19,12 @@ describe('sesInput', () => {
     expect(j.ReplyToAddresses).toBeUndefined();
   });
 
+  it('a family email names where the mail program can unsubscribe with one press; other mail has no such header', () => {
+    expect(sesInput({ ...msg, unsubscribe: 'https://x.org/stop/1' }, { from: 'x@example.org' }).Content?.Simple?.Headers)
+      .toEqual([{ Name: 'List-Unsubscribe', Value: '<https://x.org/stop/1>' }, { Name: 'List-Unsubscribe-Post', Value: 'List-Unsubscribe=One-Click' }]);
+    expect(sesInput(msg, { from: 'x@example.org' }).Content?.Simple?.Headers).toBeUndefined();
+  });
+
   it('an inline image is attached under its content id', () => {
     const data = new Uint8Array([1, 2]);
     expect(sesInput({ ...msg, inline: [{ cid: 'qr', fileName: 'qr.png', contentType: 'image/png', data }] }, { from: 'x@example.org' }).Content?.Simple?.Attachments)

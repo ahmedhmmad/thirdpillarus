@@ -31,6 +31,8 @@ export interface FamilyEmailInput {
   /** The private link of the message, '' when it has none. */
   link: string;
   contact: EmailContact;
+  /** The page that stops these emails: in the footer of every one. */
+  stopLink: string;
   /** The app's public address: the logo is loaded from there. */
   baseUrl: string;
 }
@@ -68,9 +70,9 @@ function dayDate(iso: string, lang: Lang): string {
 
 const LABELS = {
   en: { card: 'FAMILY ID CARD', familyId: 'Family ID', show: 'Show this code to staff at distributions', open: 'Open my digital ID', save: 'Save it to your phone. It works even if images in this email are blocked.',
-    next: 'NEXT DISTRIBUTION', map: 'Get directions', qrAlt: 'QR code for your Family ID', org: 'Third Pillar Charity', privacy: 'Privacy Policy', terms: 'Terms & Conditions', comma: ', ' },
+    next: 'NEXT DISTRIBUTION', map: 'Get directions', qrAlt: 'QR code for your Family ID', org: 'Third Pillar Charity', privacy: 'Privacy Policy', terms: 'Terms & Conditions', stop: 'Unsubscribe from these emails', comma: ', ' },
   ar: { card: 'بطاقة العائلة', familyId: 'رقم العائلة', show: 'اعرض هذا الرمز على الموظفين عند التوزيع', open: 'فتح بطاقتي الرقمية', save: 'احفظها على هاتفك. تعمل حتى لو تم حظر الصور في هذه الرسالة.',
-    next: 'التوزيع القادم', map: 'الاتجاهات', qrAlt: 'رمز QR الخاص ببطاقة العائلة', org: 'مؤسسة ثيرد بيلر', privacy: 'سياسة الخصوصية', terms: 'الشروط والأحكام', comma: '، ' },
+    next: 'التوزيع القادم', map: 'الاتجاهات', qrAlt: 'رمز QR الخاص ببطاقة العائلة', org: 'مؤسسة ثيرد بيلر', privacy: 'سياسة الخصوصية', terms: 'الشروط والأحكام', stop: 'إلغاء الاشتراك في هذه الرسائل', comma: '، ' },
 } as const;
 
 interface Content { subject: string; greetName: string; blocks: Block[]; help?: boolean; note?: string }
@@ -271,6 +273,7 @@ ${row(`<div style="font-size:24px;font-weight:700;color:#02155A;line-height:1.4"
 ${blocks.map(html1).join('\n')}
 <tr><td style="background:#F1EADF;padding:18px 28px;border-radius:0 0 10px 10px;font-family:${font};font-size:12px;line-height:1.7;color:#5A6070;text-align:${align}">
 <div>${esc(address)}</div>${legal.length ? `<div>${legal.map(([l, url]) => `<a href="${esc(url)}" style="color:#02155A;font-weight:700">${esc(l)}</a>`).join(' · ')}</div>` : ''}${c.note ? `<div style="padding-top:6px">${esc(c.note)}</div>` : ''}
+<div style="padding-top:6px"><a href="${esc(i.stopLink)}" style="color:#02155A">${esc(w.stop)}</a></div>
 </td></tr>
 </table></td></tr></table>
 </body></html>`;
@@ -284,6 +287,6 @@ ${blocks.map(html1).join('\n')}
       case 'distribution': return [`${w.next} · ${b.title}`, b.when, b.where, b.map ? `${w.map}: ${b.map}` : ''].filter(Boolean).join('\n');
     }
   };
-  const text = [...blocks.map(text1), [address, ...legal.map(([l, url]) => `${l}: ${url}`)].join('\n'), c.note ?? ''].filter(Boolean).join('\n\n');
+  const text = [...blocks.map(text1), [address, ...legal.map(([l, url]) => `${l}: ${url}`)].join('\n'), c.note ?? '', `${w.stop}: ${i.stopLink}`].filter(Boolean).join('\n\n');
   return { subject: c.subject, html, text, qr: i.purpose === 'approval_digital_id' ? i.link.split('#')[1] ?? null : null };
 }

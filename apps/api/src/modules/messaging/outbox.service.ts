@@ -5,7 +5,7 @@ import {
   CountryReachSettingsSchema, familyEmailOn, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
   type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
 } from '@bms/shared';
-import { emailWithdrawn, quietUntil } from '@bms/messaging';
+import { emailStopped, emailWithdrawn, quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { NotifyService } from '../notify/notify.service';
@@ -169,7 +169,7 @@ export class OutboxService {
       where person_id = ${m.personId}::uuid and channel = 'email' and contact_key like 'e:%' and purpose = any (${sql.val(purposes)}::text[]) and status = 'granted'
       group by contact_key having count(*) = ${purposes.length}
       order by contact_key limit 1`.execute(tx)).rows;
-    const given = !rows[0] && m.purpose === 'approval_digital_id' && p.given && !(await emailWithdrawn(tx, m.personId, p.given)) ? p.given.toLowerCase() : null;
+    const given = !rows[0] && m.purpose === 'approval_digital_id' && p.given && !(await emailWithdrawn(tx, m.personId, p.given)) && !(await emailStopped(tx, p.given, m.personId)) ? p.given.toLowerCase() : null;
     const address = rows[0]?.address ?? given;
     if (!address) return null;
 
@@ -231,6 +231,8 @@ export class OutboxService {
     };
     const type = await this.typeSetting(tx, inv.country_id, 'invitation');
     if (!type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
+    // as a STOP on a phone number: an invitation never overrides it
+    if (await emailStopped(tx, inv.email, null)) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'no_consent' });
     const s = await this.schedule(tx, inv.country_id, type.timing, true);
     return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }

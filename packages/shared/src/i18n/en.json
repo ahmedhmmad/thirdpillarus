@@ -4287,7 +4287,8 @@
         "import_evidence": "import",
         "stop_reply": "family replied STOP",
         "start_reply": "family replied START",
-        "staff_withdrawal": "withdrawn by staff"
+        "staff_withdrawal": "withdrawn by staff",
+        "unsubscribe_link": "the family used the unsubscribe link"
       },
       "stop": {
         "button": "Stop emails",

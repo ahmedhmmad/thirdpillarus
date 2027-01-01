@@ -1,4 +1,4 @@
-import type { PublicSubmitInput, PublicUploadSlot, UploadLinkView } from '@bms/shared/src/schemas/public-application';
+import type { EmailStopView, PublicSubmitInput, PublicUploadSlot, UploadLinkView } from '@bms/shared/src/schemas/public-application';
 import type { ApplyConfig, Draft, FormOverrides } from './types';
 
 /** The test token the server's fake accepts (and Cloudflare documents). Used only when the page has no site key, i.e. a staging build with the fake check. */
@@ -63,6 +63,9 @@ export const openInvitation = (token: string): Promise<{ countryCode: string; la
 
 /** `/apply/u#<code>`: the page where a family sends its missing documents. The code goes in the body of every request, never in an address. */
 export const openUploadLink = (token: string): Promise<UploadLinkView> => call('/api/public/apply/documents/open', { method: 'POST', body: { token } });
+/** `/apply/e#<code>`: the unsubscribe link of an email. Opening it stops nothing. */
+export const openStopLink = (token: string): Promise<EmailStopView> => call('/api/public/apply/email/open', { method: 'POST', body: { token } });
+export const stopEmails = (token: string): Promise<EmailStopView> => call('/api/public/apply/email/stop', { method: 'POST', body: { token } });
 export async function sendMissing(token: string, documentId: string, file: File, onProgress: (part: number) => void): Promise<void> {
   const { uploadUrl } = await call<{ uploadUrl: string }>('/api/public/apply/documents/upload', { method: 'POST', body: { token, documentId, contentType: file.type, size: file.size } });
   await putFile(uploadUrl, file, onProgress);
