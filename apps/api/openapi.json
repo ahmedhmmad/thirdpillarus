@@ -427,6 +427,24 @@
         }
       }
     },
+    "/api/rates/fetch": {
+      "post": {
+        "operationId": "RatesController_fetchNow",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchedRatesDoc"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rates/confirm-day": {
       "post": {
         "operationId": "RatesController_confirmDay",
@@ -18582,6 +18600,64 @@
           "source"
         ]
       },
+      "FetchedRateDoc": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "example": "ILS"
+          },
+          "usdPerUnit": {
+            "type": "string",
+            "description": "USD per unit; for XAU and XAG USD per gram (24k)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "confirmed"
+            ]
+          },
+          "inUse": {
+            "type": "string",
+            "nullable": true,
+            "description": "The confirmed rate in use for that day now"
+          }
+        },
+        "required": [
+          "currency",
+          "usdPerUnit",
+          "status",
+          "inUse"
+        ]
+      },
+      "FetchedRatesDoc": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-12-10"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FetchedRateDoc"
+            }
+          },
+          "missing": {
+            "description": "Prices the service did not send",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "rates",
+          "missing"
+        ]
+      },
       "ConfirmDayDoc": {
         "type": "object",
         "properties": {
@@ -18599,7 +18675,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Acknowledgements: \"ratio\" or a currency code"
+            "description": "Acknowledgements: \"ratio\", a currency code, or \"distributions\" with the refs of the open_distributions refusal"
           }
         },
         "required": [

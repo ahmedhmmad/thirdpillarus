@@ -1,10 +1,10 @@
 import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { ConfirmDaySchema, EnterRateSchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
-import { RatesService, type RateRow } from './rates.service';
+import { RatesService, type FetchedRates, type RateRow } from './rates.service';
 
 class MetalQuoteDoc {
   @ApiProperty({ type: String, description: 'Decimal text; Arabic-Indic digits accepted' }) price!: string;
@@ -25,8 +25,20 @@ class EnterRateDoc {
 class ConfirmDayDoc {
   @ApiProperty({ type: String, example: '2026-12-10' }) date!: string;
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) countryId?: string | null;
-  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' }, description: 'Acknowledgements: "ratio" or a currency code' })
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' }, description: 'Acknowledgements: "ratio", a currency code, or "distributions" with the refs of the open_distributions refusal' })
   reasons?: Record<string, string>;
+}
+
+class FetchedRateDoc {
+  @ApiProperty({ type: String, example: 'ILS' }) currency!: string;
+  @ApiProperty({ type: String, description: 'USD per unit; for XAU and XAG USD per gram (24k)' }) usdPerUnit!: string;
+  @ApiProperty({ type: String, enum: ['proposed', 'confirmed'] }) status!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The confirmed rate in use for that day now' }) inUse!: string | null;
+}
+class FetchedRatesDoc {
+  @ApiProperty({ type: String, example: '2026-12-10' }) date!: string;
+  @ApiProperty({ type: [FetchedRateDoc] }) rates!: FetchedRateDoc[];
+  @ApiProperty({ type: [String], description: 'Prices the service did not send' }) missing!: string[];
 }
 
 const MISMATCH = { status: 403, description: 'permission_denied, or country_mismatch: countryId is not the x-country-id country' } as const;
@@ -56,6 +68,14 @@ export class RatesController {
   enter(@Body(new ZodPipe(EnterRateSchema)) body: EnterRateInput, @Headers('x-country-id') country: string, @Req() req: { ctx: RequestCtx }): Promise<RateRow> {
     sameCountry(body.countryId, country);
     return this.rates.enter(req.ctx, body);
+  }
+
+  /** Gets today's prices for all countries and saves them as proposed. Errors: feed_off, feed_key, feed_limit, feed_unavailable (422). */
+  @Post('fetch')
+  @Permission('rates', 'country')
+  @ApiCreatedResponse({ type: FetchedRatesDoc })
+  fetchNow(@Req() req: { ctx: RequestCtx }): Promise<FetchedRates> {
+    return this.rates.fetchNow(req.ctx);
   }
 
   @Post('confirm-day')

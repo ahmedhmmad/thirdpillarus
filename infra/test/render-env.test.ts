@@ -126,11 +126,13 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(without.read('worker.env')).not.toContain('MESSAGING_KEY_ALIAS');
   });
 
-  it('OXR_APP_ID goes to the worker only, only when the parameter exists, and must be plain letters and digits', () => {
+  it('OXR_APP_ID goes to the worker and the API (never to other files), only when the parameter exists, and must be plain letters and digits', () => {
     const withId = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'abc123DEF' });
     expect(withId.r.status).toBe(0);
     expect(withId.read('worker.env')).toContain('OXR_APP_ID=abc123DEF\n');
-    expect(withId.read('api.env')).not.toContain('OXR_APP_ID');
+    expect(withId.read('api.env')).toContain('OXR_APP_ID=abc123DEF\n');
+    expect(withId.read('caddy.env')).not.toContain('OXR_APP_ID');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('api.env')).not.toContain('OXR_APP_ID');
     expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('worker.env')).not.toContain('OXR_APP_ID');
     const bad = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'a b' });
     expect(bad.r.status).not.toBe(0);

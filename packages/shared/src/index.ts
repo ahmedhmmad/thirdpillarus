@@ -4,6 +4,7 @@ export * from './phone';
 export * from './money';
 export * from './permissions';
 export * from './metals';
+export * from './rates-feed';
 export * from './schemas';
 export * from './email';
 export * from './password';
