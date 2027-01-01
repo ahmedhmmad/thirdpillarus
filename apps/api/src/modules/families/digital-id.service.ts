@@ -205,10 +205,10 @@ export class DigitalIdService {
       const c = (await sql<{ settings: unknown; time_zone: string }>`select settings, time_zone from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
       const settings = CountryReachSettingsSchema.parse(c?.settings ?? {});
 
-      const people = (await sql<{ id: string; name_ar: string | null; name_en: string | null; role: string; deceased: boolean }>`
-        select p.id, p.name_ar, p.name_en, p.role_in_household as role, p.deceased from persons p
+      const people = (await sql<{ id: string; name_ar: string | null; name_en: string | null; role: string; deceased: boolean; email: string | null }>`
+        select p.id, p.name_ar, p.name_en, p.role_in_household as role, p.deceased, nullif(lower(trim(p.details ->> 'email')), '') as email from persons p
         where p.household_id = ${householdId}::uuid and p.country_id = ${countryId}::uuid
-          and (p.role_in_household in ('head', 'spouse')
+          and (p.role_in_household in ('head', 'spouse') or nullif(trim(p.details ->> 'email'), '') is not null
                or exists (select 1 from messaging_consents m where m.person_id = p.id)
                or exists (select 1 from person_contacts pc where pc.person_id = p.id))
         order by case p.role_in_household when 'head' then 0 when 'spouse' then 1 else 2 end, p.created_at, p.id`.execute(tx)).rows;
@@ -232,6 +232,9 @@ export class DigitalIdService {
           if (k.contact_key.startsWith('e:')) out.set(k.contact_key, { kind: 'email', key: k.contact_key, masked: maskEmail(k.contact_key.slice(2)) });
           else out.set(k.contact_key, { kind: 'phone', key: k.contact_key, masked: maskPhone(phoneByKey.get(`${personId}:${k.contact_key}`)) ?? '' });
         }
+        // given on the application: the approval email may go there with nothing agreed yet, so staff must see it to stop it
+        const given = people.find((p) => p.id === personId)?.email;
+        if (given && !out.has(`e:${given}`)) out.set(`e:${given}`, { kind: 'email', key: `e:${given}`, masked: maskEmail(given) });
         return [...out.values()];
       };
 

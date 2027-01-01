@@ -325,7 +325,7 @@ export function Household() {
           <div className="hh-stack">
             <DigitalIdBlock active={active} reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
             <MessagingBlock reach={reach.data} householdId={h.id} countryId={countryId} canReply={canAnswerReplies(perms)} />
-            <ConsentBlock reach={reach.data} />
+            <ConsentBlock reach={reach.data} householdId={h.id} countryId={countryId} canEdit={canEdit} />
           </div>
         )}
         {tab === 'medical' && h.medicalNeeds !== undefined && <Medical household={h} countryId={countryId} canEditEvacuation={perms.includes('medical') && canEdit} onChanged={changed} />}
