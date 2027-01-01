@@ -1,7 +1,8 @@
 import { sql, type Kysely } from 'kysely';
+import { createHash, randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
 import { CountryReachSettingsSchema, EMAIL_SUBJECTS, familyEmailOn, PURPOSE_CONSENT, purposeDefaultEnabled, STAFF_EMAIL_TEMPLATES, type MessagePurpose, type StaffEmailTemplate } from '@bms/shared';
-import { emailWithdrawn, hasConsent, quietUntil } from '@bms/messaging';
+import { emailStopped, emailWithdrawn, hasConsent, quietUntil } from '@bms/messaging';
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
 import { QR_CID, renderFamilyEmail, type FamilyEmailData } from '../messaging/family-email';
@@ -143,6 +144,7 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   const until = quietUntil(now, country!.time_zone, reach.quietStart, reach.quietEnd);
   if (until) return hold('quiet_hours', until);
 
+  if (await emailStopped(db, row.email, row.person_id)) return suppress('no_consent');
   if (row.invitation_id) {
     const i = (await sql<{ ok: boolean; open: boolean }>`
       select ('invitation' = any(c.purposes) and 'email' = any(c.channels)) as ok, (i.status not in ('cancelled', 'expired') and i.expires_at > now()) as open
@@ -171,13 +173,17 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
 
   const data = (await sql<{ d: FamilyEmailData | null }>`select app.family_email(${row.id}::uuid, ${now}::timestamptz) as d`.execute(db)).rows[0]?.d;
   if (!data) return fail('nothing to show for this email');
+  // a new code for each sending; only its hash is kept, and before the email goes, so that the link works from the first moment
+  const code = `tp1.${randomBytes(32).toString('base64url')}`;
+  const base = (deps.baseUrl ?? '').replace(/\/+$/, '');
+  await sql`update outbox_messages set unsubscribe_hash = decode(${createHash('sha256').update(code, 'utf8').digest('hex')}, 'hex') where id = ${row.id}::uuid`.execute(db);
   try {
     const mail = renderFamilyEmail({
-      purpose: row.purpose, language: row.language, data, link, baseUrl: deps.baseUrl ?? '',
+      purpose: row.purpose, language: row.language, data, link, baseUrl: base, stopLink: `${base}/apply/e#${code}`,
       contact: { helpline: reach.helpline, postalAddress: reach.postalAddress, contactEmail: reach.contactEmail, privacyUrl: reach.privacyUrl, termsUrl: reach.termsUrl },
     });
     const inline = mail.qr ? [{ cid: QR_CID, fileName: 'family-id.png', contentType: 'image/png', data: await QRCode.toBuffer(mail.qr, { width: 336, margin: 1, errorCorrectionLevel: 'M' }) }] : undefined;
-    const { messageId } = await sender.send({ to: row.email, subject: mail.subject, html: mail.html, text: mail.text, family: true, ...(inline ? { inline } : {}) });
+    const { messageId } = await sender.send({ to: row.email, subject: mail.subject, html: mail.html, text: mail.text, family: true, unsubscribe: `${base}/api/public/apply/email/one-click/${code}`, ...(inline ? { inline } : {}) });
     await sql`update outbox_messages set status = 'sent', provider_id = ${messageId}, sent_at = now(), updated_at = now() where id = ${row.id}::uuid`.execute(db);
     log.info(JSON.stringify({ metric: 'messaging_send', status: 'sent', channel: 'email', purpose: row.purpose }));
     return 'sent';

@@ -5,6 +5,8 @@ export interface OutgoingEmail {
   text: string;
   /** A family email: sent from, and answered to, the charity's own address (SES_FAMILY_FROM). */
   family?: boolean;
+  /** Where the mail program's own unsubscribe button posts to (List-Unsubscribe, one click). Every family email has one. */
+  unsubscribe?: string;
   /** Images shown inside the message (`cid:<cid>`), never at a web address. */
   inline?: Array<{ cid: string; fileName: string; contentType: string; data: Uint8Array }>;
 }

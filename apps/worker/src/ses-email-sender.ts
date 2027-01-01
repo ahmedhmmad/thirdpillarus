@@ -19,6 +19,7 @@ export function sesInput(msg: OutgoingEmail, s: Senders): SendEmailCommandInput 
       Simple: {
         Subject: { Data: msg.subject, Charset: 'UTF-8' },
         Body: { Html: { Data: msg.html, Charset: 'UTF-8' }, Text: { Data: msg.text, Charset: 'UTF-8' } },
+        ...(msg.unsubscribe ? { Headers: [{ Name: 'List-Unsubscribe', Value: `<${msg.unsubscribe}>` }, { Name: 'List-Unsubscribe-Post', Value: 'List-Unsubscribe=One-Click' }] } : {}),
         ...(msg.inline?.length ? {
           // BASE64: without it SES takes the file for 7-bit text, which a PNG is not
           Attachments: msg.inline.map((a) => ({ RawContent: a.data, ContentTransferEncoding: 'BASE64' as const, ContentDisposition: 'INLINE' as const, ContentId: a.cid, FileName: a.fileName, ContentType: a.contentType })),

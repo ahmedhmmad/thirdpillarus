@@ -90,6 +90,27 @@ describe('email.send job: family approval email', () => {
     expect(logs.join('\n')).not.toContain(m.email);
   });
 
+  it('every email has its own unsubscribe code, kept as a hash only; once pressed, an email that waits is not sent, until the person agrees again', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true });
+    const m = await queued();
+    const waiting = await queued();
+    await admin(`update outbox_messages w set email = o.email, person_id = o.person_id, household_id = o.household_id, vars = o.vars from outbox_messages o where w.id = $1 and o.id = $2`, [waiting.id, m.id]);
+    expect(await sendEmail(deps(), m.id)).toBe('sent');
+    const mail = sender.sent[0]!;
+    const code = /https:\/\/bms\.example\.org\/apply\/e#(tp1\.[\w-]{43})/.exec(mail.html)![1]!;
+    expect(mail.text).toContain(`/apply/e#${code}`);
+    expect(mail.unsubscribe).toBe(`https://bms.example.org/api/public/apply/email/one-click/${code}`);
+    expect((await admin(`select 1 from outbox_messages where id = $1 and unsubscribe_hash = sha256($2::text::bytea)`, [m.id, code]))).toHaveLength(1);
+    expect(JSON.stringify(await state(m.id)) + logs.join('\n')).not.toContain(code);
+    await admin(`select app.public_email_stop(sha256($1::text::bytea), true)`, [code]);
+    await sendEmail(deps(), waiting.id);
+    expect(await state(waiting.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'no_consent' });
+    await admin(`insert into messaging_consents (country_id, person_id, email, status, purposes, channels, source) select country_id, person_id, email, 'granted', '{application_updates,digital_id}', '{email}', 'public_form' from outbox_messages where id = $1`, [m.id]);
+    await admin(`update outbox_messages set status = 'queued', suppress_reason = null where id = $1`, [waiting.id]);
+    expect(await sendEmail(deps(), waiting.id)).toBe('sent');
+  });
+
   it('an address given on the application gets the approval email without a consent, unless email was withdrawn since; another address needs a consent', async () => {
     sender = new FakeSender();
     await setSettings({ familyEmailAllowed: true });

@@ -428,6 +428,8 @@ const linkToken = z.string().min(1).max(200);
 /** POST /api/public/apply/documents/open, /upload and /confirm: the code of the link is always in the body. */
 export const UploadLinkOpenSchema = z.object({ token: linkToken }).strict();
 export type UploadLinkOpenInput = z.output<typeof UploadLinkOpenSchema>;
+/** POST /api/public/apply/email/open and /stop (the unsubscribe link of a family email; the same body): the email's language, and whether its address is stopped. */
+export interface EmailStopView { language: 'ar' | 'en'; stopped: boolean }
 export const UploadLinkFileSchema = z.object({ token: linkToken, documentId: z.string().uuid(), contentType: z.enum(DOCUMENT_CONTENT_TYPES), size: z.number().int().min(1).max(MAX_DOCUMENT_BYTES) }).strict();
 export type UploadLinkFileInput = z.output<typeof UploadLinkFileSchema>;
 export const UploadLinkConfirmSchema = z.object({ token: linkToken, documentId: z.string().uuid() }).strict();

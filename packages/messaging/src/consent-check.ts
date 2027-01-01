@@ -22,3 +22,9 @@ export async function emailWithdrawn(db: AnyDb, personId: string, email: string)
     where person_id = ${personId}::uuid and channel = 'email' and contact_key = ${`e:${email.trim().toLowerCase()}`} and status = 'withdrawn' limit 1`.execute(db);
   return r.rows.length > 0;
 }
+
+/** Whether somebody pressed the unsubscribe link of an email to this address and has not agreed to email since (0127). `personId` null: an invitation. */
+export async function emailStopped(db: AnyDb, email: string, personId: string | null): Promise<boolean> {
+  const r = await sql<{ stopped: boolean }>`select app.email_stopped(${email}, ${personId}::uuid) as stopped`.execute(db);
+  return r.rows[0]!.stopped;
+}

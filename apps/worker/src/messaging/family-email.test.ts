@@ -3,6 +3,7 @@ import type { MessagePurpose } from '@bms/shared';
 import { renderFamilyEmail, type FamilyEmailInput } from './family-email';
 
 const LINK = 'https://bms.example.org/id#tp1.ABC_def-123';
+const STOP = 'https://bms.example.org/apply/e#tp1.STOP';
 const contact = { helpline: '+20 2 555 0100', postalAddress: '12 Nile St, Cairo', contactEmail: 'office@example.org', privacyUrl: 'https://example.org/privacy', termsUrl: 'https://example.org/terms' };
 const none = { helpline: '', postalAddress: '', contactEmail: '', privacyUrl: '', termsUrl: '' };
 const data: FamilyEmailInput['data'] = {
@@ -14,7 +15,7 @@ const data: FamilyEmailInput['data'] = {
   invitation: { name: 'Fatima Abu Hasan', country: { en: 'Egypt', ar: 'مصر' }, expires: '2027-01-15' },
 };
 const mail = (purpose: MessagePurpose, language: 'en' | 'ar', over: Partial<FamilyEmailInput> = {}) =>
-  renderFamilyEmail({ purpose, language, data, link: ['invitation', 'approval_digital_id', 'additional_document'].includes(purpose) ? LINK : '', contact, baseUrl: 'https://bms.example.org', ...over });
+  renderFamilyEmail({ purpose, language, data, link: ['invitation', 'approval_digital_id', 'additional_document'].includes(purpose) ? LINK : '', contact, stopLink: STOP, baseUrl: 'https://bms.example.org', ...over });
 /** The text part without the marks that keep numbers left to right. */
 const plain = (s: string) => s.replace(/[\u2066\u2068\u2069]/g, '').replace(/\u00a0/g, ' ');
 
@@ -124,5 +125,16 @@ describe('family emails: the owner’s wording', () => {
 
   it('says nothing sensitive', () => {
     for (const [purpose, lang] of DOC) expect(mail(purpose, lang).html).not.toMatch(/zakat|income|medical|زكاة|الدخل|طبي/i);
+  });
+});
+
+describe('the unsubscribe link', () => {
+  it.each([...new Set(DOC.map(([purpose]) => purpose))])('is the last line of %s, in both languages', (purpose) => {
+    for (const [lang, label] of [['en', 'Unsubscribe from these emails'], ['ar', 'إلغاء الاشتراك في هذه الرسائل']] as const) {
+      const m = mail(purpose, lang, { contact: none });
+      expect(m.text.trimEnd().split('\n').at(-1)).toBe(`${label}: ${STOP}`);
+      expect(m.html).toContain(`<a href="${STOP}"`);
+      expect(m.html).toContain(`>${label}</a>`);
+    }
   });
 });

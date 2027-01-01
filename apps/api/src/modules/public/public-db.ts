@@ -127,6 +127,12 @@ export class PublicDb implements OnModuleDestroy {
     return r.rows[0]!.r;
   }
 
+  /** The email behind an unsubscribe code's hash (hex); `stop` stops its address (0127). */
+  async emailStop(tokenHashHex: string, stop: boolean): Promise<{ state: 'unknown' } | { state: 'ok'; language: 'ar' | 'en'; stopped: boolean }> {
+    const r = await sql<{ r: { state: 'unknown' } | { state: 'ok'; language: 'ar' | 'en'; stopped: boolean } }>`select app.public_email_stop(decode(${tokenHashHex}, 'hex'), ${stop}::boolean) as r`.execute(this.db);
+    return r.rows[0]!.r;
+  }
+
   /** Counts one hit on a hashed key; 0 while within the limit, else the seconds to wait. */
   async rateHit(keyHex: string, windowSeconds: number, limit: number): Promise<number> {
     const r = await sql<{ r: number }>`select app.public_rate_hit(${keyHex}, ${windowSeconds}::integer, ${limit}::integer) as r`.execute(this.db);

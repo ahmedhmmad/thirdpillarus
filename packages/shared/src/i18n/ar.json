@@ -4287,7 +4287,8 @@
         "import_evidence": "استيراد",
         "stop_reply": "ردّت الأسرة بـ STOP",
         "start_reply": "ردّت الأسرة بـ START",
-        "staff_withdrawal": "سحبه موظف"
+        "staff_withdrawal": "سحبه موظف",
+        "unsubscribe_link": "استخدمت الأسرة رابط إلغاء الاشتراك"
       },
       "stop": {
         "button": "إيقاف الرسائل الإلكترونية",
