@@ -128,7 +128,7 @@ export class DeployStack extends Stack {
             timeoutSeconds: '300',
             runCommand: [
               'cd /opt/bms',
-              `REGISTRY='${this.account}.dkr.ecr.${this.region}.amazonaws.com/bms/prod' ENV_NAME=prod TAG=tls-reload ./scripts/deploy.sh tls-reload`,
+              `REGISTRY='${this.account}.dkr.ecr.${this.region}.amazonaws.com/bms/prod' ENV_NAME=prod AWS_REGION='${this.region}' TAG=tls-reload ./scripts/deploy.sh tls-reload`,
             ],
           },
         }],

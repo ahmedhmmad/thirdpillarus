@@ -237,6 +237,15 @@ describe('approval gives the digital ID', () => {
     expect(reach.thread.items[0]).toMatchObject({ personId: f.head, purpose: 'approval_digital_id', channel: 'whatsapp', status: 'queued' });
   });
 
+  it('the profile lists the address given on the application before anything was agreed on it, once, so staff can stop it', async () => {
+    const f = await pending({ consent: false });
+    await h.admin(`update persons set details = coalesce(details, '{}'::jsonb) || '{"email": "Given@example.org"}'::jsonb where id = $1`, [f.head]);
+    const emails = async () => (await inGz(h.get(`/api/households/${f.householdId}/reach`, worker)).expect(200)).body.persons[0].contacts.filter((c: Row) => c.kind === 'email');
+    expect(await emails()).toEqual([{ kind: 'email', key: 'e:given@example.org', masked: 'g•••@example.org' }]);
+    await inGz(h.post(`/api/persons/${f.head}/messaging-consent`, worker, { contact: { email: 'given@example.org' }, status: 'withdrawn', purposes: ['digital_id'], channels: ['email'], reason: 'Asked' })).expect(201);
+    expect(await emails()).toHaveLength(1);
+  });
+
   it('family email obeys the pauses and quiet hours: held while paused (no job), not_before inside quiet hours', async () => {
     await setSettings({ familyEmailAllowed: true });
     const mk = async () => {

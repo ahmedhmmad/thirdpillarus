@@ -2,7 +2,8 @@
 # One-time, operator-run (CloudFormation cannot create SecureString parameters). Creates random secrets that do not exist yet; never
 # prints or replaces one, so it is safe to run again.
 set -euo pipefail
-REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
 # Git Bash on Windows would rewrite /bms/... names as Windows paths.
 aws() { MSYS_NO_PATHCONV=1 command aws "$@"; }
 # The value goes in through a private file, never on a command line, which other programs on the computer can read.
@@ -31,6 +32,7 @@ put /bms/db/boss-password "$(rnd)"
 #   /bms/db/host, /bms/cognito/*, /bms/audit-bucket
 #   /bms/app-base-url     https://<CloudFront domain or app domain>
 #   /bms/email-from       sender on the verified SES domain, e.g. no-reply@<sesDomain>
+#   /bms/email-family-from  optional: the address families see and answer to; must be verified in SES and be a mailbox staff read
 #   /bms/origin-protocol  http (staging before a domain; must match CDK -c originProtocol) | https (default)
 #   /bms/origin-domain    required for https; optional for http
 #   /bms/origin-tls/{cert,key}  https mode only

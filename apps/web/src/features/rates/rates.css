@@ -1,5 +1,10 @@
 /* Rates: the shared look (no mockup page). The form follows CountrySettings "Currency and defaults". Tokens only. */
 
+/* Entering a price by hand is the exception: closed behind its title. */
+.rt-form { display: block; }
+.rt-form > summary { cursor: pointer; }
+.rt-form > summary h2 { display: inline; }
+.rt-form > form { display: flex; flex-direction: column; gap: var(--sp-14); margin-block-start: var(--sp-14); }
 .rt-form .grid { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--sp-14); }
 
 /* Amounts read left to right and align to the inline end, in Arabic too. */
@@ -12,3 +17,10 @@
 .rt-figure { font-size: var(--fs-body); font-weight: 700; color: var(--c-navy); }
 
 .rt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
+
+/* Today's prices: the button, what it brought, and what confirming does. */
+.rt-fetch { margin-block-end: var(--sp-14); }
+.rt-fetch h2, .rt-form h2, .rt-help, .rt-effect { margin: 0; }
+.rt-caption { text-align: start; font-weight: 700; padding-block: var(--sp-6); }
+.rt-unit { color: var(--c-slate); font-size: var(--fs-meta); }
+.rt-agree { display: flex; align-items: flex-start; gap: var(--sp-10); }

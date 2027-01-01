@@ -63,7 +63,7 @@ async function main(): Promise<void> {
   await checkWatchHeartbeat(db, jsonAlert);
   await registerJobs(boss, {
     db,
-    sender: new SesEmailSender(need('SES_FROM'), region),
+    sender: new SesEmailSender({ from: need('SES_FROM'), familyFrom: process.env.SES_FAMILY_FROM || undefined }, region),
     s3: new S3ObjectStore(need('AUDIT_BUCKET'), region),
     files: process.env.FILES_BUCKET ? new S3FileStore(process.env.FILES_BUCKET, region) : undefined,
     alert: jsonAlert,

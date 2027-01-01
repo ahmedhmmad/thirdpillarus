@@ -36,7 +36,7 @@ In `count` mode, managed groups use override action Count and rate rules use act
 
 1. Set the flag(s) in the deploy context. Keep `wafMode=count`.
 2. `cdk diff` and read it: only `AWS::WAFv2::*` resources and the distribution's `WebACLId` should be new or changed.
-3. `cdk deploy -e` the edge stack (and the identity stack for Cognito). CloudFront propagation takes a few minutes.
+3. For an environment outside us-east-1, `enableWaf` puts the ACL in its own stack there: `cdk bootstrap` us-east-1 once and deploy `edge-waf` first. `cdk deploy -e` the edge stack (and the identity stack for Cognito). CloudFront propagation takes a few minutes.
 4. Run in `count` for **48 hours**. In the console (WAF, the ACL, "Sampled requests" and the `bms-<env>-*` CloudWatch metrics) look for counted legitimate traffic: staff sign-in, field app sync, Twilio webhooks, public forms, many families behind one IP (design 12.9).
 5. Fix false positives (rule exclusions or a limit) and, once clean, set `wafMode=block` and deploy again.
 

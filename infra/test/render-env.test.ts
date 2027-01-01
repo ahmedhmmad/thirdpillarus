@@ -27,7 +27,7 @@ awk -F'\t' -v n="$name" '$1 == n { print $2; found = 1 } END { exit !found }' "$
   chmodSync(join(bin, 'python3'), 0o755);
   const r = spawnSync('bash', [posix(script)], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied, ENV_NAME: envName },
+    env: { ...process.env, AWS_REGION: 'us-east-1', PATH: `${posix(bin)}:${process.env.PATH}`, BMS_DIR: posix(out), PARAMS: posix(store), DENIED: denied, ENV_NAME: envName },
   });
   const read = (f: string) => (existsSync(join(out, f)) ? readFileSync(join(out, f), 'utf8') : undefined);
   return { r, read };
@@ -126,11 +126,13 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(without.read('worker.env')).not.toContain('MESSAGING_KEY_ALIAS');
   });
 
-  it('OXR_APP_ID goes to the worker only, only when the parameter exists, and must be plain letters and digits', () => {
+  it('OXR_APP_ID goes to the worker and the API (never to other files), only when the parameter exists, and must be plain letters and digits', () => {
     const withId = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'abc123DEF' });
     expect(withId.r.status).toBe(0);
     expect(withId.read('worker.env')).toContain('OXR_APP_ID=abc123DEF\n');
-    expect(withId.read('api.env')).not.toContain('OXR_APP_ID');
+    expect(withId.read('api.env')).toContain('OXR_APP_ID=abc123DEF\n');
+    expect(withId.read('caddy.env')).not.toContain('OXR_APP_ID');
+    expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('api.env')).not.toContain('OXR_APP_ID');
     expect(render({ ...base, '/bms/origin-protocol': 'http' }).read('worker.env')).not.toContain('OXR_APP_ID');
     const bad = render({ ...base, '/bms/origin-protocol': 'http', '/bms/oxr-app-id': 'a b' });
     expect(bad.r.status).not.toBe(0);
@@ -167,6 +169,12 @@ describe.skipIf(!hasBash)('render-env.sh', () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/AccessDenied/);
     expect(read('api.env')).toBeUndefined();
+  });
+
+  it('the family email address reaches the worker only when it is set', () => {
+    const http = { ...base, '/bms/origin-protocol': 'http' };
+    expect(render(http).read('worker.env')).not.toContain('SES_FAMILY_FROM');
+    expect(render({ ...http, '/bms/email-family-from': 'office@example.org' }).read('worker.env')).toContain('SES_FAMILY_FROM=office@example.org\n');
   });
 
   it('a failed required read stops the script before any env file is written', () => {

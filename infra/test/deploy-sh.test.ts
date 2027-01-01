@@ -48,6 +48,7 @@ exit 0`);
         CALLS: posix(log),
         REGISTRY: '123456789012.dkr.ecr.us-east-1.amazonaws.com/bms/prod',
         ENV_NAME: 'prod',
+        AWS_REGION: 'us-east-1',
         TAG: tag,
         HEALTHY_TAG: opts.healthyTag,
         MIGRATE_FAILS: opts.migrateFails ? '1' : '0',

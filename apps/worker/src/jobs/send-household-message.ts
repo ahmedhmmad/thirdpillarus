@@ -150,7 +150,7 @@ export async function sendHouseholdMessage(deps: SendHouseholdDeps, outboxId: st
     if (reminder.expired) return suppress('reminder_expired');
     // one reminder per recipient and date, whatever version queued it (a changed late date must not tell the family twice)
     const told = (await sql<{ n: number }>`select count(*)::int as n from outbox_messages o join outbox_messages me on me.id = ${row.id}::uuid
-      where o.id <> me.id and o.purpose = 'distribution_reminder' and o.status in ('accepted', 'sent', 'delivered', 'read')
+      where o.id <> me.id and o.channel <> 'email' and o.purpose = 'distribution_reminder' and o.status in ('accepted', 'sent', 'delivered', 'read')
         and o.vars ->> 'distributionId' = me.vars ->> 'distributionId' and o.vars ->> 'recipientId' = me.vars ->> 'recipientId'
         and o.vars ->> 'reminderDate' = me.vars ->> 'reminderDate'
         -- only when it said the same thing: a moved date or place sends a corrected reminder

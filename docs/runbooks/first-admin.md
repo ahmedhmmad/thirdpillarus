@@ -111,8 +111,8 @@ Check: the person signs in through the web app, sets a new password, and sees th
 The same steps, in both terminals, with the production profile and environment instead:
 
 ```bash
-export AWS_PROFILE=bms-prod AWS_REGION=us-east-1 ENV_NAME=prod   # terminal 1
-export AWS_PROFILE=bms-prod AWS_REGION=us-east-1                 # terminal 2
+export AWS_PROFILE=bms-prod AWS_REGION=eu-central-1 ENV_NAME=prod   # terminal 1
+export AWS_PROFILE=bms-prod AWS_REGION=eu-central-1                 # terminal 2
 ```
 
 Run `aws sso login` and check `aws sts get-caller-identity` shows the production account before going on. Use a

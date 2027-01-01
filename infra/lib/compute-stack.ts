@@ -9,7 +9,7 @@ import * as kms from 'aws-cdk-lib/aws-kms';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
-import { SSM_PREFIX, type BmsConfig } from './config';
+import { REGIONS, SSM_PREFIX, regionOf, type BmsConfig } from './config';
 import type { DataStack } from './data-stack';
 import type { NetworkStack } from './network-stack';
 
@@ -38,9 +38,9 @@ const CW_AGENT_CONFIG = (systemGroup: string) =>
     },
   });
 
-/** us-east-1 public DNS name of an EC2 address (other regions differ; app.ts allows us-east-1 only). */
-export function ec2PublicDnsName(ip: string): string {
-  return Fn.join('', ['ec2-', Fn.join('-', Fn.split('.', ip)), '.compute-1.amazonaws.com']);
+/** Public DNS name of an EC2 address in the environment's region. */
+export function ec2PublicDnsName(ip: string, config: BmsConfig): string {
+  return Fn.join('', ['ec2-', Fn.join('-', Fn.split('.', ip)), `.${REGIONS[regionOf(config)].ec2DnsSuffix}`]);
 }
 
 export class ComputeStack extends Stack {
@@ -219,7 +219,7 @@ export class ComputeStack extends Stack {
     new ec2.CfnEIPAssociation(this, 'HostEipAssoc', { allocationId: eip.attrAllocationId, instanceId: this.instance.instanceId });
     this.publicIp = eip.attrPublicIp;
     new CfnOutput(this, 'HostPublicIp', { value: this.publicIp });
-    new CfnOutput(this, 'HostPublicDnsName', { value: ec2PublicDnsName(this.publicIp) });
+    new CfnOutput(this, 'HostPublicDnsName', { value: ec2PublicDnsName(this.publicIp, props.config) });
     // Exported unconditionally: the edge stack imports it only in http mode, and an export that disappeared when
     // switching to https would be blocked by CloudFormation ("export in use") while edge still imports it.
     this.exportValue(this.publicIp);

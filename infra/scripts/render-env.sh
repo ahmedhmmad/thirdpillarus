@@ -3,7 +3,8 @@
 # from SSM. Every address is configuration: /bms/app-base-url, /bms/origin-protocol, /bms/origin-domain, /bms/email-from.
 # Every value is read into a variable before any file is written, so a failed read stops the script (set -e).
 set -euo pipefail
-REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+REGION="$AWS_REGION"
 OUT="${BMS_DIR:-/opt/bms}"
 get() { aws ssm get-parameter --region "$REGION" --with-decryption --name "$1" --query Parameter.Value --output text; }
 # Optional parameter: empty ONLY when SSM says ParameterNotFound; any other error (AccessDenied, throttling, network) fails.
@@ -59,6 +60,8 @@ POOL_ID="$(get /bms/cognito/user-pool-id)"
 CLIENT_ID="$(get /bms/cognito/client-id)"
 # SES sandbox while staging: only verified recipient addresses receive mail.
 SES_FROM="$(get /bms/email-from)"
+# Optional: the address family emails come from and are answered to (a shared inbox staff read). Unset: SES_FROM.
+SES_FAMILY_FROM="$(opt /bms/email-family-from)"
 AUDIT_BUCKET="$(get /bms/audit-bucket)"
 FILES_BUCKET="$(get /bms/files-bucket)"
 # Field app. Optional here: the API itself refuses to start in production without FIELD_SIGNING_KEY (operator creates it with
@@ -88,10 +91,10 @@ case "$ALL_RECIPIENTS" in
   yes) [ "${ENV_NAME:-}" = prod ] || { echo "/bms/messaging-all-recipients is for production only (ENV_NAME=prod): the operator deletes it here" >&2; exit 2; } ;;
   *) echo "/bms/messaging-all-recipients must be yes, or not exist" >&2; exit 2 ;;
 esac
-# Open Exchange Rates app id (SecureString) for the worker's daily rates feed. Optional: without it the feed logs rates_feed.off and proposes nothing.
+# Open Exchange Rates app id (SecureString) for the worker's daily rates feed and the API's "Get today's prices" button. Optional: without it the feed logs rates_feed.off and the button says it is not set up.
 OXR_APP_ID="$(opt /bms/oxr-app-id)"
 [[ -z "$OXR_APP_ID" || "$OXR_APP_ID" =~ ^[A-Za-z0-9]+$ ]] || { echo "/bms/oxr-app-id must be letters and digits only" >&2; exit 2; }
-for v in OXR_APP_ID TWILIO_MODE ALL_RECIPIENTS ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
+for v in OXR_APP_ID TWILIO_MODE ALL_RECIPIENTS ALLOWED_RECIPIENTS DB_HOST APP_BASE_URL ID_HMAC_KEY ID_NUMBER_KEY_ID POOL_ID CLIENT_ID SES_FROM SES_FAMILY_FROM AUDIT_BUCKET FILES_BUCKET FIELD_CLIENT_ID FIELD_SIGNING_KEY FIELD_APP_MIN_VERSION FIELD_ONLINE_TIMEOUT_MS PUBLIC_RATE_KEY MESSAGING_KEY_ALIAS; do single_line "$v" "${!v}"; done
 if [ "$ORIGIN_PROTOCOL" = https ]; then
   TLS_CERT="$(get /bms/origin-tls/cert)"
   TLS_KEY="$(get /bms/origin-tls/key)"
@@ -108,6 +111,7 @@ fi
   [ -z "$FIELD_APP_MIN_VERSION" ] || echo "FIELD_APP_MIN_VERSION=$FIELD_APP_MIN_VERSION"
   [ -z "$FIELD_ONLINE_TIMEOUT_MS" ] || echo "FIELD_ONLINE_TIMEOUT_MS=$FIELD_ONLINE_TIMEOUT_MS"
   [ -z "$PUBLIC_RATE_KEY" ] || echo "PUBLIC_RATE_KEY=$PUBLIC_RATE_KEY"
+  [ -z "$OXR_APP_ID" ] || echo "OXR_APP_ID=$OXR_APP_ID"
   echo "COGNITO_USER_POOL_ID=$POOL_ID"
   echo "COGNITO_CLIENT_ID=$CLIENT_ID"
   [ -z "$FIELD_CLIENT_ID" ] || echo "COGNITO_FIELD_CLIENT_ID=$FIELD_CLIENT_ID"
@@ -124,6 +128,7 @@ fi
   [ -z "$MESSAGING_KEY_ALIAS" ] || echo "MESSAGING_KEY_ALIAS=$MESSAGING_KEY_ALIAS"
   echo "APP_BASE_URL=$APP_BASE_URL"
   echo "SES_FROM=$SES_FROM"
+  [ -z "$SES_FAMILY_FROM" ] || echo "SES_FAMILY_FROM=$SES_FAMILY_FROM"
   [ -z "$TWILIO_MODE" ] || echo "TWILIO_MODE=$TWILIO_MODE"
   [ -z "$ALLOWED_RECIPIENTS" ] || echo "MESSAGING_ALLOWED_RECIPIENTS=$ALLOWED_RECIPIENTS"
   [ -z "$ALL_RECIPIENTS" ] || echo "MESSAGING_ALL_RECIPIENTS=$ALL_RECIPIENTS"

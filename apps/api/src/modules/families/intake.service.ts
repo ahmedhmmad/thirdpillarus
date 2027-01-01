@@ -45,6 +45,7 @@ import { findDuplicates, type DuplicateHit } from './duplicates';
 import { HomeMatchesService } from './home-matches.service';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
+import { UploadLinksService } from './upload-links.service';
 
 export const ID_TYPE = 'national_id';
 /** What the intake messaging boxes grant: every operational purpose except `invitation` (an invitation is sent before registration, under its own consent). */
@@ -156,6 +157,7 @@ export class IntakeService {
     @Inject(HomeMatchesService) private readonly homeMatches: HomeMatchesService,
     @Inject(ConsentService) private readonly consent: ConsentService,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(UploadLinksService) private readonly links: UploadLinksService,
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
@@ -354,19 +356,24 @@ export class IntakeService {
 
   /**
    * "Application received" (design 5.2) to the head of each new household, when the head has agreed to updates on a phone channel
-   * (the message itself picks WhatsApp, then SMS, and the worker checks consent again at send time). A head with no consent gets no row:
-   * the application is not a reason to message someone who did not agree. One key per household, so a replay queues nothing twice.
+   * (the message itself picks WhatsApp, then SMS, and the worker checks consent again at send time), and by email when the head agreed to
+   * email. A head with no consent gets no row: the application is not a reason to message someone who did not agree. One key per household
+   * and way of sending, so a replay queues nothing twice.
    */
   async queueApplicationReceived(tx: Kysely<DB>, householdIds: string[]): Promise<void> {
     for (const householdId of householdIds) {
-      const head = (await sql<{ id: string }>`
-        select p.id from persons p
+      const head = (await sql<{ id: string; phone: boolean }>`
+        select p.id, exists (select 1 from current_messaging_consent c where c.person_id = p.id and c.purpose = 'application_updates' and c.status = 'granted'
+                               and c.channel in ('whatsapp', 'sms') and c.contact_key like 'p:%') as phone
+        from persons p
         where p.household_id = ${householdId}::uuid and p.role_in_household = 'head' and not p.deceased
-          and exists (select 1 from current_messaging_consent c where c.person_id = p.id and c.purpose = 'application_updates' and c.status = 'granted'
-                        and c.channel in ('whatsapp', 'sms') and c.contact_key like 'p:%')
-        order by p.id::text limit 1`.execute(tx)).rows[0];
+        order by phone desc, p.id::text limit 1`.execute(tx)).rows[0];
       if (!head) continue;
-      await this.outbox.queueHouseholdMessage(tx, { purpose: 'application_received', householdId, personId: head.id, idempotencyKey: `application_received:${householdId}`, trigger: householdId });
+      const m = { purpose: 'application_received' as const, householdId, personId: head.id, trigger: householdId };
+      if (head.phone) await this.outbox.queueHouseholdMessage(tx, { ...m, idempotencyKey: `application_received:${householdId}` });
+      // the email carries a link to send what the family said it does not have; a file still on its way ('requested') is not missing
+      const missing = (await sql`select 1 from documents where household_id = ${householdId}::uuid and area = 'general' and status = 'missing' limit 1`.execute(tx)).rows.length > 0;
+      await this.outbox.queueHouseholdEmail(tx, { ...m, idempotencyKey: `application_received:${householdId}:email`, ...(missing ? { makeLink: () => this.links.issue(tx, householdId) } : {}) });
     }
   }
 

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  MESSAGE_PURPOSES, purposeDefaultEnabled, purposeDefaultTiming, purposeTimings,
+  CountryReachSettingsSchema, familyEmailOn, MESSAGE_PURPOSES, purposeDefaultEnabled, purposeDefaultTiming, purposeTimings,
   type MessagePurpose, type MessageTypeSetting, type MessageTypeSettingInput, type ReminderRepeat, type TypeTiming,
 } from '@bms/shared';
 import { DB_TOKEN, type DB } from '../../platform/db';
@@ -9,7 +9,7 @@ import { withTx, type RequestCtx } from '../../platform/tx';
 import { requireMessagingSettings } from './messaging-access';
 import { MessagingError } from './messaging.errors';
 
-export type MessageTypeView = MessageTypeSetting & { templateMapped: boolean };
+export type MessageTypeView = MessageTypeSetting & { templateMapped: boolean; byEmail: boolean };
 
 /** The message types panel (call 1): one row per purpose and country, the code defaults for a purpose the country never saved. */
 @Injectable()
@@ -27,8 +27,8 @@ export class TypeSettingsService {
     if (!allowed.includes(input.timing)) throw new MessagingError('timing_not_allowed', `${input.purpose} can be sent: ${allowed.join(', ')}.`, { allowed });
     if (input.repeat !== undefined && input.purpose !== 'distribution_reminder') throw new MessagingError('repeat_not_allowed', 'Only the distribution reminder can repeat.');
     return withTx(actor, async (tx) => {
-      if (input.enabled && !(await this.mapped(tx, input.countryId)).has(input.purpose)) {
-        throw new MessagingError('template_not_mapped', `Map a template for ${input.purpose} before switching it on.`, { purpose: input.purpose });
+      if (input.enabled && !(await this.mapped(tx, input.countryId)).has(input.purpose) && !(await this.emails(tx, input.countryId))(input.purpose)) {
+        throw new MessagingError('template_not_mapped', `Map a template for ${input.purpose}, or allow email to families and approve its wording in the country settings, before switching it on.`, { purpose: input.purpose });
       }
       const repeat = input.repeat ?? 'none';
       await sql`insert into messaging_type_settings (country_id, purpose, enabled, timing, repeat)
@@ -52,14 +52,22 @@ export class TypeSettingsService {
     return new Set(rows.map((r) => r.purpose));
   }
 
+  /** The types this country sends by email, which needs no template. */
+  private async emails(tx: Kysely<DB>, countryId: string): Promise<(purpose: MessagePurpose) => boolean> {
+    const c = (await sql<{ settings: unknown }>`select settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0];
+    const s = CountryReachSettingsSchema.safeParse(c?.settings ?? {});
+    return (purpose) => s.success && familyEmailOn(s.data, purpose);
+  }
+
   private async read(tx: Kysely<DB>, countryId: string): Promise<MessageTypeView[]> {
     const saved = (await sql<{ purpose: MessagePurpose; enabled: boolean; timing: TypeTiming; repeat: ReminderRepeat }>`
       select purpose, enabled, timing, repeat from messaging_type_settings where country_id = ${countryId}::uuid`.execute(tx)).rows;
     const mapped = await this.mapped(tx, countryId);
+    const emails = await this.emails(tx, countryId);
     return MESSAGE_PURPOSES.map((purpose) => {
       const s = saved.find((r) => r.purpose === purpose);
       const base = { purpose, enabled: s?.enabled ?? purposeDefaultEnabled(purpose), timing: s?.timing ?? purposeDefaultTiming(purpose) };
-      return { ...base, ...(purpose === 'distribution_reminder' ? { repeat: s?.repeat ?? 'none' } : {}), templateMapped: mapped.has(purpose) };
+      return { ...base, ...(purpose === 'distribution_reminder' ? { repeat: s?.repeat ?? 'none' } : {}), templateMapped: mapped.has(purpose), byEmail: emails(purpose) };
     });
   }
 }

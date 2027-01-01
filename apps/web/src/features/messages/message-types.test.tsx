@@ -13,7 +13,7 @@ const admin = { ...adminMe, countries: [{ ...adminMe.countries[0]!, permissions:
 const viewer = { ...adminMe, countries: [{ ...adminMe.countries[0]!, permissions: ['messages'] }] };
 const T = en.messages.types;
 
-type View = { purpose: string; enabled: boolean; timing: string; repeat?: string; templateMapped: boolean };
+type View = { purpose: string; enabled: boolean; timing: string; repeat?: string; templateMapped: boolean; byEmail?: boolean };
 const base = (): View[] => [
   { purpose: 'invitation', enabled: true, timing: 'immediate', templateMapped: true },
   { purpose: 'application_received', enabled: true, timing: 'immediate', templateMapped: true },
@@ -63,6 +63,17 @@ describe('Message types panel', () => {
     await screen.findByText(en.messages.providers.title);
     expect(screen.queryByRole('switch')).toBeNull();
     expect(calls.some((c) => c.includes('/api/messaging/types'))).toBe(false);
+  });
+
+  it('a type with no template can be switched on when it goes by email, and says so', async () => {
+    views = base().map((v) => (v.purpose === 'waiting_list' ? { ...v, byEmail: true } : v));
+    setup();
+    await open();
+    const row = rule(T.names.waiting_list);
+    expect(within(row).getByText(T.byEmail)).toBeTruthy();
+    expect(within(row).queryByText(T.noTemplate)).toBeNull();
+    fireEvent.click(within(row).getByRole('switch'));
+    await waitFor(() => expect(puts).toMatchObject([{ purpose: 'waiting_list', enabled: true }]));
   });
 
   it('lists the seven types with the mockup names and triggers, asking the API for the working country', async () => {

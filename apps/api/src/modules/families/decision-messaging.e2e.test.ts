@@ -111,6 +111,37 @@ describe('waiting list and not approved messages (4c task 3)', () => {
     expect(live).toHaveLength(1);
   });
 
+  it('by email too: where the wording is approved, one of each; undo cancels both; without email consent none', async () => {
+    await typeOn('not_approved', 'next_morning');
+    const mailTo = (personId: string) => withTx(ctx(), (tx) => consent.record(tx, { personId, contact: { email: 'dec@example.org' }, status: 'granted', purposes: ['application_updates'], channels: ['email'], source: 'staff_recorded', recordedBy: staffId }));
+    const settings = (s: object) => h.admin(`update countries set settings = settings || $2::jsonb where id = $1`, [gz, JSON.stringify(s)]);
+    try {
+      await settings({ familyEmailAllowed: true, familyEmailWordingApproved: false });
+      const early = await pending();
+      await mailTo(early.head);
+      await deny(early.itemId).expect(201);
+      expect((await outbox(early.householdId)).map((r) => r.channel)).toEqual(['whatsapp']); // not signed off yet
+
+      await settings({ familyEmailWordingApproved: true });
+      const f = await pending();
+      await mailTo(f.head);
+      await deny(f.itemId).expect(201);
+      const rows = await outbox(f.householdId);
+      expect(rows.map((r) => r.channel).sort()).toEqual(['email', 'whatsapp']);
+      const mail = rows.find((r) => r.channel === 'email')!;
+      expect(mail).toMatchObject({ status: 'queued', email: 'dec@example.org', purpose: 'not_approved', idempotency_key: `decision:${f.itemId}:1:not_approved:email`, vars: {} });
+      expect(mail.not_before).not.toBeNull();
+      await undo(f.itemId).expect(201);
+      expect((await outbox(f.householdId)).every((r) => r.status === 'suppressed' && r.suppress_reason === 'decision_undone')).toBe(true);
+
+      const plain = await pending();
+      await deny(plain.itemId).expect(201);
+      expect((await outbox(plain.householdId)).map((r) => r.channel)).toEqual(['whatsapp']);
+    } finally {
+      await settings({ familyEmailAllowed: false, familyEmailWordingApproved: false });
+    }
+  });
+
   it('undo after the message was sent -> the undo still works, the sent row is left as it is', async () => {
     await typeOn('not_approved', 'immediate');
     const f = await pending();

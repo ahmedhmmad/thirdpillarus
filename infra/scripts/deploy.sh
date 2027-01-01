@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Runs ON THE HOST (via SSM Run Command, see ssm-run.sh), from /opt/bms. Subcommands: migrate | release | tls-reload.
 # tls-reload: re-render config from SSM (new origin certificate) and recreate only Caddy; TAG is ignored.
-# Required env: REGISTRY (ECR repo prefix, e.g. <acct>.dkr.ecr.us-east-1.amazonaws.com/bms/prod), ENV_NAME (prod|staging), TAG.
+# Required env: REGISTRY (ECR repo prefix, e.g. <acct>.dkr.ecr.<region>.amazonaws.com/bms/prod), ENV_NAME (prod|staging), AWS_REGION, TAG.
 # ONE rollback path: `release` remembers the tag that was running before it started and, if the new tag is not
 # healthy, brings that tag back up and exits non-zero. `migrate` never touches running containers.
 set -euo pipefail
 BMS_DIR="${BMS_DIR:-/opt/bms}"
 cd "$BMS_DIR"
-export AWS_REGION="${AWS_REGION:-us-east-1}"
+: "${AWS_REGION:?set AWS_REGION to the region of the environment, for example eu-central-1}"
+export AWS_REGION
 : "${REGISTRY:?}" "${ENV_NAME:?}" "${TAG:?}"
 [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "invalid TAG" >&2; exit 2; }
 export REGISTRY LOG_GROUP="/bms/${ENV_NAME}/containers"

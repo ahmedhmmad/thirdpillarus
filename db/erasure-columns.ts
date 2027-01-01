@@ -73,9 +73,11 @@ export const ROWS_STAY: Record<string, { cleared: string; kept: string }> = {
     cleared: 'revoked_at revoked_by revoke_reason',
     kept: 'id country_id household_id kind distribution_id token_hash issued_by issued_at holder_person_id holder_role token_ciphertext',
   },
+  // names nobody: the family's documents are gone, so the link opens nothing (app.public_upload_link)
+  upload_links: { cleared: '', kept: 'id country_id household_id token_hash token_ciphertext issued_by issued_at expires_at' },
   outbox_messages: {
     cleared: 'status suppress_reason phone_number_id email vars body last_error',
-    kept: 'id idempotency_key channel recipient_kind recipient_user_id template provider_id cost_minor attempts created_by created_at updated_at sent_at household_id person_id contact_kind purpose country_id language not_before hold_reason fallback_of est_cost_micros cost_micros reconciled_at claimed_at invitation_id outcome_unknown',
+    kept: 'id idempotency_key channel recipient_kind recipient_user_id template provider_id cost_minor attempts created_by created_at updated_at sent_at household_id person_id contact_kind purpose country_id language not_before hold_reason fallback_of est_cost_micros cost_micros reconciled_at claimed_at invitation_id outcome_unknown unsubscribe_hash',
   },
   messaging_consents: {
     cleared: 'phone_number_id email evidence',
@@ -160,7 +162,8 @@ export const ROWS_STAY: Record<string, { cleared: string; kept: string }> = {
 };
 
 /** Nothing about one family: settings, staff, programs, distributions, counters. Three hold copies that go by themselves: `idempotency_keys`
- * (7 days), `public_drafts` (7 days) and `field_package_chunks` (hourly). `audit_log` has no personal text since 0114. */
+ * (7 days), `public_drafts` (7 days) and `field_package_chunks` (hourly). `audit_log` has no personal text since 0114.
+ * `email_stops` is the do-not-email list: a hash of an address only, kept so that an address that asked for no more email gets none later. */
 export const NOT_A_FAMILY = [
   'audit_log', 'consent_migration_batches', 'countries', 'country_unlock_approvals', 'currencies', 'devices',
   'distribution_funding', 'distribution_items', 'distribution_ref_counters', 'distribution_schedule_runs', 'distribution_schedules', 'distribution_staff',
@@ -171,5 +174,5 @@ export const NOT_A_FAMILY = [
   'program_partners', 'program_rules', 'programs', 'public_drafts', 'rate_counters', 'rates',
   'ref_code_counters', 'report_exports', 'report_refresh_state', 'report_snapshots', 'schema_migrations', 'sessions',
   'staff_notifications', 'sync_batches', 'tags', 'twilio_senders', 'twilio_templates', 'upload_field_defaults',
-  'user_country_roles', 'user_permission_overrides', 'users', 'wakalah_wordings', 'zakat_settings_versions', 'erasure_items',
+  'user_country_roles', 'user_permission_overrides', 'users', 'wakalah_wordings', 'zakat_settings_versions', 'erasure_items', 'email_stops',
 ];

@@ -11,7 +11,7 @@ import { FIELD_APP_ID } from '../lib/config';
 const ACCOUNT = '222222222222';
 /** What the operator's prod settings file holds (infra/prod.env.example), with example values. */
 const PROD: Record<string, string> = {
-  env: 'prod', account: ACCOUNT, originDomain: 'origin-prod.example.org', appDomain: 'app.example.org',
+  env: 'prod', account: ACCOUNT, region: 'us-east-1', originDomain: 'origin-prod.example.org', appDomain: 'app.example.org',
   appCertificateArn: `arn:aws:acm:us-east-1:${ACCOUNT}:certificate/app`, sesDomain: 'example.org', alertEmail: 'ops@example.org',
   githubRepo: 'owner@1/repo@2', hostAmiId: 'ami-0123456789abcdef0', cognitoDomainPrefix: 'example-bms',
 };
@@ -78,7 +78,7 @@ describe('a real prod account must state what has no safe default', () => {
     for (const k of ['enableMalwareProtection', 'enableGuardDuty', 'extraAlarms']) expect(() => config({ [k]: 'True' })).toThrow(new RegExp(`-c ${k} must be true or false`));
   });
   it('staging still deploys single stacks without them', () => {
-    expect(() => buildApp(configFromContext((k) => ({ env: 'staging', account: '333333333333', originProtocol: 'http' })[k]))).not.toThrow();
+    expect(() => buildApp(configFromContext((k) => ({ env: 'staging', account: '333333333333', region: 'eu-central-1', originProtocol: 'http' })[k]))).not.toThrow();
   });
 });
 

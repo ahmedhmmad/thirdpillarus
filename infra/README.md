@@ -1,6 +1,6 @@
 # BMS infrastructure (CDK)
 
-Stacks (per env `prod|staging`, us-east-1; DR vault in us-west-2): network, data, compute, edge, identity, backup (+backup-dr), monitoring.
+Stacks (per env `prod|staging`; `-c region=eu-central-1` with the DR vault in eu-west-1, or `us-east-1` with us-west-2, see `REGIONS` in `lib/config.ts`): network, data, compute, edge, identity, backup (+backup-dr), monitoring.
 Synth without AWS access: `pnpm --filter infra exec cdk synth -c env=prod` (dummy account 000000000000). Context keys: see `lib/cli-config.ts` (`env` must be `prod` or `staging`; placeholder domains are used only for the dummy account, so a real deploy must pass `originDomain`/`sesDomain` as its mode requires).
 
 Origin mode (`-c originProtocol=https|http`, default https). `http` is a staging-only exception for running before the domain exists: CloudFront -> EC2 over HTTP on 80 to the Elastic IP's AWS DNS name, SG port 80 from the CloudFront prefix list only, Caddy on :80 with no certificate, SSM `/bms/origin-protocol=http`, and the TLS/DNS steps below are skipped. Synth throws for prod in http mode. Test data only; SES stays in the sandbox. See `docs/runbooks/first-deploy.md` (Staging without a domain) and `docs/runbooks/switch-to-domain.md` for the move to HTTPS.
@@ -12,5 +12,7 @@ Production: `docs/runbooks/production-launch.md`, with `scripts/prod-cdk.sh`, `p
 3. The edge stack's OriginSecretSync custom resource runs on every edge deploy: it sets CloudFront's `x-origin-secret` from the current SSM value (creating the first real value if absent), so no manual invoke is needed and a stack update never resets a rotated header. The header is not declared in the template. The scheduled Lambda (every 30 days) first repairs any CloudFront/SSM mismatch, and only rotates when they agree, so CloudFront always holds the current or previous value the API accepts.
 4. (https mode) Point the origin domain A record at the host Elastic IP. CloudFront -> origin is HTTPS; ACM certs cannot attach to EC2, so Caddy terminates TLS with a public certificate for the origin domain issued by the operator (DNS-01) and stored in `/bms/origin-tls/{cert,key}` (renew before 90 days; `render-env.sh` writes it to the host). Caddy does not run ACME itself: the SG admits only CloudFront, so HTTP-01/TLS-ALPN cannot reach it (reasoning in `switch-to-domain.md`).
 5. Deploy: `scripts/render-env.sh` then `docker compose up -d` (see `compose/docker-compose.yml`). The SPA is synced to the web bucket: `index.html` is no-cache via CloudFront; `/assets/*` is immutable for a year. SPA fallback is a viewer-request function on the S3 behavior only, so API 404s are not rewritten.
+
+Outside us-east-1, `enableWaf` and `extraAlarms` add the stacks `edge-waf` and `edge-alarm` in us-east-1, because AWS accepts CloudFront's web ACL and alarms only there.
 
 Optional: `-c previousAppDomain=<name>` (two app names during a move), `-c hostAmiId=ami-...` (required for prod), `-c extraAlarms=true`, `-c enableGuardDuty=true`, `-c enableMalwareProtection=true` (files bucket, Phase 2). Backup Vault Lock turns compliance-immutable after 3 days.

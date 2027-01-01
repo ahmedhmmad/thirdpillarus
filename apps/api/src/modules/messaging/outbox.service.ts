@@ -2,10 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  CountryReachSettingsSchema, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
+  CountryReachSettingsSchema, familyEmailOn, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
   type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
 } from '@bms/shared';
-import { emailWithdrawn, quietUntil } from '@bms/messaging';
+import { emailStopped, emailWithdrawn, quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { NotifyService } from '../notify/notify.service';
@@ -37,6 +37,10 @@ export interface HouseholdMessage {
   trigger: string;
   /** The one variable the caller owns: a reference to the token behind the link the family opens (`digital:<digital id>`). Never the link itself: the worker unseals the token when it sends. */
   linkRef?: string;
+  /** In place of `linkRef`, for an email only: makes the link when it is known that the email goes, so none is made for nothing. */
+  makeLink?: () => Promise<string>;
+  /** An email sent at once waits this long, so that several changes made together come in one email. */
+  settleMinutes?: number;
   /** A reminder's own send moment (09:00 local on its date) in place of the type's timing; quiet hours still apply. Null: now. */
   notBefore?: Date | null;
   /** Internal fields the worker checks at send time (a reminder's distribution, recipient, version and date): never rendered. */
@@ -155,7 +159,9 @@ export class OutboxService {
       where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid`.execute(tx)).rows[0];
     if (!p) throw new MessagingError('consent_person_not_found', 'Person not found in the selected country');
     const parsed = CountryReachSettingsSchema.safeParse(p.settings);
-    if (!(parsed.success ? parsed.data : CountryReachSettingsSchema.parse({})).familyEmailAllowed) return null;
+    if (!familyEmailOn(parsed.success ? parsed.data : CountryReachSettingsSchema.parse({}), m.purpose)) return null;
+    // this email is a link to upload the documents: with none there is nothing to send
+    if (m.purpose === 'additional_document' && !m.linkRef && !m.makeLink) return null;
 
     const purposes = PURPOSE_CONSENT[m.purpose];
     const rows = (await sql<{ address: string }>`
@@ -163,22 +169,24 @@ export class OutboxService {
       where person_id = ${m.personId}::uuid and channel = 'email' and contact_key like 'e:%' and purpose = any (${sql.val(purposes)}::text[]) and status = 'granted'
       group by contact_key having count(*) = ${purposes.length}
       order by contact_key limit 1`.execute(tx)).rows;
-    const given = !rows[0] && m.purpose === 'approval_digital_id' && p.given && !(await emailWithdrawn(tx, m.personId, p.given)) ? p.given.toLowerCase() : null;
+    const given = !rows[0] && m.purpose === 'approval_digital_id' && p.given && !(await emailWithdrawn(tx, m.personId, p.given)) && !(await emailStopped(tx, p.given, m.personId)) ? p.given.toLowerCase() : null;
     const address = rows[0]?.address ?? given;
     if (!address) return null;
 
     const language = m.language ?? p.preferred_language;
-    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: (m.linkRef ? { linkRef: m.linkRef } : {}) as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address };
+    const base = { purpose: m.purpose, countryId: p.country_id, language, householdId: m.householdId, personId: m.personId, invitationId: null, template: m.purpose, vars: { ...m.vars, ...(m.linkRef ? { linkRef: m.linkRef } : {}) } as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: address };
     const type = await this.typeSetting(tx, p.country_id, m.purpose);
     if (!type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
-    const s = await this.schedule(tx, p.country_id, type.timing, true);
+    const from = m.notBefore === undefined && m.settleMinutes && type.timing === 'immediate' ? new Date(this.now().getTime() + m.settleMinutes * 60_000) : m.notBefore;
+    const s = await this.schedule(tx, p.country_id, type.timing, true, from);
+    if (!m.linkRef && m.makeLink) base.vars.linkRef = await m.makeLink();
     return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }
 
   /**
    * An invitation goes to someone who is not a person yet: the consent is the one stored on the invitation (design 12.7),
-   * for purpose `invitation`. The row names the invitation and no household or person. An invitation with only an email has
-   * no WhatsApp/SMS contact point here (family email is not built yet), so it is suppressed `no_contact`.
+   * for purpose `invitation`. The row names the invitation and no household or person. This is the WhatsApp/SMS message; the email is
+   * `queueInvitationEmail`. An invitation that can go neither way is recorded here, suppressed `no_contact`.
    */
   async queueInvitationMessage(tx: Kysely<DB>, m: InvitationMessage): Promise<QueueResult> {
     const existing = await this.byKey(tx, m.idempotencyKey);
@@ -201,6 +209,32 @@ export class OutboxService {
     const plan = await this.plan(tx, inv.country_id, 'invitation', language, channel);
     if (plan.suppress) return this.insert(tx, m.idempotencyKey, { ...base, ...none, channel, suppress: plan.suppress });
     return this.insert(tx, m.idempotencyKey, { ...base, channel, phoneNumberId: inv.phone_number_id, notBefore: plan.schedule.notBefore, hold: plan.schedule.hold, suppress: null });
+  }
+
+  /**
+   * The invitation by email, beside the phone message or alone: where the country sends family emails and the invitation's consent covers
+   * email. Null when it does not go by email (nothing is recorded).
+   */
+  async queueInvitationEmail(tx: Kysely<DB>, m: InvitationMessage): Promise<QueueResult | null> {
+    const existing = await this.byKey(tx, m.idempotencyKey);
+    if (existing) return existing;
+    const inv = (await sql<{ country_id: string; email: string | null; language: 'ar' | 'en'; settings: unknown; ok: boolean }>`
+      select i.country_id, i.email::text as email, i.language, c.settings,
+             exists (select 1 from invitation_consents k where k.invitation_id = i.id and 'invitation' = any (k.purposes) and 'email' = any (k.channels)) as ok
+      from invitations i join countries c on c.id = i.country_id where i.id = ${m.invitationId}::uuid`.execute(tx)).rows[0];
+    if (!inv) throw new MessagingError('consent_person_not_found', 'Invitation not found in the selected country');
+    const parsed = CountryReachSettingsSchema.safeParse(inv.settings);
+    if (!inv.email || !inv.ok || !familyEmailOn(parsed.success ? parsed.data : CountryReachSettingsSchema.parse({}), 'invitation')) return null;
+    const base = {
+      purpose: 'invitation' as const, countryId: inv.country_id, language: m.language ?? inv.language, householdId: null, personId: null, invitationId: m.invitationId,
+      template: 'invitation', vars: { linkRef: `invitation:${m.invitationId}` } as Record<string, string>, channel: 'email' as Channel, phoneNumberId: null, email: inv.email,
+    };
+    const type = await this.typeSetting(tx, inv.country_id, 'invitation');
+    if (!type.enabled) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'type_disabled' });
+    // as a STOP on a phone number: an invitation never overrides it
+    if (await emailStopped(tx, inv.email, null)) return this.insert(tx, m.idempotencyKey, { ...base, notBefore: null, hold: null, suppress: 'no_consent' });
+    const s = await this.schedule(tx, inv.country_id, type.timing, true);
+    return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
   }
 
   /**

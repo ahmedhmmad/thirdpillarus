@@ -11,7 +11,7 @@ chat, a ticket or this repository, which is public. `[one-way]` cannot be undone
 
 **Addresses.** Approved: production `app.thirdpillar.us`, staging moves to `staging.thirdpillar.us`. Suggested, not yet approved:
 `origin-prod.thirdpillar.us` (the server behind CloudFront; visitors never see it) and the sign-in address
-`thirdpillar-bms.auth.us-east-1.amazoncognito.com`. All are settings. **Never change or delete the `A` record of `thirdpillar.us`
+`thirdpillar-bms.auth.eu-central-1.amazoncognito.com`. All are settings. **Never change or delete the `A` record of `thirdpillar.us`
 itself**: the website and the sign-in address `auth.thirdpillar.us` (which stays with staging) depend on it.
 
 **Tools.** Git Bash, Node 22, AWS CLI v2 with the Session Manager plugin, `psql` 16, `gh` (signed in as the repository owner). Run
@@ -26,7 +26,7 @@ bash infra/scripts/prod-preflight.sh     # every FAIL line names the step below 
 
 ## What it costs
 
-Monthly estimates in USD, us-east-1, not bills: from the design (section 2), alarms and WAF from `waf.md`. Twilio and exchange rates are billed outside AWS.
+Monthly estimates in USD for the US region, not yet recalculated for Frankfurt (compare in the AWS calculator before 3.3), not bills: from the design (section 2), alarms and WAF from `waf.md`. Twilio and exchange rates are billed outside AWS.
 
 | Always on in production | |
 |---|---|
@@ -72,11 +72,15 @@ Staging costs about 10 to 15 when on, and part of that even when stopped. The bu
 ### 1.3 Decide the paid options
 - **Who:** owner. **Do:** in the settings file (3.1) remove the `#` before `enableMalwareProtection=true` (required before real files)
   and, recommended, `extraAlarms=true`. With scanning on, a file found infected cannot be opened by anyone.
+- **`extraAlarms` in Europe:** the CloudFront alarm must be in `us-east-1`. After 3.3: `cdk bootstrap aws://$ACC/us-east-1`, then
+  `prod-cdk.sh deploy edge edge-alarm`, and confirm its own alarm mail as in 3.5. With `enableWaf`, deploy `edge-waf` before `edge`.
 - **Undo:** put the `#` back and deploy `data` and `monitoring` again.
 
 ---
 
 ## 2. Move staging to `staging.thirdpillar.us`
+
+**If staging is rebuilt in Europe first (`move-staging-to-europe.md`), skip this part:** the new staging starts on its new name.
 
 CloudFront allows a name on one distribution only, in any account, so staging must let go of `app.thirdpillar.us` before production
 takes it. Staging answers on both names during the move, so nobody is cut off. All of part 2 uses the **staging** profile.
@@ -131,7 +135,7 @@ Only when 2.4 is finished on every phone.
 ### 3.1 The settings file
 - **Who:** operator. **Do:**
 ```bash
-export AWS_PROFILE=bms-prod AWS_REGION=us-east-1
+export AWS_PROFILE=bms-prod AWS_REGION=eu-central-1
 mkdir -p ~/.bms && cp infra/prod.env.example ~/.bms/prod.env      # outside the repository; never commit it
 # the server image, once: put the result in hostAmiId=
 MSYS_NO_PATHCONV=1 aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.1-arm64 --query Parameter.Value --output text
@@ -141,7 +145,7 @@ MSYS_NO_PATHCONV=1 aws ssm get-parameter --name /aws/service/ami-amazon-linux-la
 - **Check:** `bash infra/scripts/prod-cdk.sh synth` ends without an error. **Undo:** nothing was created.
 
 ### 3.2 Certificate `[DNS]`
-As 2.1, with the **production** profile and only `--domain-name app.thirdpillar.us`. Can be done before part 2. Put the ARN in
+As 2.1, with the **production** profile, `--region us-east-1` (CloudFront reads certificates only there) and only `--domain-name app.thirdpillar.us`. Can be done before part 2. Put the ARN in
 `appCertificateArn`.
 
 ### 3.3 The stacks `[money]` `[one-way]`
@@ -151,7 +155,7 @@ As 2.1, with the **production** profile and only `--domain-name app.thirdpillar.
   created nobody, AWS included, can shorten their retention or delete copies early. Both are intended.
 ```bash
 ACC=<production account id>
-infra/node_modules/.bin/cdk bootstrap aws://$ACC/us-east-1 aws://$ACC/us-west-2     # from the repository root
+infra/node_modules/.bin/cdk bootstrap aws://$ACC/eu-central-1 aws://$ACC/eu-west-1     # from the repository root
 bash infra/scripts/prod-cdk.sh deploy network data compute edge identity backup-dr backup monitoring deploy
 ```
 - **Check:** the preflight's "Stacks" lines are `ok`.
@@ -185,10 +189,10 @@ addresses are confirmed". Until then nobody is told when something breaks.
 ### 3.6 GitHub
 - **Who:** repository owner, Settings > Environments.
 - **`prod`:** required reviewers: the owner. Deployment branches: "Selected", `main` only. Untick "Allow administrators to bypass".
-  Variables from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (`DeployRoleArn`), `INSTANCE_ID`, `DB_INSTANCE_ID`, `WEB_BUCKET`
+  Variables: `AWS_REGION` = `eu-central-1`, and from the stack outputs: `AWS_DEPLOY_ROLE_ARN` (`DeployRoleArn`), `INSTANCE_ID`, `DB_INSTANCE_ID`, `WEB_BUCKET`
   (`WebBucket`), `DISTRIBUTION_ID` from `bms-prod-deploy`; `VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`,
   `VITE_COGNITO_DOMAIN`, `VITE_COGNITO_REGION` from `bms-prod-identity`.
-- **`prod-cert`:** no reviewers, `main` only. Variables: `AWS_DEPLOY_ROLE_ARN` = output **`CertRoleArn`** (not the deploy role),
+- **`prod-cert`:** no reviewers, `main` only. Variables: `AWS_REGION` = `eu-central-1`, `AWS_DEPLOY_ROLE_ARN` = output **`CertRoleArn`** (not the deploy role),
   `INSTANCE_ID`, `TLS_RELOAD_DOCUMENT` = output `TlsReloadDocument`. The secret comes in 4.4.
 - **Check:** preflight, "GitHub". A release also stops in its first step when a variable is missing, or when the role, database or bucket is
   staging's. It cannot recognise staging's sign-in ids: compare those yourself.
@@ -221,7 +225,7 @@ rm ~/.bms/field-list-key.txt
 - **Terminal 1**, leave it open: the tunnel from `first-admin.md`, "Steps", with the production values.
 - **Terminal 2:**
 ```bash
-export AWS_PROFILE=bms-prod AWS_REGION=us-east-1 MSYS_NO_PATHCONV=1 PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem
+export AWS_PROFILE=bms-prod AWS_REGION=eu-central-1 MSYS_NO_PATHCONV=1 PGSSLMODE=verify-full PGSSLROOTCERT=infra/certs/rds-global-bundle.pem
 p() { aws ssm get-parameter --with-decryption --name "/bms/$1" --query Parameter.Value --output text | tr -d '\r\n'; }
 RDS_HOST="$(p db/host)"
 SECRET="$(aws cloudformation describe-stack-resources --stack-name bms-prod-data \
@@ -299,7 +303,7 @@ says it cannot accept applications.
 - **6.2 Drill:** `infra/scripts/restore-drill.md`, on staging, under 60 minutes, recorded in `drill-log/`. A drill older than three
   months does not count. Backups nobody has restored are a hope, not a backup.
 - **6.3 First copies:** AWS Backup > Protected resources > the production database > Create on-demand backup into `bms-prod` (35 days);
-  when done, copy it to `bms-prod-dr` in `us-west-2`. Or wait for the first weekly run. **Check:** preflight, both vaults.
+  when done, copy it to `bms-prod-dr` in `eu-west-1`. Or wait for the first weekly run. **Check:** preflight, both vaults.
 - **6.4 Second account `[money]` `[one-way]`:** `backup-account.md`. Recommended before many real families; not needed for the pilot.
 
 ---

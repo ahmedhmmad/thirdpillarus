@@ -1,4 +1,4 @@
-import { DUMMY_ACCOUNT, type BmsConfig, type EnvName, type OriginProtocol, type WafMode } from './config';
+import { DUMMY_ACCOUNT, REGIONS, type BmsConfig, type EnvName, type OriginProtocol, type WafMode } from './config';
 
 // Placeholder addresses are filled in only for the dummy account (offline synth).
 export { DUMMY_ACCOUNT };
@@ -33,9 +33,13 @@ export function configFromContext(ctx: (k: string) => string | undefined): BmsCo
   // a real deploy must state its domains, and the prod guards in config.ts then apply as written.
   const dummy = account === DUMMY_ACCOUNT;
   const https = originProtocol === 'https';
+  // Never guessed: a forgotten region would build a second environment on another continent.
+  const region = ctx('region');
+  if (!region && !dummy) throw new Error(`-c region is required: ${Object.keys(REGIONS).join(' or ')}`);
   return {
     envName: envName as EnvName,
     account,
+    region,
     originProtocol: originProtocol as OriginProtocol,
     originDomain: ctx('originDomain') ?? (dummy && https ? 'origin.example.org' : undefined),
     appDomain: ctx('appDomain'),

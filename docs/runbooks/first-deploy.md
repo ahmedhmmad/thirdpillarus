@@ -169,11 +169,14 @@ Parameter names follow the existing convention (`/bms/...`, one environment per 
 
 ## Staging deploy context (current)
 
+**Staging still runs in `us-east-1`** until `move-staging-to-europe.md` is done; `-c region` is required for every real account. Every script
+needs `AWS_REGION` set to the same region, and the GitHub environment `staging` needs the variable `AWS_REGION`.
+
 Since 2026-12-13 staging runs on its domain: viewers use `https://app.thirdpillar.us` and CloudFront reaches the host
 over HTTPS at `origin.thirdpillar.us` (`switch-to-domain.md`). **Every** staging `cdk` command uses this context:
 
 ```bash
-STAGING_CTX="-c env=staging -c account=479323463192 -c originProtocol=https -c originDomain=origin.thirdpillar.us -c sesDomain=thirdpillar.us -c sesCognito=false -c appDomain=app.thirdpillar.us -c appCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/b5de075e-b350-42d3-86ad-2bc4940fd989 -c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273 -c authDomain=auth.thirdpillar.us -c authCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/8f98f0e8-8afa-4ffa-91f5-2856a5c1f337"
+STAGING_CTX="-c env=staging -c region=us-east-1 -c account=479323463192 -c originProtocol=https -c originDomain=origin.thirdpillar.us -c sesDomain=thirdpillar.us -c sesCognito=false -c appDomain=app.thirdpillar.us -c appCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/b5de075e-b350-42d3-86ad-2bc4940fd989 -c githubRepo=ahmedhmmad@9095455/thirdpillarus@1491001273 -c authDomain=auth.thirdpillar.us -c authCertificateArn=arn:aws:acm:us-east-1:479323463192:certificate/8f98f0e8-8afa-4ffa-91f5-2856a5c1f337"
 cd infra && npx cdk diff -e bms-staging-<stack> $STAGING_CTX   # then the same with deploy
 ```
 
@@ -251,7 +254,7 @@ infra/scripts/staging-stop.sh    # stops the EC2 host, then RDS
 infra/scripts/staging-start.sh   # starts RDS, waits for it, starts EC2, waits for API /health (via SSM)
 ```
 
-Both use `--region us-east-1`, find the instance and database from the `bms-staging-compute` / `bms-staging-data`
+Both use the region in `AWS_REGION`, find the instance and database from the `bms-staging-compute` / `bms-staging-data`
 stack outputs (`HostInstanceId`, `DbInstanceId`), refuse `ENV_NAME` other than staging, and refuse an instance not tagged
 `bms:patch-group=staging`.
 

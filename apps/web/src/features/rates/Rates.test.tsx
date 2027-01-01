@@ -23,8 +23,18 @@ const large = refused('large_change', { currency: 'EGP', percent: '25.0', since:
 const ratio = refused('ratio_warning', { ratio: '120.0' });
 const okDay = (confirmed?: number): Reply => ({ status: 201, body: { ok: true, ...(confirmed === undefined ? {} : { confirmed }) } });
 
+const PRICES = {
+  date: '2032-01-03', missing: [] as string[],
+  rates: [
+    { currency: 'ILS', usdPerUnit: '0.2564102564', status: 'proposed', inUse: '0.2500000000' },
+    { currency: 'EGP', usdPerUnit: '0.0200000000', status: 'confirmed', inUse: '0.0200000000' },
+    { currency: 'XAU', usdPerUnit: '64.3014931373', status: 'proposed', inUse: null },
+  ],
+};
+const open = (refs: string) => refused('open_distributions', { refs, currencies: 'ILS', handovers: '7' });
+
 /** `confirms` are the answers to confirm-day, in order; the last one repeats. */
-async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as 'en' | 'ar', save = (() => ({ status: 201, body: {} })) as () => Reply } = {}) {
+async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as 'en' | 'ar', save = (() => ({ status: 201, body: {} })) as () => Reply, pull = (() => ({ status: 201, body: PRICES })) as () => Reply, nisab = (() => [GZ, EG].map((countryId) => ({ countryId, nisab: null }))) as () => unknown, fx = { usdPerUnit: '0.02' } as unknown, closed = false } = {}) {
   const calls: Call[] = [];
   let n = 0;
   vi.stubGlobal('fetch', vi.fn(async (path: string, init: RequestInit = {}) => {
@@ -32,11 +42,13 @@ async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as '
     const method = (init.method ?? 'GET').toUpperCase();
     calls.push({ method, path: url.pathname, body: typeof init.body === 'string' ? JSON.parse(init.body) : null, country: new Headers(init.headers).get('x-country-id') });
     const r: Reply = url.pathname === '/api/me' ? { body: me }
-      : url.pathname === '/api/rates/for' ? { body: { usdPerUnit: '0.02' } }
+      : url.pathname === '/api/rates/nisab' ? { body: { countries: nisab() } }
+      : url.pathname === '/api/rates/for' ? { body: fx }
       : url.pathname === '/api/rates/confirm-day' ? await confirms[Math.min(n++, confirms.length - 1)]!
+      : url.pathname === '/api/rates/fetch' ? pull()
       : url.pathname === '/api/rates' ? save()
       : { status: 404 };
-    return new Response(JSON.stringify(r.body ?? {}), { status: r.status ?? 200 });
+    return new Response(JSON.stringify(r.body === undefined ? {} : r.body), { status: r.status ?? 200 });
   }));
   const s = lang === 'ar' ? ar : en;
   render(
@@ -44,8 +56,12 @@ async function setup(confirms: Array<Reply | Promise<Reply>>, { lang = 'en' as '
       <I18nextProvider i18n={createI18n(lang)}><Rates /></I18nextProvider>
     </QueryClientProvider>,
   );
-  change(await screen.findByLabelText(s.rates.date), DAY);
-  change(screen.getByLabelText(s.rates.scope), 'global');
+  const title = await screen.findByText(s.rates.byHand);
+  if (!closed) {
+    fireEvent.click(title);
+    change(screen.getByLabelText(s.rates.date), DAY);
+    change(screen.getByLabelText(s.rates.scope), 'global');
+  }
   return { calls, sent: () => calls.filter((c) => c.path === '/api/rates/confirm-day') };
 }
 
@@ -211,5 +227,155 @@ describe('confirming the day', () => {
       expect((en.rates.err as Record<string, string>)[code], code).toBeTruthy();
       expect((ar.rates.err as Record<string, string>)[code], code).toBeTruthy();
     }
+  });
+});
+
+describe("today's prices", () => {
+  const pullNow = async (s: typeof en = en) => fireEvent.click(await screen.findByRole('button', { name: s.rates.fetch.button }));
+
+  it('shows each new price next to the one in use, says what confirming does, and confirms that day for all countries', async () => {
+    const { calls, sent } = await setup([okDay(2)]);
+    change(screen.getByLabelText(en.rates.scope), EG);
+    await pullNow();
+    const row = (await screen.findByText('0.256410')).closest('tr')!;
+    expect(row.textContent).toContain('0.250000');
+    expect(row.textContent).toContain(en.rates.fetch.waiting);
+    expect(screen.getByText('64.30').closest('tr')!.textContent).toContain(en.rates.fetch.none);
+    expect(screen.getByText(en.rates.fetch.effect, { exact: false })).toBeTruthy();
+    expect(calls.find((c) => c.path === '/api/rates/fetch')).toMatchObject({ method: 'POST', country: EG });
+    expect(sent()).toHaveLength(0); // fetching confirms nothing
+    await press();
+    await screen.findByText(en.rates.confirmed);
+    expect(sent()[0]!.body).toEqual({ date: '2032-01-03' });
+    expect(screen.queryByText(en.rates.fetch.waiting)).toBeNull();
+    expect(screen.queryByText(en.rates.fetch.effect, { exact: false })).toBeNull();
+  });
+
+  it('a price that did not come is named, and another date takes the list away', async () => {
+    await setup([okDay(1)], { pull: () => ({ status: 201, body: { ...PRICES, missing: ['XAG'] } }) });
+    await pullNow();
+    expect((await screen.findByRole('alert')).textContent).toContain('did not send: Silver');
+    change(screen.getByLabelText(en.rates.date), '2032-01-01');
+    expect(screen.queryByText('0.256410')).toBeNull();
+  });
+
+  it.each(['feed_off', 'feed_key', 'feed_limit', 'feed_unavailable'] as const)('%s says why and what to do', async (code) => {
+    await setup([okDay(1)], { pull: () => refused(code) });
+    await pullNow();
+    expect((await screen.findByRole('alert')).textContent).toBe(en.rates.err[code]);
+  });
+});
+
+describe('a rate that open distributions use', () => {
+  it.each(['en', 'ar'] as const)('blocks until Finance ticks the box, and sends the refs that were shown (%s)', async (lang) => {
+    const s = lang === 'ar' ? ar : en;
+    const { sent } = await setup([open('DST-GZ-0001'), open('DST-GZ-0001, DST-WB-0002'), okDay(1)], { lang });
+    const confirm = () => screen.getByRole('button', { name: s.rates.confirmDay }) as HTMLButtonElement;
+    await waitFor(() => expect(confirm().disabled).toBe(false));
+    fireEvent.click(confirm());
+    const box = () => screen.findByRole('checkbox') as Promise<HTMLInputElement>;
+    expect((await box()).checked).toBe(false);
+    expect(screen.getByRole('alert').textContent).toContain('DST-GZ-0001');
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(await box());
+    fireEvent.click(confirm());
+    // another one opened meanwhile: the first agreement does not count for it
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('DST-WB-0002'));
+    expect((await box()).checked).toBe(false);
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(await box());
+    fireEvent.click(confirm());
+    await screen.findByText(s.rates.confirmed);
+    expect(sent().map((c) => (c.body as { reasons?: unknown }).reasons)).toEqual([undefined, { distributions: 'DST-GZ-0001' }, { distributions: 'DST-GZ-0001, DST-WB-0002' }]);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+});
+
+describe('the nisab in force', () => {
+  const GOLD = { metal: 'XAU', grams: '87.48', priceSource: 'global', usdPerGram: '100.0000000000' as string | null };
+  const now = () => screen.findByTestId('nisab-now');
+  const both = (gz: unknown, eg: unknown = gz) => () => [{ countryId: GZ, nisab: gz }, { countryId: EG, nisab: eg }];
+
+  it('stands with the prices: one line when it is the same in every country', async () => {
+    await setup([okDay(1)], { nisab: both(GOLD), closed: true });
+    expect((await now()).textContent).toBe('Nisab now: 8,748.00 USD (87.48 g of Gold)');
+  });
+
+  it.each(['en', 'ar'] as const)('settings saved for one country only: its nisab, and for the other who sets them and where (%s)', async (lang) => {
+    const s = lang === 'ar' ? ar : en;
+    await setup([okDay(1)], { nisab: both(null, GOLD), closed: true, lang });
+    const lines = [...(await now()).querySelectorAll('p')].map((p) => p.textContent);
+    expect(lines[0]).toBe(`${s.rates.nisabFor.replace('{countries}', 'GZ')}: ${s.rates.nisabNotSet}`);
+    expect(lines[1]).toContain(s.rates.nisabFor.replace('{countries}', 'EG'));
+    expect(lines[1]).toContain('8,748.00');
+  });
+
+  it('without a confirmed price says what to do, and shows the nisab right after the day is confirmed', async () => {
+    let price: string | null = null;
+    await setup([okDay(5)], { nisab: () => both({ ...GOLD, usdPerGram: price })(), closed: true });
+    expect((await now()).textContent).toBe(`Nisab now: no confirmed price yet (87.48 g of Gold). ${en.rates.nisabConfirm}`);
+    price = '130.5500000000';
+    await press();
+    await waitFor(async () => expect((await now()).textContent).toBe('Nisab now: 11,420.51 USD (87.48 g of Gold)'));
+  });
+
+  it('a country that uses its own price is told to enter that one', async () => {
+    await setup([okDay(1)], { nisab: both(GOLD, { ...GOLD, priceSource: 'local', usdPerGram: null }), closed: true });
+    expect((await now()).textContent).toContain(en.rates.nisabLocal);
+  });
+});
+
+describe('a price typed by hand', () => {
+  const GOLD = { metal: 'XAU', grams: '87.48', priceSource: 'global', usdPerGram: '100.0000000000' };
+  const rows = () => [{ countryId: GZ, nisab: GOLD }, { countryId: EG, nisab: GOLD }];
+  const price = (v: string) => change(screen.getByLabelText(/^Price per/), v);
+
+  it('the form is closed until its title is pressed; the day can be confirmed without it, for today and all countries', async () => {
+    const { sent } = await setup([okDay(1)], { closed: true });
+    expect(screen.queryByLabelText(en.rates.date)).toBeNull();
+    await press();
+    await screen.findByText(en.rates.confirmed);
+    expect(sent()[0]!.body).toEqual({ date: new Date().toISOString().slice(0, 10) });
+    fireEvent.click(screen.getByText(en.rates.byHand));
+    expect(screen.getByLabelText(en.rates.date)).toBeTruthy();
+    expect(screen.queryByText(en.rates.preview)).toBeNull(); // nothing typed yet
+  });
+
+  it('a closed form does not decide what is confirmed', async () => {
+    const { sent } = await setup([okDay(1)]);
+    change(screen.getByLabelText(en.rates.scope), EG);
+    fireEvent.click(screen.getByText(en.rates.byHand));
+    await press();
+    await screen.findByText(en.rates.confirmed);
+    expect(sent()[0]!.body).toEqual({ date: new Date().toISOString().slice(0, 10) });
+  });
+
+  it('a US dollar price needs no exchange rate', async () => {
+    const { calls } = await setup([okDay(1)], { nisab: rows, fx: null });
+    change(screen.getByLabelText(en.rates.priceCurrency), 'USD');
+    change(screen.getByLabelText(en.rates.karat), '24');
+    price('115.2');
+    expect((await screen.findByTestId('usd-per-gram')).textContent).toBe('115.20');
+    await waitFor(() => expect(screen.getByTestId('nisab-preview').textContent).toBe('Nisab with this price: 10,077.70 USD (87.48 g of Gold)'));
+    expect(calls.some((c) => c.path === '/api/rates/for')).toBe(false);
+  });
+
+  it('the nisab follows a typed gold price, not a silver one, nor a country price the settings do not use', async () => {
+    await setup([okDay(1)], { nisab: rows });
+    price('3500'); // EGP, 21k, at 0.02: 80 USD per gram of 24k
+    expect((await screen.findByTestId('nisab-preview')).textContent).toContain('Nisab with this price: 6,998.40 USD');
+    change(screen.getByLabelText(en.rates.metal), 'XAG');
+    expect(screen.queryByTestId('nisab-preview')).toBeNull();
+    change(screen.getByLabelText(en.rates.metal), 'XAU');
+    expect(await screen.findByTestId('nisab-preview')).toBeTruthy();
+    change(screen.getByLabelText(en.rates.scope), EG);
+    expect(screen.queryByTestId('nisab-preview')).toBeNull();
+  });
+
+  it('says why a price cannot be converted', async () => {
+    await setup([okDay(1)], { nisab: rows, fx: null });
+    price('3500');
+    expect((await screen.findByRole('alert')).textContent).toBe(en.rates.err.missing_fx.replaceAll('{name}', 'EGP'));
+    expect(screen.queryByTestId('usd-per-gram')).toBeNull();
   });
 });

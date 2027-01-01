@@ -81,7 +81,7 @@ printf '%s' "\${c:-401}"`);
     spawnSync('bash', [posix(join(scripts, 'renew-origin-cert.sh'))], {
       encoding: 'utf8',
       env: {
-        ...process.env,
+        ...process.env, AWS_REGION: 'us-east-1',
         PATH: `${posix(bin)}:${process.env.PATH}`,
         CALLS: posix(log),
         PARAMS: posix(params),

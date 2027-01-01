@@ -27,7 +27,9 @@ test('the report lists duplicates with row numbers and Commit stays disabled whi
   await expect(page.getByLabel('Name (English)')).toHaveValue('name_en');
   await expect(page.getByLabel('Date of birth')).toHaveValue('dob');
   await page.getByRole('button', { name: 'Upload', exact: true }).click();
-  const up = seen.find((r) => r.method === 'POST' && r.path.startsWith('/api/imports?'))!;
+  const upload = () => seen.find((r) => r.method === 'POST' && r.path.startsWith('/api/imports?'));
+  await expect.poll(upload).toBeTruthy(); // the click returns before the request is sent
+  const up = upload()!;
   expect(up.headers['content-type']).toBe('text/csv');
   expect(up.headers['x-country-id']).toBe(EG);
   const q = new URL(`http://x${up.path}`).searchParams;

@@ -50,6 +50,15 @@ export type InvitationOpen =
   | { state: 'submitted' }
   | { state: 'ok'; countryId: string; countryCode: string; name: string; phone: string | null; email: string | null; language: 'ar' | 'en'; draftId: string | null; lastStep: number | null };
 
+/** app.public_upload_link (0125). The ids stay on the server. */
+export type UploadLinkOpen =
+  | { state: 'unknown' }
+  | { state: 'expired' | 'paused'; language: 'ar' | 'en'; helpline: string | null }
+  | {
+    state: 'ok'; countryId: string; householdId: string; language: 'ar' | 'en'; helpline: string | null;
+    documents: Array<{ id: string; personId: string; documentTypeId: string; name: { ar: string; en: string }; person: { ar: string; en: string } }>;
+  };
+
 /** app.public_draft_save: what became of the write. */
 export type DraftWrite = { state: 'saved'; id: string } | { state: 'expired' | 'gone' | 'submitted' };
 
@@ -110,6 +119,18 @@ export class PublicDb implements OnModuleDestroy {
   /** A saved draft moves its invitation (if any) to started. */
   async invitationProgress(draftId: string, step: number): Promise<void> {
     await sql`select app.public_invitation_progress(${draftId}::uuid, ${step}::integer)`.execute(this.db);
+  }
+
+  /** The upload page behind a token hash (hex). */
+  async uploadLink(tokenHashHex: string): Promise<UploadLinkOpen> {
+    const r = await sql<{ r: UploadLinkOpen }>`select app.public_upload_link(decode(${tokenHashHex}, 'hex')) as r`.execute(this.db);
+    return r.rows[0]!.r;
+  }
+
+  /** The email behind an unsubscribe code's hash (hex); `stop` stops its address (0127). */
+  async emailStop(tokenHashHex: string, stop: boolean): Promise<{ state: 'unknown' } | { state: 'ok'; language: 'ar' | 'en'; stopped: boolean }> {
+    const r = await sql<{ r: { state: 'unknown' } | { state: 'ok'; language: 'ar' | 'en'; stopped: boolean } }>`select app.public_email_stop(decode(${tokenHashHex}, 'hex'), ${stop}::boolean) as r`.execute(this.db);
+    return r.rows[0]!.r;
   }
 
   /** Counts one hit on a hashed key; 0 while within the limit, else the seconds to wait. */

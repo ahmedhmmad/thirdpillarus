@@ -148,6 +148,24 @@ describe('invitations', () => {
     expect((await invite({ phone: undefined, email: undefined }).expect(422)).body.error).toBe('invitation_needs_contact');
   });
 
+  it('by email: an email-only invitation is one email; with a phone it is one of each; before the wording is approved, an email-only one says it could not go', async () => {
+    const settings = (s: object) => h.admin(`update countries set settings = settings || $2::jsonb where id = $1`, [gz, JSON.stringify(s)]);
+    const rows = (id: string) => h.admin<{ channel: string; status: string; email: string | null; suppress_reason: string | null; vars: object }>(`select channel, status, email, suppress_reason, vars from outbox_messages where invitation_id = $1 order by channel`, [id]);
+    try {
+      await settings({ familyEmailAllowed: true, familyEmailWordingApproved: true });
+      const only = (await invite({ phone: undefined, email: 'only@example.org' }).expect(201)).body;
+      expect(only.status).toBe('queued');
+      expect(await rows(only.id)).toEqual([{ channel: 'email', status: 'queued', email: 'only@example.org', suppress_reason: null, vars: { linkRef: `invitation:${only.id}` } }]);
+      const both = (await invite({ phone: nextPhone(), email: 'both@example.org' }).expect(201)).body;
+      expect((await rows(both.id)).map((r) => [r.channel, r.status])).toEqual([['email', 'queued'], ['whatsapp', 'queued']]);
+      await settings({ familyEmailWordingApproved: false });
+      const early = (await invite({ phone: undefined, email: 'early@example.org' }).expect(201)).body;
+      expect(await rows(early.id)).toMatchObject([{ channel: 'whatsapp', status: 'suppressed', suppress_reason: 'no_contact' }]);
+    } finally {
+      await settings({ familyEmailAllowed: false, familyEmailWordingApproved: false });
+    }
+  });
+
   it('is blocked, with the reason, while the country is not taking applications', async () => {
     await h.admin(`update countries set settings = settings || '{"applicationsOpen": false}'::jsonb where id = $1`, [gz]);
     const r = await invite().expect(409);

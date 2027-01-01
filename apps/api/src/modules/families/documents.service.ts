@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import {
-  documentKey, documentPrefix,
+  documentKey, documentPrefix, documentsEmailKey, documentsEmailPrefix,
   type DocumentArea,
   DocumentTypeCreateInput,
   DocumentTypePatchInput,
@@ -15,6 +15,7 @@ import { pgCode } from '../../platform/errors';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { OutboxService } from '../messaging/outbox.service';
 import { openReviewItem } from './review-items';
+import { UploadLinksService } from './upload-links.service';
 import { FILE_STORE, PRESIGN_SECONDS, type FileStore } from './file-store';
 
 export interface DocumentTypeDto {
@@ -63,6 +64,7 @@ export class DocumentsService {
   constructor(
     @Inject(FILE_STORE) private readonly files: FileStore,
     @Inject(OutboxService) private readonly outbox: OutboxService,
+    @Inject(UploadLinksService) private readonly links: UploadLinksService,
   ) {}
 
   // ---- document types (global reference data)
@@ -268,6 +270,7 @@ export class DocumentsService {
     await openReviewItem(tx, 'missing_documents', { countryId: doc.countryId, householdId: doc.householdId });
     // The message names no document. Off by default (4c): then nothing is written.
     if (!(await this.outbox.typeEnabled(tx, doc.countryId, 'additional_document'))) return;
+    await this.emailMissingDocuments(tx, doc.householdId);
     // missingNo = earlier messages for this slot + 1 (the slot row is locked by the update/insert above). A message still waiting covers a re-mark.
     const prefix = documentPrefix(doc.documentId);
     const prior = (await sql<{ n: number; waiting: number }>`
@@ -277,6 +280,23 @@ export class DocumentsService {
     await this.outbox.queueHouseholdMessage(tx, {
       purpose: 'additional_document', householdId: doc.householdId, personId: doc.personId, trigger: doc.documentId,
       idempotencyKey: documentKey(doc.documentId, prior.n + 1),
+    });
+  }
+
+  /**
+   * The email to the head of the family: every document still missing, with the private link to send them. It names what is missing when it goes,
+   * so papers marked missing one after the other come in one email; the worker drops it when nothing is missing any more.
+   */
+  private async emailMissingDocuments(tx: Kysely<DB>, householdId: string): Promise<void> {
+    const prefix = documentsEmailPrefix(householdId);
+    const prior = (await sql<{ n: number; waiting: number }>`
+      select count(*)::int n, (count(*) filter (where status = 'queued'))::int waiting from outbox_messages where left(idempotency_key, length(${prefix})) = ${prefix}`.execute(tx)).rows[0]!;
+    if (prior.waiting > 0) return;
+    const head = (await sql<{ id: string }>`select id from persons where household_id = ${householdId}::uuid and role_in_household = 'head' and not deceased order by id::text limit 1`.execute(tx)).rows[0];
+    if (!head) return;
+    await this.outbox.queueHouseholdEmail(tx, {
+      purpose: 'additional_document', householdId, personId: head.id, trigger: householdId, idempotencyKey: documentsEmailKey(householdId, prior.n + 1),
+      settleMinutes: 10, makeLink: () => this.links.issue(tx, householdId),
     });
   }
 

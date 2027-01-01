@@ -19,7 +19,7 @@ export const ChannelSchema = z.enum(CHANNELS);
 /** Where a consent event came from (design 5.5). */
 export const CONSENT_SOURCES = [
   'legacy_consent', 'invitation_full', 'invitation_only', 'public_form', 'staff_intake', 'staff_recorded', 'import_evidence',
-  'stop_reply', 'start_reply', 'staff_withdrawal', 'legacy_undo',
+  'stop_reply', 'start_reply', 'staff_withdrawal', 'legacy_undo', 'unsubscribe_link',
 ] as const;
 export type ConsentSource = (typeof CONSENT_SOURCES)[number];
 

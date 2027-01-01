@@ -14,7 +14,7 @@ type IdKey = (typeof ID_DISPLAY)[number];
 interface Form {
   applicationsOpen: boolean; pausedEn: string; pausedAr: string; invitationExpiryDays: string; quietStart: string; quietEnd: string; fallbackHours: string;
   monthlyBudgetUsd: string; warnPercent: string; hourlyCap: string; messagingPaused: boolean; digitalIdOnApproval: boolean; spouseCards: boolean;
-  familyEmailAllowed: boolean; helpline: string; idDisplay: Record<IdKey, boolean>;
+  familyEmailAllowed: boolean; familyEmailWordingApproved: boolean; helpline: string; postalAddress: string; contactEmail: string; privacyUrl: string; termsUrl: string; idDisplay: Record<IdKey, boolean>;
 }
 
 const toForm = (settings: Record<string, unknown>): Form => {
@@ -25,6 +25,7 @@ const toForm = (settings: Record<string, unknown>): Form => {
     invitationExpiryDays: String(s.invitationExpiryDays), quietStart: s.quietStart, quietEnd: s.quietEnd, fallbackHours: String(s.fallbackHours),
     monthlyBudgetUsd: s.monthlyBudgetUsd === null ? '' : String(s.monthlyBudgetUsd), warnPercent: String(s.warnPercent), hourlyCap: String(s.hourlyCap),
     messagingPaused: s.messagingPaused, digitalIdOnApproval: s.digitalIdOnApproval, spouseCards: s.spouseCards, familyEmailAllowed: s.familyEmailAllowed,
+    familyEmailWordingApproved: s.familyEmailWordingApproved, postalAddress: s.postalAddress, contactEmail: s.contactEmail, privacyUrl: s.privacyUrl, termsUrl: s.termsUrl,
     helpline: s.helpline, idDisplay: { ...s.idDisplay },
   };
 };
@@ -47,7 +48,8 @@ export function CountryMessagingSettings({ country }: { country: CountryRow }) {
           applicationsOpen: f.applicationsOpen, applicationsPausedMessage: { en: f.pausedEn, ar: f.pausedAr }, invitationExpiryDays: num(f.invitationExpiryDays),
           quietStart: f.quietStart, quietEnd: f.quietEnd, fallbackHours: num(f.fallbackHours), monthlyBudgetUsd: f.monthlyBudgetUsd.trim() === '' ? null : num(f.monthlyBudgetUsd),
           warnPercent: num(f.warnPercent), hourlyCap: num(f.hourlyCap), messagingPaused: f.messagingPaused, digitalIdOnApproval: f.digitalIdOnApproval,
-          spouseCards: f.spouseCards, familyEmailAllowed: f.familyEmailAllowed, helpline: f.helpline.trim(), idDisplay: f.idDisplay,
+          spouseCards: f.spouseCards, familyEmailAllowed: f.familyEmailAllowed, familyEmailWordingApproved: f.familyEmailWordingApproved, helpline: f.helpline.trim(),
+          postalAddress: f.postalAddress.trim(), contactEmail: f.contactEmail.trim(), privacyUrl: f.privacyUrl.trim(), termsUrl: f.termsUrl.trim(), idDisplay: f.idDisplay,
         },
       },
     }),
@@ -61,7 +63,7 @@ export function CountryMessagingSettings({ country }: { country: CountryRow }) {
     save.mutate();
   };
   const id = (k: string) => `cm-${country.id}-${k}`;
-  const check = (k: 'applicationsOpen' | 'messagingPaused' | 'digitalIdOnApproval' | 'spouseCards' | 'familyEmailAllowed', label: string, hint?: string) => (
+  const check = (k: 'applicationsOpen' | 'messagingPaused' | 'digitalIdOnApproval' | 'spouseCards' | 'familyEmailAllowed' | 'familyEmailWordingApproved', label: string, hint?: string) => (
     <div className="ct-check-row">
       <label className="ct-check">
         <input type="checkbox" checked={f[k]} aria-describedby={hint ? id(`${k}-hint`) : undefined} onChange={(e) => set(k, e.target.checked)} />
@@ -103,7 +105,19 @@ export function CountryMessagingSettings({ country }: { country: CountryRow }) {
           <Field id={id('budget')} label={t('countries.reach.monthlyBudgetUsd')}>{(i) => <NumberInput id={i} value={f.monthlyBudgetUsd} onValueChange={(v) => set('monthlyBudgetUsd', v)} />}</Field>
           <Field id={id('warn')} label={t('countries.reach.warnPercent')}>{(i) => <NumberInput id={i} value={f.warnPercent} onValueChange={(v) => set('warnPercent', v)} />}</Field>
         </div>
+      </fieldset>
+
+      <fieldset className="ct-group">
+        <legend>{t('countries.reach.familyEmail')}</legend>
         {check('familyEmailAllowed', t('countries.reach.familyEmailAllowed'))}
+        {check('familyEmailWordingApproved', t('countries.reach.familyEmailWordingApproved'), t('countries.reach.familyEmailWordingApprovedHint'))}
+        <div className="grid">
+          <Field id={id('postal')} label={t('countries.reach.postalAddress')}>{(i) => <input id={i} dir="auto" value={f.postalAddress} onChange={(e) => set('postalAddress', e.target.value)} />}</Field>
+          <Field id={id('email')} label={t('countries.reach.contactEmail')}>{(i) => <input id={i} type="email" dir="ltr" value={f.contactEmail} onChange={(e) => set('contactEmail', e.target.value)} />}</Field>
+          <Field id={id('privacy')} label={t('countries.reach.privacyUrl')}>{(i) => <input id={i} type="url" dir="ltr" placeholder="https://" value={f.privacyUrl} onChange={(e) => set('privacyUrl', e.target.value)} />}</Field>
+          <Field id={id('terms')} label={t('countries.reach.termsUrl')}>{(i) => <input id={i} type="url" dir="ltr" placeholder="https://" value={f.termsUrl} onChange={(e) => set('termsUrl', e.target.value)} />}</Field>
+        </div>
+        <p className="ct-hint">{t('countries.reach.familyEmailHint')}</p>
       </fieldset>
 
       <fieldset className="ct-group">

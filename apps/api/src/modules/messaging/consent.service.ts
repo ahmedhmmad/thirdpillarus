@@ -177,7 +177,9 @@ export class ConsentService {
     });
   }
 
-  /** A grant is `staff_recorded`; a withdrawal is `staff_withdrawal` and needs a reason. The contact point must already be the person's: a new one starts with no consent. */
+  /**
+   * A grant is `staff_recorded`; a withdrawal is `staff_withdrawal` and needs a reason. The contact point must already be the person's: a new one starts
+   * with no consent. An email is theirs when it was given on the application or the consent log has it for them (no contact row holds one). */
   async recordFor(ctx: RequestCtx, countryId: string, personId: string, input: RecordMessagingConsentInput): Promise<{ eventId: string }> {
     if (input.status === 'withdrawn' && !input.reason) {
       throw new MessagingError('reason_required', 'A withdrawal of messaging consent needs a reason');
@@ -185,10 +187,13 @@ export class ConsentService {
     return withTx(ctx, async (tx) => {
       await this.requirePerson(tx, countryId, personId);
       const contact: ContactRef = 'phoneNumberId' in input.contact ? { phoneNumberId: input.contact.phoneNumberId } : { email: input.contact.email };
-      const own = await sql`
-        select 1 from person_contacts where person_id = ${personId}::uuid and ${
-          'phoneNumberId' in contact ? sql`phone_number_id = ${contact.phoneNumberId}::uuid` : sql`lower(email::text) = ${contact.email.toLowerCase()}`
-        } limit 1`.execute(tx);
+      const own = await ('phoneNumberId' in contact
+        ? sql`select 1 from person_contacts where person_id = ${personId}::uuid and phone_number_id = ${contact.phoneNumberId}::uuid limit 1`
+        : sql`
+          select 1 from persons where id = ${personId}::uuid and lower(trim(details ->> 'email')) = ${contact.email.toLowerCase()}
+          union all select 1 from messaging_consents where person_id = ${personId}::uuid and lower(email::text) = ${contact.email.toLowerCase()}
+          union all select 1 from person_contacts where person_id = ${personId}::uuid and lower(email::text) = ${contact.email.toLowerCase()}
+          limit 1`).execute(tx);
       if (own.rows.length === 0) throw new MessagingError('consent_contact_not_on_person', 'That contact point is not one of the person\'s');
       const fits = (c: Channel) => ('phoneNumberId' in contact ? PHONE_CHANNELS.includes(c) : c === 'email');
       if (!input.channels.every(fits)) {

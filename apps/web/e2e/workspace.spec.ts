@@ -177,11 +177,13 @@ test('ruling A: Rates and Zakat settings scopes start at the workspace country f
   await mockApi(page, hq, { 'GET /api/zakat/settings': { current: null, versions: [] } });
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, GZ]);
   await page.goto('/rates');
+  await page.getByText('Enter a price by hand', { exact: true }).click();
   await expect(page.getByLabel('Applies to')).toHaveValue(GZ);
   await page.goto('/zakat-settings');
   await expect(page.getByLabel('Applies to')).toHaveValue(GZ);
 
   await page.addInitScript(([k]) => localStorage.setItem(k!, 'all'), [KEY]);
   await page.goto('/rates');
+  await page.getByText('Enter a price by hand', { exact: true }).click();
   await expect(page.getByLabel('Applies to')).toHaveValue('global');
 });

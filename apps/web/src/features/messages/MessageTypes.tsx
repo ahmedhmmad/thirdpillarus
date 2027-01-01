@@ -27,7 +27,7 @@ export function MessageTypes({ countryId, sent }: { countryId: string; sent: Rec
     save.mutate({ purpose: s.purpose, enabled: s.enabled, timing: s.timing, ...(s.repeat ? { repeat: s.repeat } : {}), ...patch });
   const name = (p: string) => t(`messages.types.names.${p}`);
   const sw = (s: TypeSetting) => (
-    <button type="button" role="switch" className="msg-switch" aria-checked={s.enabled} aria-label={name(s.purpose)} disabled={save.isPending || (!s.templateMapped && !s.enabled)} onClick={() => change(s, { enabled: !s.enabled })} />
+    <button type="button" role="switch" className="msg-switch" aria-checked={s.enabled} aria-label={name(s.purpose)} disabled={save.isPending || (!s.templateMapped && !s.byEmail && !s.enabled)} onClick={() => change(s, { enabled: !s.enabled })} />
   );
   const inv = by.get('invitation');
   const head = (s: TypeSetting) => (
@@ -69,7 +69,8 @@ export function MessageTypes({ countryId, sent }: { countryId: string; sent: Rec
                   <span>{t('messages.types.by')}</span>
                 </div>
                 {p === 'distribution_reminder' && <span className="msg-type-note">{t('messages.types.appliesToNew')}</span>}
-                {!s.templateMapped && <span className="msg-type-note">{t('messages.types.noTemplate')}</span>}
+                {s.byEmail && <span className="msg-type-note">{t('messages.types.byEmail')}</span>}
+                {!s.templateMapped && !s.byEmail && <span className="msg-type-note">{t('messages.types.noTemplate')}</span>}
               </li>
             );
           })}
@@ -86,7 +87,8 @@ export function MessageTypes({ countryId, sent }: { countryId: string; sent: Rec
                 <Badge tone="tag" compact>{t('messages.types.manualOnly')}</Badge>
                 <span className="msg-type-when">{t('messages.types.manual')}</span>
               </div>
-              {!inv.templateMapped && <span className="msg-type-note">{t('messages.types.noTemplate')}</span>}
+              {inv.byEmail && <span className="msg-type-note">{t('messages.types.byEmail')}</span>}
+              {!inv.templateMapped && !inv.byEmail && <span className="msg-type-note">{t('messages.types.noTemplate')}</span>}
             </li>
           </ul>
         </div>

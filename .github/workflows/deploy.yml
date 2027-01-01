@@ -21,9 +21,6 @@ concurrency:
   group: deploy-${{ github.event.inputs.environment }}
   cancel-in-progress: false
 
-env:
-  AWS_REGION: us-east-1
-
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -59,6 +56,7 @@ jobs:
       - name: Check this environment's settings
         env:
           ENV_NAME: ${{ needs.plan.outputs.env }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
           AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           INSTANCE_ID: ${{ vars.INSTANCE_ID }}
           DB_INSTANCE_ID: ${{ vars.DB_INSTANCE_ID }}
@@ -72,7 +70,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
       - id: login
         uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/setup-qemu-action@v3
@@ -107,9 +105,11 @@ jobs:
               [ "$i" -eq 6 ] && { echo "${app}: scan never completed" >&2; exit 1; }
               sleep 10
             done
-            crit="$(aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageTag="$TAG" \
+            # --no-paginate: the counts cover the whole image; otherwise the CLI prints them once per page of findings.
+            crit="$(aws ecr describe-image-scan-findings --no-paginate --repository-name "$repo" --image-id imageTag="$TAG" \
               --query 'imageScanFindings.findingSeverityCounts.CRITICAL' --output text)"
             [ "$crit" = "None" ] && crit=0
+            case "$crit" in '' | *[!0-9]*) echo "${app}: the scan result could not be read" >&2; exit 1 ;; esac
             echo "${app}: ${crit} CRITICAL findings"
             [ "$crit" -eq 0 ] || fail=1
           done
@@ -123,6 +123,7 @@ jobs:
       REGISTRY: ${{ needs.images.outputs.registry }}/bms/${{ needs.plan.outputs.env }}
       ENV_NAME: ${{ needs.plan.outputs.env }}
       TAG: ${{ needs.plan.outputs.tag }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
       INSTANCE_ID: ${{ vars.INSTANCE_ID }}
       DB_INSTANCE_ID: ${{ vars.DB_INSTANCE_ID }}
     steps:
@@ -130,7 +131,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
       # Prod only: a manual snapshot to restore from if a migration goes wrong. Kept until deleted by hand.
       - name: Snapshot the database before migrating (prod)
         if: needs.plan.outputs.env == 'prod'
@@ -168,7 +169,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: us-east-1
+          aws-region: ${{ vars.AWS_REGION }}
       - name: Upload web build
         run: |
           # Hashed assets first (immutable; never deleted so open tabs on the old index.html keep working), then index.html.

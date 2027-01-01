@@ -1,10 +1,11 @@
 import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { ConfirmDaySchema, EnterRateSchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
-import { RatesService, type RateRow } from './rates.service';
+import { PermissionsService } from '../identity/permissions.service';
+import { RatesService, type FetchedRates, type NisabBasis, type RateRow } from './rates.service';
 
 class MetalQuoteDoc {
   @ApiProperty({ type: String, description: 'Decimal text; Arabic-Indic digits accepted' }) price!: string;
@@ -25,8 +26,33 @@ class EnterRateDoc {
 class ConfirmDayDoc {
   @ApiProperty({ type: String, example: '2026-12-10' }) date!: string;
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true }) countryId?: string | null;
-  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' }, description: 'Acknowledgements: "ratio" or a currency code' })
+  @ApiPropertyOptional({ type: 'object', additionalProperties: { type: 'string' }, description: 'Acknowledgements: "ratio", a currency code, or "distributions" with the refs of the open_distributions refusal' })
   reasons?: Record<string, string>;
+}
+
+class FetchedRateDoc {
+  @ApiProperty({ type: String, example: 'ILS' }) currency!: string;
+  @ApiProperty({ type: String, description: 'USD per unit; for XAU and XAG USD per gram (24k)' }) usdPerUnit!: string;
+  @ApiProperty({ type: String, enum: ['proposed', 'confirmed'] }) status!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The confirmed rate in use for that day now' }) inUse!: string | null;
+}
+class NisabDoc {
+  @ApiProperty({ type: String, enum: ['XAU', 'XAG'], description: 'The threshold metal in force' }) metal!: string;
+  @ApiProperty({ type: String, example: '87.48' }) grams!: string;
+  @ApiProperty({ type: String, enum: ['global', 'local'] }) priceSource!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'The confirmed price in use today; null when there is none' }) usdPerGram!: string | null;
+}
+class CountryNisabDoc {
+  @ApiProperty({ type: String, format: 'uuid' }) countryId!: string;
+  @ApiProperty({ type: NisabDoc, nullable: true, description: 'null: no zakat settings are in force there' }) nisab!: NisabDoc | null;
+}
+class NisabAnswerDoc {
+  @ApiProperty({ type: [CountryNisabDoc], description: 'Every country the caller holds `rates` in' }) countries!: CountryNisabDoc[];
+}
+class FetchedRatesDoc {
+  @ApiProperty({ type: String, example: '2026-12-10' }) date!: string;
+  @ApiProperty({ type: [FetchedRateDoc] }) rates!: FetchedRateDoc[];
+  @ApiProperty({ type: [String], description: 'Prices the service did not send' }) missing!: string[];
 }
 
 const MISMATCH = { status: 403, description: 'permission_denied, or country_mismatch: countryId is not the x-country-id country' } as const;
@@ -47,7 +73,7 @@ function sameCountry(countryId: string | null | undefined, header: string): void
  */
 @Controller('api/rates')
 export class RatesController {
-  constructor(@Inject(RatesService) private readonly rates: RatesService) {}
+  constructor(@Inject(RatesService) private readonly rates: RatesService, @Inject(PermissionsService) private readonly perms: PermissionsService) {}
 
   @Post()
   @Permission('rates', 'country')
@@ -58,6 +84,14 @@ export class RatesController {
     return this.rates.enter(req.ctx, body);
   }
 
+  /** Gets today's prices for all countries and saves them as proposed. Errors: feed_off, feed_key, feed_limit, feed_unavailable (422). */
+  @Post('fetch')
+  @Permission('rates', 'country')
+  @ApiCreatedResponse({ type: FetchedRatesDoc })
+  fetchNow(@Req() req: { ctx: RequestCtx }): Promise<FetchedRates> {
+    return this.rates.fetchNow(req.ctx);
+  }
+
   @Post('confirm-day')
   @Permission('rates', 'country')
   @ApiBody({ type: ConfirmDayDoc })
@@ -66,6 +100,15 @@ export class RatesController {
     sameCountry(body.countryId, country);
     const confirmed = await this.rates.confirmDay(req.ctx, body.date, body.countryId ?? null, body.reasons);
     return { ok: true, confirmed };
+  }
+
+  /** What the nisab is worked out from now, in each country the caller holds `rates` in. Finance enters the prices but cannot open the zakat settings, so the page reads only this. */
+  @Get('nisab')
+  @Permission('rates', 'country')
+  @ApiOkResponse({ type: NisabAnswerDoc })
+  async nisab(@Req() req: { ctx: RequestCtx }): Promise<{ countries: Array<{ countryId: string; nisab: NisabBasis | null }> }> {
+    const open = (await this.perms.countriesWith(req.ctx.userId, 'rates')).filter((c) => req.ctx.countryIds.includes(c));
+    return { countries: await this.rates.nisabBasis(req.ctx, open) };
   }
 
   @Get('for')

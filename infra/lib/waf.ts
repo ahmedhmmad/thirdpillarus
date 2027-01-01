@@ -10,6 +10,8 @@ export interface OptionalWafProps {
   mode: WafMode;
   /** Short name for the ACL and its metrics, e.g. `bms-prod`. */
   name: string;
+  /** Only create the CLOUDFRONT-scope ACL (us-stacks.ts); the edge stack attaches it. */
+  detached?: true;
   /** Attach a CLOUDFRONT-scope ACL to this distribution (the stack must be in us-east-1). */
   distribution?: cloudfront.Distribution;
   /** Attach a REGIONAL-scope ACL to this user pool. */
@@ -41,7 +43,7 @@ const and = (a: wafv2.CfnWebACL.StatementProperty, b: wafv2.CfnWebACL.StatementP
  */
 export function addOptionalWaf(scope: Construct, props: OptionalWafProps): wafv2.CfnWebACL | undefined {
   if (!props.enabled) return undefined;
-  if (!props.distribution === !props.userPool) throw new Error('addOptionalWaf: give exactly one of distribution or userPool');
+  if ([props.distribution, props.userPool, props.detached].filter(Boolean).length !== 1) throw new Error('addOptionalWaf: give exactly one of distribution, userPool or detached');
   const block = props.mode === 'block';
   const regional = !!props.userPool;
   const visibility = (n: string) => ({ cloudWatchMetricsEnabled: true, sampledRequestsEnabled: true, metricName: `${props.name}-${n}` });

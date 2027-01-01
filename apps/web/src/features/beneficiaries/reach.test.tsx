@@ -60,7 +60,7 @@ const mount = (lang: 'en' | 'ar', ui: JSX.Element) => render(<QueryClientProvide
 
 describe('consent block', () => {
   it('shows each channel and kind of message on its own: Yes, No or not recorded; WhatsApp never stands for SMS', () => {
-    mount('en', <ConsentBlock reach={reach()} />);
+    mount('en', <ConsentBlock reach={reach()} householdId={HH} countryId={GZ} canEdit />);
     const cell = (ch: string, pu: string) => document.querySelector(`[data-cell="${ch}:${pu}"]`)!;
     expect(cell('whatsapp', 'application_updates').textContent).toBe('Yes');
     expect(cell('whatsapp', 'digital_id').textContent).toBe('Yes');
@@ -73,15 +73,61 @@ describe('consent block', () => {
   });
 
   it('a family with no consent says so, and nothing is sent', () => {
-    mount('en', <ConsentBlock reach={reach({ consent: [] })} />);
+    mount('en', <ConsentBlock reach={reach({ consent: [] })} householdId={HH} countryId={GZ} canEdit />);
     expect(screen.getByTestId('no-consent').textContent).toBe(en.reach.consent.none);
   });
 
   it('an email contact has its own Email column only', () => {
     const r = reach({ persons: [{ id: HEAD, nameAr: null, nameEn: 'Amal', role: 'head', deceased: false, contacts: [{ kind: 'email', key: 'e:amal@x.org', masked: 'a•••@x.org' }] }], consent: [{ personId: HEAD, contactKey: 'e:amal@x.org', channel: 'email', purpose: 'digital_id', status: 'granted', source: 'public_form', recordedAt: '2026-12-11T08:00:00.000Z' }] });
-    mount('en', <ConsentBlock reach={r} />);
+    mount('en', <ConsentBlock reach={r} householdId={HH} countryId={GZ} canEdit />);
     expect(screen.queryByRole('columnheader', { name: 'WhatsApp' })).toBeNull();
     expect(document.querySelector('[data-cell="email:digital_id"]')!.textContent).toBe('Yes');
+  });
+});
+
+describe('stop emails', () => {
+  const PURPOSES = ['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'];
+  const withEmail = (status?: 'granted' | 'withdrawn') => reach({
+    persons: [{ id: HEAD, nameAr: null, nameEn: 'Amal', role: 'head', deceased: false, contacts: [{ kind: 'phone', key: 'p:1', masked: '+970' }, { kind: 'email', key: 'e:amal@x.org', masked: 'a•••@x.org' }] }],
+    consent: status ? PURPOSES.map((purpose) => ({ personId: HEAD, contactKey: 'e:amal@x.org', channel: 'email' as const, purpose, status, source: 'public_form', recordedAt: '2026-12-11T08:00:00.000Z' })) : [],
+  });
+  const ui = (r: HouseholdReach, canEdit = true) => <ConsentBlock reach={r} householdId={HH} countryId={GZ} canEdit={canEdit} />;
+
+  it('asks for the reason, then withdraws every kind of message on that address', async () => {
+    mount('en', ui(withEmail('granted')));
+    fireEvent.click(screen.getByRole('button', { name: en.reach.consent.stop.button }));
+    fireEvent.click(screen.getByRole('button', { name: en.reach.consent.stop.confirm }));
+    expect(screen.getByRole('alert').textContent).toBe(en.reach.consent.stop.reasonRequired);
+    expect(posts).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText(en.reach.consent.stop.reason), { target: { value: ' Asked by phone ' } });
+    fireEvent.click(screen.getByRole('button', { name: en.reach.consent.stop.confirm }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.path).toBe(`/api/persons/${HEAD}/messaging-consent`);
+    expect(posts[0]!.headers.get('x-country-id')).toBe(GZ);
+    expect(posts[0]!.body).toEqual({ contact: { email: 'amal@x.org' }, status: 'withdrawn', purposes: PURPOSES, channels: ['email'], reason: 'Asked by phone' });
+    await waitFor(() => expect(screen.queryByLabelText(en.reach.consent.stop.reason)).toBeNull());
+  });
+
+  it('is offered for an address with nothing recorded yet, and not once stopped or without the right to edit', () => {
+    mount('ar', ui(withEmail()));
+    expect(screen.getByRole('button', { name: ar.reach.consent.stop.button })).toBeTruthy();
+    cleanup();
+    mount('en', ui(withEmail('withdrawn')));
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText(en.reach.consent.stop.stopped)).toBeTruthy();
+    cleanup();
+    mount('en', ui(withEmail('granted'), false));
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('a refusal says why and keeps the reason', async () => {
+    answer = () => new Response(JSON.stringify({ error: 'consent_contact_not_on_person', params: {} }), { status: 422 });
+    mount('en', ui(withEmail('granted')));
+    fireEvent.click(screen.getByRole('button', { name: en.reach.consent.stop.button }));
+    fireEvent.change(screen.getByLabelText(en.reach.consent.stop.reason), { target: { value: 'Asked' } });
+    fireEvent.click(screen.getByRole('button', { name: en.reach.consent.stop.confirm }));
+    expect(await screen.findByText(en.errors.consent_contact_not_on_person)).toBeTruthy();
+    expect((screen.getByLabelText(en.reach.consent.stop.reason) as HTMLInputElement).value).toBe('Asked');
   });
 });
 

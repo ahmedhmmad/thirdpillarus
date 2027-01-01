@@ -427,6 +427,24 @@
         }
       }
     },
+    "/api/rates/fetch": {
+      "post": {
+        "operationId": "RatesController_fetchNow",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetchedRatesDoc"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/rates/confirm-day": {
       "post": {
         "operationId": "RatesController_confirmDay",
@@ -444,6 +462,24 @@
         "responses": {
           "403": {
             "description": "permission_denied, or country_mismatch: countryId is not the x-country-id country"
+          }
+        }
+      }
+    },
+    "/api/rates/nisab": {
+      "get": {
+        "operationId": "RatesController_nisab",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NisabAnswerDoc"
+                }
+              }
+            }
           }
         }
       }
@@ -18640,6 +18676,64 @@
           "source"
         ]
       },
+      "FetchedRateDoc": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "example": "ILS"
+          },
+          "usdPerUnit": {
+            "type": "string",
+            "description": "USD per unit; for XAU and XAG USD per gram (24k)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "confirmed"
+            ]
+          },
+          "inUse": {
+            "type": "string",
+            "nullable": true,
+            "description": "The confirmed rate in use for that day now"
+          }
+        },
+        "required": [
+          "currency",
+          "usdPerUnit",
+          "status",
+          "inUse"
+        ]
+      },
+      "FetchedRatesDoc": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "example": "2026-12-10"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FetchedRateDoc"
+            }
+          },
+          "missing": {
+            "description": "Prices the service did not send",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "rates",
+          "missing"
+        ]
+      },
       "ConfirmDayDoc": {
         "type": "object",
         "properties": {
@@ -18657,11 +18751,83 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Acknowledgements: \"ratio\" or a currency code"
+            "description": "Acknowledgements: \"ratio\", a currency code, or \"distributions\" with the refs of the open_distributions refusal"
           }
         },
         "required": [
           "date"
+        ]
+      },
+      "NisabDoc": {
+        "type": "object",
+        "properties": {
+          "metal": {
+            "type": "string",
+            "enum": [
+              "XAU",
+              "XAG"
+            ],
+            "description": "The threshold metal in force"
+          },
+          "grams": {
+            "type": "string",
+            "example": "87.48"
+          },
+          "priceSource": {
+            "type": "string",
+            "enum": [
+              "global",
+              "local"
+            ]
+          },
+          "usdPerGram": {
+            "type": "string",
+            "nullable": true,
+            "description": "The confirmed price in use today; null when there is none"
+          }
+        },
+        "required": [
+          "metal",
+          "grams",
+          "priceSource",
+          "usdPerGram"
+        ]
+      },
+      "CountryNisabDoc": {
+        "type": "object",
+        "properties": {
+          "countryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nisab": {
+            "nullable": true,
+            "description": "null: no zakat settings are in force there",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NisabDoc"
+              }
+            ]
+          }
+        },
+        "required": [
+          "countryId",
+          "nisab"
+        ]
+      },
+      "NisabAnswerDoc": {
+        "type": "object",
+        "properties": {
+          "countries": {
+            "description": "Every country the caller holds `rates` in",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountryNisabDoc"
+            }
+          }
+        },
+        "required": [
+          "countries"
         ]
       },
       "RoleGrantDoc": {

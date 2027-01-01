@@ -22,7 +22,7 @@ if [ "$(setting enableMalwareProtection)" = true ]; then ok "the malware scan of
 
 echo "-- Stacks"
 for s in network data compute edge identity backup-dr backup monitoring deploy; do
-  r=us-east-1; [ "$s" != backup-dr ] || r=us-west-2
+  r="$REGION"; [ "$s" != backup-dr ] || r="$DR_REGION"
   st="$(q cloudformation describe-stacks --region "$r" --stack-name "bms-prod-$s" --query 'Stacks[0].StackStatus')"
   case "$st" in CREATE_COMPLETE | UPDATE_COMPLETE) ok "bms-prod-$s" ;; *) bad "bms-prod-$s is ${st:-not deployed}" "step 3.3" ;; esac
 done
@@ -31,7 +31,7 @@ PLAN="$(q guardduty list-malware-protection-plans --query 'MalwareProtectionPlan
 [ "$(q guardduty get-malware-protection-plan --malware-protection-plan-id "$PLAN" --query Status)" = ACTIVE ] && ok "the malware scan of uploads is active" || bad "the malware scan of uploads is not active (after changing the setting, deploy data again)" "step 1.3"
 
 echo "-- Address, certificate, mail"
-[ "$(q acm describe-certificate --certificate-arn "$CERT" --query Certificate.Status)" = ISSUED ] && ok "certificate for $APP" || bad "the certificate for $APP is not issued" "step 3.2"
+[ "$(q acm describe-certificate --region us-east-1 --certificate-arn "$CERT" --query Certificate.Status)" = ISSUED ] && ok "certificate for $APP" || bad "the certificate for $APP is not issued" "step 3.2"
 EIP="$(out compute HostPublicIp)"
 lookup() { node -e 'require("node:dns").promises.resolve4(process.argv[1]).then((a) => console.log(a.join(" ")), () => {})' "$1"; }
 if [ -n "$EIP" ] && [ "$(lookup "$ORIGIN")" = "$EIP" ]; then ok "$ORIGIN points to the server"; else bad "$ORIGIN does not point to the server" "step 3.4"; fi
@@ -70,7 +70,7 @@ echo "-- Database and backups"
 DB="$(out data DbInstanceId)"
 read -r prot keep pub <<< "$(q rds describe-db-instances --db-instance-identifier "$DB" --query 'DBInstances[0].[DeletionProtection,BackupRetentionPeriod,PubliclyAccessible]' | tr '\t' ' ')" || true
 if [ "${prot:-}" = True ] && [ "${keep:-0}" -ge 14 ] && [ "${pub:-}" = False ]; then ok "database: protected from deletion, 14 days of backups, not public"; else bad "database protection is not as designed" "step 3.3"; fi
-for v in "us-east-1 bms-prod" "us-west-2 bms-prod-dr"; do
+for v in "$REGION bms-prod" "$DR_REGION bms-prod-dr"; do
   read -r r n <<< "$v"
   c="$(q backup list-recovery-points-by-backup-vault --region "$r" --backup-vault-name "$n" --query 'length(RecoveryPoints)')"
   if [ "${c:-0}" -gt 0 ] 2>/dev/null; then ok "backup vault $n holds $c copies"; else bad "backup vault $n is empty" "step 6.3"; fi

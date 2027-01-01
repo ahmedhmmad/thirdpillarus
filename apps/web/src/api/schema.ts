@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/rates/fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RatesController_fetchNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rates/confirm-day": {
         parameters: {
             query?: never;
@@ -142,6 +158,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["RatesController_confirmDay"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/rates/nisab": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RatesController_nisab"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3915,15 +3947,55 @@ export interface components {
             source: "manual" | "feed";
             reason?: string;
         };
+        FetchedRateDoc: {
+            /** @example ILS */
+            currency: string;
+            /** @description USD per unit; for XAU and XAG USD per gram (24k) */
+            usdPerUnit: string;
+            /** @enum {string} */
+            status: "proposed" | "confirmed";
+            /** @description The confirmed rate in use for that day now */
+            inUse: string | null;
+        };
+        FetchedRatesDoc: {
+            /** @example 2026-12-10 */
+            date: string;
+            rates: components["schemas"]["FetchedRateDoc"][];
+            /** @description Prices the service did not send */
+            missing: string[];
+        };
         ConfirmDayDoc: {
             /** @example 2026-12-10 */
             date: string;
             /** Format: uuid */
             countryId?: string | null;
-            /** @description Acknowledgements: "ratio" or a currency code */
+            /** @description Acknowledgements: "ratio", a currency code, or "distributions" with the refs of the open_distributions refusal */
             reasons?: {
                 [key: string]: string;
             };
+        };
+        NisabDoc: {
+            /**
+             * @description The threshold metal in force
+             * @enum {string}
+             */
+            metal: "XAU" | "XAG";
+            /** @example 87.48 */
+            grams: string;
+            /** @enum {string} */
+            priceSource: "global" | "local";
+            /** @description The confirmed price in use today; null when there is none */
+            usdPerGram: string | null;
+        };
+        CountryNisabDoc: {
+            /** Format: uuid */
+            countryId: string;
+            /** @description null: no zakat settings are in force there */
+            nisab: components["schemas"]["NisabDoc"] | null;
+        };
+        NisabAnswerDoc: {
+            /** @description Every country the caller holds `rates` in */
+            countries: components["schemas"]["CountryNisabDoc"][];
         };
         RoleGrantDoc: {
             /** Format: uuid */
@@ -4510,6 +4582,25 @@ export interface operations {
             };
         };
     };
+    RatesController_fetchNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetchedRatesDoc"];
+                };
+            };
+        };
+    };
     RatesController_confirmDay: {
         parameters: {
             query?: never;
@@ -4529,6 +4620,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    RatesController_nisab: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NisabAnswerDoc"];
+                };
             };
         };
     };

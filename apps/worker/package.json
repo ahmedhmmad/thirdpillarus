@@ -14,11 +14,13 @@
     "pg": "^8.23.1",
     "pg-boss": "^12.41.0",
     "playwright-core": "1.65.2",
+    "qrcode": "1.5.4",
     "tsx": "4.19.0"
   },
   "devDependencies": {
     "@bms/test-db": "workspace:*",
     "@types/mjml": "^5.4.2",
+    "@types/qrcode": "1.5.6",
     "pdf-parse": "^2.4.5"
   }
 }

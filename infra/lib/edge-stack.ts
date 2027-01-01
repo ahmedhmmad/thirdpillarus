@@ -20,6 +20,8 @@ export interface EdgeStackProps extends StackProps {
   data: DataStack;
   /** Supplies the Elastic IP whose public DNS name is, the http-mode origin when no originDomain is configured. */
   compute: ComputeStack;
+  /** Web ACL made in us-east-1 for an environment that lives elsewhere. */
+  webAclArn?: string;
 }
 
 // Viewer-request function for the S3 behavior only: extensionless paths are client-side routes.
@@ -93,7 +95,7 @@ export class EdgeStack extends Stack {
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(this.webBucket);
     const protocol = resolveOriginProtocol(config);
     // https: the configured origin domain (required). http (staging only): originDomain if given, else the EIP's DNS name.
-    const originDomain = config.originDomain ?? ec2PublicDnsName(props.compute.publicIp);
+    const originDomain = config.originDomain ?? ec2PublicDnsName(props.compute.publicIp, config);
     const apiOrigin = new origins.HttpOrigin(originDomain, {
       ...(protocol === 'https'
         ? { protocolPolicy: cloudfront.OriginProtocolPolicy.HTTPS_ONLY, originSslProtocols: [cloudfront.OriginSslPolicy.TLS_V1_2], httpsPort: 443 }
@@ -174,6 +176,7 @@ export class EdgeStack extends Stack {
 
     this.distribution = new cloudfront.Distribution(this, 'Cdn', {
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
+      ...(props.webAclArn ? { webAclId: props.webAclArn } : {}),
       defaultRootObject: 'index.html',
       minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
       // Custom app address (config guards require both together). The CloudFront domain keeps working as well.
@@ -199,7 +202,8 @@ export class EdgeStack extends Stack {
     });
 
     // Optional web ACL (enableWaf, default off: creates nothing). Count mode first: docs/runbooks/waf.md.
-    addOptionalWaf(this, { enabled: config.enableWaf ?? false, mode: config.wafMode ?? 'count', name: `bms-${config.envName}`, distribution: this.distribution });
+    // Outside us-east-1 the ACL lives in its own stack there (us-stacks.ts) and is attached above by webAclId.
+    if (!props.webAclArn) addOptionalWaf(this, { enabled: config.enableWaf ?? false, mode: config.wafMode ?? 'count', name: `bms-${config.envName}`, distribution: this.distribution });
 
     // --- origin-secret rotation ---
     const fn = new lambda.Function(this, 'RotateOriginSecret', {
