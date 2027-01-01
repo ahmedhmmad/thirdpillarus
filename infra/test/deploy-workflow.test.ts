@@ -52,6 +52,36 @@ describe('deploy.yml', () => {
     const s = steps.find((x) => /scan gate/i.test(x.name ?? ''));
     expect(s.run).toMatch(/for i in [\d ]+; do\s+aws ecr wait image-scan-complete[^\n]*&& break/);
   });
+  // The findings come in pages: without --no-paginate the CLI prints the query once per page ("2" and "None" on two lines).
+  const gate = (crit: string) => {
+    const s = steps.find((x) => /scan gate/i.test(x.name ?? ''));
+    const fake = `aws() { case "$*" in *image-scan-complete*) ;; *--no-paginate*) echo "$CRIT" ;; *) printf '%s\\nNone\\n' "$CRIT" ;; esac; }\n`;
+    try {
+      const out = execFileSync('bash', ['-e', '-s'], { input: fake + s.run, env: { ...process.env, CRIT: crit, ENV_NAME: 'staging', TAG: 't' }, encoding: 'utf8', stdio: 'pipe' });
+      return { ok: true, out };
+    } catch (e) {
+      const x = e as { stdout: string; stderr: string };
+      return { ok: false, out: x.stdout + x.stderr };
+    }
+  };
+  it('lets clean images through, also when the findings have several pages', () => {
+    expect(gate('None')).toMatchObject({ ok: true });
+    expect(gate('0')).toMatchObject({ ok: true });
+  });
+  it('refuses critical findings, and an answer it cannot read', () => {
+    const bad = gate('2');
+    expect(bad.ok).toBe(false);
+    expect(bad.out).toContain('worker: 2 CRITICAL findings');
+    expect(bad.out).toContain('refusing to deploy');
+    expect(gate('').ok).toBe(false);
+    expect(gate('garbage').ok).toBe(false);
+  });
+  it('removes perl from both images: nothing needs it, and its findings have no fix in Debian', () => {
+    const df = readFileSync(join(__dirname, '..', 'docker', 'Dockerfile'), 'utf8');
+    const last = df.slice(df.lastIndexOf('\nFROM '));
+    const purge = last.search(/^RUN dpkg --purge --force-remove-essential perl-base$/m); // a line of its own: for every APP
+    expect(purge).toBeGreaterThan(last.indexOf('apt-get install')); // packages are set up before it goes
+  });
   it('commits the shell scripts as executable (the runner calls them directly)', () => {
     const out = execFileSync('git', ['ls-files', '-s', '--', 'infra/scripts/*.sh'], {
       cwd: join(__dirname, '..', '..'),
