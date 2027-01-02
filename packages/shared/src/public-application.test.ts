@@ -122,6 +122,50 @@ describe('public application draft', () => {
     expect(v.children[3]).toEqual({ personKey: 'e', schooling: 'in_school', parentKey: 'a', father: { sayyid: 'no', status: { status: 'missing' } }, sameFatherAs: 'family' });
   });
 
+  describe('caretaker families', () => {
+    const aunt: PublicMember = { ...mother, maritalStatus: 'single' };
+    const nephew = kid({ relation: 'niece_nephew' });
+    const care = { relationship: 'Aunt', careSince: '2024-01-15', expectedLength: 'long_term', fatherStatus: 'missing', motherStatus: 'deceased' } as const;
+    const kin = (over: Partial<PublicDraft> = {}) => draft({
+      familyType: 'kin', otherParentStatus: undefined, members: [aunt, nephew], caretaker: care, answers: family({ ownChildren: '0', otherChildren: '1' }), documents: [...draft().documents!, doc('a', 'guardianship', 'lost')], ...over,
+    });
+
+    it('a related caretaker: the children are in their care, follow their own father, and the staff rules accept it', () => {
+      expect(PublicDraftSchema.safeParse(kin()).success).toBe(true);
+      expect(at(kin())).toEqual({});
+      const r = parse(kin({ fatherSayyid: 'yes' }));
+      expect(r.error?.issues).toBeUndefined();
+      if (!r.success) return;
+      expect(r.data.caretaker).toEqual({ related: true, relationship: 'Aunt', careSince: '2024-01-15', expectedLength: 'long_term', fatherStatus: { status: 'missing' }, motherStatus: { status: 'deceased' } });
+      expect(r.data.units[0]!.members.map((m) => [m.roleInHousehold, m.relationToHead, m.sayyid])).toEqual([['head', undefined, 'no'], ['child', 'niece_nephew', 'yes']]);
+      expect(r.data.fatherDetails).toBeUndefined();
+    });
+
+    it('a caretaker who is not related says how the children came into their care', () => {
+      const nonkin = kin({ familyType: 'nonkin', members: [aunt, kid({ relation: 'not_related' })], caretaker: { ...care, relationship: undefined } });
+      expect(at(nonkin)).toEqual({ 'caretaker.description': 'required' });
+      const done = parse({ ...nonkin, caretaker: { ...nonkin.caretaker, description: 'Their neighbour' } });
+      expect(done.success && done.data.caretaker).toMatchObject({ related: false, description: 'Their neighbour' });
+    });
+
+    it('names each missing answer about the care by its place in the draft', () => {
+      expect(at(kin({ caretaker: undefined, fatherSayyid: undefined, documents: draft().documents }))).toEqual({
+        'caretaker.relationship': 'required', 'caretaker.careSince': 'required', 'caretaker.expectedLength': 'required', 'caretaker.fatherStatus': 'required', 'caretaker.motherStatus': 'required',
+        fatherSayyid: 'required', 'documents.a.guardianship': 'required',
+      });
+      expect(at(kin({ caretaker: { ...care, fatherStatus: 'other', motherStatus: 'other' } }))).toEqual({ 'caretaker.fatherExplanation': 'required', 'caretaker.motherExplanation': 'required' });
+    });
+
+    it('a child whose sex is given first does not become a son or daughter of the caretaker', () => {
+      const d = currentDraft(kin({ members: [aunt, kid({ relation: undefined })] }));
+      expect(d.members![1]!.relation).toBeUndefined();
+    });
+
+    it('what was said about the care is left out when the family type changes', () => {
+      expect(toIntakeInput(draft({ caretaker: care }), GZ)).not.toHaveProperty('caretaker');
+    });
+  });
+
   it('Egypt asks who came from Gaza, the arrival date and the visa', () => {
     const p = at(draft({ phone: '0100 123 4567', answers: { ...draft().answers, people: { a: { cameFromGaza: 'yes' }, b: { grade: 'g4', cameFromGaza: 'no' } } } }), EG);
     expect(p).toEqual({ 'answers.people.a.arrivalDate': 'required', 'documents.a.visaDocument': 'required' });

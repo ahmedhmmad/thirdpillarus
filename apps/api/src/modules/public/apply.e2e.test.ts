@@ -163,6 +163,24 @@ describe('public application form', () => {
     expect(row).toMatchObject({ source: 'public_link', people: 2 });
   });
 
+  it.each([['kin', true, 'niece_nephew'], ['nonkin', false, 'not_related']] as const)('a %s caretaker applies: the caretaker is the guardian, the parents are kept, and an unrelated one needs the safeguarding visit', async (familyType, related, relation) => {
+    const v = await visit();
+    await save(v, answers({
+      familyType, otherParentStatus: undefined,
+      members: [{ key: 'm1', nameParts: nameParts('هدى سالم'), dob: '1988-01-02', gender: 'female', role: 'head' }, { key: 'm2', nameParts: nameParts('يوسف'), dob: '2014-02-03', gender: 'male', role: 'child', relation }],
+    }));
+    const res = await submit(v).expect(200);
+    const [hh] = await h.admin<{ id: string; family_type: string; status: string }>(`select id, family_type, status from households where 'TP-' || upper(substr(replace(id::text, '-', ''), 1, 8)) = $1`, [res.body.reference]);
+    expect(hh).toMatchObject({ family_type: familyType, status: 'pending_review' });
+    const rels = await h.admin<{ relation: string; named: boolean; status: string | null; related: boolean | null }>(
+      `select r.relation, r.related_person_id is not null as named, r.status, (r.details ->> 'related')::boolean as related from person_relations r join persons p on p.id = r.person_id where p.household_id = $1 order by r.relation`, [hh!.id]);
+    expect(rels).toEqual([
+      { relation: 'father', named: false, status: 'missing', related: null }, { relation: 'guardian', named: true, status: null, related }, { relation: 'mother', named: false, status: 'deceased', related: null },
+    ]);
+    const visits = await h.admin(`select 1 from review_items where household_id = $1 and kind = 'safeguarding_visit' and status = 'open'`, [hh!.id]);
+    expect(visits).toHaveLength(related ? 0 : 1);
+  });
+
   it('submit after the draft expired gives 410 draft_expired with the bilingual message; no household', async () => {
     const v = await visit();
     await save(v);
