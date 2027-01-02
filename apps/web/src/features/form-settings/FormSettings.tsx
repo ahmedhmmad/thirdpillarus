@@ -1,7 +1,7 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { FormOverrides, FormSettings as FormSettingsData, FormVersion } from '@bms/shared';
+import { countryForms, type FormOverrides, type FormSettings as FormSettingsData, type FormVersion } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { nameFor, useCountries } from '../../api/hooks';
@@ -170,6 +170,7 @@ export function FormFields({ countryId, code }: { countryId: string; code: strin
   const changes = changedIds(effective, published?.overrides ?? {});
   const changedSet = new Set(changes);
   const needle = text.trim().toLowerCase();
+  const asks = countryForms(code, country?.settings ?? {});
   const countryName = country ? nameFor(country, lang) : code;
   const past = data.history.filter((h) => h.status !== 'draft');
   const who = (id: string) => (id === me?.id ? t('formSettings.byYou') : t('formSettings.byOther'));
@@ -287,7 +288,7 @@ export function FormFields({ countryId, code }: { countryId: string; code: strin
             </span>
           </div>
           <p className="fs-muted">{t('formSettings.previewNote')}</p>
-          <Preview overrides={clean(effective, usedBy)} lang={preview} />
+          <Preview overrides={clean(effective, usedBy)} lang={preview} form={{ country: code, currency: country?.currency ?? '', gazaArrival: asks.gazaArrival, displacedHousing: asks.displacedHousing }} />
         </section>
       )}
     </>

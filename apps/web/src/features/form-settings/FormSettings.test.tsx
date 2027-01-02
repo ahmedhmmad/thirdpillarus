@@ -14,10 +14,12 @@ const version = (over: object) => ({ id: '00000000-0000-4000-8000-000000000001',
 
 interface State { published: ReturnType<typeof version> | null; draft: ReturnType<typeof version> | null; history: Array<ReturnType<typeof version>>; conflict: boolean }
 let st: State;
+let settings: Record<string, unknown>;
 let calls: Array<{ method: string; path: string; body: unknown }>;
 
 beforeEach(() => {
   calls = [];
+  settings = {};
   st = { published: version({}), draft: null, history: [version({})], conflict: false };
   vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
@@ -26,7 +28,7 @@ beforeEach(() => {
     calls.push({ method, path, body });
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
     if (path === '/api/me') return json(me);
-    if (path.startsWith('/api/countries')) return json({ items: [{ id: CID, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة' }], nextCursor: null });
+    if (path.startsWith('/api/countries')) return json({ items: [{ id: CID, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', currency: 'ILS', settings }], nextCursor: null });
     if (path.endsWith('/draft') && method === 'PUT') {
       if (st.conflict) return json({ error: 'form_draft_changed' }, 409);
       st.draft = version({ version: 2, status: 'draft', overrides: body.overrides, publishedAt: null, updatedAt: `2026-12-02T00:00:0${calls.length}.000001Z` });
@@ -74,6 +76,16 @@ describe('Intake form settings', () => {
     expect(screen.getAllByDisplayValue(/Schooling|In school/).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByRole('searchbox', { name: T.searchLabel }), { target: { value: 'الصلة' } });
     expect(await screen.findByDisplayValue('Relationship')).toBeTruthy();
+  });
+
+  it('the preview asks what this country asks', async () => {
+    settings.askGazaArrival = true;
+    settings.displacedHousing = false;
+    fireEvent.click(await screen.findByRole('button', { name: T.preview }));
+    const housing = [...(document.querySelector('.fs-preview #housing') as HTMLSelectElement).options].map((o) => o.value);
+    expect(housing).toContain('renting');
+    expect(housing).not.toContain('displaced');
+    expect(document.querySelector('.fs-preview')!.textContent).toContain('Did this person come from Gaza?');
   });
 
   it('discard deletes the draft', async () => {
