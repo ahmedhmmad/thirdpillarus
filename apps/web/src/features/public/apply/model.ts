@@ -49,6 +49,8 @@ export function withEntry<T>(record: Record<string, T> | undefined, id: string, 
 export const docKey = (personKey: string, question: string): string => `${personKey}.${question}`;
 
 export interface CheckContext extends PublicFormContext {
+  /** Whether "displaced, shelter or tent" is offered. Left out: yes. */
+  displacedHousing?: boolean | undefined;
   overrides?: FormOverrides;
   familyEmailAllowed?: boolean;
   /** The files in the page's memory, by docKey: a reload loses them, and then the family chooses them again. */

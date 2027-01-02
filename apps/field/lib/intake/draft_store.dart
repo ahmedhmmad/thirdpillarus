@@ -299,6 +299,7 @@ class DraftStore {
       final context = IntakeContext(
         today: signedAt ?? _clock(),
         country: kit.countryCode,
+        gazaArrival: kit.gazaArrival,
         phoneCode: kit.phoneCode,
         currency: kit.currency,
         includeMedical: kit.holdsMedical,

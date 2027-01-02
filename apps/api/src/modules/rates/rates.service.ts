@@ -272,7 +272,7 @@ export class RatesService {
   }
 
   /** Latest confirmed rate on or before `date` across local and global scope (corrections win; local wins only on the same date). */
-  async rateFor(ctx: RequestCtx, currency: string, date: string, countryId?: string): Promise<{ id: string; usdPerUnit: string; stale: boolean } | null> {
+  async rateFor(ctx: RequestCtx, currency: string, date: string, countryId?: string): Promise<{ id: string; usdPerUnit: string; rateDate: string; stale: boolean } | null> {
     checkDate(date);
     const found = await withTx(ctx, async (tx) => {
       const row = await this.latestConfirmed(tx, currency, date, countryId ?? null, false, Boolean(countryId));
@@ -288,7 +288,7 @@ export class RatesService {
         this.log.error(`stale-rate alert failed: ${(e as Error).message}`);
       }
     }
-    return { id: found.row.id, usdPerUnit: found.row.usd_per_unit, stale: found.stale };
+    return { id: found.row.id, usdPerUnit: found.row.usd_per_unit, rateDate: found.row.rate_date, stale: found.stale };
   }
 
   /**

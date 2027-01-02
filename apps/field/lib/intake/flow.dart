@@ -721,6 +721,7 @@ class IntakeFlow extends ChangeNotifier {
   IntakeContext _context(IntakeForm f) => IntakeContext(
     today: _day,
     country: kit.countryCode,
+    gazaArrival: kit.gazaArrival,
     phoneCode: kit.phoneCode,
     currency: kit.currency,
     includeMedical: kit.holdsMedical,

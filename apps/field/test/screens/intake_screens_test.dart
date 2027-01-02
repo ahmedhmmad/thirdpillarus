@@ -155,6 +155,19 @@ void main() {
       );
     });
 
+    screenTest('where new registrations are off says who turns them on', (
+      tester,
+    ) async {
+      await tester.runAsync(
+        () => putKit(h.db, forms: {'staffIntakeOpen': false}),
+      );
+      await home(tester);
+      expect(find.byKey(const Key('intake-off')), findsOneWidget);
+      expect(find.textContaining('Ask a System Admin'), findsOneWidget);
+      await tapKey(tester, 'intake-new');
+      expect(find.text('STEP 1 OF 10'), findsNothing);
+    });
+
     screenTest('with a form over 72 hours old says so, and keeps drafts open', (
       tester,
     ) async {

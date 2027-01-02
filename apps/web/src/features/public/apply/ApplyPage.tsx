@@ -107,7 +107,7 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
   }, [setDraft]);
 
   const checkOf = (cfg: ApplyConfig, o: FormOverrides): CheckContext => ({
-    country: cfg.country.code, currency: cfg.country.currency, phoneCode: cfg.country.phoneCode, wakalahVersion: cfg.wakalah.version,
+    country: cfg.country.code, gazaArrival: cfg.gazaArrival, displacedHousing: cfg.displacedHousing, currency: cfg.country.currency, phoneCode: cfg.country.phoneCode, wakalahVersion: cfg.wakalah.version,
     medical: { persons: medicalNow.current }, overrides: o, familyEmailAllowed: cfg.familyEmailAllowed, files: filesNow.current,
   });
 
@@ -135,14 +135,17 @@ export function ApplyPage({ initialLang, countryCode }: { initialLang?: Lang; co
       const cfg = await getConfig(code);
       csrf.current = cfg.csrfToken;
       setConfig(cfg);
+      // the country's language, until the family chose one (the button, an invitation or a saved draft)
+      const opensIn = inviteLang ?? (fresh ? lang : initialLang ?? cfg.formLanguage ?? lang);
+      setLang(opensIn);
       if (!cfg.applicationsOpen) return setPhase({ kind: 'closed', message: cfg.pausedMessage });
-      let start: Draft = { lang: inviteLang ?? lang };
+      let start: Draft = { lang: opensIn };
       let form: { version: number | null; overrides: FormOverrides } = { version: null, overrides: {} };
       if (!fresh || invite) {
         const saved = await getDraft(code);
         form = { version: saved.formVersion ?? null, overrides: saved.overrides ?? {} };
         if (saved.draft) {
-          start = { ...saved.draft, lang: saved.draft.lang ?? lang };
+          start = { ...saved.draft, lang: saved.draft.lang ?? opensIn };
           if (saved.draft.lang) setLang(saved.draft.lang);
         }
       } else {

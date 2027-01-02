@@ -181,6 +181,17 @@ describe('field sync of registrations', () => {
     expect(await h.admin(`select m.diagnosis from medical_needs m join persons q on q.id = m.person_id where q.household_id = any($1)`, [s.household_ids])).toEqual([{ diagnosis: 'Locked probe' }]);
   });
 
+  it('what a phone took before the forms of the country were changed is accepted: staff intake off, and questions it never asked', async () => {
+    const p = await phone();
+    await h.patch(`/api/countries/${gz}/settings`, admin, { settings: { staffIntakeOpen: false, askGazaArrival: true } }).expect(200);
+    try {
+      expect((await p.kit()).body).toMatchObject({ staffIntakeOpen: false, gazaArrival: true, displacedHousing: true });
+      expect(await answer(p, item())).toEqual({ status: 'accepted' });
+    } finally {
+      await h.patch(`/api/countries/${gz}/settings`, admin, { settings: { staffIntakeOpen: true, askGazaArrival: false } }).expect(200);
+    }
+  });
+
   it('an ended sign-in sends only registrations of locked countries; the others answer retry', async () => {
     const p = await phone([[gz, 'intake_only'], [wb, 'intake_only']]);
     await p.kit(wb);

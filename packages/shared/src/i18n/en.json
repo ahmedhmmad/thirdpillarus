@@ -392,7 +392,18 @@
         "spouse_cards_not_retroactive": "Spouse cards are on. Households that were already approved do not get a spouse card yet: reissue their digital ID from the household record to issue it."
       }
     },
-    "intro": "Choose how families apply in each country, which programs run there, and how messages and cards work.",
+    "intro": "Turn each country’s intake forms on or off, set its currency, and choose which programs run there.",
+    "add": {
+      "open": "＋ Add country",
+      "title": "Add a country",
+      "hint": "Families cannot apply until you turn the external link on. Everything else can be set after it is added.",
+      "nameAr": "Name in Arabic",
+      "nameEn": "Name in English",
+      "code": "Country code (2 letters, used in family IDs)",
+      "save": "Add country",
+      "required": "Fill this in.",
+      "codeBad": "Type two English letters, such as JO."
+    },
     "one": {
       "pick": "Country",
       "sections": "Settings sections",
@@ -411,22 +422,33 @@
       "defaults": "Currency and defaults",
       "localCurrency": "Local currency",
       "rate": "Exchange rate (1 USD =)",
-      "rateNote": "Entered by Finance on the Rates page.",
+      "rateNote": "Entered by Finance · last updated {date}",
       "rateMissing": "No rate yet",
-      "fixed": "The currency, phone code and time zone are fixed when a country is set up, so they cannot be changed here.",
       "spouse": "Issue a card and digital ID to both husband and wife",
       "spouseHint": "Both cards open the same family record. Aid is still marked once per family, with who collected it recorded.",
       "preview": "Amounts default to {currency} in {country}",
       "programs": "Programs available in {country} · {on} of {all}",
       "programsHint": "Only these programs show in this country’s program fit, distributions and logging.",
-      "programsFixed": "Tick a program to offer it here. A program that is already offered cannot be removed from a country on this page.",
+      "programsFixed": "Tick a program to offer it here. Un-tick it to stop offering it: its amount and schedule in this country are deleted, and what was already given stays recorded.",
       "programsFailed": "The programs could not be loaded, so they cannot be changed now. Reload the page to try again.",
       "programNotAdded": "The other settings were saved, but “{name}” was not added to this country. {why}",
       "audited": "Changes are logged in the audit trail.",
       "save": "Save {country} settings",
       "saved": "{country} settings saved.",
       "offlineAndLock": "Offline distributions and country lock",
-      "lockOnly": "Lock or unlock the country"
+      "lockOnly": "Lock or unlock the country",
+      "staffForm": "Staff intake form",
+      "staffNote": "Case workers can register new families in this country",
+      "gazaArrival": "Ask “Date of arrival in Egypt from Gaza” for adults",
+      "gazaArrivalHint": "Also asks who came from Gaza, and for their visa or entry document.",
+      "displaced": "Show displaced, tent and shelter housing options",
+      "formLanguage": "Default form language",
+      "allowUsd": "Allow staff to switch to USD when logging assistance or creating distributions",
+      "previewUsd": "Amounts default to {currency} in {country}, with USD as an option",
+      "previewNoUsd": "Amounts default to {currency} in {country}, USD not allowed",
+      "phoneCodeBad": "Type the code with + and 1 to 4 digits, such as +20.",
+      "rateNone": "Finance enters it on the Rates page.",
+      "programNotRemoved": "The other settings were saved, but “{name}” was not taken out of this country. {why}"
     }
   },
   "programs": {

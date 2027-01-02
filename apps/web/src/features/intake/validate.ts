@@ -63,13 +63,13 @@ export function issueKey(path: ReadonlyArray<string | number>, message: string):
 }
 
 /** Client-side check of a submit, with the same schema the API uses. IDs are checked separately (the API seals them at draft save). */
-export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined; currency: string; country: string; includeMedical: boolean; wakalahVersion?: string | undefined; resolved?: Record<string, ResolvedQuestion> | undefined }): Problem[] {
+export function validateForm(f: IntakeForm, ctx: { phoneCode: string | undefined; currency: string; country: string; gazaArrival?: boolean | undefined; includeMedical: boolean; wakalahVersion?: string | undefined; resolved?: Record<string, ResolvedQuestion> | undefined }): Problem[] {
   const out: Problem[] = [];
   if (!f.familyType) out.push({ path: ['familyType'], key: 'intake.err.required' });
-  const payload = toPayload(f, { currency: ctx.currency, country: ctx.country, includeMedical: ctx.includeMedical, withIds: false, wakalahVersion: ctx.wakalahVersion });
+  const payload = toPayload(f, { currency: ctx.currency, country: ctx.country, gazaArrival: ctx.gazaArrival, includeMedical: ctx.includeMedical, withIds: false, wakalahVersion: ctx.wakalahVersion });
   // the payload checked here carries no ID numbers: a person with one typed counts as answered
   const withId = new Set([...f.adults, ...f.children].filter((p) => !p.noId && p.idNumber.trim() !== '').map((p) => p.key));
-  const found = intakeProblems(payload, { phoneCode: ctx.phoneCode, resolved: ctx.resolved, sealedIdKeys: withId, list: { country: ctx.country, medical: ctx.includeMedical } });
+  const found = intakeProblems(payload, { phoneCode: ctx.phoneCode, resolved: ctx.resolved, sealedIdKeys: withId, list: { country: ctx.country, medical: ctx.includeMedical, gazaArrival: ctx.gazaArrival } });
   for (const i of found) if (i.path.join('.') !== 'familyType') out.push({ path: i.path, key: issueKey(i.path, i.message) });
   const members = [...f.adults, ...f.children];
   members.forEach((p, idx) => {

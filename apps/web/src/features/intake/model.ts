@@ -235,6 +235,8 @@ export interface PayloadContext {
   currency: string;
   /** The country code: some questions are for one country only. */
   country: string;
+  /** Whether the country asks who came from Gaza. Left out: Egypt only. */
+  gazaArrival?: boolean | undefined;
   /** Include `medical` only for a user who holds the permission. */
   includeMedical: boolean;
   /** For autosave: leave out an ID that is not yet valid (the server answers 422 for it). Submit validation keeps it out too. */
@@ -352,7 +354,7 @@ export function toPayload(f: IntakeForm, ctx: PayloadContext): Record<string, un
       }),
     },
   });
-  return { ...payload, ...listPayload(f, payload, ctx.country) };
+  return { ...payload, ...listPayload(f, payload, ctx) };
 }
 
 const filled = <V extends object>(key: string, v: V): Record<string, V> => (Object.keys(v).length > 0 ? { [key]: v } : {});
@@ -371,20 +373,20 @@ function ownParents(f: IntakeForm, c: PersonForm): Record<string, unknown> {
 
 /** What the questions of the list depend on, from a payload; `answers` are the raw ones, so a change shows its follow-up question at once. */
 export function factsOf(f: IntakeForm, ctx: PayloadContext): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
-  return facts(f, toPayload(f, ctx), ctx.country);
+  return facts(f, toPayload(f, ctx), ctx);
 }
-function facts(f: IntakeForm, payload: Record<string, unknown>, country: string): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
+function facts(f: IntakeForm, payload: Record<string, unknown>, { country, gazaArrival }: Pick<PayloadContext, 'country' | 'gazaArrival'>): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
   const v = { ...payload, answers: { family: f.answers, people: Object.fromEntries(allPeople(f).map((p) => [p.key, p.answers])), aid: [] } } as unknown as IntakeInput;
   const members = v.units.flatMap((u) => u.members);
   return {
     family: intakeFamilyFacts(v, country),
-    person: (key) => { const m = members.find((x) => x.key === key); return m ? intakePersonFacts(v, { ...m, dob: m.dob ?? '' }, country) : {}; },
+    person: (key) => { const m = members.find((x) => x.key === key); return m ? intakePersonFacts(v, { ...m, dob: m.dob ?? '' }, country, undefined, gazaArrival) : {}; },
   };
 }
 
 /** The answers and documents of the question list: only what is asked. */
-function listPayload(f: IntakeForm, payload: Record<string, unknown>, country: string): Record<string, unknown> {
-  const at = facts(f, payload, country);
+function listPayload(f: IntakeForm, payload: Record<string, unknown>, ctx: PayloadContext): Record<string, unknown> {
+  const at = facts(f, payload, ctx);
   const people = allPeople(f);
   const documents = people.flatMap((p, i) => {
     const person = at.person(p.key);

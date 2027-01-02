@@ -1,5 +1,5 @@
 import { askedNow, type IntakeAnswer } from '@bms/shared/src/forms/intake-questions';
-import { HOUSING, PARENT_STATUS } from '@bms/shared/src/schemas/families';
+import { housingOffered, PARENT_STATUS } from '@bms/shared/src/schemas/families';
 import { PUBLIC_FAMILY_TYPES, publicFacts } from '@bms/shared/src/schemas/public-application';
 import { Choice, Field, options, Select } from './fields';
 import { withEntry } from './model';
@@ -44,7 +44,7 @@ export function StepHousehold(given: StepInput) {
         {(a) => <input {...a} type="text" autoComplete="address-level2" value={draft.area ?? ''} onChange={(e) => update({ area: e.target.value })} onBlur={blur} maxLength={200} />}
       </Field>
       <Field id="housing" label={label('housing', t(lang, 'housing'))} lang={lang} error={errors.housing}>
-        {(a) => <Select {...a} lang={lang} options={options(s.housingOpt, HOUSING)} value={draft.housing} onChange={(v) => { update({ housing: v as Draft['housing'] }); blur(); }} />}
+        {(a) => <Select {...a} lang={lang} options={options(s.housingOpt, housingOffered(p.form.displacedHousing ?? true, draft.housing))} value={draft.housing} onChange={(v) => { update({ housing: v as Draft['housing'] }); blur(); }} />}
       </Field>
       {list('address')}
       {list('housing')}

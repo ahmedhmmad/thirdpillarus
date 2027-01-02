@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ASSISTANCE_METHODS, ASSISTANCE_TYPES, Money, type CurrencyCode } from '@bms/shared';
+import { ASSISTANCE_METHODS, ASSISTANCE_TYPES, countryForms, Money, type CurrencyCode } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
 import { isCountryLocked, errorText, reportRefusal } from '../../api/locked';
@@ -417,7 +417,7 @@ function LogScreen({ countryId }: { countryId: string }) {
                 {(id, a) => (
                   <select id={id} {...a} value={form.currency} onChange={(e) => set('currency', e.target.value as CurrencyCode)}>
                     <option value={local}>{local === 'USD' ? t('assistance.currencies.USD') : t('assistance.local', { name: t(`assistance.currencies.${local}`) })}</option>
-                    {local !== 'USD' && <option value="USD">{t('assistance.currencies.USD')}</option>}
+                    {local !== 'USD' && countryForms(country?.code ?? '', country?.settings ?? {}).allowUsd && <option value="USD">{t('assistance.currencies.USD')}</option>}
                   </select>
                 )}
               </Field>

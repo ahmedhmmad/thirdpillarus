@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { HOUSING } from '@bms/shared';
+import { housingOffered } from '@bms/shared';
 import { TextInput } from '../../ui/inputs';
 import type { FormPatch, IntakeForm } from './model';
 import { useQuestionLabel, useQuestionRequired } from './formSettings';
@@ -8,8 +8,9 @@ import { Questions } from './Questions';
 import type { DocForm } from './model';
 import type { IntakeFacts } from '@bms/shared';
 
-export function Address({ form, facts, errors, listErrors, onChange, onDoc }: {
-  form: IntakeForm; facts: IntakeFacts; errors: Record<string, string>; listErrors: Record<string, string>; onChange: (patch: FormPatch) => void; onDoc: (id: string, d: DocForm) => void;
+export function Address({ displaced, form, facts, errors, listErrors, onChange, onDoc }: {
+  /** The country offers "displaced, shelter or tent". */
+  displaced: boolean; form: IntakeForm; facts: IntakeFacts; errors: Record<string, string>; listErrors: Record<string, string>; onChange: (patch: FormPatch) => void; onDoc: (id: string, d: DocForm) => void;
 }) {
   const { t } = useTranslation();
   const label = useQuestionLabel();
@@ -31,7 +32,7 @@ export function Address({ form, facts, errors, listErrors, onChange, onDoc }: {
         {(id, a) => (
           <select id={id} {...a} value={form.housing} onChange={(e) => onChange({ housing: e.target.value })}>
             <option value="">{t('intake.choose')}</option>
-            {HOUSING.map((h) => <option key={h} value={h}>{t(`intake.housing.${h}`)}</option>)}
+            {housingOffered(displaced, form.housing).map((h) => <option key={h} value={h}>{t(`intake.housing.${h}`)}</option>)}
           </select>
         )}
       </EField>

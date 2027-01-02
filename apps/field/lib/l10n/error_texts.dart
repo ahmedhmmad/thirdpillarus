@@ -52,6 +52,8 @@ String? errorTextFor(
     'consent_missing' => t.errors_consent_missing,
     'consent_person_not_found' => t.errors_consent_person_not_found,
     'countries_duplicate' => t.errors_countries_duplicate,
+    'country_code_exists' => t.errors_country_code_exists(p('code')),
+    'country_currency_fixed' => t.errors_country_currency_fixed(p('currency')),
     'country_locked' => t.errors_country_locked(p('countryName')),
     'country_mismatch' => t.errors_country_mismatch,
     'country_not_allowed' => t.errors_country_not_allowed,
@@ -276,8 +278,14 @@ String? errorTextFor(
     'program_fit_not_sent' => t.errors_program_fit_not_sent,
     'program_fit_program_unavailable' =>
       t.errors_program_fit_program_unavailable,
+    'program_in_use' => t.errors_program_in_use(
+      p('programName'),
+      p('families'),
+      p('distributions'),
+    ),
     'program_not_found' => t.errors_program_not_found,
     'program_not_offered' => t.errors_program_not_offered,
+    'program_schedule_on' => t.errors_program_schedule_on(p('programName')),
     'queue_owner_only' => t.errors_queue_owner_only(
       p('ownerName'),
       p('needsRole'),
@@ -312,6 +320,7 @@ String? errorTextFor(
     'signature_self_test_failed' => t.errors_signature_self_test_failed,
     'snapshot_stale' => t.errors_snapshot_stale,
     'spouse_cards_off' => t.errors_spouse_cards_off,
+    'staff_intake_off' => t.errors_staff_intake_off(p('countryName')),
     'staff_not_assigned' => t.errors_staff_not_assigned(p('distributionRef')),
     'staff_required' => t.errors_staff_required,
     'staff_without_permission' => t.errors_staff_without_permission(p('names')),
@@ -335,6 +344,10 @@ String? errorTextFor(
     'token_revoked' => t.errors_token_revoked,
     'too_many_rows' => t.errors_too_many_rows(p('max')),
     'twilio_unreachable' => t.errors_twilio_unreachable,
+    'usd_not_allowed' => t.errors_usd_not_allowed(
+      p('countryName'),
+      p('currency'),
+    ),
     'user_not_found' => t.errors_user_not_found,
     'version_expired' => t.errors_version_expired(p('activatedAt')),
     'wakalah_wording_changed' => t.errors_wakalah_wording_changed(
