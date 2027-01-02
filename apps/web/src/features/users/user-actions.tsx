@@ -19,7 +19,7 @@ export function useAccessWords(countries: CountryRow[]) {
   const cname = (id: string) => nameFor(countries.find((c) => c.id === id) ?? { nameAr: id, nameEn: id }, i18n.language);
   const join = (words: string[]) => words.join(i18n.language === 'ar' ? '، ' : ', ');
   const roleLine = (g: ReturnType<typeof accessGroups>[number]) => {
-    const role = join(g.roles.map((r) => roleName(t, r, g.countryIds.length === 1 ? cname(g.countryIds[0]!) : undefined)));
+    const role = join(g.roles.map((r) => roleName(t, r)));
     return isCustomised(g) ? t('users.roleCustomised', { role }) : role;
   };
   return { cname, join, roleLine };

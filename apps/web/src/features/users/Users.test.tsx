@@ -49,6 +49,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('the role list', () => {
+  it('in Arabic says "office manager" with no country in it, and the country stands beside each role that is added', async () => {
+    const EG = '22222222-2222-4222-8222-222222222222';
+    const two = { items: [{ ...countries.items[0]!, id: EG, code: 'EG', nameAr: 'مصر', nameEn: 'Egypt' }, ...countries.items], nextCursor: null };
+    setup({ 'GET /api/countries': () => ({ body: two }) }, 'ar');
+    fireEvent.click(screen.getByRole('tab', { name: ar.users.createTab }));
+    await screen.findByRole('option', { name: 'مصر' });
+    for (const country of [EG, GZ]) {
+      change(screen.getByLabelText(ar.common.country), country);
+      expect(screen.getByRole('option', { name: 'مدير مكتب' })).toBeTruthy();
+      change(screen.getByLabelText(ar.common.role), 'country_manager');
+      fireEvent.click(screen.getByRole('button', { name: ar.users.addGrant }));
+    }
+    expect(screen.getByText('مصر · مدير مكتب')).toBeTruthy();
+    expect(screen.getByText('غزة · مدير مكتب')).toBeTruthy();
+  });
+});
+
 describe('create user: System Admin in all countries', () => {
   it('hides the role picker and sends systemAdmin with no roles', async () => {
     const calls = setup();
