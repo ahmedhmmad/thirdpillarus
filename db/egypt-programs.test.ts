@@ -81,7 +81,7 @@ describe('Egypt programs (0122, 0123)', () => {
     for (const r of Object.values(rules).flat() as Row[]) if (r.field === 'tags') expect(keys).toContain(r.value);
   });
 
-  it('a database that already has 0124 to 0130 (staging) takes 0122, 0123 and 0131 later and ends the same as a new one', async () => {
+  it('a database that already has 0124 to 0130 (staging) takes 0122, 0123, 0131 and 0132 later and ends the same as a new one', async () => {
     const late = await startTestDb();
     const read = async (url: string) => {
       const c = new pg.Client({ connectionString: url });
@@ -97,7 +97,7 @@ describe('Egypt programs (0122, 0123)', () => {
       } finally { await c.end(); }
     };
     try {
-      await migrateOnly(late.url, (n) => !/^(0122|0123|0131)_/.test(n));
+      await migrateOnly(late.url, (n) => !/^(0122|0123|0131|0132)_/.test(n));
       await migrate(late.url);
       const [x, y] = [await read(late.url), await read(db.url)];
       expect(x.functions).toEqual(y.functions);
@@ -173,6 +173,12 @@ describe('Egypt programs (0122, 0123)', () => {
     const row = (budget: number | null, families: number | null) => a(`insert into distribution_funding (distribution_id, partner_id, budget_minor, families_limit, fund, position) values ($1,$2,$3,$4,'sadaqah',1)`, [d, partner, budget, families]);
     await expect(row(100, 5)).rejects.toThrow(/distribution_funding_share/);
     await row(null, 5);
+  });
+
+  it('a title with both names of the program has neither in front of a family', async () => {
+    const shown = async (title: string) => (await one(`select app.family_facing_title($1, $2) as x`, [title, await program('gca_c')])).x;
+    expect(await shown('General Cash Assistance – Cancer Patients / مساعدة نقدية عامة – مرضى السرطان')).toBe('General Cash Assistance / مساعدة نقدية عامة');
+    expect(await shown('مساعدة نقدية عامة – مرضى السرطان (General Cash Assistance – Cancer Patients) – يناير 2031')).toBe('مساعدة نقدية عامة (General Cash Assistance) – يناير 2031');
   });
 
   it('a family sees the neutral name, on its programs and its next distribution', async () => {
