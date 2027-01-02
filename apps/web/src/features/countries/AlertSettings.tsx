@@ -31,8 +31,8 @@ export function AlertSettings({ country }: { country: CountryRow }) {
   const hint = (k: Key) => <small id={id(`${k}-hint`)} className="ct-hint">{t('countries.alerts.default', { value: '' })}<Ltr>{DEFAULTS[k]}</Ltr></small>;
   const refused = save.isError ? refusal(save.error).vars.setting : undefined;
   return (
-    <form className="ct-reach" aria-label={t('countries.alerts.title')} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <h3>{t('countries.alerts.title')}</h3>
+    <form className="card" aria-label={t('countries.alerts.title')} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <h2>{t('countries.alerts.title')}</h2>
       <p className="ct-hint">{t('countries.alerts.intro')}</p>
       <div className="grid">
         {ALERT_LIMIT_KEYS.map((k) => (

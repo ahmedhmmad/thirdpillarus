@@ -9,7 +9,7 @@ const SESSION = new Set(['/api/me', '/api/countries']);
 const screenCalls = (seen: Recorded[]) => seen.filter((r) => !SESSION.has(r.path.split('?')[0]!));
 
 for (const [path, heading, me] of [
-  ['/users', 'Users', adminMe], ['/countries', 'Countries', adminMe], ['/programs', 'Programs', adminMe],
+  ['/users', 'Users', adminMe], ['/countries', 'Country settings', adminMe], ['/programs', 'Programs', adminMe],
   ['/audit', 'Audit log', adminMe], ['/rates', 'Rates', financeMe],
 ] as const) {
   // Programs reads the programs and, in one call, every program's rules and partners; with the bell's notices that is three.
@@ -29,7 +29,7 @@ test('navigating between screens does not refetch me or countries', async ({ pag
   const seen = await mockApi(page, adminMe);
   await page.goto('/users');
   await page.getByRole('navigation', { name: 'Admin and settings' }).getByRole('link', { name: 'Countries', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Countries' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Country settings' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Programs', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Programs' })).toBeVisible();
   await page.waitForLoadState('networkidle');

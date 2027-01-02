@@ -48,7 +48,7 @@ export function FormSettings() {
             })}
           </div>
           {/* Keyed by location: another tab starts from its own draft. */}
-          <Screen key={at.countryId} countryId={at.countryId} code={at.code} />
+          <FormFields key={at.countryId} countryId={at.countryId} code={at.code} />
         </>
       )}
     </section>
@@ -57,7 +57,8 @@ export function FormSettings() {
 
 type Saved = 'idle' | 'saving' | 'saved';
 
-function Screen({ countryId, code }: { countryId: string; code: string }) {
+/** One location's questions, draft and history; Country settings shows it as its "Intake form fields" section. */
+export function FormFields({ countryId, code }: { countryId: string; code: string }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const qc = useQueryClient();

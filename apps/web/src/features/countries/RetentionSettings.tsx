@@ -28,8 +28,8 @@ export function RetentionSettings({ country }: { country: CountryRow }) {
   const id = (k: string) => `cr-${country.id}-${k}`;
   const refused = save.isError ? refusal(save.error).vars.setting : undefined;
   return (
-    <form className="ct-reach" aria-label={t('countries.retention.title')} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <h3>{t('countries.retention.title')}</h3>
+    <form className="card" aria-label={t('countries.retention.title')} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <h2>{t('countries.retention.title')}</h2>
       <p className="ct-hint">{t('countries.retention.intro')}</p>
       <div className="grid">
         {RETENTION_KEYS.map((k) => (

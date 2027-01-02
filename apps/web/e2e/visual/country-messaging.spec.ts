@@ -14,20 +14,25 @@ forEachLook('country-messaging', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   await mockApi(page, withLang(adminMe, lang), { 'GET /api/countries': { items: [gaza], nextCursor: null } });
   await page.goto('/countries');
-  await page.getByRole('button', { name: T.countries.edit, exact: true }).click();
+  await page.getByRole('button', { name: T.countries.one.messages, exact: true }).click();
   const form = page.getByRole('form', { name: T.countries.reach.title });
   await expect(form).toBeVisible();
-  await expect(form.getByLabel(T.countries.reach.helpline)).toHaveValue('+970 59 000 0000');
   await expect(form.getByLabel(T.countries.reach.messagingPaused)).not.toBeChecked();
   await expect(form.getByRole('button', { name: T.countries.reach.save })).toHaveCSS('min-height', '44px');
-  await expect(form.locator('.ct-group')).toHaveCount(4);
+  await expect(form.locator('.ct-group')).toHaveCount(3);
   await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.ct-reach h2, .ct-reach legend, .ct-reach label, .ct-reach .ct-hint, .ct-reach button');
+  await expectContrast(page, 'main.app-main *');
+  await snap(page, `country-messaging-${lang}-${vp}`, { fullPage: true });
+
+  await page.getByRole('button', { name: T.countries.one.safety, exact: true }).click();
   const alerts = page.getByRole('form', { name: T.countries.alerts.title });
   await expect(alerts.getByLabel(T.countries.alerts.alertOpensPerHour)).toHaveValue('60');
   await expect(alerts.locator('.field .ct-hint')).toHaveCount(7);
-  await expectNoClippedText(page, '.ct-reach h3, .ct-reach legend, .ct-reach label, .ct-reach .ct-hint, .ct-reach button');
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.ct-section:not([hidden]) h2, .ct-section:not([hidden]) label, .ct-section:not([hidden]) .ct-hint');
   await expectContrast(page, 'main.app-main *');
-  await snap(page, `country-messaging-${lang}-${vp}`, { fullPage: true });
+  await snap(page, `country-safety-${lang}-${vp}`, { fullPage: true });
 });
 
 const manager = { ...adminMe, countries: [{ countryId: GZ, code: 'GZ', roles: ['country_manager'], permissions: ['dashboard', 'beneficiaries', 'records', 'messages', 'approve_overrides'] }] };
