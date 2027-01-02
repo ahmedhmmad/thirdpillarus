@@ -98,6 +98,22 @@ describe('pickHead', () => {
     expect(pick('single_mother', [mother, kid, brother])).toBe('mother');
     expect(pick('single_father', [person('dad', { roleInHousehold: 'head', maritalStatus: 'widowed' }), kid])).toBe('dad');
   });
+  it('is the single mother or father also when a married couple lives with them, as both grandparents do', () => {
+    const mother = person('mother', { roleInHousehold: 'head', gender: 'female', maritalStatus: 'widowed' });
+    const dad = person('dad', { roleInHousehold: 'head', maritalStatus: 'divorced' });
+    const grandfather = person('grandfather', { roleInHousehold: 'parent', relationToHead: 'father', maritalStatus: 'married', dob: '1950-01-01' });
+    const grandmother = person('grandmother', { roleInHousehold: 'parent', relationToHead: 'mother', gender: 'female', maritalStatus: 'married', dob: '1955-01-01' });
+    expect(pick('single_mother', [mother, kid, grandfather, grandmother])).toBe('mother');
+    expect(pick('single_father', [dad, kid, grandfather, grandmother])).toBe('dad');
+  });
+  it('is still the husband of a couple who are a family unit of their own in the home of a single mother', () => {
+    const mother = person('mother', { roleInHousehold: 'head', gender: 'female', maritalStatus: 'widowed' });
+    const own = { maritalStatus: 'married', ownUnit: true } as const;
+    const units = splitFamilyUnits(form('single_mother', [
+      mother, kid, person('grandmother', { roleInHousehold: 'parent', relationToHead: 'mother', gender: 'female', ...own }), person('grandfather', { roleInHousehold: 'parent', relationToHead: 'father', ...own }),
+    ]), ASOF);
+    expect(units.map((u) => u.headKey)).toEqual(['mother', 'grandfather']);
+  });
   it('for caretakers is the man, else the woman', () => {
     const aunt = person('aunt', { roleInHousehold: 'head', gender: 'female' });
     const uncle = person('uncle', { roleInHousehold: 'other_adult' });
