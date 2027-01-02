@@ -144,11 +144,15 @@ describe('beneficiaries list, search and household records', () => {
       expect(ref(found)).toEqual([r.householdId]);
       expect(ref(await list(worker, '?q=٤٠٠١٢٣٩٨٧').expect(200))).toEqual([r.householdId]);
       expect(ref(await list(worker, '?q=3987').expect(200))).toEqual([]);
-      const text = JSON.stringify(found.body);
-      expect(text).not.toContain('400123987');
+      // an ID number with a letter: random ids in the answer can hold any four digits, but never a Z
+      const z = await seedHousehold({ nameEn: 'Identified Too', idNumber: '40012Z987' });
+      const shown = await list(worker, '?q=40012Z987').expect(200);
+      expect(ref(shown)).toEqual([z.householdId]);
+      const text = JSON.stringify(shown.body);
+      expect(text).not.toContain('40012Z987');
       expect(text).not.toContain('idNumber');
       expect(text).not.toContain('id_number');
-      expect(text).not.toContain('3987');
+      expect(text).not.toContain('Z987');
     });
 
     it('does not throw on an ID-shaped query outside 5 to 32 characters, nor on a blank q', async () => {

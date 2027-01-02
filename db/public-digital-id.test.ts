@@ -32,7 +32,7 @@ describe('public digital id (0061)', () => {
     const people: string[] = [];
     for (const [role, ar, en] of over.names ?? [['head', 'فاطمة أبو حسن', 'Fatima Abu Hasan'], ['child', 'عمر أبو حسن', 'Omar Abu Hasan'], ['child', 'مريم خالد', 'Maryam Khaled']]) {
       people.push((await a(`insert into persons (country_id, household_id, role_in_household, name_ar, name_en, id_last4, id_number_enc)
-        values ($1,$2,$3,$4,$5,'4321','\\x00') returning id`, [country, hh, role, ar, en]))[0]!.id);
+        values ($1,$2,$3,$4,$5,'43#21','\\x00') returning id`, [country, hh, role, ar, en]))[0]!.id);
     }
     return { hh, head: people[0]!, people };
   }
@@ -144,7 +144,8 @@ describe('public digital id (0061)', () => {
     expect(r.nextDistributions).toEqual([]);
     expect(r.photoKey).toBeUndefined();
     const text = JSON.stringify(r);
-    for (const bad of ['4321', 'id_number', 'phone', 'Abu Hasan"}]', other.hh]) expect(text).not.toContain(bad);
+    // the '#' in the made-up ID ending keeps it out of random ids, which can hold any four digits
+    for (const bad of ['43#21', 'id_number', 'phone', 'Abu Hasan"}]', other.hh]) expect(text).not.toContain(bad);
     expect(Object.keys(r).sort()).toEqual(['beneficiarySince', 'holder', 'household', 'members', 'nextDistributions', 'programs']);
   });
 

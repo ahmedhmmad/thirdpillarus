@@ -17,7 +17,7 @@ export async function family(h: H, country: string, over: { status?: string; nam
      values ($1,$2,'single_mother','staff','ar',$3,'2026-02-14T10:00:00Z') returning id`,
     [country, over.status ?? 'active', `TP-X-${randomBytes(4).toString('hex')}`]);
   const [p] = await h.admin<{ id: string }>(
-    `insert into persons (country_id, household_id, role_in_household, name_ar, name_en, id_last4, id_number_enc) values ($1,$2,'head',$3,$4,'7788','\\x00') returning id`,
+    `insert into persons (country_id, household_id, role_in_household, name_ar, name_en, id_last4, id_number_enc) values ($1,$2,'head',$3,$4,'77#88','\\x00') returning id`,
     [country, hh!.id, over.nameAr === undefined ? 'فاطمة أبو حسن' : over.nameAr, over.nameEn === undefined ? 'Fatima Abu Hasan' : over.nameEn]);
   const token = newToken();
   const [issuer] = await h.admin<{ id: string }>(`select id from users where is_system limit 1`);

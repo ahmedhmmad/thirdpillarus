@@ -78,7 +78,7 @@ describe('field offline package', () => {
     const photoIds = o.photoIds ?? [];
     const photo = (i: number, off: number) => (photoIds.length ? photoIds[(i + off) % photoIds.length]! : null);
     const heads = (await h.admin<{ id: string; household_id: string }>(`insert into persons (country_id, household_id, role_in_household, name_ar, name_en, id_last4, details, photo_document_id)
-      select $1, t.h, 'head', 'رب الأسرة ' || t.i, 'Head ' || t.i, '1234', '{"medical":"secret-diagnosis"}'::jsonb, t.p::uuid
+      select $1, t.h, 'head', 'رب الأسرة ' || t.i, 'Head ' || t.i, '12#34', '{"medical":"secret-diagnosis"}'::jsonb, t.p::uuid
       from unnest($2::uuid[], $3::int[], $4::text[]) as t(h, i, p) returning id, household_id`,
     [country, hh, hh.map((_, i) => i + 1), hh.map((_, i) => photo(i, 0))]));
     await h.admin(`insert into persons (country_id, household_id, role_in_household, name_en, photo_document_id)
@@ -320,7 +320,8 @@ describe('field offline package', () => {
     const text = texts.join('');
     for (const t of rawTokens) expect(text).not.toContain(t);
     expect(text).not.toContain('tp1.');
-    for (const k of ['idNumber', 'idLast4', 'id_last4', 'phone', 'medical', 'secret-diagnosis', '1234', 'details']) expect(text, k).not.toContain(k);
+    // '12#34' is the ID ending setup() gives every head. The '#' keeps it out of random ids and hashes, which can hold any four digits.
+    for (const k of ['idNumber', 'idLast4', 'id_last4', 'phone', 'medical', 'secret-diagnosis', '12#34', 'details']) expect(text, k).not.toContain(k);
 
     const r = recipients.find((x) => x.householdId === d.hh[0])!;
     expect(r).toMatchObject({
