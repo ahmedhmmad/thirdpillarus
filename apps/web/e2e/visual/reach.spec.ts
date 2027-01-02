@@ -122,7 +122,8 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await expect(form.getByRole('button', { name: T.reach.email.send })).toBeEnabled();
   await expectNoPageOverflow(page);
   await expectNoClippedText(page, '.reach-email label, .reach-email button, .reach-email p');
-  await snap(page, `household-email-${lang}-${vp(page)}`, { fullPage: true });
+  // not snap(): Playwright never calls a page idle once this frame is in it, though every request is done; the snap above already froze the page
+  if (process.platform === 'linux') await expect(form).toHaveScreenshot(`household-email-${lang}-${vp(page)}.png`);
 });
 
 function vp(page: { viewportSize(): { width: number } | null }): 'desktop' | 'mobile' {
