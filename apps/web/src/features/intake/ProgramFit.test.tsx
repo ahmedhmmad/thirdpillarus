@@ -180,6 +180,16 @@ describe('Program fit of an approved family', () => {
     expect(within(card('Housing Support')).getByText(T.inReview)).toBeTruthy();
   });
 
+  it('a program without a rule can be put forward too, and its card says it needs no answer', async () => {
+    matched({ decidable: ['housing', 'cash'] });
+    await screen.findByText('Housing Support');
+    expect(within(card('General Cash Assistance')).getByText(T.optional)).toBeTruthy();
+    expect(within(card('Housing Support')).queryByText(T.optional)).toBeNull();
+    matched({ decidable: ['housing'] }); // not one to answer here: no note about answering it
+    await screen.findByText('Housing Support');
+    expect(screen.queryByText(T.optional)).toBeNull();
+  });
+
   it('an old answer on a program that is closed raises no error; an application still waiting keeps every choice', async () => {
     matched({ decidable: ['housing'], programs: [{ ...FIT.programs[0]!, decision: { decision: 'confirm', reason: null, reasonText: null, extra: {}, childPersonIds: [] } }, ...FIT.programs.slice(1)] });
     await screen.findByText('Housing Support');

@@ -86,7 +86,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const closed = fit.householdStatus !== 'pending_review';
   const approved = fit.householdStatus === 'active' || fit.householdStatus === 'active_imported';
   // An approved family has two kinds of program left to answer. A suggested one (Needs review) takes only what it asks on Confirm; an approver
-  // decides there. One it matches that nobody has put forward takes Confirm, which puts it forward, or "Not now".
+  // decides there. One it matches, or one without a rule, that nobody has put forward takes Confirm, which puts it forward, or "Not now".
   // One it waits for that asks for more takes Confirm with the details too; the approver then enrols it under By program.
   const detailsSuggested = closed ? fit.programs.filter((p) => p.extras && fit.openSuggestions?.includes(p.programId)).map((p) => p.programId) : [];
   const detailsWaiting = approved ? fit.programs.filter((p) => p.extras && p.enrolment === 'waiting_list').map((p) => p.programId) : [];
@@ -201,7 +201,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                     </li>
                   ))}
                 </ul>}
-                {!hide && !closed && optional(p) && !d.decision && <p className="pf-note">{t('programFit.optional')}</p>}
+                {!hide && answerable(p.programId) && optional(p) && !d.decision && <p className="pf-note">{t('programFit.optional')}</p>}
                 {!hide && <div role="group" aria-label={t('programFit.decisionFor', { name: pname })} className="pf-actions">
                   {(['confirm', 'waitlist', 'not_now'] as const).map((v) => (
                     <button key={v} type="button" disabled={offFor(p.programId, v)} aria-pressed={d.decision === v} className={`pf-btn pf-btn-${v}${d.decision === v ? ' on' : ''}`}

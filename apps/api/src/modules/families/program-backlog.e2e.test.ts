@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Session } from '../../../test/harness';
 
 type H = Awaited<ReturnType<typeof startHarness>>;
@@ -21,9 +21,9 @@ describe('program matches of approved families', () => {
   let finance: Session;
   const inGz = <T extends { set(k: string, v: string): T }>(r: T) => r.set('x-country-id', gz);
   const ANYONE = [{ field: 'memberCount', op: 'more_than', value: 0 }];
-  const program = async (o: { rules?: object[] | null; active?: boolean; country?: string; cash?: boolean } = {}) => {
+  const program = async (o: { rules?: object[] | null; active?: boolean; country?: string; cash?: boolean; oneOff?: boolean; children?: boolean } = {}) => {
     const code = `b_${randomUUID().slice(0, 8)}`;
-    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, active, extra_cash_details) values ($1,$2,$3,$4,$5) returning id`, [code, `ب ${code}`, `P ${code}`, o.active ?? true, o.cash ?? false]);
+    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, active, extra_cash_details, one_off, choose_children) values ($1,$2,$3,$4,$5,$6,$7) returning id`, [code, `ب ${code}`, `P ${code}`, o.active ?? true, o.cash ?? false, o.oneOff ?? false, o.children ?? false]);
     await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [p!.id, o.country ?? gz]);
     if (o.rules !== null) await h.admin(`insert into program_rules (program_id, rules) values ($1,$2::jsonb)`, [p!.id, JSON.stringify(o.rules ?? ANYONE)]);
     return p!.id;
@@ -62,6 +62,8 @@ describe('program matches of approved families', () => {
     finance = await h.login(await h.newUser([[gz, 'finance']]));
   });
   afterAll(() => h?.stop());
+  // a program without rules is open to every approved family, so one left on would show up in the next test
+  afterEach(() => h.admin(`update programs p set active = false where p.code like 'b\\_%' and not exists (select 1 from program_rules r where r.program_id = p.id and jsonb_array_length(r.rules) > 0)`));
 
   describe('the backlog', () => {
     it('lists each approved family once with every program it matches, and says which already wait in Needs review', async () => {
@@ -204,6 +206,47 @@ describe('program matches of approved families', () => {
       await save(hh, [{ programId: cash, decision: 'confirm', extra: { purpose: 'Rent', amount: '150' } }]).expect(200);
       const [item] = await items(hh);
       await decide(mgr, item!.id, { decision: 'approve' }).expect(201);
+    });
+
+    it('a program without a rule is put forward by staff, and an approver decides; it is never a match', async () => {
+      const p = await program({ rules: null });
+      const hh = await family([]);
+      expect((await fit(hh)).decidable).toContain(p);
+      expect(await listed(hh)).toBeNull();
+      expect((await save(hh, [{ programId: p, decision: 'waitlist' }]).expect(409)).body.error).toBe('program_fit_not_open');
+      const r = await save(hh, [{ programId: p, decision: 'confirm' }]).expect(200);
+      expect(r.body.openSuggestions).toEqual([p]);
+      expect(r.body.decidable).not.toContain(p);
+      const [item, ...rest] = await items(hh);
+      expect([item!.program_id, rest]).toEqual([p, []]);
+      expect(await h.admin(`select 1 from enrollments where household_id = $1`, [hh])).toEqual([]);
+      await decide(mgr, item!.id, { decision: 'approve' }).expect(201);
+      expect(await h.admin(`select program_id, status from enrollments where household_id = $1`, [hh])).toEqual([{ program_id: p, status: 'active' }]);
+      // the family is in it: nothing left to answer, until its place ends
+      expect((await fit(hh)).decidable).not.toContain(p);
+      expect((await save(hh, [{ programId: p, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
+      await h.admin(`update enrollments set status = 'ended' where household_id = $1`, [hh]);
+      expect((await fit(hh)).decidable).toContain(p);
+    });
+
+    it('a program without a rule that an approver denied can be put forward again: no nightly check would bring it back', async () => {
+      const p = await program({ rules: null });
+      const hh = await family([]);
+      await save(hh, [{ programId: p, decision: 'confirm' }]).expect(200);
+      await decide(mgr, (await items(hh))[0]!.id, { decision: 'deny', reason: 'no_funding' }).expect(201);
+      await save(hh, [{ programId: p, decision: 'confirm' }]).expect(200);
+      expect((await fit(hh)).openSuggestions).toEqual([p]);
+    });
+
+    it('a program without a rule still asks for what it needs, and a one-time one takes the family on its distribution instead', async () => {
+      const [kids, once] = [await program({ rules: null, children: true }), await program({ rules: null, oneOff: true })];
+      const hh = await family([]);
+      const f = await fit(hh);
+      expect(f.decidable).toContain(kids);
+      expect(f.decidable).not.toContain(once);
+      expect((await save(hh, [{ programId: kids, decision: 'confirm' }]).expect(400)).body.error).toBe('program_fit_children');
+      expect((await save(hh, [{ programId: once, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
+      expect(await items(hh)).toEqual([]);
     });
 
     it('a recorded match the family no longer meets today is not offered', async () => {

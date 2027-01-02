@@ -20,7 +20,7 @@ const OPS: Record<string, [string, string]> = {
 const NO_RULES: FitReason = { textEn: 'No eligibility rules: open to every household', textAr: 'لا توجد قواعد أهلية: متاح لكل أسرة', met: true };
 const BY_HAND: FitReason = { textEn: 'Added by staff; the rules did not suggest it', textAr: 'أضافه الموظف؛ لم تقترحه القواعد', met: true };
 
-interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null; choose_children: boolean; choose_any_member: boolean; extra_cash_details: boolean }
+interface ProgramRow { id: string; code: string; name_en: string; name_ar: string; rules: Condition[] | null; choose_children: boolean; choose_any_member: boolean; extra_cash_details: boolean; one_off: boolean }
 interface DecisionRow { program_id: string; decision: FitDecision; reason: NotNowReason | null; reason_text: string | null; extra: { purpose?: string; amount?: string }; child_person_ids: string[]; added_by_hand: boolean; submitted_at: Date | null }
 type Enrolment = NonNullable<FitProgram['enrolment']>;
 interface Suggestion { program: ProgramRow; strength: FitProgram['strength']; reasons: FitReason[] }
@@ -36,7 +36,8 @@ const fitError = (error: string, message: string, params?: Record<string, unknow
  * Strong = every condition met; Possible = none failed and at least one unknown (a ?); Available = no rules, or added by hand.
  * A program whose rules fail is not suggested; staff may still add it by hand. Decisions are saved per program; "Send for
  * approval" (submit) needs a decision on every suggested program, and the approval then enrols the confirmed and waitlisted ones.
- * For an approved family the page is where a match recorded by the nightly job is put forward (Needs review decides) or told "Not now".
+ * For an approved family the page is where a match recorded by the nightly job, or a program without rules, is put forward (Needs review
+ * decides) or told "Not now".
  */
 @Injectable()
 export class ProgramFitService {
@@ -49,7 +50,7 @@ export class ProgramFitService {
       const decisions = await this.decisions(tx, householdId);
       const enrolments = await this.enrolments(tx, householdId);
       const openSuggestions = await this.openSuggestions(tx, householdId, hh.status);
-      const decidable = await this.decidable(tx, householdId, suggested);
+      const decidable = await this.decidable(tx, householdId, hh.status, suggested, enrolments, openSuggestions);
       // An answer from before the approval was carried out then: only a "Not now" still speaks for a program that can be decided again.
       const answer = (id: string) => { const d = decisions.get(id); return d && decidable.includes(id) && d.decision !== 'not_now' ? undefined : d; };
       const names = await this.tagNames(tx);
@@ -107,7 +108,7 @@ export class ProgramFitService {
    * Replaces the household's decisions with the list sent (a program left out is open again). Any change takes back "Send for approval".
    * For an approved family only three kinds of program can be saved, and its other decisions stay as they are: one with an open suggestion
    * (only Confirm with what it asks: the suggestion itself is decided in Needs review), one it waits for that asks for children or cash
-   * details (only Confirm with them: an approver enrols it under By program), and one it matches that nobody has put forward.
+   * details (only Confirm with them: an approver enrols it under By program), and one that can be put forward (see `decidable`).
    * There Confirm opens the suggestion for an approver, and "Not now" keeps the program from being suggested until it is taken back (left out).
    */
   async save(ctx: RequestCtx, countryId: string, householdId: string, input: SaveProgramFitInput): Promise<ProgramFit> {
@@ -115,10 +116,11 @@ export class ProgramFitService {
       const hh = await this.household(tx, countryId, householdId, true, true);
       const only = hh.status === 'pending_review' ? null : await this.openSuggestions(tx, householdId, hh.status);
       const { suggested, programs } = await this.suggestions(tx, ctx, countryId, householdId);
-      const decidable = only ? await this.decidable(tx, householdId, suggested) : [];
+      const enrolments = await this.enrolments(tx, householdId);
+      const decidable = await this.decidable(tx, householdId, hh.status, suggested, enrolments, only ?? []);
       if (only) {
         if (!APPROVED.includes(hh.status)) throw this.closed(hh.status);
-        const waiting = this.waitingForDetails(programs, await this.enrolments(tx, householdId));
+        const waiting = this.waitingForDetails(programs, enrolments);
         const allowed = (d: { programId: string; decision: FitDecision }) => ([...only, ...waiting].includes(d.programId) ? d.decision === 'confirm' : decidable.includes(d.programId) && d.decision !== 'waitlist');
         if ((only.length + decidable.length === 0 && !(waiting.length && input.decisions.length)) || !input.decisions.every(allowed)) throw this.notOpen();
       }
@@ -207,13 +209,21 @@ export class ProgramFitService {
   }
 
   private notOpen(): ConflictException {
-    return new ConflictException({ error: 'program_fit_not_open', message: 'This family is already approved, so only programs it matches in the nightly check can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, no longer matches, or is not part of the nightly check because its rules use medical answers or it is open to every family. Reload the page to see where it stands.' });
+    return new ConflictException({ error: 'program_fit_not_open', message: 'This family is already approved. Here you can put forward, or mark Not now, only a program it matches in the nightly check, or a program without a rule that families are enrolled in. This one was decided already, waits for an approver in Needs review, no longer matches, has rules that use medical answers, or is a one-time program without a rule, which takes families directly on its distribution. Reload the page to see where it stands.' });
   }
 
-  /** What the family matches and nobody has put forward: recorded by the nightly job, and still suggested by the rules now. Empty until it is approved. */
-  private async decidable(tx: Tx, householdId: string, suggested: Suggestion[]): Promise<string[]> {
-    const rows = (await programMatches(sql`s.household_id = ${householdId}::uuid`).execute(tx)).rows;
-    return rows.filter((m) => !m.in_review && suggested.some((s) => s.program.id === m.program_id)).map((m) => m.program_id);
+  /**
+   * What staff can put forward for an approved family, and nobody has yet. Empty until it is approved.
+   *   * What it matches: recorded by the nightly job, and still suggested by the rules now.
+   *   * A program without rules, which the job never looks at: staff add families to it by hand. Not a one-time program: that one takes
+   *     the family on its distribution without an enrolment.
+   */
+  private async decidable(tx: Tx, householdId: string, status: string, suggested: Suggestion[], enrolments: Map<string, Enrolment>, openSuggestions: string[]): Promise<string[]> {
+    if (!APPROVED.includes(status)) return [];
+    const matches = (await programMatches(sql`s.household_id = ${householdId}::uuid`).execute(tx)).rows.filter((m) => !m.in_review).map((m) => m.program_id);
+    return suggested.map((s) => s.program)
+      .filter((p) => ((p.rules ?? []).length > 0 ? matches.includes(p.id) : !p.one_off && !enrolments.has(p.id) && !openSuggestions.includes(p.id)))
+      .map((p) => p.id);
   }
 
   private async enrolments(tx: Tx, householdId: string): Promise<Map<string, Enrolment>> {
@@ -236,7 +246,7 @@ export class ProgramFitService {
   /** Active programs of the country, and the ones the rules suggest (no condition failed), in name order. */
   private async suggestions(tx: Tx, ctx: RequestCtx, countryId: string, householdId: string): Promise<{ suggested: Suggestion[]; programs: Map<string, ProgramRow> }> {
     const rows = (await sql<ProgramRow>`
-      select p.id, p.code, p.name_en, p.name_ar, r.rules, p.choose_children, p.choose_any_member, p.extra_cash_details from programs p
+      select p.id, p.code, p.name_en, p.name_ar, r.rules, p.choose_children, p.choose_any_member, p.extra_cash_details, p.one_off from programs p
       join program_countries pc on pc.program_id = p.id and pc.country_id = ${countryId}::uuid
       left join program_rules r on r.program_id = p.id
       where p.active order by p.name_en, p.id`.execute(tx)).rows;

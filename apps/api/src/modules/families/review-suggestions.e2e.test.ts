@@ -24,10 +24,10 @@ describe('program suggestions and application needed', () => {
   const decide = (s: Session, id: string, body: object) => inGz(h.post(`/api/review/${id}/suggestion`, s, body)).set('Idempotency-Key', randomUUID());
   const undo = (s: Session, id: string) => inGz(h.post(`/api/review/${id}/undo`, s, {}));
   const enrollments = (hh: string) => h.admin(`select program_id, status from enrollments where household_id = $1`, [hh]);
-  const program = async (settings: { kids?: boolean; cash?: boolean; active?: boolean } = {}) => {
+  const program = async (settings: { kids?: boolean; cash?: boolean; active?: boolean; oneOff?: boolean } = {}) => {
     const code = `s_${randomUUID().slice(0, 8)}`;
-    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, choose_children, extra_cash_details, active) values ($1,$2,$3,$4,$5,$6) returning id`,
-      [code, `ب ${code}`, `P ${code}`, settings.kids ?? false, settings.cash ?? false, settings.active ?? true]);
+    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, choose_children, extra_cash_details, active, one_off) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+      [code, `ب ${code}`, `P ${code}`, settings.kids ?? false, settings.cash ?? false, settings.active ?? true, settings.oneOff ?? false]);
     await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [p!.id, gz]);
     return p!.id;
   };
@@ -122,8 +122,8 @@ describe('program suggestions and application needed', () => {
     const fitPath = `/api/households/${s.householdId}/program-fit`;
     expect((await inGz(h.get(fitPath, worker)).expect(200)).body.openSuggestions).toEqual([p]);
     const save = (decisions: object[]) => inGz(h.put(fitPath, worker, { decisions }));
-    // an approved family: nothing else can change here, and "Not now" is said in Needs review
-    const other = await program();
+    // an approved family: a one-time program takes it on the distribution, and "Not now" to a suggestion is said in Needs review
+    const other = await program({ oneOff: true });
     expect((await save([{ programId: other, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
     expect((await save([{ programId: p, decision: 'not_now', reason: 'criteria' }]).expect(409)).body.error).toBe('program_fit_not_open');
     await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, submitted_at) values ($1,$2,$3,'confirm', now())`, [s.householdId, other, gz]);
