@@ -330,8 +330,10 @@ void main() {
 
     const member = {'key': 'a', 'roleInHousehold': 'head'};
     const payload = {
+      'children': <Object?>[],
       'units': [
         {
+          'headKey': 'a',
           'members': [member],
         },
       ],
