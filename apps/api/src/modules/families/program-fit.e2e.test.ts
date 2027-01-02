@@ -120,18 +120,24 @@ describe('program fit', () => {
     expect(await h.admin(`select child_person_ids::text[] as k from program_fit_decisions where household_id = $1`, [f.id])).toEqual([{ k: [kid] }]);
   });
 
-  it('a program for any child (students) takes a child without the Orphan tag, and names itself when none is chosen', async () => {
+  it('a program for any member (students) takes a person of any age, with or without a date of birth, and names itself when none is chosen', async () => {
     const p = await program(null, { chooseChildren: true });
-    await h.admin(`update programs set choose_any_child = true where id = $1`, [p]);
+    await h.admin(`update programs set choose_any_member = true where id = $1`, [p]);
     const f = await family();
     const kid = await child(f.id, '2016-05-05', false);
     const adult = await child(f.id, '2000-05-05', false);
+    const [grown] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en) select country_id, id, 'other_adult', 'No date' from households where id = $1 returning id`, [f.id]);
+    const [gone] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, deceased) select country_id, id, 'child', 'Gone', true from households where id = $1 returning id`, [f.id]);
     const fit = (await getFit(f.id).expect(200)).body;
-    expect(fit.children.map((c: { personId: string }) => c.personId)).toEqual([kid]);
-    expect(fit.programs.find((x: Prog) => x.programId === p).anyChild).toBe(true);
-    const no = await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [adult] }]).expect(400);
-    expect(no.body).toMatchObject({ error: 'program_fit_any_child', params: { program: expect.stringContaining('P p_') } });
-    await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [kid] }]).expect(200);
+    const offered = fit.members.map((c: { personId: string }) => c.personId);
+    for (const id of [kid, adult, grown!.id]) expect(offered).toContain(id);
+    expect(offered).not.toContain(gone!.id);
+    expect(fit.members.find((c: { personId: string }) => c.personId === grown!.id).ageYears).toBeNull();
+    expect(fit.orphanChildren).toEqual([]);
+    expect(fit.programs.find((x: Prog) => x.programId === p).anyMember).toBe(true);
+    const no = await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [gone!.id] }]).expect(400);
+    expect(no.body).toMatchObject({ error: 'program_fit_any_member', params: { program: expect.stringContaining('P p_') } });
+    await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [kid, adult, grown!.id] }]).expect(200);
   });
 
   it('a program without rules needs no decision before sending for approval', async () => {

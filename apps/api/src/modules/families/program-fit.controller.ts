@@ -23,7 +23,7 @@ class FitDecisionDoc {
   @ApiPropertyOptional({ enum: NOT_NOW_REASONS, description: 'Required for not_now' }) reason?: string;
   @ApiPropertyOptional({ type: String, description: 'Required when the reason is other' }) reasonText?: string;
   @ApiPropertyOptional({ type: FitExtraDoc, description: 'General Cash on confirm, else 400 program_fit_cash_details' }) extra?: FitExtraDoc;
-  @ApiPropertyOptional({ type: [String], description: 'Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children' }) childPersonIds?: string[];
+  @ApiPropertyOptional({ type: [String], description: 'On confirm, when the program asks: children under 18 with the Orphan tag (else 400 program_fit_children), or any living member for a program open to them (else 400 program_fit_any_member)' }) childPersonIds?: string[];
 }
 class SaveProgramFitDoc {
   @ApiProperty({ type: [FitDecisionDoc] }) decisions!: FitDecisionDoc[];

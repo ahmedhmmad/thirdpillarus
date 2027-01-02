@@ -178,7 +178,15 @@ export class ReviewController {
     return this.review.reopenApplication(req.ctx, countryId.toLowerCase(), id);
   }
 
-  /** An approved family from the program's waiting list into it. 409 suggestion_needs_details: the program asks for more at program fit first. */
+  /** Ends the family's place in the program. 409 not_in_program when it has none (any more). */
+  @Post('households/:id/programs/:programId/end')
+  @Permission('approve_applications', 'country')
+  @Idempotent()
+  endPlace(@Param('id', uuidParam) id: string, @Param('programId', uuidParam) programId: string, @Headers('x-country-id') countryId: string, @Req() req: { ctx: RequestCtx }) {
+    return this.review.endPlace(req.ctx, countryId.toLowerCase(), id, programId);
+  }
+
+  /** An approved family from the program's waiting list, or after its place ended, into it. 409 already_enrolled when it is in. 409 suggestion_needs_details: the program asks for more at program fit first. */
   @Post('households/:id/programs/:programId/enrol')
   @Permission('approve_applications', 'country')
   @Idempotent()

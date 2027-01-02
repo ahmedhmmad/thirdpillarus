@@ -103,8 +103,8 @@ describe('program settings', () => {
     expect((await h.patch(`/api/programs/${p.id}`, admin, { status: 'active' }).expect(200)).body).toMatchObject({ publicNameEn: 'Support' }); // left out: kept
     await h.patch(`/api/programs/${p.id}`, admin, { publicNameEn: 'Support' }).expect(422); // one language only
     expect((await h.patch(`/api/programs/${p.id}`, admin, { publicNameEn: null, publicNameAr: null }).expect(200)).body).toMatchObject({ publicNameEn: null, publicNameAr: null });
-    expect((await h.patch(`/api/programs/${p.id}`, admin, { chooseChildren: true, chooseAnyChild: true }).expect(200)).body).toMatchObject({ chooseChildren: true, chooseAnyChild: true });
-    expect((await h.patch(`/api/programs/${p.id}`, admin, { chooseChildren: false }).expect(200)).body).toMatchObject({ chooseChildren: false, chooseAnyChild: false });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { chooseChildren: true, chooseAnyMember: true }).expect(200)).body).toMatchObject({ chooseChildren: true, chooseAnyMember: true });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { chooseChildren: false }).expect(200)).body).toMatchObject({ chooseChildren: false, chooseAnyMember: false });
   });
 
   it('preset amounts, the program\'s fund, and amounts paid in local money at the confirmed rate', async () => {
@@ -137,6 +137,14 @@ describe('program settings', () => {
     const count = async () => (await h.get('/api/programs/active-counts', cm).set(inC(gz)).expect(200)).body.counts[p.id];
     expect(await count()).toBe(1);
     await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, child_person_ids) values ($1,$2,$3,'confirm',$4)`, [hh, p.id, gz, kids.slice(0, 2)]);
+    expect(await count()).toBe(2);
+    // a child who turns 18 frees their place, and the last one frees the family's
+    await h.admin(`update persons set dob = (now() - interval '18 years')::date where id = $1`, [kids[0]]);
+    expect(await count()).toBe(1);
+    await h.admin(`update persons set dob = (now() - interval '19 years')::date where id = $1`, [kids[1]]);
+    expect(await count()).toBe(0);
+    // a program for any member (students) keeps them
+    await h.patch(`/api/programs/${p.id}`, admin, { chooseAnyMember: true }).expect(200);
     expect(await count()).toBe(2);
     await h.patch(`/api/programs/${p.id}`, admin, { aidUnit: 'household' }).expect(200);
     expect(await count()).toBe(1);

@@ -8,7 +8,7 @@ import { localeFor, type Lang } from '../../i18n/format';
 /** One row of GET /api/programs. The settings are optional so an answer without them still draws a page. */
 export interface ProgramRow {
   id: string; code: string; nameAr: string; nameEn: string; active: boolean; status?: ProgramStatus; publicNameAr?: string | null; publicNameEn?: string | null;
-  oneOff?: boolean; chooseChildren?: boolean; chooseAnyChild?: boolean; extraCashDetails?: boolean;
+  oneOff?: boolean; chooseChildren?: boolean; chooseAnyMember?: boolean; extraCashDetails?: boolean;
   category?: ProgramCategory | null; labelColour?: LabelColour; aidUnit?: RecipientUnit; aidKind?: AidKind; countryIds?: string[]; settings?: ProgramCountrySettings[];
 }
 export interface PartnerRef { id: string; name: string; status: string; programIds: string[] }

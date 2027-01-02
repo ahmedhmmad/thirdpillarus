@@ -5091,6 +5091,27 @@
         }
       }
     },
+    "/api/households/{id}/programs/{programId}/end": {
+      "post": {
+        "operationId": "ReviewController_endPlace",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/households/{id}/programs/{programId}/enrol": {
       "post": {
         "operationId": "ReviewController_enrolFromWaitingList",
@@ -19769,7 +19790,7 @@
             ]
           },
           "childPersonIds": {
-            "description": "Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children",
+            "description": "On confirm, when the program asks: children under 18 with the Orphan tag (else 400 program_fit_children), or any living member for a program open to them (else 400 program_fit_any_member)",
             "type": "array",
             "items": {
               "type": "string"

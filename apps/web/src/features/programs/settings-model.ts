@@ -8,7 +8,7 @@ import { statusOf, type ProgramRow } from './program-model';
 /** The page as typed: numbers and amounts are text, '' means not chosen or not set. */
 export interface SettingsDraft {
   nameEn: string; nameAr: string; publicNameEn: string; publicNameAr: string; category: ProgramCategory | ''; status: ProgramStatus; labelColour: LabelColour; aidUnit: RecipientUnit; aidKind: AidKind;
-  chooseChildren: boolean; chooseAnyChild: boolean; extraCashDetails: boolean;
+  chooseChildren: boolean; chooseAnyMember: boolean; extraCashDetails: boolean;
   frequency: ProgramFrequency; amount: string; currency: CurrencyCode; /** Preset amounts, separated by commas. */ amountOptions: string; payLocal: boolean; fundRule: FundRule; slots: string; startMonth: string; endMonth: string;
   scheduleOn: boolean; firstMonth: number; day: number; onDate: string; startTime: string; endTime: string; locationId: string; quarterly: boolean;
   lateDays: string; daysBefore: number; addFamilies: boolean;
@@ -19,7 +19,7 @@ export function draftFrom(p: ProgramRow, s: ProgramCountrySettingsView, partnerI
   const c = s.schedule;
   return {
     nameEn: p.nameEn, nameAr: p.nameAr, publicNameEn: p.publicNameEn ?? '', publicNameAr: p.publicNameAr ?? '', category: p.category ?? '', status: statusOf(p), labelColour: p.labelColour ?? 'slate', aidUnit: p.aidUnit ?? 'household', aidKind: p.aidKind ?? 'cash',
-    chooseChildren: p.chooseChildren ?? false, chooseAnyChild: p.chooseAnyChild ?? false, extraCashDetails: p.extraCashDetails ?? false,
+    chooseChildren: p.chooseChildren ?? false, chooseAnyMember: p.chooseAnyMember ?? false, extraCashDetails: p.extraCashDetails ?? false,
     frequency: s.frequency, amount: s.amount?.amount ?? '', currency: s.amount?.currency ?? s.amountOptions[0]?.currency ?? (s.payLocal ? 'USD' : localCurrency), amountOptions: s.amountOptions.map((m) => m.amount.replace(/\.0+$/, '')).join(', '),
     payLocal: s.payLocal, fundRule: s.fundRule, slots: s.slots === null ? '' : String(s.slots),
     startMonth: s.startMonth === null ? '' : String(s.startMonth), endMonth: s.endMonth === null ? '' : String(s.endMonth),
@@ -58,7 +58,7 @@ export function optionsOf(d: Pick<SettingsDraft, 'amountOptions' | 'currency'>):
 
 export const sharedBody = (d: SettingsDraft): PatchProgramInput => ({
   nameEn: d.nameEn.trim(), nameAr: d.nameAr.trim(), publicNameEn: d.publicNameEn.trim() || null, publicNameAr: d.publicNameAr.trim() || null, status: d.status, labelColour: d.labelColour, aidUnit: d.aidUnit, aidKind: d.aidKind,
-  chooseChildren: d.chooseChildren, chooseAnyChild: d.chooseAnyChild, extraCashDetails: d.extraCashDetails, ...(d.category ? { category: d.category } : {}),
+  chooseChildren: d.chooseChildren, chooseAnyMember: d.chooseAnyMember, extraCashDetails: d.extraCashDetails, ...(d.category ? { category: d.category } : {}),
 });
 
 /** A schedule that is off is sent as null: the server switches it off and keeps its details for the next time. */

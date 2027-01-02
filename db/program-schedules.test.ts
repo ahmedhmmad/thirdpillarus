@@ -159,6 +159,16 @@ describe('program settings and schedules (0092, 0093)', () => {
     expect(await told(q)).toMatchObject({ count: 2, leftOut: 1 }); // two families, three children
   });
 
+  it('a program for any member (students) lists the chosen people whatever their age', async () => {
+    const p = (await one(`insert into programs (code, name_ar, name_en, aid_unit, choose_children, choose_any_member) values ('study','s','Study','person',true,true) returning id`)).id;
+    await a(`insert into program_countries (program_id, country_id, amount_minor, currency) values ($1,$2,100,'USD')`, [p, gz]);
+    const f = await family({ program: p, children: [{ dob: '2005-01-01' }, { dob: '2020-01-01' }, { dob: null }, { dob: '2004-01-01' }] });
+    await a(`insert into program_fit_decisions (household_id, program_id, country_id, decision, child_person_ids) values ($1,$2,$3,'confirm',$4)`, [f.hh, p, gz, f.kids.slice(0, 3)]);
+    await go(await schedule(p), '2031-01-05');
+    expect((await listed((await dists(p))[0]!.id)).map((x) => x.person_id).sort()).toEqual(f.kids.slice(0, 3).sort());
+    expect((await one(`select payload from staff_notifications where payload ->> 'programId' = $1`, [p])).payload).toMatchObject({ count: 1, leftOut: 0 });
+  });
+
   it('Zakat only lists the eligible only, and says how many were left out', async () => {
     const p = (await one(`insert into programs (code, name_ar, name_en) values ('zk','z','Zakat') returning id`)).id;
     await a(`insert into program_countries (program_id, country_id, amount_minor, currency) values ($1,$2,100,'USD')`, [p, gz]);

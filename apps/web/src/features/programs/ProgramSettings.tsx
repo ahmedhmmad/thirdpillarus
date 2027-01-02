@@ -365,7 +365,7 @@ function SettingsForm({ program, programs, countryId, countryName, localCurrency
 
           <fieldset className="ps-box">
             <legend>{t('programs.fitSettings')}</legend>
-            {(['chooseChildren', ...(d.chooseChildren ? ['chooseAnyChild' as const] : []), 'extraCashDetails'] as const).map((k) => (
+            {(['chooseChildren', ...(d.chooseChildren ? ['chooseAnyMember' as const] : []), 'extraCashDetails'] as const).map((k) => (
               <div key={k}>
                 <label className="pg-check"><input type="checkbox" checked={d[k]} aria-describedby={`ps-${k}`} onChange={(e) => set({ [k]: e.target.checked })} /> <span>{t(`programs.${k}`)}</span></label>
                 <span className="ps-hint" id={`ps-${k}`}>{t(`programs.${k}Help`)}</span>

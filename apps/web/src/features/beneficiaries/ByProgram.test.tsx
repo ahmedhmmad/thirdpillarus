@@ -155,6 +155,45 @@ describe('By program', () => {
     });
   });
 
+  describe('End the place', () => {
+    const B = en.byProgram;
+    const ask = B.endConfirm.replace('{name}', 'Family 1').replace('{program}', 'Food');
+
+    it('is for an approver, on an active family, and asks first', async () => {
+      mount();
+      await screen.findByText('Family 1');
+      expect(screen.queryByRole('button', { name: B.end })).toBeNull();
+      cleanup();
+      mount(false, false, true);
+      const open = await screen.findByRole('button', { name: B.end });
+      expect(within(screen.getByText('Family 1').closest('tr')!).getByRole('button', { name: B.end })).toBe(open);
+      fireEvent.click(open);
+      fireEvent.click(within(screen.getByRole('group', { name: ask })).getByRole('button', { name: en.common.cancel }));
+      expect(screen.queryByText(ask)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: B.end }));
+      expect(posts).toEqual([]);
+      fireEvent.click(within(screen.getByRole('group', { name: ask })).getByRole('button', { name: B.end }));
+      await waitFor(() => expect(screen.queryByText(ask)).toBeNull());
+      expect(posts.map((p) => p.path)).toEqual([`/api/households/${ROWS[0]!.householdId}/programs/${P1}/end`]);
+    });
+
+    it('a family whose place ended can be enrolled again', async () => {
+      mount(false, false, true);
+      await screen.findByText('Family 4');
+      fireEvent.click(within(screen.getByText('Family 4').closest('tr')!).getByRole('button', { name: B.enrolAgain }));
+      fireEvent.click(within(screen.getByRole('group', { name: B.enrolConfirm.replace('{name}', 'Family 4').replace('{program}', 'Food') })).getByRole('button', { name: B.enrol }));
+      await waitFor(() => expect(posts.map((p) => p.path)).toEqual([`/api/households/${ROWS[3]!.householdId}/programs/${P1}/enrol`]));
+    });
+
+    it('says why when the family is no longer in the program', async () => {
+      answer = () => new Response(JSON.stringify({ error: 'not_in_program' }), { status: 409 });
+      mount(false, false, true);
+      fireEvent.click(await screen.findByRole('button', { name: B.end }));
+      fireEvent.click(within(screen.getByRole('group', { name: ask })).getByRole('button', { name: B.end }));
+      expect(await screen.findByText(en.review.err.not_in_program)).toBeTruthy();
+    });
+  });
+
   it('empty program shows the empty message', async () => {
     empty = true;
     mount();

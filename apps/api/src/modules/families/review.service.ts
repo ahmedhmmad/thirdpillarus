@@ -458,20 +458,50 @@ export class ReviewService {
     }
   }
 
-  /** An approved family from a program's waiting list into the program, under the rules of a suggestion. No message goes to the family. */
+  /**
+   * An approved family from a program's waiting list, or after its place ended, into the program, under the rules of a suggestion. A place
+   * that ended stays in the history: the family gets a new one. No message goes to the family.
+   */
   async enrolFromWaitingList(ctx: RequestCtx, countryId: string, householdId: string, programId: string): Promise<{ householdId: string; programId: string; status: 'active' }> {
     return withTx(ctx, async (tx) => {
       const hh = await this.household(tx, countryId, householdId, ctx, true);
       if (hh.status !== 'active' && hh.status !== 'active_imported') throw new ConflictException({ error: 'not_active', message: `The household is ${hh.status}` });
-      const waiting = (await sql<{ id: string }>`
-        select id from enrollments where household_id = ${hh.id}::uuid and program_id = ${programId}::uuid and person_id is null and status = 'waiting_list' for update`.execute(tx)).rows[0];
-      if (!waiting) {
+      const places = (await sql<{ id: string; status: string }>`
+        select id, status from enrollments where household_id = ${hh.id}::uuid and program_id = ${programId}::uuid and person_id is null for update`.execute(tx)).rows;
+      if (places.some((p) => p.status === 'active')) throw new ConflictException({ error: 'already_enrolled', message: 'The family is already in this program' });
+      const waiting = places.find((p) => p.status === 'waiting_list');
+      if (!waiting && !places.some((p) => p.status === 'ended')) {
         throw new ConflictException({ error: 'not_waiting_for_program', message: 'This family is no longer waiting for this program. Reload the list; a Country Manager or System Admin may have enrolled it already.' });
       }
       await this.checkPrograms(tx, countryId, [programId]);
       await this.checkDetails(tx, hh.id, programId);
-      await sql`update enrollments set status = 'active', started_on = (now() at time zone 'utc')::date where id = ${waiting.id}::uuid`.execute(tx);
+      if (waiting) await sql`update enrollments set status = 'active', started_on = (now() at time zone 'utc')::date where id = ${waiting.id}::uuid`.execute(tx);
+      else await sql`insert into enrollments (country_id, household_id, program_id, status) values (${countryId}::uuid, ${hh.id}::uuid, ${programId}::uuid, 'active')`.execute(tx);
       return { householdId: hh.id, programId, status: 'active' as const };
+    });
+  }
+
+  /**
+   * Ends a family's place in a program, whatever the state of the family or the program: the place is free and no later distribution lists
+   * the family. What it already received stays. Like a denied suggestion, the nightly job suggests the program again only once the family's
+   * facts change; for a program with medical rules an approver without `medical` may not write that, so it may be suggested again to those
+   * who have it. No message goes to the family.
+   */
+  async endPlace(ctx: RequestCtx, countryId: string, householdId: string, programId: string): Promise<{ householdId: string; programId: string; status: 'ended' }> {
+    return withTx(ctx, async (tx) => {
+      const hh = await this.household(tx, countryId, householdId, ctx, true);
+      const ended = await sql`update enrollments set status = 'ended' where household_id = ${hh.id}::uuid and program_id = ${programId}::uuid and status = 'active' returning id`.execute(tx);
+      if (ended.rows.length === 0) {
+        throw new ConflictException({ error: 'not_in_program', message: 'This family is not in this program any more. Reload the list; another Country Manager or System Admin may have ended its place already.' });
+      }
+      const facts = (await householdRuleFacts(tx, ctx, hh.id))!.facts;
+      await sql`
+        insert into program_suggestions as s (household_id, program_id, country_id, status, facts_hash)
+        select ${hh.id}::uuid, r.program_id, ${countryId}::uuid, 'denied', md5(${suggestionFactsKey(facts)})
+          from program_rules r where r.program_id = ${programId}::uuid and jsonb_array_length(r.rules) > 0
+           and (app.can_medical(${countryId}::uuid) or not app.program_reads_medical(r.program_id))
+        on conflict (household_id, program_id) do update set status = 'denied', facts_hash = excluded.facts_hash, updated_at = now()`.execute(tx);
+      return { householdId: hh.id, programId, status: 'ended' as const };
     });
   }
 

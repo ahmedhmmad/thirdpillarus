@@ -265,7 +265,7 @@ String? errorTextFor(
       p('programName'),
       p('countryName'),
     ),
-    'program_fit_any_child' => t.errors_program_fit_any_child(p('program')),
+    'program_fit_any_member' => t.errors_program_fit_any_member(p('program')),
     'program_fit_cash_details' => t.errors_program_fit_cash_details(
       p('program'),
     ),

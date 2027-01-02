@@ -604,8 +604,8 @@
       "countryName": {}
     }
   },
-  "errors_program_fit_any_child": "Confirming {program} needs at least one child under 18. Choose the children to put forward; if a child is missing, a staff member who can edit records can add the child on the family profile.",
-  "@errors_program_fit_any_child": {
+  "errors_program_fit_any_member": "Confirming {program} needs at least one person of the family. Choose who to put forward; if someone is missing, a staff member who can edit records can add them on the family profile.",
+  "@errors_program_fit_any_member": {
     "placeholders": {
       "program": {}
     }

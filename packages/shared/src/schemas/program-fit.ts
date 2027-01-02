@@ -59,8 +59,8 @@ export interface FitProgram {
   /** Added by staff: the rules did not suggest it. */
   addedByHand: boolean;
   extras: FitExtras;
-  /** Confirm offers every child under 18 (`children`), not only the ones tagged Orphan (`orphanChildren`). */
-  anyChild: boolean;
+  /** Confirm offers every member of the family (`members`), not only the children tagged Orphan (`orphanChildren`). */
+  anyMember: boolean;
   reasons: FitReason[];
   /** The family is in the program or on its waiting list: the page says so and suggests nothing. */
   enrolment: 'active' | 'waiting_list' | null;
@@ -69,7 +69,7 @@ export interface FitProgram {
     extra: { purpose?: string; amount?: string }; childPersonIds: string[];
   } | null;
 }
-export interface FitChild { personId: string; nameEn: string | null; nameAr: string | null; ageYears: number }
+export interface FitChild { personId: string; nameEn: string | null; nameAr: string | null; /** Null: no date of birth recorded. */ ageYears: number | null }
 export interface ProgramFit {
   householdId: string;
   householdStatus: string;
@@ -80,8 +80,8 @@ export interface ProgramFit {
   others: Array<{ programId: string; nameEn: string; nameAr: string }>;
   /** Children under 18 with the Orphan tag. */
   orphanChildren: FitChild[];
-  /** Every child under 18. */
-  children: FitChild[];
+  /** Every living member, of any age. */
+  members: FitChild[];
   outsideAid: OutsideAidEntry[];
   /** An approved family's programs with an open suggestion: only what they ask on Confirm can still be filled in. */
   openSuggestions: string[];

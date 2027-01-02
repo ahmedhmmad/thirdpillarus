@@ -10,7 +10,7 @@ import { ProgramFitView, draftProblem, toInput } from './ProgramFit';
 
 const T = en.programFit;
 const prog = (programId: string, nameEn: string, strength: 'strong' | 'possible' | 'available', extras: 'general_cash' | 'orphan' | null = null) => ({
-  programId, code: programId, nameEn, nameAr: nameEn, strength, addedByHand: false, extras, anyChild: false, decision: null, enrolment: null,
+  programId, code: programId, nameEn, nameAr: nameEn, strength, addedByHand: false, extras, anyMember: false, decision: null, enrolment: null,
   reasons: strength === 'possible' ? [{ textEn: 'Family type is two_parents', textAr: 'x', met: true as const }, { textEn: 'Anyone has a medical condition is yes', textAr: 'y', met: 'unknown' as const }]
     : [{ textEn: 'Family type is two_parents', textAr: 'x', met: true as const }],
 });
@@ -20,7 +20,7 @@ const FIT: ProgramFit = {
   programs: [prog('orph', 'Orphan Sponsorship', 'strong', 'orphan'), prog('housing', 'Housing Support', 'possible'), prog('cash', 'General Cash Assistance', 'available', 'general_cash')],
   others: [{ programId: 'food', nameEn: 'Food Parcels', nameAr: 'طرود' }],
   orphanChildren: [{ personId: 'k1', nameEn: 'Omar', nameAr: null, ageYears: 13 }],
-  children: [{ personId: 'k1', nameEn: 'Omar', nameAr: null, ageYears: 13 }, { personId: 'k2', nameEn: 'Lina', nameAr: null, ageYears: 9 }],
+  members: [{ personId: 'k1', nameEn: 'Omar', nameAr: null, ageYears: 13 }, { personId: 'k2', nameEn: 'Lina', nameAr: null, ageYears: 9 }, { personId: 'k3', nameEn: 'Sami', nameAr: null, ageYears: 20 }, { personId: 'k4', nameEn: 'Hana', nameAr: null, ageYears: null }],
   openSuggestions: [],
   decidable: [],
   outsideAid: [{ id: 'a1', organisation: 'Red Crescent', aidType: 'Food parcel', frequency: null, givenToName: null, amount: null, currency: null, fromDate: '2026-01-10', toDate: null, note: null, createdAt: '2026-01-10T00:00:00Z' }],
@@ -58,15 +58,16 @@ describe('Program fit', () => {
     expect(within(card('General Cash Assistance')).getByText(T.strength.available)).toBeTruthy();
   });
 
-  it('a program for any child offers every child, and one without a rule needs no decision before sending', async () => {
+  it('a program for any member offers everyone, adults and people without a date of birth too, and one without a rule needs no decision before sending', async () => {
     cleanup();
-    fit = { ...FIT, programs: [{ ...FIT.programs[0]!, anyChild: true }, { ...FIT.programs[2]!, extras: null }] };
+    fit = { ...FIT, programs: [{ ...FIT.programs[0]!, anyMember: true }, { ...FIT.programs[2]!, extras: null }] };
     mount();
     await screen.findByText('General Cash Assistance');
     expect(within(card('General Cash Assistance')).getByText(T.optional)).toBeTruthy();
     expect(screen.queryByRole('button', { name: T.send })).toBeNull();
     pickIn('Orphan Sponsorship', T.decision.confirm);
     expect(within(card('Orphan Sponsorship')).getByRole('button', { name: 'Lina, 9' })).toBeTruthy();
+    for (const n of ['Sami, 20', 'Hana']) expect(within(card('Orphan Sponsorship')).getByRole('button', { name: n })).toBeTruthy();
     expect((screen.getByRole('button', { name: T.send }) as HTMLButtonElement).disabled).toBe(false);
   });
 

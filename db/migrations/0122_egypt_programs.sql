@@ -15,10 +15,10 @@ alter table programs
   add column status text check (status in ('draft', 'active', 'archived')),
   add column public_name_ar text check (length(trim(public_name_ar)) > 0),
   add column public_name_en text check (length(trim(public_name_en)) > 0),
-  -- which children staff choose on Confirm: the ones tagged Orphan, or (students) any child under 18
-  add column choose_any_child boolean not null default false,
+  -- whom staff choose on Confirm: the children under 18 tagged Orphan, or (students) any member of the family, of any age
+  add column choose_any_member boolean not null default false,
   add constraint programs_public_name check ((public_name_ar is null) = (public_name_en is null)),
-  add constraint programs_any_child check (choose_children or not choose_any_child);
+  add constraint programs_any_member check (choose_children or not choose_any_member);
 
 update programs p set status = case when p.active then 'active'
   when exists (select 1 from enrollments e where e.program_id = p.id) then 'archived' else 'draft' end;
@@ -114,6 +114,10 @@ select app.tmp_0122_patch('app.schedule_run(uuid, date, text)', $o$v_day_start t
   v_rate numeric;$n$);
 select app.tmp_0122_patch('app.schedule_run(uuid, date, text)', $o$select x.*, pc.frequency, pc.amount_minor, pc.currency,$o$,
   $n$select x.*, pc.frequency, pc.amount_minor, pc.currency, pc.pay_local, c.currency as local_currency,$n$);
+-- a program for any member (students) pays the chosen people whatever their age
+select app.tmp_0122_patch('app.schedule_run(uuid, date, text)', $o$p.choose_children, p.name_en,$o$, $n$p.choose_children, p.choose_any_member, p.name_en,$n$);
+select app.tmp_0122_patch('app.schedule_run(uuid, date, text)', $o$q.id = any (coalesce(f.named, '{}')) or coalesce(q.dob >$o$,
+  $n$s.choose_any_member or q.id = any (coalesce(f.named, '{}')) or coalesce(q.dob >$n$);
 select app.tmp_0122_patch('app.schedule_run(uuid, date, text)', $o$  v_blocked := case when not s.program_active then 'program_inactive' when not s.location_active then 'location_closed' when s.amount_minor is null then 'no_amount' end;$o$,
   $n$  v_amount := s.amount_minor * case when s.frequency = 'monthly_or_quarterly' and s.quarterly then 3 else 1 end;
   v_currency := s.currency;

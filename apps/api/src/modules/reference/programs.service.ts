@@ -14,7 +14,7 @@ import { TagsService } from './tags.service';
 export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff: boolean; chooseChildren: boolean; extraCashDetails: boolean;
   category: ProgramCategory | null; labelColour: LabelColour; aidUnit: RecipientUnit; aidKind: AidKind;
   /** `active` is status = active. */
-  status: ProgramStatus; chooseAnyChild: boolean;
+  status: ProgramStatus; chooseAnyMember: boolean;
   /** What families see instead of the program's name; null: its own name. */
   publicNameAr: string | null; publicNameEn: string | null;
   countryIds?: string[];
@@ -24,13 +24,13 @@ export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: 
 interface Raw {
   id: string; code: string; name_ar: string; name_en: string; active: boolean; one_off: boolean; choose_children: boolean; extra_cash_details: boolean;
   category: ProgramCategory | null; label_colour: LabelColour; aid_unit: RecipientUnit; aid_kind: AidKind;
-  status: ProgramStatus; choose_any_child: boolean; public_name_ar: string | null; public_name_en: string | null;
+  status: ProgramStatus; choose_any_member: boolean; public_name_ar: string | null; public_name_en: string | null;
 }
 const COLS = sql`id, code, name_ar, name_en, active, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind,
-  status, choose_any_child, public_name_ar, public_name_en`;
+  status, choose_any_member, public_name_ar, public_name_en`;
 const toProgram = (r: Raw): ProgramRow => ({ id: r.id, code: r.code, nameAr: r.name_ar, nameEn: r.name_en, active: r.active, oneOff: r.one_off, chooseChildren: r.choose_children, extraCashDetails: r.extra_cash_details,
   category: r.category, labelColour: r.label_colour, aidUnit: r.aid_unit, aidKind: r.aid_kind,
-  status: r.status, chooseAnyChild: r.choose_any_child, publicNameAr: r.public_name_ar, publicNameEn: r.public_name_en,
+  status: r.status, chooseAnyMember: r.choose_any_member, publicNameAr: r.public_name_ar, publicNameEn: r.public_name_en,
 });
 
 interface SettingsRaw { program_id: string; country_id: string; frequency: ProgramFrequency; amount_minor: string | null; currency: CurrencyCode | null; slots: number | null; start_month: number | null; end_month: number | null;
@@ -141,7 +141,7 @@ export class ProgramsService {
         extra_cash_details = coalesce(${input.extraCashDetails ?? null}::boolean, extra_cash_details),
         name_ar = coalesce(${input.nameAr ?? null}, name_ar), name_en = coalesce(${input.nameEn ?? null}, name_en),
         status = coalesce(${input.status ?? null}, status), active = coalesce(${input.status ? null : input.active ?? null}::boolean, active),
-        choose_any_child = coalesce(${input.chooseChildren ?? null}::boolean, choose_children) and coalesce(${input.chooseAnyChild ?? null}::boolean, choose_any_child),
+        choose_any_member = coalesce(${input.chooseChildren ?? null}::boolean, choose_children) and coalesce(${input.chooseAnyMember ?? null}::boolean, choose_any_member),
         public_name_ar = case when ${names}::boolean then ${input.publicNameAr ?? null}::text else public_name_ar end,
         public_name_en = case when ${names}::boolean then ${input.publicNameEn ?? null}::text else public_name_en end, category = coalesce(${input.category ?? null}, category),
         label_colour = coalesce(${input.labelColour ?? null}, label_colour), aid_unit = coalesce(${input.aidUnit ?? null}, aid_unit),
@@ -240,11 +240,11 @@ export class ProgramsService {
       const taken = new Set((await sql<{ code: string }>`select code from programs where left(code, ${base.length}) = ${base}`.execute(tx)).rows.map((r) => r.code));
       let code = `${base}_copy`;
       for (let n = 2; taken.has(code); n += 1) code = `${base}_copy${n}`;
-      const p = toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, choose_any_child, public_name_ar, public_name_en, created_by)
+      const p = toProgram((await sql<Raw>`insert into programs (code, name_ar, name_en, active, one_off, choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, choose_any_member, public_name_ar, public_name_en, created_by)
         select ${code}, left(name_ar, 190) || ' (نسخة)', left(name_en, 190) || ' (copy)', false,
           -- one-off only while every country it is offered in runs it one time (0092), and the copy may have fewer countries
           coalesce((select bool_and(c.frequency = 'one_time') from program_countries c where c.program_id = programs.id and c.country_id = any (${ctx.programsCountryIds ?? []}::uuid[])), one_off),
-          choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, choose_any_child, public_name_ar, public_name_en, ${ctx.userId}::uuid
+          choose_children, extra_cash_details, category, label_colour, aid_unit, aid_kind, choose_any_member, public_name_ar, public_name_en, ${ctx.userId}::uuid
         from programs where id = ${programId}::uuid returning ${COLS}`.execute(tx)).rows[0]!);
       await sql`insert into program_countries (program_id, country_id, frequency, amount_minor, currency, slots, start_month, end_month, amount_options, fund_rule, pay_local, created_by)
         select ${p.id}::uuid, country_id, frequency, amount_minor, currency, slots, start_month, end_month, amount_options, fund_rule, pay_local, ${ctx.userId}::uuid from program_countries
@@ -288,20 +288,23 @@ export class ProgramsService {
 
   /**
    * Places taken in the country, per program: families with an active enrollment. A program that gives aid to each child counts children
-   * instead: the one the enrollment names, or those chosen at Program fit (one, while nobody has chosen).
+   * instead: the one the enrollment names, or those chosen at Program fit (one, while nobody has chosen). A chosen child frees the place
+   * on turning 18, unless the program is for any member of the family.
    */
   activeCounts(ctx: RequestCtx, countryId: string): Promise<ProgramActiveCounts> {
     return withTx(ctx, async (tx) => {
       const r = await sql<{ program_id: string; n: number }>`
         select x.program_id, sum(x.n)::int as n from (
-          select e.program_id, case when p.aid_unit = 'household' then 1 else greatest(1, (
+          select e.program_id, case when p.aid_unit = 'household' then 1 else greatest(
+              case when p.choose_children and exists (select 1 from program_fit_decisions d where d.household_id = e.household_id and d.program_id = e.program_id and cardinality(d.child_person_ids) > 0) then 0 else 1 end, (
               select count(*) from persons q where q.household_id = e.household_id and not q.deceased and (
                 q.id = any (array_agg(e.person_id))
                 or bool_or(e.person_id is null) and case when p.choose_children
                      then exists (select 1 from program_fit_decisions d where d.household_id = e.household_id and d.program_id = e.program_id and q.id = any (d.child_person_ids))
+                       and (p.choose_any_member or q.dob is null or q.dob > (now() - interval '18 years')::date)
                      else q.role_in_household in ('child', 'other_child') and (q.dob is null or q.dob > (now() - interval '18 years')::date) end))) end as n
             from enrollments e join programs p on p.id = e.program_id
-           where e.country_id = ${countryId}::uuid and e.status = 'active' group by e.program_id, e.household_id, p.aid_unit, p.choose_children) x
+           where e.country_id = ${countryId}::uuid and e.status = 'active' group by e.program_id, e.household_id, p.aid_unit, p.choose_children, p.choose_any_member) x
         group by x.program_id`.execute(tx);
       return { counts: Object.fromEntries(r.rows.map((x) => [x.program_id, x.n])) };
     });

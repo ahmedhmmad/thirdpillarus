@@ -653,8 +653,8 @@
       "draft": "Draft",
       "archived": "Archived"
     },
-    "chooseAnyChild": "Any child under 18 can be chosen",
-    "chooseAnyChildHelp": "Off: only children with the Orphan tag. On: every child of the family, for example for a student program."
+    "chooseAnyMember": "Anyone in the family can be chosen",
+    "chooseAnyMemberHelp": "Off: only children under 18 with the Orphan tag. On: every member of the family, of any age, for example for a student program."
   },
   "rates": {
     "title": "Rates",
@@ -1207,7 +1207,10 @@
     "search": "Search name, ID or phone",
     "noMatch": "No family matches. Clear the search or choose another status.",
     "enrol": "Enrol now",
-    "enrolConfirm": "Enrol {name} in {program}? This cannot be undone here.",
+    "end": "End the place",
+    "enrolAgain": "Enrol again",
+    "endConfirm": "End {name}'s place in {program}? The family is no longer listed in new distributions of this program, and its place is free. What it already received stays on record. You can enrol it again from this list.",
+    "enrolConfirm": "Enrol {name} in {program}?",
     "openFit": "Open Program fit"
   },
   "beneficiaries": {
@@ -1871,6 +1874,7 @@
       "message_problem_not_open": "Someone already closed this item. Reload the list.",
       "not_active": "This family is no longer active, so it cannot join a program. Reload the list.",
       "not_on_waiting_list": "This family is no longer on the waiting list. Reload the page. If its application is open again, a Country Manager or System Admin decides it in Needs review.",
+      "not_in_program": "This family is no longer in this program. Reload the list; a Country Manager or System Admin may have ended its place already.",
       "not_waiting_for_program": "This family is no longer waiting for this program. Reload the list; a Country Manager or System Admin may have enrolled it already.",
       "already_enrolled": "This family is already in the program or on its waiting list. Reload the list.",
       "suggestion_needs_details": "This program asks for the children or the cash details first. Intake staff fill them in at Program fit, then an approver approves it here.",
@@ -3094,7 +3098,7 @@
     "export_too_large": "One CSV file holds at most {max} families, and this list has more. Choose a program, status or country to narrow the list, then export each part.",
     "amount_needs_cash": "This distribution gives no cash, so nobody on it can have a cash amount of their own. Leave the amount empty, or create a distribution that gives cash.",
     "amount_fixed": "This amount can no longer change: the distribution is no longer Pending, or a phone has already downloaded its list. Take the family off the list, add it again with the right amount, then download the list again on the phones.",
-    "program_fit_any_child": "Confirming {program} needs at least one child under 18. Choose the children to put forward; if a child is missing, a staff member who can edit records can add the child on the family profile.",
+    "program_fit_any_member": "Confirming {program} needs at least one person of the family. Choose who to put forward; if someone is missing, a staff member who can edit records can add them on the family profile.",
     "would_rent_not_displaced": "This question is only for a displaced family, and this family is recorded with another living situation. Reload the page to see its current record."
   },
   "distributions": {
@@ -5935,9 +5939,9 @@
     "locked": "Programs with grey buttons cannot be answered here. An approver denied them, the nightly check has not reached them yet, or it leaves them out because their rules use medical answers or they are open to every family.",
     "noKidsApproved": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or choose Not now.",
     "noKidsSuggested": "No child under 18 has the Orphan tag, so this program cannot be confirmed. Check the father’s status on the profile, or ask an approver to deny the suggestion in Needs review.",
-    "anyChildTitle": "Children under 18.",
-    "anyKidsQuestion": "Which children to put forward for this program?",
-    "noKidsAny": "No child under 18 is recorded for this family, so this program cannot be confirmed. Add the child on the family profile first, or choose another answer.",
+    "anyMemberTitle": "Members of the family, of any age.",
+    "anyMemberQuestion": "Who to put forward for this program?",
+    "noAnyMember": "No living member is recorded for this family, so this program cannot be confirmed. Add the person on the family profile first, or choose another answer.",
     "optional": "Has no rule: decide only if it fits the family."
   }
 }

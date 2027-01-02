@@ -112,7 +112,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const problems = programs.filter((p) => answerable(p.programId)).map((p) => draftProblem(p, draftOf(p.programId))).filter((x): x is string => !!x);
   // An approved family with only details to fill in has nothing to save before one of them is on Confirm.
   const nothingToSave = approved && decidable.length === 0 && !detailsOnly.some((id) => draftOf(id).decision === 'confirm');
-  const kidsOf = (p: FitProgram) => (p.anyChild ? fit.children : fit.orphanChildren);
+  const kidsOf = (p: FitProgram) => (p.anyMember ? fit.members : fit.orphanChildren);
   const others = fit.others.filter((o) => !programs.some((p) => p.programId === o.programId));
 
   const persist = async (): Promise<boolean> => {
@@ -144,7 +144,7 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
   const addProgram = () => {
     const o = fit.others.find((x) => x.programId === pick);
     if (!o) return;
-    setAdded((a) => [...a, { programId: o.programId, code: '', nameEn: o.nameEn, nameAr: o.nameAr, strength: 'available', addedByHand: true, extras: null, anyChild: false, reasons: [], enrolment: null, decision: null }]);
+    setAdded((a) => [...a, { programId: o.programId, code: '', nameEn: o.nameEn, nameAr: o.nameAr, strength: 'available', addedByHand: true, extras: null, anyMember: false, reasons: [], enrolment: null, decision: null }]);
     setAdding(false);
     setPick('');
   };
@@ -238,17 +238,17 @@ export function ProgramFitView({ countryId, householdId, canEdit }: { countryId:
                 )}
                 {d.decision === 'confirm' && asksChildren(p.extras) && (
                   <div className="pf-module">
-                    <span className="pf-module-title"><span aria-hidden="true">✓</span> {t(p.anyChild ? 'programFit.anyChildTitle' : 'programFit.orphanTitle')}</span>
-                    {kidsOf(p).length === 0 ? <p className="pf-note">{t(p.anyChild ? 'programFit.noKidsAny' : !closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : detailsWaiting.includes(p.programId) ? 'programFit.noKidsWaiting' : 'programFit.noKidsSuggested')}</p> : (
-                      <div role="group" aria-label={t(p.anyChild ? 'programFit.anyKidsQuestion' : 'programFit.kidsQuestion')} className="pf-kids">
-                        <span className="pf-label">{t(p.anyChild ? 'programFit.anyKidsQuestion' : 'programFit.kidsQuestion')}</span>
+                    <span className="pf-module-title"><span aria-hidden="true">✓</span> {t(p.anyMember ? 'programFit.anyMemberTitle' : 'programFit.orphanTitle')}</span>
+                    {kidsOf(p).length === 0 ? <p className="pf-note">{t(p.anyMember ? 'programFit.noAnyMember' : !closed ? 'programFit.noKids' : decidable.includes(p.programId) ? 'programFit.noKidsApproved' : detailsWaiting.includes(p.programId) ? 'programFit.noKidsWaiting' : 'programFit.noKidsSuggested')}</p> : (
+                      <div role="group" aria-label={t(p.anyMember ? 'programFit.anyMemberQuestion' : 'programFit.kidsQuestion')} className="pf-kids">
+                        <span className="pf-label">{t(p.anyMember ? 'programFit.anyMemberQuestion' : 'programFit.kidsQuestion')}</span>
                         <div className="pf-actions">
                           {kidsOf(p).map((c) => {
                             const on = d.kids.includes(c.personId);
                             return (
                               <button key={c.personId} type="button" disabled={locked} aria-pressed={on} className={`pf-kid${on ? ' on' : ''}`}
                                 onClick={() => set(p.programId, { kids: on ? d.kids.filter((k) => k !== c.personId) : [...d.kids, c.personId] })}>
-                                {t('programFit.kidLabel', { name: name(c), age: c.ageYears })}
+                                {c.ageYears === null ? name(c) : t('programFit.kidLabel', { name: name(c), age: c.ageYears })}
                               </button>
                             );
                           })}

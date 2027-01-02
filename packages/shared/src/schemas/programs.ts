@@ -20,12 +20,12 @@ export type CreateProgramInput = z.output<typeof CreateProgramSchema>;
  * PATCH /api/programs/:id: what every country shares (names, status, category, label colour, who the aid is given to, the usual kind of
  * aid), and what program fit asks on Confirm: `chooseChildren` (which orphan children to put forward) and `extraCashDetails` (purpose and
  * amount requested). `publicName*`: the name families see instead of the program's own, given in both languages or null in both.
- * `chooseAnyChild`: any child under 18 can be chosen, not only those tagged Orphan. `oneOff` sets every country's frequency to one time, or the one-time ones back to monthly.
+ * `chooseAnyMember`: any member of the family can be chosen, of any age (students), not only the children tagged Orphan. `oneOff` sets every country's frequency to one time, or the one-time ones back to monthly.
  */
 export const PatchProgramSchema = z.object({
   nameAr: z.string().trim().min(1).max(200), nameEn: z.string().trim().min(1).max(200), active: z.boolean(),
   oneOff: z.boolean(), chooseChildren: z.boolean(), extraCashDetails: z.boolean(), ...PROGRAM_SHARED_FIELDS,
-  status: z.enum(PROGRAM_STATUSES), chooseAnyChild: z.boolean(),
+  status: z.enum(PROGRAM_STATUSES), chooseAnyMember: z.boolean(),
   publicNameAr: z.string().trim().min(1).max(200).nullable(), publicNameEn: z.string().trim().min(1).max(200).nullable(),
 }).partial()
   .refine((v) => (v.publicNameAr ?? null) === null === ((v.publicNameEn ?? null) === null) && (v.publicNameAr === undefined) === (v.publicNameEn === undefined),

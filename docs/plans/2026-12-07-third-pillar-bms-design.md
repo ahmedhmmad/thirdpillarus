@@ -321,6 +321,8 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
   - **Cash per family:** one family can have its own cash amount, until the distribution is scheduled. After that, staff remove the family and add it again.
   - **Partner share** on a distribution: by amount or by number of families. Third Pillar covers the rest.
   - **Child programs** follow each child's own zakat status.
+  - **Who is put forward (2027-01-02):** the children under 18 tagged Orphan, or, for a student program, any living member of the family, of any age. A child who turns 18 is no longer paid and frees the place; a student is not affected by age.
+  - **End of a place (2027-01-02):** someone with `approve_applications`, who did not register the family, can end its place in a program from By program, and enrol it again later. The history keeps both. The family gets no message, and the program is suggested to it again only when its facts change.
   - **Names shown outside:** a program has a neutral public name for the family's messages, digital ID and printed sheets when its own name says something private.
   - **"Would you rent?"** is a question of the registration form (yes, no or not sure), asked of displaced families and optional; staff can change the answer on the family page. Rent support is suggested to families that rent, or are displaced and would rent.
 - `program_rules`, `tags`, `person_tags` (Phase 5; until then staff add families by hand)

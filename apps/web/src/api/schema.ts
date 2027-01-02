@@ -1572,6 +1572,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/households/{id}/programs/{programId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewController_endPlace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/households/{id}/programs/{programId}/enrol": {
         parameters: {
             query?: never;
@@ -4300,7 +4316,7 @@ export interface components {
             reasonText?: string;
             /** @description General Cash on confirm, else 400 program_fit_cash_details */
             extra?: components["schemas"]["FitExtraDoc"];
-            /** @description Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children */
+            /** @description On confirm, when the program asks: children under 18 with the Orphan tag (else 400 program_fit_children), or any living member for a program open to them (else 400 program_fit_any_member) */
             childPersonIds?: string[];
         };
         SaveProgramFitDoc: {
@@ -7657,6 +7673,26 @@ export interface operations {
         };
     };
     ReviewController_reopenApplication: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReviewController_endPlace: {
         parameters: {
             query?: never;
             header: {

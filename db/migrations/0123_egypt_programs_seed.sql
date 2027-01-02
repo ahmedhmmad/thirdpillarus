@@ -8,7 +8,7 @@
 
 create table app.seed_0123 (
   n int, code text, name_en text, name_ar text, public_en text, public_ar text, category text, colour text, aid_unit text, aid_kind text,
-  children boolean, any_child boolean, cash_details boolean,
+  children boolean, any_member boolean, cash_details boolean,
   frequency text, amount bigint, options bigint[], slots int, all_year boolean, fund text, rules jsonb
 );
 
@@ -55,9 +55,9 @@ insert into app.seed_0123 values
 
 -- one after the other in created_at, so a list in order of creation follows the specification
 with made as (
-  insert into programs (code, name_ar, name_en, public_name_ar, public_name_en, status, one_off, choose_children, choose_any_child, extra_cash_details,
+  insert into programs (code, name_ar, name_en, public_name_ar, public_name_en, status, one_off, choose_children, choose_any_member, extra_cash_details,
                         category, label_colour, aid_unit, aid_kind, created_at)
-  select s.code, s.name_ar, s.name_en, s.public_ar, s.public_en, 'active', s.frequency = 'one_time', s.children, s.any_child, s.cash_details,
+  select s.code, s.name_ar, s.name_en, s.public_ar, s.public_en, 'active', s.frequency = 'one_time', s.children, s.any_member, s.cash_details,
          s.category, s.colour, s.aid_unit, s.aid_kind, now() + s.n * interval '1 millisecond'
   from app.seed_0123 s order by s.n
   on conflict (code) do nothing
