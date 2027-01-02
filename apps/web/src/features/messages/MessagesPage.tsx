@@ -43,8 +43,8 @@ function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean 
   if (sp.get('tab') === 'templates') {
     return (
       <section className="page msg-page">
-        <PageHeader eyebrow={eyebrow} title={t('messages.templates.title')} subtitle={t('messages.templates.help')} actions={<Link className="msg-headlink msg-headlink-quiet" to="/messages">{t('messages.templates.back')}</Link>} />
-        <TemplatesPage countryId={countryId} />
+        <PageHeader eyebrow={country ? `${t('messages.templates.eyebrow')} · ${nameFor(country, i18n.language)}` : t('messages.templates.eyebrow')} title={t('messages.templates.title')} subtitle={t('messages.templates.help')} actions={<Link className="msg-headlink msg-headlink-quiet" to="/messages">{t('messages.templates.back')}</Link>} />
+        <TemplatesPage countryId={countryId} canEdit={canTypes} />
       </section>
     );
   }

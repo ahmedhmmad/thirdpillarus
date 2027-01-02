@@ -3588,6 +3588,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/email-texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmailWordingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/email-texts/{purpose}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["EmailWordingController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/email-texts/{purpose}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmailWordingController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbound-media/{id}/url": {
         parameters: {
             query?: never;
@@ -14034,6 +14082,182 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmailWordingController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+                        /** @description null on the draft; version 1 is the original and has no row */
+                        version: number | null;
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        };
+                        editedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        approvedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        inUseFrom: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    EmailWordingController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Every field of this email: subject, heading and its paragraphs */
+                    en: {
+                        [key: string]: string;
+                    };
+                    /** @description Every field of this email: subject, heading and its paragraphs */
+                    ar: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The saved draft. Families keep getting the text in use until the draft is approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+                        /** @description null on the draft; version 1 is the original and has no row */
+                        version: number | null;
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        };
+                        editedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        approvedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        inUseFrom: string | null;
+                    };
+                };
+            };
+        };
+    };
+    EmailWordingController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    editedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The version now in use */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder";
+                        /** @description null on the draft; version 1 is the original and has no row */
+                        version: number | null;
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        };
+                        editedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        approvedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        inUseFrom: string | null;
+                    };
+                };
+            };
+            /** @description email_text_no_draft; email_text_changed (saved again since it was read) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

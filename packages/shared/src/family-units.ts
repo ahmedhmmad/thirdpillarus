@@ -90,18 +90,19 @@ export function splitFamilyUnits(input: IntakeInput, asOf: Date = new Date()): P
 
 /**
  * Head of a unit: the husband of a married couple; else the parent; for caretakers the man, else the woman.
- * A single mother (or father) stays head however many other adults live with her. A split-off unit falls back to
- * the person who started it.
+ * A single mother (or father) stays head whoever lives with her, a married couple such as her parents too. A split-off
+ * unit falls back to the person who started it.
  */
 export function pickHead(unit: Pick<PlannedUnit, 'kind' | 'members' | 'leaderKey'> & Partial<PlannedUnit>, familyType: FamilyType): string {
   const ms = unit.members;
   const adultish = (m: UnitMember) => !isChild(m) || m.key === unit.leaderKey;
+  const roleHead = ms.find((m) => m.roleInHousehold === 'head');
+  const single = familyType === 'single_mother' || familyType === 'single_father';
+  if (unit.kind === 'main' && single && roleHead) return roleHead.key;
   const married = ms.filter((m) => adultish(m) && m.maritalStatus === 'married');
   const husband = married.find((m) => m.gender === 'male' && m.roleInHousehold === 'head') ?? married.find((m) => m.gender === 'male');
   if (husband && married.some((m) => m.gender === 'female')) return husband.key;
   if (unit.kind === 'split') return unit.leaderKey ?? ms[0]!.key;
-  const roleHead = ms.find((m) => m.roleInHousehold === 'head');
-  if (familyType === 'single_mother' || familyType === 'single_father') return (roleHead ?? ms.find(adultish) ?? ms[0]!).key;
   if (familyType === 'kin' || familyType === 'nonkin') {
     const adults = ms.filter((m) => !isChild(m));
     return (adults.find((m) => m.gender === 'male') ?? adults.find((m) => m.gender === 'female') ?? roleHead ?? ms[0]!).key;

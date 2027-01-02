@@ -353,6 +353,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 
 ### Messages
 - `message_templates`: Twilio Content SID, variable names, a read-only copy of the wording, urgent flag, and segment count.
+- `email_wordings` (added 2027-01-02): the changed versions of the family emails' words, in English and Arabic, with who saved and who approved them. One draft at most per email. Version 1 is the approved document of 2026-12-30 and stays in the code. A version that is or was in use never changes and is never deleted.
 - `outbox_messages`: **one row per message for its whole lifecycle**, holding the idempotency key, status (queued, sending, sent, delivered, read, failed), Twilio id and cost.
 - `inbound_messages`
 
@@ -646,7 +647,7 @@ The app follows the user's setting, with full RTL. Its ARB files are exported fr
 | Cognito | Staff sign-in, Google and Microsoft sign-in, TOTP | 1 | Invite-only. Free at this size (Microsoft sign-in is free up to 50 users a month). Its emails go through SES |
 | Twilio WhatsApp | Messages to families | 4 | Meta-approved templates only. The app stores the Content SID, the variable names and a read-only copy of the wording |
 | Twilio SMS | Fallback | 4 | One sender per country. **Start Egypt's sender ID approval early.** Test delivery to +970 and +972 numbers before Phase 4 |
-| Amazon SES | Family and staff email | 1 (staff), 4 | Bilingual templates in the repo, sent from a verified domain with SPF, DKIM and DMARC. **Request production access in Phase 1** |
+| Amazon SES | Family and staff email | 1 (staff), 4 | Bilingual templates in the repo; a System Admin changes the words of the family emails in Messages → Message templates (2027-01-02), sent from a verified domain with SPF, DKIM and DMARC. **Request production access in Phase 1** |
 | Open Exchange Rates | FX (EGP, ILS, JOD) and XAU/XAG | 4 | A daily fetch saved as *proposed*. Finance confirms. Nonprofit-discounted plan |
 | Google Maps and Drive | Location and partner media links | 3–4 | Validated URLs only. No API calls |
 | PDF | Exports, sign sheets, statements, cards | 3–4 | Headless Chromium in the worker, one job at a time |
@@ -683,6 +684,7 @@ One list of questions decides what the three forms ask, when, and what must be a
 - **Egypt only:** whether the person came from Gaza; if so, the date of arrival and the visa. **Not asked in Gaza:** medical evacuation.
 - **ID number:** required for adults, or a reason why there is none. A child needs the ID document, or a reason.
 - **Consent:** nothing starts ticked. Each adult ticks for themselves, the head of the family unit ticks for its children as their guardian, and the wakalah and the privacy notice are ticked too; all are required to send the form *(owner's decision, 2026-12-31, as in the document for the scholar; it replaces "start ticked" of the same day)*. A person added later has not agreed yet, and when the wakalah text changes everyone agrees again. Messages by SMS and WhatsApp are never ticked beforehand.
+- **Head of the family unit:** set from the answers, never asked. A single mother or father is the head whoever lives with them, her own married parents too. Otherwise it is the husband of a married couple, then the parent; for caretakers the man, or the woman if there is no man.
 - **Where answers are kept:** with the household (home, address, living situation), the person, their relations (parents, caretaker), the medical record, and outside aid. Medical answers are kept only in the medical record. Staff without the medical permission can say only that somebody needs support.
 - **Later work:** a married child whose own form is completed later opens an `application_needed` review item.
 - **Files from intake-only staff:** they can't open a family, so for 24 hours the person who sent the form can add the files it promised, and nothing else.
