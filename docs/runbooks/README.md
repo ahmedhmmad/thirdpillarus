@@ -10,6 +10,7 @@
 | `backup-account.md` | The second account that holds backup copies |
 | `switch-to-domain.md` | Moving staging from the no-domain mode to the real domain |
 | `move-staging-to-europe.md` | Rebuilding staging in Frankfurt (owner, 2026-12-31); not run yet |
+| `staging-undo.md` | Going back to how staging was before a trial |
 | `incident.md` | Something is wrong in production (one page) |
 | `phase-4a-dashboard-exports.md` | Dashboard and PDF exports (worker Chromium profile) |
 | `waf.md` | Optional AWS WAF (built, off) and the Phase 4b alarms and log metric contract |
