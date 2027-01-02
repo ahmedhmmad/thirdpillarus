@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { draftProblems, INTAKE_CHOICES, INTAKE_QUESTION, type PublicDraft } from '@bms/shared';
+import { draftProblems, inCare, INTAKE_CHOICES, INTAKE_QUESTION, type PublicDraft } from '@bms/shared';
 import type { startHarness } from '../../../test/harness';
 
 export type H = Awaited<ReturnType<typeof startHarness>>;
@@ -56,7 +56,7 @@ export function completeApplication(given: Record<string, unknown>, country = { 
       else if (field === 'wakalahAccepted') d.wakalahAccepted ??= true;
       else if (top === 'members' && b === 'agreed') d.members![Number(a)]!.agreed ??= true;
       else if (top === 'documents') d.documents.push({ personKey: a, question: b, state: 'missing', reason: 'being_issued' });
-      else if (top === 'answers' && a === 'family') (d.answers.family ??= {})[b] = b === 'ownChildren' ? String(kids) : b === 'otherChildren' ? '0' : b === 'adultsInHome' ? String((d.members ?? []).length - kids) : sample(b);
+      else if (top === 'answers' && a === 'family') (d.answers.family ??= {})[b] = b === 'ownChildren' ? String(kids) : b === 'otherChildren' ? (inCare(d) ? String(kids) : '0') : b === 'adultsInHome' ? String((d.members ?? []).length - kids) : sample(b);
       else if (top === 'answers' && a === 'people') ((d.answers.people ??= {})[b] ??= {})[field.split('.')[3]!] = sample(field.split('.')[3]!);
       else if (top === 'members' && b && b in PERSON) Object.assign(d.members![Number(a)]!, { [b === 'idNumber' ? 'noIdReason' : b]: PERSON[b] });
     }

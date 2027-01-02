@@ -47,17 +47,19 @@ describe('countries and programs', () => {
     expect(list.body.items[0].countryIds).toEqual([eg]);
   });
 
-  it('programs: in the order they were made (the specification’s for the Egypt programs), also from page to page', async () => {
+  it('programs: in the order they were made, also from page to page', async () => {
+    // as the migration that added the Egypt programs does: one insert, a millisecond apart
+    await h.admin(`insert into programs (code, name_ar, name_en, created_at) select 'order_' || n, 'x', 'Order ' || n, now() + n * interval '1 millisecond' from generate_series(1, 9) n`);
     const made = (await h.admin<{ id: string }>('select id from programs order by created_at, id')).map((r) => r.id);
     const ids = (r: { body: { items: Array<{ id: string }> } }) => r.body.items.map((x) => x.id);
-    const a = await h.login(await h.newUser([], { systemAdmin: true }));
+    const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const full = await h.get('/api/programs?limit=200', a).expect(200);
-    expect(full.body.items.slice(0, 4).map((x: { code: string }) => x.code)).toEqual(['gca', 'gca_w', 'gca_c', 'gca_e']);
+    expect(full.body.items.slice(-9).map((x: { code: string }) => x.code)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `order_${n}`));
     expect(ids(full)).toEqual(made);
     const paged: string[] = [];
     let cursor: string | null = null;
     do {
-      const r = await h.get(`/api/programs?limit=7${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, a).expect(200);
+      const r = await h.get(`/api/programs?limit=4${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, a).expect(200);
       paged.push(...ids(r));
       cursor = r.body.nextCursor;
     } while (cursor);
