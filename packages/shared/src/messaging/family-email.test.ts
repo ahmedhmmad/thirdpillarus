@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MessagePurpose } from '@bms/shared';
+import type { MessagePurpose } from '../schemas/messaging';
 import { renderFamilyEmail, type FamilyEmailInput } from './family-email';
 
 const LINK = 'https://bms.example.org/id#tp1.ABC_def-123';
