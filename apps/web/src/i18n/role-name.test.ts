@@ -5,16 +5,15 @@ import { roleName, rolesWithCountry } from './role-name';
 const ar = createI18n('ar').t;
 const en = createI18n('en').t;
 
-describe('the Country Manager is named by the office in Arabic (owner decision, 2026-12-23)', () => {
-  it('names the country when it is known, and the office alone when it is not', () => {
-    expect(roleName(ar, 'country_manager', 'مصر')).toBe('مدير مكتب مصر');
-    expect(roleName(ar, 'country_manager')).toBe('مدير المكتب');
-    expect(roleName(ar, 'finance', 'مصر')).toBe('المالية');
-    expect(roleName(en, 'country_manager', 'Egypt')).toBe('Country manager');
+describe('a role never names a country; the country stands beside it (owner decision, 2027-01-02)', () => {
+  it('the Country Manager is "office manager" in Arabic, whatever the country', () => {
+    expect(roleName(ar, 'country_manager')).toBe('مدير مكتب');
+    expect(roleName(ar, 'finance')).toBe('المالية');
+    expect(roleName(en, 'country_manager')).toBe('Country manager');
   });
-  it('does not repeat a country the role already names', () => {
-    expect(rolesWithCountry(ar, ['country_manager'], 'الضفة الغربية')).toBe('مدير مكتب الضفة الغربية');
-    expect(rolesWithCountry(ar, ['country_manager', 'finance'], 'غزة')).toBe('مدير مكتب غزة, المالية · غزة');
+  it('shows the country beside the roles held in it', () => {
+    expect(rolesWithCountry(ar, ['country_manager'], 'الضفة الغربية')).toBe('مدير مكتب · الضفة الغربية');
+    expect(rolesWithCountry(ar, ['country_manager', 'finance'], 'غزة')).toBe('مدير مكتب, المالية · غزة');
     expect(rolesWithCountry(en, ['country_manager'], 'Egypt')).toBe('Country manager · Egypt');
   });
   it('an unknown role still shows', () => {

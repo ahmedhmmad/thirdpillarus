@@ -302,8 +302,7 @@
   },
   "roles": {
     "system_admin": "مدير النظام",
-    "country_manager": "مدير المكتب",
-    "country_manager_of": "مدير مكتب {country}",
+    "country_manager": "مدير مكتب",
     "finance": "المالية",
     "case_worker": "أخصائي الحالات",
     "intake_only": "استقبال فقط",

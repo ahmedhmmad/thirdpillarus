@@ -70,12 +70,12 @@ describe('the sidebar shows what each role may open (Sidebar.dc.html)', () => {
     expect(await screen.findByText(`${en.roles.system_admin} · ${en.shell.roleAllCountries}`)).toBeTruthy();
   });
 
-  it('in Arabic a Country Manager is named by the office, and by the office alone in several countries', async () => {
+  it('in Arabic a Country Manager is "office manager", with the country or countries beside it', async () => {
     mount(meFor('country_manager', [EG]), 'ar');
-    expect(await screen.findByText('مدير مكتب مصر')).toBeTruthy();
+    expect(await screen.findByText('مدير مكتب · مصر')).toBeTruthy();
     cleanup();
     mount(meFor('country_manager', [EG, GZ]), 'ar');
-    expect(await screen.findByText('مدير المكتب · مصر, غزة')).toBeTruthy();
+    expect(await screen.findByText('مدير مكتب · مصر, غزة')).toBeTruthy();
   });
 
   it.each(['en', 'ar'] as const)('a Country Manager who may unlock their locked country is told so, with the way there (%s)', async (lang) => {

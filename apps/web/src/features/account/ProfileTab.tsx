@@ -124,7 +124,7 @@ function ProfileForm({ me, lang, countries, setLang, onSaved }: {
               return (
                 <li key={c.countryId}>
                   <span className="st-country" dir="auto">{country}</span>
-                  {c.roles.map((r) => <Badge key={r} tone="tag">{roleName(t, r, country)}</Badge>)}
+                  {c.roles.map((r) => <Badge key={r} tone="tag">{roleName(t, r)}</Badge>)}
                 </li>
               );
             })}
