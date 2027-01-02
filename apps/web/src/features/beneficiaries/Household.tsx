@@ -211,8 +211,8 @@ export function Household() {
   const active = h.status === 'active' || h.status === 'active_imported';
   // A family card is for an active household and for staff who may issue it (the API asks for records_edit or distributions).
   const canCard = active && (canEdit || perms.includes('distributions'));
-  // Under review, intake staff answer Program fit and a reader sees it.
-  const canFit = h.status === 'pending_review' && (perms.includes('intake') || perms.includes('records'));
+  // Intake staff answer Program fit, under review and once approved (a new program, a changed need); a reader sees it.
+  const canFit = (h.status === 'pending_review' || active) && !erased && (perms.includes('intake') || perms.includes('records'));
   const subject = sel ?? head ?? h.members[0];
   const tabs: Tab[] = erased ? ['history'] : ['family', 'notes', 'documents', 'history', 'outsideAid', ...(reach.data ? (['reach'] as const) : []), ...(h.medicalNeeds !== undefined ? (['medical'] as const) : [])];
 
