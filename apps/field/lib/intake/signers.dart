@@ -116,18 +116,23 @@ String? _startsUnit(_Member m, DateTime today) {
   };
 }
 
-/// The husband of a married couple; else, in a unit split off, who started it ([leader]); else, with caretakers, the man and then
-/// the woman; else the applicant.
+/// A single mother or father, whoever lives with them; else the husband of a married couple; else, in a unit split off, who started
+/// it ([leader]); else, with caretakers, the man and then the woman; else the applicant.
 _Member _headOf(List<_Member> unit, String familyType, {_Member? leader}) {
   bool adult(_Member m) => !_isChild(m) || m == leader;
   _Member? first(bool Function(_Member m) test) => unit.where(test).firstOrNull;
+  bool applicant(_Member m) => m['roleInHousehold'] == 'head';
+  if (leader == null &&
+      (familyType == 'single_mother' || familyType == 'single_father')) {
+    final parent = first(applicant);
+    if (parent != null) return parent;
+  }
   bool husband(_Member m) =>
       adult(m) && m['maritalStatus'] == 'married' && m['gender'] == 'male';
   final wife = first(
     (m) =>
         adult(m) && m['maritalStatus'] == 'married' && m['gender'] == 'female',
   );
-  bool applicant(_Member m) => m['roleInHousehold'] == 'head';
   final man = first((m) => husband(m) && applicant(m)) ?? first(husband);
   if (man != null && wife != null) return man;
   if (leader != null) return leader;
