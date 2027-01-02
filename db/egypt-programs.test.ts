@@ -3,6 +3,8 @@ import pg from 'pg';
 import { sql } from 'kysely';
 import { MEDICAL_RULE_FIELDS } from '@bms/shared';
 import { startTestDb, type TestDb } from '@bms/test-db';
+import { migrate } from './migrate';
+import { migrateOnly } from './staged-migrate';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -77,6 +79,32 @@ describe('Egypt programs (0122, 0123)', () => {
     // every tag a rule names exists
     const keys = (await a(`select key from tags`)).map((t) => t.key);
     for (const r of Object.values(rules).flat() as Row[]) if (r.field === 'tags') expect(keys).toContain(r.value);
+  });
+
+  it('a database that already has 0124 to 0130 (staging) takes 0122, 0123 and 0131 later and ends the same as a new one', async () => {
+    const late = await startTestDb();
+    const read = async (url: string) => {
+      const c = new pg.Client({ connectionString: url });
+      await c.connect();
+      try {
+        const q = async (text: string) => (await c.query<{ x: string }>(text)).rows.map((r) => r.x);
+        return {
+          functions: await q(`select pg_get_functiondef(p.oid) || coalesce(array_to_string(array(select unnest(p.proacl)::text order by 1), ','), '') as x from pg_proc p where p.pronamespace = 'app'::regnamespace and p.prokind = 'f' order by p.oid::regprocedure::text`),
+          policies: await q(`select concat_ws('|', tablename, policyname, permissive, roles::text, cmd, qual, with_check) as x from pg_policies order by 1`),
+          triggers: await q(`select pg_get_triggerdef(oid) as x from pg_trigger where not tgisinternal order by 1`),
+          programs: await q(`select code as x from programs order by created_at, code`),
+        };
+      } finally { await c.end(); }
+    };
+    try {
+      await migrateOnly(late.url, (n) => !/^(0122|0123|0131)_/.test(n));
+      await migrate(late.url);
+      const [x, y] = [await read(late.url), await read(db.url)];
+      expect(x.functions).toEqual(y.functions);
+      expect(x.policies).toEqual(y.policies);
+      expect(x.triggers).toEqual(y.triggers);
+      expect(x.programs).toEqual(y.programs);
+    } finally { await late.stop(); }
   });
 
   it('status and active stay in step', async () => {
