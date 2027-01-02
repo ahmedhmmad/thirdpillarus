@@ -18,7 +18,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { NumberInput, TextInput } from '../../ui/inputs';
 import { useMe } from '../auth/me';
 import {
-  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, ownAmount, ownAmounts, rowFundBadge, sortKinds, suggestTitle, toCreatePayload, toUpdatePayload, totalMinor, withProgram,
+  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, ownAmount, ownAmounts, programChoices, rowFundBadge, sortKinds, suggestTitle, switchAmount, toCreatePayload, toUpdatePayload, totalMinor, withCurrency, withProgram,
   type DistributionForm, type ProgramDefaults,
 } from './distribution-model';
 import { settingsIn, type ProgramRow } from '../programs/program-model';
@@ -121,12 +121,13 @@ function FormBody({ countryId, id, localCurrency, allowUsd, programs, view, list
   const itemsEditable = !editing || (view.status === 'pending' && view.recipientsTotal === 0);
 
   const currencies = [...new Set<CurrencyCode>([localCurrency, ...(allowUsd ? ['USD' as const] : [])])];
-  const defaultsOf = (pid: string): ProgramDefaults | undefined => {
+  const defaultsOf = (pid: string, currency?: CurrencyCode): ProgramDefaults | undefined => {
     const p = programs.find((x) => x.id === pid);
     const s = p && settingsIn(p, countryId);
     // the amount in the currency it is paid in: dollars already converted at the confirmed rate, or the first preset amount
-    const first = s?.pay.choices[0];
-    return p && { ...(p.aidKind ? { aidKind: p.aidKind } : {}), ...(p.aidUnit ? { aidUnit: p.aidUnit } : {}), ...(s ? { fundRule: s.fundRule } : {}), amount: s && first ? { amount: first, currency: s.pay.currency } : null };
+    const paidIn = currency ?? s?.pay.currency;
+    const first = paidIn && programChoices(s, paidIn)[0];
+    return p && { ...(p.aidKind ? { aidKind: p.aidKind } : {}), ...(p.aidUnit ? { aidUnit: p.aidUnit } : {}), ...(s ? { fundRule: s.fundRule } : {}), amount: first ? { amount: first, currency: paidIn } : null };
   };
   const [form, setForm] = useState<DistributionForm>(() => {
     const start = initialForm(view, localCurrency, { en: t('distributions.form.defaultDisclaimerEn'), ar: t('distributions.form.defaultDisclaimerAr') });
@@ -141,7 +142,9 @@ function FormBody({ countryId, id, localCurrency, allowUsd, programs, view, list
   const set = <K extends keyof DistributionForm>(k: K, v: DistributionForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const chooseProgram = (pid: string) => {
-    setForm(withProgram(form, pid, defaultsOf(pid), defaultsOf(form.programId), currencies, picked.length > 0));
+    const next = withProgram(form, pid, defaultsOf(pid), defaultsOf(form.programId, form.currency), currencies, picked.length > 0);
+    setForm(next);
+    if (next.currency !== form.currency) setPicked((a) => a.map((p) => (p.own === undefined ? p : { ...p, own: '' })));
   };
 
   const program = programs.find((p) => p.id === form.programId);
@@ -149,9 +152,16 @@ function FormBody({ countryId, id, localCurrency, allowUsd, programs, view, list
   const title = form.titleTouched ? form.title : suggestTitle(programName, form.date, lang);
   const eff: DistributionForm = { ...form, title };
 
-  const pay = program ? settingsIn(program, countryId)?.pay : undefined;
+  const settings = program && settingsIn(program, countryId);
+  const pay = settings?.pay;
   const payKind = program?.aidKind ?? 'cash';
-  const choices = pay && pay.currency === form.currency ? pay.choices : [];
+  const choices = programChoices(settings, form.currency);
+  const chooseCurrency = (to: CurrencyCode) => {
+    if (to === form.currency) return;
+    const change = { from: { currency: form.currency, choices }, to: { currency: to, choices: programChoices(settings, to) } };
+    setForm(withCurrency(form, payKind, change));
+    setPicked((a) => a.map((p) => (p.own === undefined ? p : { ...p, own: payKind === 'cash' ? switchAmount(p.own, change) : '' })));
+  };
   const cash = form.kinds.includes('cash');
   const listedRows: Listed[] = listed.map((r) => ({ id: r.id, name: r.name, refCode: r.householdRef, size: r.size, status: r.status, fund: r.fund, own: r.amount ? formatMoney(Money.parse(r.amount, form.currency), lang) : null }));
   const families = picked.length + listedRows.filter((l) => !removed.has(l.id)).length;
@@ -360,7 +370,7 @@ function FormBody({ countryId, id, localCurrency, allowUsd, programs, view, list
                   {currencies.length > 1 && !editing && (
                     <div role="radiogroup" aria-label={t('distributions.form.currency')} className="segmented">
                       {currencies.map((c) => (
-                        <button key={c} type="button" role="radio" aria-checked={form.currency === c} aria-pressed={form.currency === c} className="pill" onClick={() => set('currency', c)}>
+                        <button key={c} type="button" role="radio" aria-checked={form.currency === c} aria-pressed={form.currency === c} className="pill" onClick={() => chooseCurrency(c)}>
                           {c === localCurrency && c !== 'USD' ? t('distributions.form.currencyLocal', { code: c }) : c}
                         </button>
                       ))}
@@ -385,7 +395,7 @@ function FormBody({ countryId, id, localCurrency, allowUsd, programs, view, list
                     )}
                   </div>
                 ))}
-                {pay?.rateMissing ? <Notice kind="error">{t('distributions.form.rateMissing', { currency: pay.currency })}</Notice>
+                {pay?.currency === form.currency && pay.rateMissing ? <Notice kind="error">{t('distributions.form.rateMissing', { currency: pay.currency })}</Notice>
                   : pay?.rateDate && pay.currency === form.currency && <span className="dl-hint">{t('distributions.form.rateNote', { date: formatDay(pay.rateDate, lang) })}</span>}
                 <span className="dl-hint">{t('distributions.form.amountNote', { currency: form.currency })}</span>
               </div>

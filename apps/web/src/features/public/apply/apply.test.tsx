@@ -497,6 +497,9 @@ describe('a caretaker', () => {
     const kid = screen.getByRole('region', { name: 'Omar Ali Khatib' });
     const offered = [...(within(kid).getByLabelText('Relationship') as HTMLSelectElement).options].map((o) => o.value);
     expect(offered).toEqual(['', 'grandchild', 'niece_nephew', 'sibling', 'cousin', 'other_child_relative', 'not_related']);
+    // and is not asked how many children are their own
+    expect(screen.queryByLabelText(/^Your own children/)).toBeNull();
+    expect(screen.getByLabelText(/^Other children/)).toBeTruthy();
     next();
     next();
     const text = (await screen.findByRole('region', { name: 'Household' })).textContent;

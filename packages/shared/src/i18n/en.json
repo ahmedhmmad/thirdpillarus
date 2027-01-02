@@ -2885,7 +2885,7 @@
     "email_template_not_found": "This email was not found. Reload the page and choose an email from the list.",
     "email_template_name_taken": "Another email is already named “{name}”. It may be hidden. Choose another name, or show that one again.",
     "email_template_not_ready": "This email can't be sent: it is hidden, or its text is not in use yet. A System Admin can change that in Messages → Message templates.",
-    "family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messaging & public.",
+    "family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messages and cards.",
     "family_email_no_consent": "This person has not agreed to get assistance notifications by email, or has stopped them. Record their consent on this page first.",
     "program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
     "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
@@ -4443,6 +4443,13 @@
         "reasonRequired": "Write why emails should stop.",
         "confirm": "Stop all emails to this address",
         "stopped": "Emails to this address are stopped for this person."
+      },
+      "grant": {
+        "button": "Record agreement to emails",
+        "what": "Which emails did the person agree to receive at this address?",
+        "stoppedNote": "Emails to this address were stopped. Record an agreement only if the person has asked for emails again.",
+        "required": "Choose at least one kind of message.",
+        "confirm": "Save the agreement"
       }
     },
     "id": {
@@ -4495,7 +4502,7 @@
       "noText": "No text in use yet",
       "hidden": "Hidden"
     },
-    "where": "The contact details, and whether these emails are sent, are set in Countries → Messaging & public, by someone who may change country settings.",
+    "where": "The contact details, and whether these emails are sent, are set in Countries → Messages and cards, by someone who may change country settings.",
     "intro": "Shown with an invented family and the contact details of this country. One text is used in every country. The greeting, the links, the ID card, the distribution box and the footer are placed by the system.",
     "edit": "Edit this email",
     "editDraft": "Continue the draft",

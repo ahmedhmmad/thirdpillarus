@@ -82,7 +82,7 @@ export function AddRecipients({ dist, countryId, lang, onAdded, onClose }: { dis
       <span className="dl-hint">{t(person ? 'distributions.detail.add.helpPerson' : 'distributions.detail.add.help')}</span>
       {cash && (
         <div className="dd-own">
-          <CashAmount name={t('distributions.detail.add.cash')} value={own ?? ''} choices={choices} usual={cash.money.amount} currency={dist.currency} onChange={(v, other) => setOwn(v === '' && !other ? undefined : v)} />
+          <CashAmount name={t('distributions.detail.add.cash')} value={own} choices={choices} usual={cash.money.amount} currency={dist.currency} onChange={setOwn} />
           {amount === undefined && <span className="dl-hint" role="status">{t('distributions.detail.row.badAmount')}</span>}
         </div>
       )}

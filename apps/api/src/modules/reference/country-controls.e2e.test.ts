@@ -90,6 +90,14 @@ describe('the controls of the Country settings page', () => {
     }));
     expect((await aid('USD').expect(422)).body.error).toBe('usd_not_allowed');
     expect((await aid('EGP')).body.error).not.toBe('usd_not_allowed');
+
+    // dollars already held for a person can still be paid out to them
+    const finance = await h.login(await h.newUser([[eg, 'finance']]));
+    const held = await inEg(h.post('/api/assistance-events', finance, {
+      personId: person!.id, collectedByPersonId: person!.id, programId: p, type: 'rent', method: 'cash', money: { amount: '10.00', currency: 'USD' }, fund: 'zakat', fundingSource: 'held_trust', eventDate: '2026-12-01',
+    }));
+    expect(held.body.error).not.toBe('usd_not_allowed');
+    expect(held.status).toBe(422); // no wakalah or held money here: a later check refuses it
   });
 
   it('a program leaves a country when nothing of it is going on there, and only there', async () => {

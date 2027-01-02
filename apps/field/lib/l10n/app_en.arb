@@ -290,7 +290,7 @@
   },
   "errors_families_not_found": "Some of these families are not in this country, so nothing was changed. Reload the list and choose again.",
   "errors_family_email_no_consent": "This person has not agreed to get assistance notifications by email, or has stopped them. Record their consent on this page first.",
-  "errors_family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messaging & public.",
+  "errors_family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messages and cards.",
   "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
   "errors_field_assistance_conflict": "Aid with this number was already recorded with other details, so this record was not saved and the first one stands. Ask a Country Manager to compare the two.",
   "errors_field_distribution_over": "This distribution is closed, cancelled or past its last day, so its hub and supervisor PINs can no longer be changed. Ask a Country Manager to reopen it or give it a later last day if work continues.",

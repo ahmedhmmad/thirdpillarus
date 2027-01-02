@@ -89,7 +89,7 @@ export function FamilyPicker({ countryId, rule, picked, listed, removed, canAdd,
                 <FundNote badge={badge} />
                 {p.refCode && <span className="dl-fam-ref"><Ltr>{p.refCode}</Ltr></span>}
               </span>
-              {cash && <CashAmount name={p.name} value={p.own ?? ''} choices={cash.choices} usual={cash.usual} currency={cash.currency} onChange={(v, other) => onOwn(p.id, v === '' && !other ? undefined : v)} />}
+              {cash && <CashAmount name={p.name} value={p.own} choices={cash.choices} usual={cash.usual} currency={cash.currency} onChange={(v) => onOwn(p.id, v)} />}
               <button type="button" className="neutral compact" onClick={() => onRemove(p.id)} aria-label={`${t('distributions.form.remove')} · ${p.name}`}>{t('distributions.form.remove')}</button>
             </div>
           );

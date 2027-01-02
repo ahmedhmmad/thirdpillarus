@@ -1,5 +1,5 @@
 import { askedNow } from '@bms/shared/src/forms/intake-questions';
-import { publicFacts } from '@bms/shared/src/schemas/public-application';
+import { askedOnForm, publicFacts } from '@bms/shared/src/schemas/public-application';
 import { AidSection, HealthSection } from './HealthAndAid';
 import { newMember } from './model';
 import { PersonCard } from './PersonCard';
@@ -33,7 +33,7 @@ export function StepMembers(given: StepInput) {
       {childless ? null : (
         <section className="apl-card" aria-labelledby="apl-h-kids">
           <h2 id="apl-h-kids" className="apl-h2">{t(lang, 'childrenTitle')}</h2>
-          <Questions {...p} list={askedNow('family', facts.family, 'children')} facts={facts.family} answers={draft.answers?.family} at="answers.family" set={setFamily(p)} />
+          <Questions {...p} list={askedNow('family', facts.family, 'children').filter((q) => askedOnForm(draft, q.id))} facts={facts.family} answers={draft.answers?.family} at="answers.family" set={setFamily(p)} />
         </section>
       )}
       {kids.map(card)}

@@ -2,6 +2,7 @@ import {
   AID_KINDS, Money, distributionTitle, normalizeDigits,
   type AidKind, type CreateDistributionInput, type CurrencyCode, type FundRule, type RecipientUnit, type UpdateDistributionInput,
 } from '@bms/shared';
+import { threeMonths, type ProgramRow } from '../programs/program-model';
 
 /** The form as typed. '' means not chosen yet. Amounts are text (Arabic digits allowed). */
 export interface DistributionForm {
@@ -174,3 +175,32 @@ export function withProgram(f: DistributionForm, programId: string, next: Progra
   const amount = next.amount && currencies.includes(next.amount.currency) && unit === (next.aidUnit ?? 'household') ? next.amount : null;
   return { ...chosen, kinds: [kind], amounts: amount ? { [kind]: amount.amount } : {}, currency: amount?.currency ?? f.currency, unit };
 }
+
+type ProgramAmounts = Pick<NonNullable<ProgramRow['settings']>[number], 'pay' | 'amount' | 'amountOptions' | 'frequency'>;
+
+/** The program's amounts in `currency`: as the API gives them for the country's own currency, and the program's own ones otherwise. The same order in both. */
+export function programChoices(s: ProgramAmounts | undefined, currency: CurrencyCode): string[] {
+  if (!s) return [];
+  if (s.pay.currency === currency) return s.pay.choices;
+  const options = s.amountOptions.filter((m) => m.currency === currency).map((m) => m.amount);
+  const usual = s.amount?.currency === currency ? s.amount : null;
+  if (!usual) return options;
+  if (options.length > 0) return options.includes(usual.amount) ? options : [usual.amount, ...options];
+  return s.frequency === 'monthly_or_quarterly' ? [usual.amount, threeMonths(usual)] : [usual.amount];
+}
+
+/** Amounts of two currencies side by side: the program's choices before and after the switch. */
+export interface CurrencySwitch { from: { currency: CurrencyCode; choices: readonly string[] }; to: { currency: CurrencyCode; choices: readonly string[] } }
+
+/** One amount after the currency changes: a program amount becomes the program's amount in the other currency, anything typed is emptied. */
+export function switchAmount(typed: string, { from, to }: CurrencySwitch): string {
+  const a = normalizeDigits(typed.trim());
+  if (!validAmount(a, from.currency) || from.choices.length !== to.choices.length) return '';
+  const { minor } = Money.parse(a, from.currency);
+  return to.choices[from.choices.findIndex((c) => Money.parse(c, from.currency).minor === minor)] ?? '';
+}
+
+/** The form in another currency. Only the program's kind of aid has program amounts; every other amount has to be typed again. */
+export const withCurrency = (f: DistributionForm, kind: AidKind, s: CurrencySwitch): DistributionForm => ({
+  ...f, currency: s.to.currency, amounts: f.amounts[kind] === undefined ? {} : { [kind]: switchAmount(f.amounts[kind], s) },
+});

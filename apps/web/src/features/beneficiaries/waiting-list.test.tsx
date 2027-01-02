@@ -92,6 +92,13 @@ describe('a family on the waiting list, on its profile', () => {
     expect(screen.queryByRole('link', { name: en.programBacklog.fit })).toBeNull();
   });
 
+  it('an approved family keeps the way to Program fit', async () => {
+    status = 'active';
+    permissions = ['records'];
+    mount();
+    expect((await screen.findByRole('link', { name: en.programBacklog.fit })).getAttribute('href')).toBe(`/intake/program-fit/${HH}?country=${GZ}`);
+  });
+
   it('under review: the profile says what happens next and who decides; only an approver gets the link to Needs review', async () => {
     status = 'pending_review';
     permissions = ['records', 'beneficiaries', 'approve_applications'];

@@ -11,6 +11,7 @@ import { personName, reachKey } from './reach-api';
 import type { HouseholdReach, ReachChannel } from './types';
 
 const PURPOSES = ['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'] as const;
+type Purpose = (typeof PURPOSES)[number];
 const PHONE_CHANNELS: ReachChannel[] = ['whatsapp', 'sms'];
 const EMAIL_CHANNELS: ReachChannel[] = ['email'];
 
@@ -51,6 +52,50 @@ function StopEmails({ personId, email, householdId, countryId }: { personId: str
   );
 }
 
+/** The person agreed to emails on this address: staff record the kinds they said yes to. Nothing is ticked beforehand. */
+function RecordEmails({ personId, email, householdId, countryId, purposes, stopped }: { personId: string; email: string; householdId: string; countryId: string; /** The kinds not agreed yet. */ purposes: readonly Purpose[]; /** Any of them was withdrawn before. */ stopped: boolean }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [ticked, setTicked] = useState<readonly Purpose[]>([]);
+  const [missing, setMissing] = useState(false);
+  const chosen = purposes.filter((p) => ticked.includes(p));
+  const grant = useMutation({
+    mutationFn: () => api(`/api/persons/${encodeURIComponent(personId)}/messaging-consent`, {
+      headers: { 'x-country-id': countryId },
+      json: { contact: { email }, status: 'granted', purposes: chosen, channels: EMAIL_CHANNELS },
+    }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: reachKey(householdId) });
+      setOpen(false);
+      setTicked([]);
+    },
+  });
+  return (
+    <>
+      <div className="hh-actions">
+        <button type="button" className="neutral" aria-expanded={open} disabled={grant.isPending} onClick={() => { setOpen(!open); setTicked([]); setMissing(false); grant.reset(); }}>{t('reach.consent.grant.button')}</button>
+      </div>
+      {open && (
+        <form className="reach-revoke" noValidate onSubmit={(e) => { e.preventDefault(); setMissing(chosen.length === 0); if (chosen.length > 0) grant.mutate(); }}>
+          {stopped && <p className="hh-muted">{t('reach.consent.grant.stoppedNote')}</p>}
+          <fieldset className="pill-group">
+            <legend>{t('reach.consent.grant.what')}</legend>
+            <div className="pill-choices">
+              {purposes.map((p) => (
+                <label key={p} className="pill-choice"><input type="checkbox" checked={ticked.includes(p)} onChange={() => setTicked(ticked.includes(p) ? ticked.filter((x) => x !== p) : [...ticked, p])} /><span>{t(`reach.consent.purposes.${p}`)}</span></label>
+              ))}
+            </div>
+          </fieldset>
+          {missing && chosen.length === 0 && <p role="alert" className="error">{t('reach.consent.grant.required')}</p>}
+          <div className="hh-actions"><button type="submit" className="primary" disabled={grant.isPending}>{t('reach.consent.grant.confirm')}</button></div>
+          {grant.isError && <Notice kind="error">{apiErrorText(grant.error, t)}</Notice>}
+        </form>
+      )}
+    </>
+  );
+}
+
 /**
  * "Privacy and messages" of Profile.dc.html: what each person agreed to, per contact point, channel and kind of message. A channel never
  * stands in for another (WhatsApp consent is not SMS consent), so each cell is its own Yes / No / not recorded.
@@ -75,6 +120,7 @@ export function ConsentBlock({ reach, householdId, countryId, canEdit }: { reach
             const channels = c.kind === 'phone' ? PHONE_CHANNELS : EMAIL_CHANNELS;
             const latest = mine.map((k) => k.recordedAt).sort().at(-1);
             const source = mine.find((k) => k.recordedAt === latest)?.source;
+            const notAgreed = PURPOSES.filter((pu) => !mine.some((k) => k.purpose === pu && k.status === 'granted'));
             const stopped = PURPOSES.every((pu) => mine.some((k) => k.purpose === pu && k.status === 'withdrawn'));
             return (
               <div key={c.key} className="reach-contact-consent">
@@ -103,6 +149,8 @@ export function ConsentBlock({ reach, householdId, countryId, canEdit }: { reach
                 {c.kind === 'email' && (stopped
                   ? <p role="status">{t('reach.consent.stop.stopped')}</p>
                   : canEdit && <StopEmails personId={p.id} email={c.key.slice(2)} householdId={householdId} countryId={countryId} />)}
+                {c.kind === 'email' && canEdit && !p.deceased && notAgreed.length > 0
+                  && <RecordEmails personId={p.id} email={c.key.slice(2)} householdId={householdId} countryId={countryId} purposes={notAgreed} stopped={mine.some((k) => k.status === 'withdrawn')} />}
               </div>
             );
           })}

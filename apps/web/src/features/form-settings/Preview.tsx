@@ -1,5 +1,6 @@
 import { resolveForm, type FormOverrides } from '@bms/shared';
 import { useMemo } from 'react';
+import type { StepProps } from '../public/apply/step';
 import { Field } from '../public/apply/fields';
 import { StepHousehold } from '../public/apply/StepHousehold';
 import { StepMembers } from '../public/apply/StepMembers';
@@ -13,13 +14,14 @@ const NOOP = (): void => undefined;
 
 /**
  * The public application form's first three steps, read-only, worded with a draft's overrides (resolveForm for the public form).
+ * `form` is what the country's settings ask: a country that does not ask for something does not show it here either.
  * They are the same components the families use; the fieldset switches every control off, so nothing can be typed or saved.
  */
-export function Preview({ overrides, lang }: { overrides: FormOverrides; lang: Lang }) {
+export function Preview({ overrides, lang, form }: { overrides: FormOverrides; lang: Lang; form: StepProps['form'] }) {
   const resolved = useMemo(() => resolveForm(overrides, 'public'), [overrides]);
   const label = (id: string, today: string): string => resolved[id]?.[lang === 'ar' ? 'labelAr' : 'labelEn'] ?? today;
   const draft = useMemo<Draft>(() => ({ lang, members: [newMember('head'), newMember('child')] }), [lang]);
-  const common = { lang, draft, errors: {}, update: NOOP, blur: NOOP, label };
+  const common = { lang, draft, errors: {}, update: NOOP, blur: NOOP, label, form };
   return (
     <div className="fs-preview" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} data-lang={lang}>
       <fieldset className="fs-preview-fields" disabled>
