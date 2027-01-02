@@ -38,6 +38,7 @@
     "programBacklog": "Program matches",
     "consentFollowUp": "Consent follow-up",
     "messaging": "Messaging",
+    "emailTemplates": "Email templates",
     "messages": "Messages",
     "more": "More",
     "reviewWaiting": "{n} waiting",
@@ -4319,6 +4320,43 @@
       "revokeConfirm": "Revoke digital ID"
     }
   },
+  "emailTemplates": {
+    "title": "Email templates",
+    "eyebrow": "Email to families",
+    "choose": "Choose a message",
+    "subject": "Subject:",
+    "preview": "{name} ({language}): the email as a family sees it",
+    "status": {
+      "on": "Ready to send",
+      "approval": "Waits until the wording is approved",
+      "off": "Email to families is off"
+    },
+    "where": "The contact details, and whether these emails are sent, are set in Countries → Messaging & public, by someone who may change country settings.",
+    "change": "The wording cannot be changed on this page. To change it, send the new text to whoever maintains the system; it goes live with the next release.",
+    "intro": "Each email as a family sees it, with an invented family and the contact details of this country. A detail that is not filled in is left out.",
+    "fills": {
+      "title": "Details the system fills in",
+      "name": "First name of the head of the family",
+      "invitedName": "First name entered by staff",
+      "country": "Country the invitation is from",
+      "applyLink": "Personal link to the application form",
+      "expires": "Last day the link works",
+      "reference": "Application reference number",
+      "uploadLine": "Private upload link, only when documents are missing",
+      "familyId": "Full name, Family ID and QR code",
+      "idLink": "Private link to the digital ID",
+      "programs": "Programs the family is in",
+      "covers": "First names of the other family members",
+      "next": "Next distribution: name, day, hours and place, only if one is scheduled",
+      "program": "Program name",
+      "when": "Day and hours of the distribution",
+      "place": "Name and address of the place, with a map link",
+      "documents": "The missing documents, and how many there are",
+      "uploadLink": "Private upload link, works for 14 days",
+      "waitingPrograms": "Programs the family is waiting for",
+      "phone": "Helpline of the country"
+    }
+  },
   "messages": {
     "title": "Messages",
     "eyebrow": "Automatic SMS & WhatsApp",
@@ -4521,47 +4559,7 @@
       "unknown": "Not a number we have on file (System Admins only)"
     },
     "templates": {
-      "help": "The wording families receive by email, WhatsApp and SMS.",
-      "email": {
-        "title": "Email",
-        "choose": "Choose a message",
-        "help": "Each email as a family sees it, with an invented family and the contact details of this country. A detail that is not filled in is left out.",
-        "subject": "Subject:",
-        "preview": "{name} ({language}): the email as a family sees it",
-        "status": {
-          "on": "Ready to send",
-          "approval": "Waits until the wording is approved",
-          "off": "Email to families is off"
-        },
-        "where": "The contact details, and whether these emails are sent, are set in Countries → Messaging & public, by someone who may change country settings.",
-        "change": "The wording cannot be changed on this page. To change it, send the new text to whoever maintains the system; it goes live with the next release."
-      },
-      "fills": {
-        "title": "Details the system fills in",
-        "name": "First name of the head of the family",
-        "invitedName": "First name entered by staff",
-        "country": "Country the invitation is from",
-        "applyLink": "Personal link to the application form",
-        "expires": "Last day the link works",
-        "reference": "Application reference number",
-        "uploadLine": "Private upload link, only when documents are missing",
-        "familyId": "Full name, Family ID and QR code",
-        "idLink": "Private link to the digital ID",
-        "programs": "Programs the family is in",
-        "covers": "First names of the other family members",
-        "next": "Next distribution: name, day, hours and place, only if one is scheduled",
-        "program": "Program name",
-        "when": "Day and hours of the distribution",
-        "place": "Name and address of the place, with a map link",
-        "documents": "The missing documents, and how many there are",
-        "uploadLink": "Private upload link, works for 14 days",
-        "waitingPrograms": "Programs the family is waiting for",
-        "phone": "Helpline of the country"
-      },
-      "twilio": {
-        "title": "WhatsApp and SMS · Twilio",
-        "help": "These templates are kept in Twilio. Here you can see which language each one is in, whether WhatsApp has approved it, and what this country uses it for. To change one, edit it in Twilio, then sync it from Admin & settings → Messaging."
-      },
+      "help": "These templates are kept in Twilio. Here you can see which language each one is in, whether WhatsApp has approved it, and what this country uses it for. To change one, edit it in Twilio, then sync it from Admin & settings → Messaging.",
       "empty": "No templates have been synced from Twilio yet.",
       "name": "Template",
       "language": "Language",

@@ -90,14 +90,3 @@
 .msg-assign-form { display: flex; flex-direction: column; gap: var(--sp-10); padding-block: var(--sp-8); }
 .msg-assign-earlier { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: var(--sp-8) var(--sp-12); border: 1px solid var(--c-line-soft); border-radius: var(--r-card, 8px); }
 .msg-assign-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); font-size: var(--fs-control); }
-
-/* Message templates (TemplateEditor.dc.html): the emails in both languages side by side, then the Twilio table. */
-.msg-templates { display: flex; flex-direction: column; gap: var(--sp-22); min-inline-size: 0; }
-.msg-templates h2, .msg-templates h3 { margin: 0; }
-.msg-mail-pick { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
-.msg-mails { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--sp-16); align-items: start; }
-.msg-mail, .msg-fills { display: flex; flex-direction: column; gap: var(--sp-10); min-inline-size: 0; }
-.msg-mail-subject { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.msg-mail-subject > span { font-weight: 400; color: var(--c-slate); }
-.msg-mail-frame { inline-size: 100%; border: 1px solid var(--c-line); border-radius: 10px; }
-.msg-fills ul { margin: 0; padding-inline-start: var(--sp-22); }

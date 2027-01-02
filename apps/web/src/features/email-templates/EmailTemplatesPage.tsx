@@ -2,8 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CountryReachSettingsSchema, familyEmailOn, type MessagePurpose } from '@bms/shared';
 import { QR_CID, renderFamilyEmail, type FamilyEmailData } from '@bms/shared/src/messaging/family-email';
-import { useCountries, type CountryRow } from '../../api/hooks';
+import { nameFor, useCountries, type CountryRow } from '../../api/hooks';
+import { useWorkspace } from '../../app/workspace';
+import { WorkspaceGate } from '../../app/WorkspaceGate';
+import { screenCountry } from '../../app/workspace-model';
 import { Badge } from '../../ui/Badge';
+import { PageHeader } from '../../ui/PageHeader';
+import { useMe } from '../auth/me';
+import './email-templates.css';
+
+/** Who may open the page: the people who see messages, and those who set messaging up. */
+export const EMAIL_TEMPLATE_PERMISSIONS = ['messages', 'messaging_settings'] as const;
 
 /** The emails in the order a family meets them, each with what the system fills in. */
 const EMAILS = {
@@ -33,11 +42,20 @@ const sample = (lang: Lang, country: CountryRow | undefined): FamilyEmailData =>
 };
 
 /**
- * The family emails as they are sent: drawn by the code that sends them (TemplateEditor.dc.html, "Email"). Read-only: the wording is approved
- * text in the system, not a setting.
+ * Email templates: the family emails as they are sent, drawn by the code that sends them. Apart from Messages, which is WhatsApp and SMS
+ * (owner, 2027-01-02; TemplateEditor.dc.html has both on one page). Read-only: the wording is approved text in the system, not a setting.
  */
-export function EmailTemplates({ countryId }: { countryId: string }) {
+export function EmailTemplatesPage() {
   const { t } = useTranslation();
+  const me = useMe().data;
+  const allowed = (me?.countries ?? []).filter((c) => EMAIL_TEMPLATE_PERMISSIONS.some((p) => c.permissions.includes(p)));
+  const at = screenCountry(useWorkspace().value, allowed);
+  if (at.kind !== 'ok') return <WorkspaceGate className="page em-page" eyebrow={t('emailTemplates.eyebrow')} title={t('emailTemplates.title')} kind={at.kind} />;
+  return <Screen countryId={at.country.countryId} />;
+}
+
+function Screen({ countryId }: { countryId: string }) {
+  const { t, i18n } = useTranslation();
   const [purpose, setPurpose] = useState<MessagePurpose>('invitation');
   const [qr, setQr] = useState('');
   useEffect(() => {
@@ -53,33 +71,30 @@ export function EmailTemplates({ countryId }: { countryId: string }) {
   }, [country]);
   const status = !reach.familyEmailAllowed ? 'off' : familyEmailOn(reach, purpose) ? 'on' : 'approval';
   return (
-    <section className="msg-stack" aria-labelledby="msg-emails">
-      <div className="msg-head">
-        <h2 id="msg-emails">{t('messages.templates.email.title')}</h2>
-        {country && <Badge tone={status === 'on' ? 'success' : status === 'approval' ? 'warn' : 'neutral'} compact>{t(`messages.templates.email.status.${status}`)}</Badge>}
-      </div>
-      <p className="msg-help">{t('messages.templates.email.help')}</p>
-      <div role="group" aria-label={t('messages.templates.email.choose')} className="msg-mail-pick">
+    <section className="page em-page">
+      <PageHeader eyebrow={country ? `${t('emailTemplates.eyebrow')} · ${nameFor(country, i18n.language)}` : t('emailTemplates.eyebrow')} title={t('emailTemplates.title')} subtitle={t('emailTemplates.intro')}
+        actions={country && <Badge tone={status === 'on' ? 'success' : status === 'approval' ? 'warn' : 'neutral'} >{t(`emailTemplates.status.${status}`)}</Badge>} />
+      <div role="group" aria-label={t('emailTemplates.choose')} className="em-pick">
         {PURPOSES.map((p) => <button key={p} type="button" className="pill" aria-pressed={p === purpose} onClick={() => setPurpose(p)}>{t(`messages.purpose.${p}`)}</button>)}
       </div>
-      <div className="msg-mails">
+      <div className="em-mails">
         {LANGS.map((lang) => {
           const mail = renderFamilyEmail({ purpose, language: lang, data: sample(lang, country), link: 'https://example.org/', stopLink: 'https://example.org/', baseUrl: window.location.origin, contact: reach });
           return (
-            <article key={lang} className="card msg-mail">
-              <h3>{t(`messages.language.${lang}`)}</h3>
-              <p className="msg-mail-subject"><span>{t('messages.templates.email.subject')}</span> <bdi lang={lang}>{mail.subject}</bdi></p>
-              <Preview html={mail.html.replace(`cid:${QR_CID}`, qr)} title={t('messages.templates.email.preview', { name: t(`messages.purpose.${purpose}`), language: t(`messages.language.${lang}`) })} />
+            <article key={lang} className="card em-mail">
+              <h2>{t(`messages.language.${lang}`)}</h2>
+              <p className="em-subject"><span>{t('emailTemplates.subject')}</span> <bdi lang={lang}>{mail.subject}</bdi></p>
+              <Preview html={mail.html.replace(`cid:${QR_CID}`, qr)} title={t('emailTemplates.preview', { name: t(`messages.purpose.${purpose}`), language: t(`messages.language.${lang}`) })} />
             </article>
           );
         })}
       </div>
-      <div className="card msg-fills">
-        <h3>{t('messages.templates.fills.title')}</h3>
-        <ul>{EMAILS[purpose].map((k) => <li key={k}>{t(`messages.templates.fills.${k}`)}</li>)}</ul>
+      <div className="card em-fills">
+        <h2>{t('emailTemplates.fills.title')}</h2>
+        <ul>{EMAILS[purpose].map((k) => <li key={k}>{t(`emailTemplates.fills.${k}`)}</li>)}</ul>
       </div>
-      <p className="msg-help">{t('messages.templates.email.where')}</p>
-      <p className="msg-help">{t('messages.templates.email.change')}</p>
+      <p className="em-help">{t('emailTemplates.where')}</p>
+      <p className="em-help">{t('emailTemplates.change')}</p>
     </section>
   );
 }
@@ -96,5 +111,5 @@ function Preview({ html, title }: { html: string; title: string }) {
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, []);
-  return <iframe ref={ref} className="msg-mail-frame" title={title} sandbox="allow-same-origin" srcDoc={html.replace(/ href="[^"]*"/g, '')} style={{ blockSize: height }} onLoad={measure} />;
+  return <iframe ref={ref} className="em-frame" title={title} sandbox="allow-same-origin" srcDoc={html.replace(/ href="[^"]*"/g, '')} style={{ blockSize: height }} onLoad={measure} />;
 }
