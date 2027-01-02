@@ -5,7 +5,7 @@ import { CountryReachSettingsSchema, EMAIL_SUBJECTS, familyEmailOn, PURPOSE_CONS
 import { emailStopped, emailWithdrawn, hasConsent, quietUntil } from '@bms/messaging';
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
-import { QR_CID, renderFamilyEmail, type FamilyEmailData } from '../messaging/family-email';
+import { QR_CID, renderFamilyEmail, type FamilyEmailData } from '@bms/shared/src/messaging/family-email';
 import { renderStaffEmail } from '../render';
 
 export interface SendEmailDeps {
