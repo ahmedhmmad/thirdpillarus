@@ -47,6 +47,23 @@ describe('countries and programs', () => {
     expect(list.body.items[0].countryIds).toEqual([eg]);
   });
 
+  it('programs: in the order they were made (the specification’s for the Egypt programs), also from page to page', async () => {
+    const made = (await h.admin<{ id: string }>('select id from programs order by created_at, id')).map((r) => r.id);
+    const ids = (r: { body: { items: Array<{ id: string }> } }) => r.body.items.map((x) => x.id);
+    const a = await h.login(await h.newUser([], { systemAdmin: true }));
+    const full = await h.get('/api/programs?limit=200', a).expect(200);
+    expect(full.body.items.slice(0, 4).map((x: { code: string }) => x.code)).toEqual(['gca', 'gca_w', 'gca_c', 'gca_e']);
+    expect(ids(full)).toEqual(made);
+    const paged: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const r = await h.get(`/api/programs?limit=7${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, a).expect(200);
+      paged.push(...ids(r));
+      cursor = r.body.nextCursor;
+    } while (cursor);
+    expect(paged).toEqual(made);
+  });
+
   it('programs: approvers read only the active programs of their countries; others get 403; writes still need programs', async () => {
     const a = await h.login(await h.newUser([[gz, 'system_admin']]));
     const cmGz = await h.login(await h.newUser([[gz, 'country_manager']]));

@@ -84,6 +84,7 @@ const settingsInvalid = (message: string, path: string[]) =>
 export class ProgramsService {
   constructor(@Inject(TagsService) private readonly tags: TagsService) {}
 
+  /** In the order they were made: for the Egypt programs, the specification's order (0123). */
   list(ctx: RequestCtx, q: PageQuery & { cursor?: string }): Promise<Page<ProgramRow>> {
     const after = decodeCursor(q.cursor);
     // Without `programs` the reader is read-only (approve_applications, assistance_log or ledger_record_spend):
@@ -92,9 +93,9 @@ export class ProgramsService {
     const scope = ctx.programReadCountryIds ?? [];
     return withTx(ctx, async (tx) => {
       const rows = (await sql<Raw>`select ${COLS} from programs p
-        where (${after}::uuid is null or id > ${after}::uuid)
+        where (${after}::uuid is null or (p.created_at, p.id) > (select c.created_at, c.id from programs c where c.id = ${after}::uuid))
           and (${all}::boolean or (p.active and exists (select 1 from program_countries pc where pc.program_id = p.id and pc.country_id = any (${scope}::uuid[]))))
-        order by id limit ${q.limit + 1}`.execute(tx)).rows;
+        order by p.created_at, p.id limit ${q.limit + 1}`.execute(tx)).rows;
       const page = toPage(rows.map(toProgram), q);
       if (page.items.length) {
         const links = await sql<SettingsRaw>`
