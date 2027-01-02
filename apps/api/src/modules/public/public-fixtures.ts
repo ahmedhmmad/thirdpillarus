@@ -52,6 +52,7 @@ export function completeApplication(given: Record<string, unknown>, country = { 
     for (const { field } of draftProblems(d, country)) {
       const [top, a, b] = field.split('.') as [string, string, string];
       if (field === 'fatherSayyid') d.fatherSayyid = 'no';
+      else if (top === 'caretaker') d.caretaker = { ...d.caretaker, [a]: { relationship: 'Aunt', description: 'Neighbours of the family', careSince: '2024-01-15', expectedLength: 'long_term', fatherStatus: 'missing', motherStatus: 'deceased' }[a] };
       else if (field === 'wakalahAccepted') d.wakalahAccepted ??= true;
       else if (top === 'members' && b === 'agreed') d.members![Number(a)]!.agreed ??= true;
       else if (top === 'documents') d.documents.push({ personKey: a, question: b, state: 'missing', reason: 'being_issued' });

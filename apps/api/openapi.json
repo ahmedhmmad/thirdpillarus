@@ -1052,6 +1052,25 @@
             "description": ""
           }
         }
+      },
+      "post": {
+        "operationId": "CountriesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCountryDoc"
+              }
+            }
+          }
+        },
+        "responses": {
+          "409": {
+            "description": "country_code_exists (code)"
+          }
+        }
       }
     },
     "/api/countries/{countryId}/settings": {
@@ -1273,6 +1292,17 @@
         "responses": {
           "201": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/api/programs/{id}/countries/{countryId}": {
+      "delete": {
+        "operationId": "ProgramsController_detach",
+        "parameters": [],
+        "responses": {
+          "409": {
+            "description": "program_in_use (programName, families, distributions) or program_schedule_on (programName)"
           }
         }
       }
@@ -16607,6 +16637,15 @@
                         "holdsMedical": {
                           "type": "boolean"
                         },
+                        "staffIntakeOpen": {
+                          "type": "boolean"
+                        },
+                        "gazaArrival": {
+                          "type": "boolean"
+                        },
+                        "displacedHousing": {
+                          "type": "boolean"
+                        },
                         "form": {
                           "type": "object",
                           "properties": {
@@ -19565,6 +19604,46 @@
           "opened"
         ]
       },
+      "CreateCountryDoc": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Two letters, used in family IDs"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EGP",
+              "ILS",
+              "JOD"
+            ]
+          },
+          "phoneCode": {
+            "type": "string",
+            "description": "Such as +962"
+          },
+          "timeZone": {
+            "type": "string",
+            "description": "IANA name, such as Asia/Amman"
+          }
+        },
+        "required": [
+          "code",
+          "nameEn",
+          "nameAr",
+          "currency",
+          "phoneCode",
+          "timeZone"
+        ]
+      },
       "SettingsDoc": {
         "type": "object",
         "properties": {
@@ -19572,6 +19651,20 @@
             "type": "object",
             "additionalProperties": true,
             "description": "Merged into the existing settings"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EGP",
+              "ILS",
+              "JOD"
+            ],
+            "description": "Refused (409 country_currency_fixed) once the country has registrations or amounts"
+          },
+          "phoneCode": {
+            "type": "string",
+            "description": "Such as +20"
           },
           "reason": {
             "type": "string",
