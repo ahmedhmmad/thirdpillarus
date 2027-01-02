@@ -432,6 +432,51 @@ describe('the application page', () => {
   });
 });
 
+describe('a caretaker', () => {
+  const pickType = (name: RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
+  const group = (name: string) => screen.queryByRole('group', { name });
+
+  it('a related caretaker is asked about the parents and the care, without a question for the other kind', async () => {
+    await open();
+    expect(screen.queryByText('Parents’ status and care arrangement')).toBeNull();
+    pickType(/^A relative caring for children/);
+    const care = screen.getByRole('region', { name: 'Parents’ status and care arrangement' });
+    for (const l of ['Your relationship to the children', 'What happened to the children’s father?', 'What happened to the children’s mother?', 'Caring for them since', 'Expected length of care']) expect(within(care).getByLabelText(l), l).toBeTruthy();
+    expect(group('Is the father Sayyid / Sharif (descendant of the Prophet)?')).toBeTruthy();
+    expect(within(care).getByText('Guardianship document or written agreement')).toBeTruthy();
+    expect(within(care).queryByLabelText('How the children came into your care')).toBeNull();
+    fireEvent.change(within(care).getByLabelText('What happened to the children’s mother?'), { target: { value: 'other' } });
+    expect(within(care).getByLabelText('Please explain')).toBeTruthy();
+  });
+
+  it('a caretaker who is not related is told of the visit, and every missing answer is named', async () => {
+    await open();
+    pickType(/^Someone not related caring for children/);
+    const care = screen.getByRole('region', { name: 'Parents’ status and care arrangement' });
+    expect(within(care).getByLabelText('How the children came into your care')).toBeTruthy();
+    expect(within(care).getByText('A home visit and safeguarding check are required before approval.')).toBeTruthy();
+    expect(within(care).queryByLabelText('Your relationship to the children')).toBeNull();
+    next();
+    const named = within(await screen.findByTestId('still-needed')).getAllByRole('button').map((b) => b.textContent);
+    expect(named).toEqual(expect.arrayContaining(['How the children came into your care', 'What happened to the children’s father?', 'What happened to the children’s mother?', 'Caring for them since', 'Expected length of care', 'Guardianship document or written agreement']));
+  });
+
+  it('a child in their care is not offered as their son or daughter, and the answers are on the review', async () => {
+    const caretaker = { relationship: 'Aunt', careSince: '2024-01-15', expectedLength: 'temporary', fatherStatus: 'missing', motherStatus: 'deceased' } as const;
+    const saved: Draft = { ...full, familyType: 'kin', otherParentStatus: undefined, caretaker, members: [full.members![0]!, { ...full.members![1]!, relation: 'niece_nephew' }], answers: family({ ownChildren: '0', otherChildren: '1' }), documents: [...full.documents!, missing('a', 'guardianship')] };
+    expect(problemsOf(saved, ctx)).toEqual([]);
+    responder = happy(config(), { ...saved, step: 1 });
+    await open();
+    const kid = screen.getByRole('region', { name: 'Omar Ali Khatib' });
+    const offered = [...(within(kid).getByLabelText('Relationship') as HTMLSelectElement).options].map((o) => o.value);
+    expect(offered).toEqual(['', 'grandchild', 'niece_nephew', 'sibling', 'cousin', 'other_child_relative', 'not_related']);
+    next();
+    next();
+    const text = (await screen.findByRole('region', { name: 'Household' })).textContent;
+    for (const x of ['A relative caring for children', 'Aunt', 'Missing', 'Passed away', '2024-01-15', 'Temporary']) expect(text).toContain(x);
+  });
+});
+
 describe('the published form settings', () => {
   const withForm = (draft: Draft | null, formVersion: number | null, overrides: object) => (c: Call) =>
     c.url.endsWith('/draft') && c.method === 'GET' ? { body: { draft, formVersion, overrides } } : happy()(c);

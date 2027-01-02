@@ -107,6 +107,28 @@ describe('staff intake API', () => {
     expect(sub[0]!.payload).not.toContain('idNumber');
   });
 
+  it('a single mother living with both her parents is the head, and her father is not saved as the father of her children', async () => {
+    const f = form();
+    const members = [
+      member('mother', { nameEn: `Mother ${seq}`, roleInHousehold: 'head', gender: 'female', maritalStatus: 'widowed', idNumber: '400000551' }),
+      member('kid', { roleInHousehold: 'child', dob: '2015-03-03' }),
+      member('grandfather', { roleInHousehold: 'parent', relationToHead: 'father', maritalStatus: 'married', dob: '1950-01-01' }),
+      member('grandmother', { roleInHousehold: 'parent', relationToHead: 'mother', gender: 'female', maritalStatus: 'married', dob: '1955-01-01' }),
+    ];
+    const id = await draftWith(intake, {
+      ...f, familyType: 'single_mother', units: [{ key: 'u1', headKey: 'mother', members }],
+      fatherDetails: { sayyid: 'no', status: { status: 'deceased' } },
+      consent: { ...f.consent, perPerson: members.map((m) => ({ personKey: m.key, agreed: true })) },
+    });
+    const res = await submit(intake, id).expect(201);
+    expect(res.body.householdIds).toHaveLength(1);
+    const heads = await h.admin<{ name_en: string }>(`select name_en from persons where household_id = any($1) and role_in_household = 'head'`, [res.body.householdIds]);
+    expect(heads.map((x) => x.name_en.split(' ')[0])).toEqual(['Mother']);
+    const rels = await h.admin<{ relation: string; parent: string | null; status: string | null }>(
+      `select r.relation, p.name_en as parent, r.status from person_relations r join persons c on c.id = r.person_id left join persons p on p.id = r.related_person_id where c.household_id = any($1) order by r.relation`, [res.body.householdIds]);
+    expect(rels.map((r) => [r.relation, r.parent?.split(' ')[0] ?? null, r.status])).toEqual([['father', null, 'deceased'], ['mother', 'Mother', null]]);
+  });
+
   it('keeps the plain ID number out of the stored draft', async () => {
     const id = await draftWith(intake, form({ husbandId: '400000777' }));
     const [row] = await h.admin<{ payload: string }>(`select payload::text as payload from intake_submissions where id = $1`, [id]);
