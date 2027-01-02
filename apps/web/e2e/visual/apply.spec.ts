@@ -26,6 +26,13 @@ for (const lang of ['ar', 'en'] as const) {
       });
     });
 
+    test(`apply household of a caretaker ${lang} @visual`, async ({ page }) => {
+      await open(page, lang, { draft: { ...SAVED, lang, step: 0, familyType: 'nonkin', otherParentStatus: undefined, caretaker: { description: lang === 'ar' ? 'جيران الأسرة' : 'Neighbours of the family', careSince: '2025-02-01', expectedLength: 'long_term', fatherStatus: 'missing', motherStatus: 'deceased' } } });
+      await expectNoPageOverflow(page);
+      await expectNoClippedText(page, '.apl-card *, .apl-nav *');
+      await snap(page, `apply-caretaker-${lang}-390`, { fullPage: true });
+    });
+
     test(`apply household with errors ${lang} @visual`, async ({ page }) => {
       await open(page, lang);
       await page.locator('.apl-primary').click();
