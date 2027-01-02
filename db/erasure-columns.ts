@@ -174,5 +174,5 @@ export const NOT_A_FAMILY = [
   'program_partners', 'program_rules', 'programs', 'public_drafts', 'rate_counters', 'rates',
   'ref_code_counters', 'report_exports', 'report_refresh_state', 'report_snapshots', 'schema_migrations', 'sessions',
   'staff_notifications', 'sync_batches', 'tags', 'twilio_senders', 'twilio_templates', 'upload_field_defaults',
-  'user_country_roles', 'user_permission_overrides', 'users', 'wakalah_wordings', 'zakat_settings_versions', 'erasure_items', 'email_stops',
+  'user_country_roles', 'user_permission_overrides', 'users', 'wakalah_wordings', 'zakat_settings_versions', 'erasure_items', 'email_stops', 'email_wordings',
 ];
