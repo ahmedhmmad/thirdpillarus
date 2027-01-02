@@ -88,6 +88,8 @@ String? errorTextFor(
     'dry_run_stale' => t.errors_dry_run_stale,
     'duplicate_already_reversed' => t.errors_duplicate_already_reversed,
     'duplicate_name' => t.errors_duplicate_name,
+    'email_text_changed' => t.errors_email_text_changed,
+    'email_text_no_draft' => t.errors_email_text_no_draft,
     'emergency_date_past' => t.errors_emergency_date_past(p('minDate')),
     'emergency_not_live' => t.errors_emergency_not_live,
     'endpoint_account' => t.errors_endpoint_account,

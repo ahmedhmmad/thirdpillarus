@@ -4610,6 +4610,7 @@
     "templates": {
       "help": "WhatsApp wording is edited in Twilio and approved by Meta. Emails are edited here, in English and Arabic. Choose a message to see both.",
       "whatsapp": "WhatsApp · Twilio",
+      "eyebrow": "Messages · templates",
       "notChosen": "No template chosen for this message yet. A System Admin chooses one in Admin & settings → Messaging.",
       "whatsappNote": "Changes need Meta’s approval. The approved version keeps sending until a new one is approved. After editing in Twilio, sync from Admin & settings → Messaging.",
       "unused": "{count, plural, one {# template} other {# templates}} in Twilio not used by this country",

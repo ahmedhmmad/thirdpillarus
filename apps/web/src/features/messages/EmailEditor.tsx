@@ -99,10 +99,7 @@ export function EmailEditor({ purpose, versions, countryId, country, reach, canE
 
   return (
     <section className="card tp-card" aria-labelledby="tp-email">
-      <div className="tp-head">
-        <h2 id="tp-email">{t('emailTemplates.email', { name: t(`messages.purpose.${purpose}`) })}</h2>
-        {canEdit && !editing && <button type="button" onClick={() => { setEditing(true); use.reset(); }}>{t(draft || typed ? 'emailTemplates.editDraft' : 'emailTemplates.edit')}</button>}
-      </div>
+      <h2 id="tp-email" tabIndex={-1}>{t('emailTemplates.email', { name: t(`messages.purpose.${purpose}`) })}</h2>
       <p className="msg-help">{t('emailTemplates.intro')}</p>
       {!editing && canEdit && draft && <p className="msg-help tp-draft">{t('emailTemplates.draftWaits', { name: nameOf(draft.editedByName, ui), date: day(draft.editedAt) })}</p>}
       {use.isSuccess && !editing && <Notice kind="ok">{t('emailTemplates.nowUsed', { n: inUse.version })}</Notice>}

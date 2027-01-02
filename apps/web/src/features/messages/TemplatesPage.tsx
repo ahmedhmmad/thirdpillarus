@@ -30,6 +30,11 @@ export function TemplatesPage({ countryId, canEdit }: { countryId: string; canEd
     return r.success ? r.data : CountryReachSettingsSchema.parse({});
   }, [country]);
   const status = !reach.familyEmailAllowed ? 'off' : familyEmailOn(reach, purpose) ? 'on' : 'approval';
+  const now = work[purpose] ?? NO_WORK;
+  const change = (f: (w: EmailWork) => EmailWork) => setWork((all) => ({ ...all, [purpose]: f(all[purpose] ?? NO_WORK) }));
+  const hasDraft = now.typed !== null || (emails.data ?? []).some((v) => v.purpose === purpose && v.version === null);
+  // the fields are further down the page: go there
+  const edit = () => { change((w) => ({ ...w, editing: true })); const h = document.getElementById('tp-email'); h?.scrollIntoView?.(); h?.focus({ preventScroll: true }); };
   const unused = (wa.data ?? []).filter((x) => x.usedFor.length === 0);
 
   return (
@@ -58,12 +63,13 @@ export function TemplatesPage({ countryId, canEdit }: { countryId: string; canEd
               <span className="tp-subject"><span>{t('emailTemplates.subject')}</span> <bdi lang={l}>{subjectOf(emails.data, purpose, l, country, reach)}</bdi></span>
             </div>
           ))}
+          {emails.data && canEdit && !now.editing && <button type="button" className="primary tp-twilio" onClick={edit}>{t(hasDraft ? 'emailTemplates.editDraft' : 'emailTemplates.edit')}</button>}
           <p className="msg-help">{t('emailTemplates.where')}</p>
         </section>
       </div>
 
       {emails.data && <EmailEditor key={purpose} purpose={purpose} versions={emails.data} countryId={countryId} country={country} reach={reach} canEdit={canEdit}
-        work={work[purpose] ?? NO_WORK} onWork={(f) => setWork((all) => ({ ...all, [purpose]: f(all[purpose] ?? NO_WORK) }))} />}
+        work={now} onWork={change} />}
 
       <section className="card tp-card" aria-labelledby="tp-fills">
         <h2 id="tp-fills">{t('emailTemplates.fills.title')}</h2>

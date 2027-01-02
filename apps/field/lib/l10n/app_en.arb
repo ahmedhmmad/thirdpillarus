@@ -219,6 +219,8 @@
   "errors_dry_run_stale": "The data changed since this dry run (people, numbers or consent). Nothing was written. Run a new dry run, review it, then authorize that one.",
   "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
   "errors_duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
+  "errors_email_text_changed": "Someone saved this text again after you opened it. Read the new text, then start using it.",
+  "errors_email_text_no_draft": "There is no saved draft of this email. Save the text first, then start using it. A System Admin can do both.",
   "errors_emergency_date_past": "The last collection date cannot be before today ({minDate}). Choose {minDate} or later.",
   "@errors_emergency_date_past": {
     "placeholders": {
