@@ -201,7 +201,7 @@ export class OutboxService {
       where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid and p.country_id = ${m.countryId}::uuid`.execute(tx)).rows[0];
     if (!p) throw new MessagingError('person_not_in_household', 'This person is not a member of this family. Reload the page and choose a person from the list.');
     const reach = CountryReachSettingsSchema.safeParse(p.settings);
-    if (!reach.success || !familyEmailOn(reach.data, 'custom')) throw new MessagingError('family_email_off', 'Email to families is off in this country, or its wording is not approved yet. Both are set in Countries, Messaging & public, by someone who may change country settings.');
+    if (!reach.success || !familyEmailOn(reach.data, 'custom')) throw new MessagingError('family_email_off', 'Email to families is off in this country, or its wording is not approved yet. Both are set in Countries, Messages and cards, by someone who may change country settings.');
     const address = p.deceased ? undefined : (await sql<{ address: string }>`
       select substr(contact_key, 3) as address from current_messaging_consent
       where person_id = ${m.personId}::uuid and channel = 'email' and contact_key like 'e:%' and purpose = ${CUSTOM_EMAIL_CONSENT} and status = 'granted'
