@@ -6,6 +6,7 @@ import {
   ageOn,
   INTAKE_FLAGS,
   INTAKE_QUESTION,
+  countryForms,
   intakeFamilyFacts,
   intakePersonFacts,
   isAsked,
@@ -46,6 +47,7 @@ import { HomeMatchesService } from './home-matches.service';
 import { openReviewItem } from './review-items';
 import { holdsMedical } from './documents.service';
 import { UploadLinksService } from './upload-links.service';
+import { CountryError } from '../reference/countries.errors';
 
 export const ID_TYPE = 'national_id';
 /** What the intake messaging boxes grant: every operational purpose except `invitation` (an invitation is sent before registration, under its own consent). */
@@ -120,10 +122,22 @@ export type DuplicateMatch = Pick<DuplicateHit, 'householdId' | 'refCode' | 'per
 /** What submit created, by form key, for the services that attach to it after the units exist (assessments, wakalah, review items). */
 export interface CreatedIntake {
   input: IntakeInput;
-  country: { code: string; currency: CurrencyCode };
+  country: { code: string; currency: CurrencyCode; gazaArrival: boolean };
   units: Array<{ planned: PlannedUnit; householdId: string }>;
   /** member key -> person id */
   personIds: Map<string, string>;
+}
+
+/**
+ * Whether the form asked who came from Gaza. A phone may have taken the answers before the setting was changed: what it asked counts then,
+ * so its registration is neither refused for an answer it never asked for nor loses one it has.
+ */
+function asksGazaArrival(country: { code: string; settings: Record<string, unknown> }, answers: Record<string, unknown>, opts: Pick<RegisterOptions, 'received'>): boolean {
+  if (opts.received && typeof country.settings.askGazaArrival === 'boolean') {
+    const people = (answers.answers as { people?: Record<string, IntakeAnswers> } | undefined)?.people ?? {};
+    return Object.values(people).some((a) => a?.cameFromGaza !== undefined);
+  }
+  return countryForms(country.code, country.settings).gazaArrival;
 }
 
 class PossibleDuplicateError extends ConflictException {
@@ -161,6 +175,12 @@ export class IntakeService {
   ) {}
 
   async createDraft(ctx: RequestCtx, countryId: string, payload: Record<string, unknown> = {}): Promise<{ id: string }> {
+    // only a new form is refused: one that was started, or that a phone took, can still be finished
+    const c = await withTx(ctx, async (tx) => (await sql<{ code: string; name_en: string; settings: Record<string, unknown> }>`
+      select code, name_en, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!);
+    if (!countryForms(c.code, c.settings).staffIntakeOpen) {
+      throw new CountryError('staff_intake_off', `New registrations by staff are turned off in ${c.name_en}, so this form was not started. Ask a System Admin to turn the staff intake form on in Country settings.`, { countryName: c.name_en });
+    }
     const stored = await this.storable(payload, {}, holdsMedical(ctx, countryId));
     return withTx(ctx, async (tx) => {
       const rows = await sql<{ id: string }>`
@@ -320,10 +340,12 @@ export class IntakeService {
 
   /** Reads the answers against the form they were given in, on the day they were given; somebody without a consent tick is refused. */
   private async validated(tx: Kysely<DB>, ctx: RequestCtx, countryId: string, answers: Record<string, unknown>, sealed: SealedIds, opts: RegisterOptions): Promise<IntakeInput> {
-    const country = (await sql<{ code: string; phone_code: string }>`select code, phone_code from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const country = (await sql<{ code: string; phone_code: string; settings: Record<string, unknown> }>`select code, phone_code, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
     const formVersion = opts.formVersion ?? null;
     const resolved = formVersion === null ? undefined : resolveForm(await this.formOverrides(tx, countryId, formVersion), opts.intakeSource ? 'public' : 'staff');
-    const input = makeValidatedIntakeSchema(country.phone_code, resolved, new Set(Object.keys(sealed)), opts.at, { country: country.code, medical: holdsMedical(ctx, countryId) }).parse(answers);
+    const input = makeValidatedIntakeSchema(country.phone_code, resolved, new Set(Object.keys(sealed)), opts.at, {
+      country: country.code, medical: holdsMedical(ctx, countryId), gazaArrival: asksGazaArrival(country, answers, opts),
+    }).parse(answers);
     const unticked = input.consent.perPerson.filter((c) => !c.agreed).map((c) => c.personKey);
     if (unticked.length > 0) throw new UnprocessableEntityException({ error: 'consent_missing', personKeys: unticked });
     return input;
@@ -464,11 +486,11 @@ export class IntakeService {
     const { input, country } = created;
     if (q.scope === 'family') return isAsked(q, intakeFamilyFacts(input, country.code));
     const m = input.units.flatMap((u) => u.members).find((x) => x.key === personKey)!;
-    return isAsked(q, intakePersonFacts(input, m, country.code, at));
+    return isAsked(q, intakePersonFacts(input, m, country.code, at, country.gazaArrival));
   }
 
   private personAnswers(created: Pick<CreatedIntake, 'input' | 'country'>, m: IntakeInput['units'][number]['members'][number], at: Date): IntakeAnswers {
-    return keptAnswers('person', intakePersonFacts(created.input, m, created.country.code, at), created.input.answers.people[m.key]);
+    return keptAnswers('person', intakePersonFacts(created.input, m, created.country.code, at, created.country.gazaArrival), created.input.answers.people[m.key]);
   }
 
   /** The aid the family gets elsewhere, on the main household. Aid that was given once, or has stopped, ended on the day it was last received. */
@@ -623,7 +645,8 @@ export class IntakeService {
     const schooling = new Map(input.children.map((c) => [c.personKey, c.schooling]));
     const personIds = new Map<string, string>();
     const units: CreatedIntake['units'] = [];
-    const c = (await sql<{ code: string; currency: CurrencyCode }>`select code, trim(currency) as currency from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const row = (await sql<{ code: string; currency: CurrencyCode; settings: Record<string, unknown> }>`select code, trim(currency) as currency, settings from countries where id = ${countryId}::uuid`.execute(tx)).rows[0]!;
+    const c = { code: row.code, currency: row.currency, gazaArrival: asksGazaArrival(row, input as unknown as Record<string, unknown>, opts) };
     const form = { input, country: c };
     const family = keptAnswers('family', intakeFamilyFacts(input, c.code), input.answers.family);
     const part = (inBlock: (block: IntakeQuestion['block']) => boolean) => Object.fromEntries(Object.entries(family).filter(([id]) => inBlock(INTAKE_QUESTION.get(id)!.block)));

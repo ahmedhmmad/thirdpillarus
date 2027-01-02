@@ -11,6 +11,8 @@ export const FAMILY_TYPES = ['two_parents', 'single_mother', 'single_father', 'k
 export const HOUSEHOLD_STATUSES = ['draft', 'pending_review', 'active', 'active_imported', 'waiting_list', 'denied', 'inactive'] as const;
 export const ROLE_IN_HOUSEHOLD = ['head', 'spouse', 'child', 'other_child', 'parent', 'sibling', 'other_adult'] as const;
 export const TRI = ['yes', 'no', 'unsure'] as const;
+/** The housing a form offers. Where a country does not offer "displaced", a form that already says so still shows it. */
+export const housingOffered = (displaced: boolean, chosen?: string): typeof HOUSING[number][] => HOUSING.filter((h) => h !== 'displaced' || displaced || chosen === h);
 export const HOUSING = ['renting', 'sharing', 'homeless', 'hospital', 'owned', 'damaged', 'displaced', 'other'] as const;
 export const SCHOOLING = ['in_school', 'not_in_school', 'too_young', 'university'] as const;
 export const PARENT_STATUS = ['deceased', 'missing', 'detention', 'separated_here', 'separated_elsewhere', 'divorced', 'unable', 'remarried', 'abandoned', 'unknown', 'other'] as const;
@@ -477,7 +479,7 @@ const STAFF_DEFAULTS = resolveForm({}, 'staff');
  * With `list` (the country and whether the form has the medical section) the whole question list applies too; everything that takes a
  * submit gives it. `asOf` is the day the "in the past" and "in the future" checks compare with: the day a phone registration was signed, default today.
  */
-export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>, asOf?: Date, list?: { country: string; medical: boolean }) {
+export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: Record<string, ResolvedQuestion>, sealedIdKeys?: ReadonlySet<string>, asOf?: Date, list?: { country: string; medical: boolean; gazaArrival?: boolean | undefined }) {
   const base = makeIntakeInputSchema(countryPhoneCode, asOf);
   const answers = (v: IntakeInput, ctx: z.RefinementCtx) => {
     if (!list) return;
@@ -514,7 +516,7 @@ export function makeValidatedIntakeSchema(countryPhoneCode?: string, resolved?: 
  * problem of each place only. For the forms; the server's answer to a submit is makeValidatedIntakeSchema.
  */
 export function intakeProblems(
-  payload: unknown, o: { phoneCode?: string | undefined; resolved?: Record<string, ResolvedQuestion> | undefined; sealedIdKeys?: ReadonlySet<string>; asOf?: Date; list: { country: string; medical: boolean } },
+  payload: unknown, o: { phoneCode?: string | undefined; resolved?: Record<string, ResolvedQuestion> | undefined; sealedIdKeys?: ReadonlySet<string>; asOf?: Date; list: { country: string; medical: boolean; gazaArrival?: boolean | undefined } },
 ): Array<{ path: (string | number)[]; message: string }> {
   const parsed = makeValidatedIntakeSchema(o.phoneCode, o.resolved, o.sealedIdKeys, o.asOf, o.list).safeParse(payload);
   if (parsed.success) return [];

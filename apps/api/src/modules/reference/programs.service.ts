@@ -9,6 +9,7 @@ import { decodeCursor, toPage } from '../../platform/pagination';
 import { permissionDenied } from '../../platform/permission';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { TagsService } from './tags.service';
+import { CountryError } from './countries.errors';
 
 /** `oneOff`: one-time aid, listed in Log assistance's One-off mode and exempt from the enrollment check (plan call 4). */
 export interface ProgramRow { id: string; code: string; nameAr: string; nameEn: string; active: boolean; oneOff: boolean; chooseChildren: boolean; extraCashDetails: boolean;
@@ -219,6 +220,33 @@ export class ProgramsService {
   attachCountry(ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {
     this.requireProgramsIn(ctx, [countryId]);
     return withTx(ctx, (tx) => this.attachIn(tx, ctx, programId, countryId));
+  }
+
+  /**
+   * Stops offering a program in a country. Refused while something of it is going on there: families in it or waiting, a distribution that is
+   * not closed, or a schedule that is on. What was given stays, and so do the enrollments that ended.
+   */
+  detachCountry(ctx: RequestCtx, programId: string, countryId: string): Promise<{ ok: true }> {
+    this.requireProgramsIn(ctx, [countryId]);
+    return withTx(ctx, async (tx) => {
+      const p = (await sql<{ name_en: string }>`select p.name_en from program_countries pc join programs p on p.id = pc.program_id
+        where pc.program_id = ${programId}::uuid and pc.country_id = ${countryId}::uuid for update of pc`.execute(tx)).rows[0];
+      if (!p) return { ok: true } as const;
+      const use = (await sql<{ families: number; distributions: number; scheduled: boolean }>`select
+          (select count(distinct household_id)::int from enrollments where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and status in ('active', 'waiting_list')) as families,
+          (select count(*)::int from distributions where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and status in ('pending', 'scheduled')) as distributions,
+          exists (select 1 from distribution_schedules where program_id = ${programId}::uuid and country_id = ${countryId}::uuid and active) as scheduled`.execute(tx)).rows[0]!;
+      if (use.families > 0 || use.distributions > 0) {
+        throw new CountryError('program_in_use', `${p.name_en} cannot be taken out of this country yet: ${use.families} families are in it or waiting, and ${use.distributions} distributions are not closed. End those enrollments, and close or cancel those distributions, then try again.`,
+          { programName: p.name_en, families: use.families, distributions: use.distributions });
+      }
+      if (use.scheduled) {
+        throw new CountryError('program_schedule_on', `${p.name_en} still makes distributions in this country by itself. Turn its schedule off in the program settings, then try again.`, { programName: p.name_en });
+      }
+      await sql`select app.drop_program_country(${programId}::uuid, ${countryId}::uuid)`.execute(tx);
+      await sql`delete from program_countries where program_id = ${programId}::uuid and country_id = ${countryId}::uuid`.execute(tx);
+      return { ok: true } as const;
+    });
   }
 
   /** Programs are shared, but offering one in a country needs the permission there (it can now be given in one country only). */

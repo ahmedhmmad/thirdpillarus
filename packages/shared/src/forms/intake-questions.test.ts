@@ -33,6 +33,14 @@ const people = (v: ReturnType<typeof full>, key: string, a: IntakeAnswers) => {
   return { ...v, answers: { ...x.answers, people: { ...x.answers.people, [key]: { ...x.answers.people[key], ...a } } } };
 };
 
+it('who came from Gaza is asked where the country asks it, not by the country itself', () => {
+  const found = (country: string, gazaArrival?: boolean) => {
+    const r = makeValidatedIntakeSchema('+970', undefined, undefined, asOf, { country, medical: true, gazaArrival }).safeParse(full());
+    return r.success ? [] : r.error.issues.map((i) => i.path.join('.')).filter((p) => p.endsWith('cameFromGaza')).length;
+  };
+  expect([found('GZ'), found('EG'), found('GZ', true), found('EG', false)]).toEqual([[], 2, 2, []]);
+});
+
 describe('the question list', () => {
   it('has unique ids, both languages, and only lists and document fields that exist', () => {
     expect(new Set(INTAKE_QUESTIONS.map((q) => q.id)).size).toBe(INTAKE_QUESTIONS.length);

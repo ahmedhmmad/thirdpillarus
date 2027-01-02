@@ -512,7 +512,7 @@ const intakeQuestions = <IntakeQuestion>[
     ),
     choices: 'yesNo',
     show: [
-      IntakeCondition('country', among: ['EG']),
+      IntakeCondition('gazaArrival', among: ['yes']),
     ],
     need: [],
   ),
@@ -526,7 +526,7 @@ const intakeQuestions = <IntakeQuestion>[
       'تاريخ الوصول إلى مصر من غزة',
     ),
     show: [
-      IntakeCondition('country', among: ['EG']),
+      IntakeCondition('gazaArrival', among: ['yes']),
       IntakeCondition('role', among: ['applicant', 'adult']),
       IntakeCondition('cameFromGaza', among: ['yes']),
     ],
@@ -868,7 +868,7 @@ const intakeQuestions = <IntakeQuestion>[
     ),
     field: 'visa',
     show: [
-      IntakeCondition('country', among: ['EG']),
+      IntakeCondition('gazaArrival', among: ['yes']),
       IntakeCondition('cameFromGaza', among: ['yes']),
     ],
     need: [],

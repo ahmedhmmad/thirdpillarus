@@ -29,6 +29,9 @@ export interface ApplyConfigRow {
   familyEmailAllowed: boolean;
   applicationsOpen: boolean;
   pausedMessage: { ar: string; en: string };
+  formLanguage: 'ar' | 'en';
+  gazaArrival: boolean;
+  displacedHousing: boolean;
   /** settings.helpline, null when none is set. */
   helpline: string | null;
   turnstileSiteKey: string | null;

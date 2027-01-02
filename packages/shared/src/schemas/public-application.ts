@@ -197,6 +197,8 @@ const hasId = (m: PublicMember): boolean => !!m.idLast4 || !!m.idNumber?.trim();
 export interface PublicFormContext {
   /** Some questions are for one country only. */
   country: string;
+  /** Whether the country asks who came from Gaza. Left out: Egypt only. */
+  gazaArrival?: boolean | undefined;
   currency: string;
   phoneCode?: string | undefined;
   /** The wakalah wording the family saw (its label). */
@@ -279,7 +281,7 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
   const all = { family: d.answers?.family ?? {}, people: Object.fromEntries(members.map((m) => [m.key, d.answers?.people?.[m.key] ?? {}])), aid: d.answers?.aid ?? [] };
   if (raw) return { ...base, answers: all, documents: [] };
 
-  const facts = factsIn({ ...base, answers: all } as unknown as IntakeInput, c.country);
+  const facts = factsIn({ ...base, answers: all } as unknown as IntakeInput, c);
   const kept = {
     family: keptAnswers('family', facts.family, all.family),
     people: Object.fromEntries(members.map((m) => [m.key, keptAnswers('person', facts.person(m.key), all.people[m.key])] as const).filter(([, a]) => Object.keys(a).length > 0)),
@@ -300,16 +302,16 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
   return { ...base, answers: kept, documents, ...(medical ? { medical } : {}) };
 }
 
-function factsIn(v: IntakeInput, country: string): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
+function factsIn(v: IntakeInput, { country, gazaArrival }: PublicFormContext): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
   const members = v.units.flatMap((u) => u.members);
   return {
     family: intakeFamilyFacts(v, country),
-    person: (k) => { const m = members.find((x) => x.key === k); return m ? intakePersonFacts(v, { ...m, dob: m.dob ?? '' }, country) : {}; },
+    person: (k) => { const m = members.find((x) => x.key === k); return m ? intakePersonFacts(v, { ...m, dob: m.dob ?? '' }, country, undefined, gazaArrival) : {}; },
   };
 }
 /** What decides which questions of the list a draft shows (askedNow). */
 export const publicFacts = (draft: PublicDraft, c: PublicFormContext): ReturnType<typeof factsIn> =>
-  factsIn(shape(draft, c, '', true) as unknown as IntakeInput, c.country);
+  factsIn(shape(draft, c, '', true) as unknown as IntakeInput, c);
 
 /** What is wrong with an answer. The page has a text for each. */
 export type PublicProblemCode =
@@ -377,7 +379,7 @@ export function draftProblems(draft: PublicDraft, c: PublicFormContext & { overr
     else if (m.role !== 'child' && !hasId(m) && !m.noIdReason && resolved['member.idNumber']?.required) add(`members.${i}.idNumber`, 'required');
   });
   const ids = new Set(members.filter(hasId).map((m) => m.key));
-  for (const p of intakeProblems(toIntakeInput(d, c), { phoneCode: c.phoneCode, resolved, sealedIdKeys: ids, asOf, list: { country: c.country, medical: true } })) {
+  for (const p of intakeProblems(toIntakeInput(d, c), { phoneCode: c.phoneCode, resolved, sealedIdKeys: ids, asOf, list: { country: c.country, medical: true, gazaArrival: c.gazaArrival } })) {
     // without the family type nothing is known yet about who must be there
     if (p.path[0] === 'units' && p.path.length < 5 && !d.familyType) continue;
     const at = String(p.path.at(-1));

@@ -2810,6 +2810,12 @@
     }
   },
   "errors": {
+    "country_code_exists": "A country with the code {code} is already set up. Choose another code, or open that country and change its settings.",
+    "country_currency_fixed": "The currency stays {currency}, because this country already has registrations, distributions or program amounts in it. Nothing was saved. Set the currency back to {currency} and save again.",
+    "staff_intake_off": "New registrations by staff are turned off in {countryName}, so this form was not saved. Ask a System Admin to turn the staff intake form on in Country settings.",
+    "usd_not_allowed": "US dollars are turned off in {countryName}, so nothing was saved. Enter the amount in {currency}, or ask a System Admin to allow USD in Country settings.",
+    "program_in_use": "“{programName}” cannot be taken out of this country yet. Families in it or waiting: {families}. Distributions not closed: {distributions}. End those enrollments, and close or cancel those distributions, then try again.",
+    "program_schedule_on": "“{programName}” still makes distributions in this country by itself. Turn its schedule off in the program settings, then try again.",
     "program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
     "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
     "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
