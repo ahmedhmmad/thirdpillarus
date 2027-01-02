@@ -186,7 +186,7 @@ function MessageList({ countryId, tab, filters, lang, onOpen }: { countryId: str
                     <span className="msg-who">{m.maskedPhone ? <Ltr>{m.maskedPhone}</Ltr> : who}</span>
                     <div className="msg-sub">{m.householdRef ? <Ltr>{m.householdRef}</Ltr> : t('messages.invitation')}{m.language ? ` · ${t(`messages.language.${m.language}`)}` : ''}</div>
                   </td>
-                  <td>{m.purpose ? t(`messages.purpose.${m.purpose}`) : '—'}{m.fallbackOf && <div className="msg-sub">{t('messages.fallbackOf')}</div>}</td>
+                  <td>{m.purpose ? t(`messages.purpose.${m.purpose}`) : m.emailTemplate ? <bdi>{m.emailTemplate}</bdi> : '—'}{m.fallbackOf && <div className="msg-sub">{t('messages.fallbackOf')}</div>}</td>
                   <td>{t(`messages.channel.${m.channel}`)}</td>
                   <td>
                     <Badge tone={statusTone(m.status)} compact>{t(`messages.status.${m.status}`, { defaultValue: m.status })}</Badge>

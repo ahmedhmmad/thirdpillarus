@@ -10,6 +10,8 @@ export interface MessageRow {
   id: string;
   maskedPhone: string | null;
   purpose: string | null;
+  /** The name of an email staff sent by hand (no purpose). */
+  emailTemplate?: string | null;
   channel: 'whatsapp' | 'sms' | 'email';
   status: string;
   suppressReason: string | null;

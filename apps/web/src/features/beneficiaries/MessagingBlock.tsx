@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { smsSegments } from '@bms/shared';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,9 @@ import { Ltr } from '../../ui/Ltr';
 import { messageTone, personName, reachKey } from './reach-api';
 import type { HouseholdReach, ThreadItem, ThreadPage } from './types';
 
+// its own file: most visits never open it, and it brings the whole email layout
+const SendEmail = lazy(() => import('./SendEmail').then((m) => ({ default: m.SendEmail })));
+
 /** Why a message was not sent, in two or three words after "Not sent:" (the long text of the Messages page is kept for the log). */
 export function NotSent({ reason }: { reason: string }) {
   const { t } = useTranslation();
@@ -19,13 +22,14 @@ export function NotSent({ reason }: { reason: string }) {
 
 /**
  * "Communications" of Profile.dc.html: where messages go (each person's phone and email, partly hidden) and the thread with this family,
- * newest first: every automatic message sent (never its text, a link or a full number) and every reply, as an incoming bubble with its text.
- * The profile read carries the first page; "Load more" reads the next one. `canReply`: whoever may only read gets no reply box.
+ * newest first: every message sent (never its text, a link or a full number) and every reply, as an incoming bubble with its text.
+ * The profile read carries the first page; "Load more" reads the next one. `canReply`: whoever may only read gets no reply box and cannot send an email.
  */
 export function MessagingBlock({ reach, householdId, countryId, canReply }: { reach: HouseholdReach; householdId: string; countryId: string; canReply: boolean }) {
   const { t, i18n } = useTranslation();
   const [more, setMore] = useState<{ items: ThreadItem[]; cursor: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [emailing, setEmailing] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const items = [...reach.thread.items, ...(more?.items ?? [])];
   const cursor = more ? more.cursor : reach.thread.nextCursor;
@@ -79,6 +83,9 @@ export function MessagingBlock({ reach, householdId, countryId, canReply }: { re
           ))}
         </ul>
       )}
+      {canReply && (emailing
+        ? <Suspense fallback={<p aria-busy="true">{t('common.loading')}</p>}><SendEmail reach={reach} householdId={householdId} countryId={countryId} onClose={() => setEmailing(false)} /></Suspense>
+        : <button type="button" className="neutral reach-email-open" onClick={() => setEmailing(true)}>{t('reach.email.title')}</button>)}
       <h3>{t('reach.messages.history')}</h3>
       {items.length === 0 ? <p className="hh-muted">{t('reach.messages.none')}</p> : (
         <ul className="reach-history" aria-label={t('reach.messages.history')}>
@@ -104,7 +111,7 @@ export function MessagingBlock({ reach, householdId, countryId, canReply }: { re
             return (
               <li key={m.id}>
                 <span className="reach-msg-main">
-                  <strong>{m.freeText ? t('reach.messages.staffReply') : m.purpose ? t(`messages.purpose.${m.purpose}`, { defaultValue: m.purpose }) : '—'}</strong>
+                  <strong>{m.freeText ? t('reach.messages.staffReply') : m.purpose ? t(`messages.purpose.${m.purpose}`, { defaultValue: m.purpose }) : m.emailTemplate ? <bdi>{m.emailTemplate}</bdi> : '—'}</strong>
                   <span className="hh-meta">{meta}</span>
                 </span>
                 <span className="reach-msg-status">

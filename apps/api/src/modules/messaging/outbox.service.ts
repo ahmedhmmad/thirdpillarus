@@ -5,6 +5,7 @@ import {
   CountryReachSettingsSchema, familyEmailOn, MESSAGE_TIMINGS, nextMorning, PURPOSE_CONSENT, purposeDefaultEnabled, purposeDefaultTiming, smsSegments,
   type Channel, type MessagePurpose, type MessageTiming, type MessagingTestMessageInput, type TypeTiming,
 } from '@bms/shared';
+import { CUSTOM_EMAIL_CONSENT, type FamilyEmailQueued } from '@bms/shared/src/messaging/family-email-texts';
 import { emailStopped, emailWithdrawn, quietUntil } from '@bms/messaging';
 import { DB_TOKEN, type DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -66,7 +67,9 @@ interface Row {
   channel: Channel;
   /** Set on a family email row (the address the consent was recorded for); null on a phone row. */
   email?: string | null;
-  purpose: MessagePurpose;
+  /** Null on an email staff send by hand, which names its template instead. */
+  purpose: MessagePurpose | null;
+  emailTemplateId?: string;
   countryId: string;
   language: 'ar' | 'en';
   phoneNumberId: string | null;
@@ -181,6 +184,38 @@ export class OutboxService {
     const s = await this.schedule(tx, p.country_id, type.timing, true, from);
     if (!m.linkRef && m.makeLink) base.vars.linkRef = await m.makeLink();
     return this.insert(tx, m.idempotencyKey, { ...base, notBefore: s.notBefore, hold: s.hold, suppress: null });
+  }
+
+  /**
+   * An email a System Admin made (0129), sent by staff to one person of a family. Each refusal says what is missing, because a person waits for
+   * the answer. No type switch applies: nothing sends it by itself. Consent, the pauses and quiet hours do, and the worker checks them again.
+   * Runs in the caller's transaction; the household must already be checked to be in `countryId`.
+   */
+  async queueTemplateEmail(tx: Kysely<DB>, m: { countryId: string; householdId: string; personId: string; templateId: string }): Promise<FamilyEmailQueued> {
+    const ready = (await sql`select 1 from email_templates t where t.id = ${m.templateId}::uuid and not t.hidden
+      and exists (select 1 from email_wordings w where w.template_id = t.id and w.in_use_from is not null)`.execute(tx)).rows[0];
+    if (!ready) throw new MessagingError('email_template_not_ready', 'This email cannot be sent: it is hidden, or its text is not in use yet. A System Admin can change that in Messages, Message templates.');
+    const p = (await sql<{ language: 'ar' | 'en'; settings: unknown; deceased: boolean }>`
+      select h.preferred_language as language, c.settings, p.deceased from persons p
+      join households h on h.id = p.household_id and h.country_id = p.country_id join countries c on c.id = p.country_id
+      where p.id = ${m.personId}::uuid and p.household_id = ${m.householdId}::uuid and p.country_id = ${m.countryId}::uuid`.execute(tx)).rows[0];
+    if (!p) throw new MessagingError('person_not_in_household', 'This person is not a member of this family. Reload the page and choose a person from the list.');
+    const reach = CountryReachSettingsSchema.safeParse(p.settings);
+    if (!reach.success || !familyEmailOn(reach.data, 'custom')) throw new MessagingError('family_email_off', 'Email to families is off in this country, or its wording is not approved yet. Both are set in Countries, Messaging & public, by someone who may change country settings.');
+    const address = p.deceased ? undefined : (await sql<{ address: string }>`
+      select substr(contact_key, 3) as address from current_messaging_consent
+      where person_id = ${m.personId}::uuid and channel = 'email' and contact_key like 'e:%' and purpose = ${CUSTOM_EMAIL_CONSENT} and status = 'granted'
+      order by contact_key limit 1`.execute(tx)).rows[0]?.address;
+    if (!address || (await emailStopped(tx, address, m.personId))) {
+      throw new MessagingError('family_email_no_consent', 'This person has not agreed to get assistance notifications by email, or has stopped them. Record their consent on the family\'s page first.');
+    }
+    const s = await this.schedule(tx, m.countryId, 'immediate', true);
+    const r = await this.insert(tx, `custom_email:${randomUUID()}`, {
+      channel: 'email', email: address, purpose: null, countryId: m.countryId, language: p.language, phoneNumberId: null, householdId: m.householdId, personId: m.personId, invitationId: null,
+      template: 'custom_email', emailTemplateId: m.templateId, vars: {}, notBefore: s.notBefore, hold: s.hold, suppress: null,
+    });
+    await sql`select app.audit_business('family_email_sent', null, ${JSON.stringify({ outboxId: r.outboxId, householdId: m.householdId, personId: m.personId, templateId: m.templateId })}::jsonb)`.execute(tx);
+    return { outboxId: r.outboxId, waits: s.hold ? 'paused' : s.notBefore ? 'quiet_hours' : null };
   }
 
   /**
@@ -363,10 +398,10 @@ export class OutboxService {
     const email = r.email ?? null;
     const ins = await sql<{ id: string }>`
       insert into outbox_messages (idempotency_key, channel, recipient_kind, template, vars, status, purpose, country_id, language, contact_kind,
-                                   phone_number_id, email, household_id, person_id, invitation_id, not_before, hold_reason, suppress_reason)
+                                   phone_number_id, email, household_id, person_id, invitation_id, not_before, hold_reason, suppress_reason, email_template_id)
       values (${key}, ${r.channel}, 'household', ${r.template}, ${JSON.stringify(r.vars)}::jsonb, ${r.suppress ? 'suppressed' : 'queued'}, ${r.purpose},
               ${r.countryId}::uuid, ${r.language}, ${phone ? 'phone' : email ? 'email' : null}, ${r.phoneNumberId}::uuid, ${email}::citext, ${r.householdId}::uuid, ${r.personId}::uuid,
-              ${r.invitationId}::uuid, ${r.notBefore}::timestamptz, ${r.hold}, ${r.suppress})
+              ${r.invitationId}::uuid, ${r.notBefore}::timestamptz, ${r.hold}, ${r.suppress}, ${r.emailTemplateId ?? null}::uuid)
       on conflict (idempotency_key) do nothing
       returning id`.execute(tx);
     const created = ins.rows[0];

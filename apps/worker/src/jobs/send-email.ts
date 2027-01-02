@@ -6,7 +6,7 @@ import { emailStopped, emailWithdrawn, hasConsent, quietUntil } from '@bms/messa
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
 import { QR_CID, renderFamilyEmail, type FamilyEmailData } from '@bms/shared/src/messaging/family-email';
-import type { EmailTexts } from '@bms/shared/src/messaging/family-email-texts';
+import { CUSTOM_EMAIL_CONSENT, type EmailKind, type EmailTexts } from '@bms/shared/src/messaging/family-email-texts';
 import { renderStaffEmail } from '../render';
 
 export interface SendEmailDeps {
@@ -37,6 +37,8 @@ interface Row {
   person_id: string | null;
   invitation_id: string | null;
   email: string | null;
+  /** An email staff sent by hand (0129): it has no purpose, and its words belong to this template. */
+  email_template_id: string | null;
 }
 
 const console_ = { error: (m: string) => console.error(m), info: (m: string) => console.log(m) };
@@ -55,7 +57,7 @@ export async function sendEmail(deps: SendEmailDeps, outboxId: string): Promise<
   const claimed = await sql<Row>`
     update outbox_messages set status = 'sending', attempts = attempts + 1, updated_at = now()
     where id = ${outboxId}::uuid and status = 'queued' and channel = 'email' and (not_before is null or not_before <= now())
-    returning id, status, template, vars, recipient_user_id, recipient_kind, purpose, country_id, language, person_id, invitation_id, email::text as email`.execute(db);
+    returning id, status, template, vars, recipient_user_id, recipient_kind, purpose, country_id, language, person_id, invitation_id, email::text as email, email_template_id`.execute(db);
   const row = claimed.rows[0];
 
   if (!row) {
@@ -112,19 +114,21 @@ export async function sendEmail(deps: SendEmailDeps, outboxId: string): Promise<
 async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: string) => Promise<SendOutcome>): Promise<SendOutcome> {
   const { db, sender } = deps;
   const log = deps.log ?? console_;
+  const kind = row.email_template_id ? 'custom' : row.purpose;
   const suppress = async (reason: string): Promise<SendOutcome> => {
     await sql`update outbox_messages set status = 'suppressed', suppress_reason = ${reason}, updated_at = now() where id = ${row.id}::uuid and status = 'sending'`.execute(db);
-    log.info(JSON.stringify({ metric: 'messaging_send', status: 'suppressed', channel: 'email', purpose: row.purpose, reason }));
+    log.info(JSON.stringify({ metric: 'messaging_send', status: 'suppressed', channel: 'email', purpose: kind, reason }));
     return 'skipped';
   };
-  if (!row.purpose || !row.country_id || !row.language || !row.email || (!row.person_id && !row.invitation_id)) return fail('family email row is incomplete');
+  if (!kind || !row.country_id || !row.language || !row.email || (!row.person_id && !row.invitation_id)) return fail('family email row is incomplete');
 
   const country = (await sql<{ settings: unknown; locked: boolean; time_zone: string }>`
     select settings, locked_at is not null as locked, time_zone from countries where id = ${row.country_id}::uuid`.execute(db)).rows[0];
   const reach = CountryReachSettingsSchema.parse(country?.settings ?? {});
   if (!reach.familyEmailAllowed) return suppress('no_contact');
-  const type = (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
-  if (!familyEmailOn(reach, row.purpose) || !(type ? type.enabled : purposeDefaultEnabled(row.purpose))) return suppress('type_disabled');
+  // the switch per type is for automatic messages only
+  const type = kind === 'custom' ? { enabled: true } : (await sql<{ enabled: boolean }>`select enabled from messaging_type_settings where country_id = ${row.country_id}::uuid and purpose = ${row.purpose}`.execute(db)).rows[0];
+  if (!familyEmailOn(reach, kind) || !(type ? type.enabled : kind !== 'custom' && purposeDefaultEnabled(kind))) return suppress('type_disabled');
 
   const now = (deps.now ?? (() => new Date()))();
   if (row.purpose === 'distribution_reminder') {
@@ -138,7 +142,7 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   const hold = async (reason: string, notBefore: Date | null): Promise<SendOutcome> => {
     await sql`update outbox_messages set status = 'queued', attempts = greatest(attempts - 1, 0), hold_reason = ${reason}, not_before = coalesce(${notBefore}::timestamptz, not_before), updated_at = now()
       where id = ${row.id}::uuid and status = 'sending'`.execute(db);
-    log.info(JSON.stringify({ metric: 'messaging_send', status: 'held', channel: 'email', purpose: row.purpose, reason }));
+    log.info(JSON.stringify({ metric: 'messaging_send', status: 'held', channel: 'email', purpose: kind, reason }));
     return 'skipped';
   };
   if (g?.global_paused !== false || reach.messagingPaused || country?.locked) return hold('paused', new Date(now.getTime() + 5 * 60_000));
@@ -155,7 +159,7 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
   } else {
     // the approval email to an address given on the application goes whatever was chosen about messages, unless email was withdrawn since
     const given = row.purpose === 'approval_digital_id' && (await sql<{ given: boolean }>`select app.outbox_email_given(${row.id}::uuid) as given`.execute(db)).rows[0]?.given === true;
-    const allowed = given ? !(await emailWithdrawn(db, row.person_id!, row.email)) : await hasConsent(db, { personId: row.person_id!, contactKey: `e:${row.email.toLowerCase()}`, channel: 'email', purposes: PURPOSE_CONSENT[row.purpose] });
+    const allowed = given ? !(await emailWithdrawn(db, row.person_id!, row.email)) : await hasConsent(db, { personId: row.person_id!, contactKey: `e:${row.email.toLowerCase()}`, channel: 'email', purposes: kind === 'custom' ? [CUSTOM_EMAIL_CONSENT] : PURPOSE_CONSENT[kind] });
     if (!allowed) return suppress('no_consent');
   }
 
@@ -170,25 +174,26 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
       throw new Error('family email link unavailable');
     } else if (row.purpose !== 'application_received') return suppress('link_revoked'); // that one goes without its upload line: nothing is missing any more
   }
-  if (!link && LINKED.includes(row.purpose)) return fail(`a '${row.purpose}' email needs a link`);
+  if (!link && LINKED.includes(kind)) return fail(`a '${kind}' email needs a link`);
 
   const data = (await sql<{ d: FamilyEmailData | null }>`select app.family_email(${row.id}::uuid, ${now}::timestamptz) as d`.execute(db)).rows[0]?.d;
   if (!data) return fail('nothing to show for this email');
   // the text a System Admin approved last (0128); none = the original words
-  const texts = (await sql<{ texts: EmailTexts }>`select texts from email_wordings where purpose = ${row.purpose} and in_use_from is not null order by in_use_from desc limit 1`.execute(db)).rows[0]?.texts;
+  const texts = (await sql<{ texts: EmailTexts }>`select texts from email_wordings where purpose = ${kind} and template_id is not distinct from ${row.email_template_id}::uuid and in_use_from is not null order by in_use_from desc limit 1`.execute(db)).rows[0]?.texts;
+  if (kind === 'custom' && !texts) return fail('this email has no text in use');
   // a new code for each sending; only its hash is kept, and before the email goes, so that the link works from the first moment
   const code = `tp1.${randomBytes(32).toString('base64url')}`;
   const base = (deps.baseUrl ?? '').replace(/\/+$/, '');
   await sql`update outbox_messages set unsubscribe_hash = decode(${createHash('sha256').update(code, 'utf8').digest('hex')}, 'hex') where id = ${row.id}::uuid`.execute(db);
   try {
     const mail = renderFamilyEmail({
-      purpose: row.purpose, language: row.language, data, ...(texts ? { texts: texts[row.language] } : {}), link, baseUrl: base, stopLink: `${base}/apply/e#${code}`,
+      purpose: kind, language: row.language, data, ...(texts ? { texts: texts[row.language] } : {}), link, baseUrl: base, stopLink: `${base}/apply/e#${code}`,
       contact: { helpline: reach.helpline, postalAddress: reach.postalAddress, contactEmail: reach.contactEmail, privacyUrl: reach.privacyUrl, termsUrl: reach.termsUrl },
     });
     const inline = mail.qr ? [{ cid: QR_CID, fileName: 'family-id.png', contentType: 'image/png', data: await QRCode.toBuffer(mail.qr, { width: 336, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#02155A', light: '#FFFFFF' } }) }] : undefined;
     const { messageId } = await sender.send({ to: row.email, subject: mail.subject, html: mail.html, text: mail.text, family: true, unsubscribe: `${base}/api/public/apply/email/one-click/${code}`, ...(inline ? { inline } : {}) });
     await sql`update outbox_messages set status = 'sent', provider_id = ${messageId}, sent_at = now(), updated_at = now() where id = ${row.id}::uuid`.execute(db);
-    log.info(JSON.stringify({ metric: 'messaging_send', status: 'sent', channel: 'email', purpose: row.purpose }));
+    log.info(JSON.stringify({ metric: 'messaging_send', status: 'sent', channel: 'email', purpose: kind }));
     return 'sent';
   } catch (e) {
     // Whether SES accepted the message is unknown, so it is never retried (as for staff email); the error text could echo the address, so only its class is kept.
@@ -197,4 +202,4 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
 }
 
 /** Emails that are about their link: without one there is nothing to send. */
-const LINKED: readonly MessagePurpose[] = ['invitation', 'approval_digital_id', 'additional_document'];
+const LINKED: readonly EmailKind[] = ['invitation', 'approval_digital_id', 'additional_document'];
