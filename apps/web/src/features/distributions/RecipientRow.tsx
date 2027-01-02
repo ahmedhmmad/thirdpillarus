@@ -122,7 +122,7 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
         <div className="dd-own">
           {pricing ? (
             <>
-              <CashAmount name={row.name} value={own ?? ''} choices={choices} usual={cash.money.amount} currency={dist.currency} disabled={busy} onChange={(v, other) => setOwn(v === '' && !other ? undefined : v)} />
+              <CashAmount name={row.name} value={own} choices={choices} usual={cash.money.amount} currency={dist.currency} disabled={busy} onChange={setOwn} />
               <button type="button" className="primary compact" disabled={busy} onClick={savePrice}>{t('distributions.detail.row.saveAmount')}</button>
               <button type="button" className="neutral compact" disabled={busy} onClick={() => { setPricing(false); setProblem(null); }}>{t('common.cancel')}</button>
             </>
