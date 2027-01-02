@@ -13,6 +13,7 @@ import { FieldError } from '../field/field.errors';
 import { RatesService } from '../rates/rates.service';
 import { checkEvent, type PreviousEvent, type ZakatCheck } from './assistance.checks';
 import { LedgerService } from './ledger.service';
+import { assertUsdAllowed } from '../reference/usd-allowed';
 import { MoneyCheckError, mapLedgerError } from './money.errors';
 
 /** The item of a distribution, as a collection pays it (one assistance event per item). */
@@ -179,6 +180,7 @@ export class AssistanceService {
           // the event date comes from the same clock, so somebody must look at it
           if (listed.gap) reasons.add('clock_gap');
         }
+        if (!field) await assertUsdAllowed(tx, countryId, input.money.currency);
         const today = await this.today(tx, countryId);
         const c = await checkEvent(tx, { ...input, countryId }, today);
         if (!c.found) throw new NotFoundException('person not found');

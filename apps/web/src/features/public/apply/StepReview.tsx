@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { askedNow, choiceLabel, type IntakeBlock } from '@bms/shared/src/forms/intake-questions';
-import { publicFacts } from '@bms/shared/src/schemas/public-application';
+import { inCare, publicFacts } from '@bms/shared/src/schemas/public-application';
 import { fieldLabel, personLabel } from './model';
 import type { StepProps } from './step';
 import { t, tt } from './strings';
@@ -29,6 +29,16 @@ export function StepReview({ lang, draft, form, medical, files, goTo, turnstileH
         {answered('address', 'housing')}
         {draft.otherParentStatus && facts.familyType?.toString().startsWith('single') ? row(s.otherParent[draft.familyType === 'single_father' ? 'single_father' : 'single_mother'], s.parentStatus[draft.otherParentStatus]) : null}
         {answered('father')}
+        {inCare(draft) ? (
+          <>
+            {draft.familyType === 'kin' ? row(s.care.relationship, draft.caretaker?.relationship) : row(s.care.description, draft.caretaker?.description)}
+            {row(s.otherParent.single_mother, draft.caretaker?.fatherStatus && s.parentStatus[draft.caretaker.fatherStatus])}
+            {row(s.otherParent.single_father, draft.caretaker?.motherStatus && s.parentStatus[draft.caretaker.motherStatus])}
+            {row(s.care.careSince, draft.caretaker?.careSince)}
+            {row(s.care.expectedLength, draft.caretaker?.expectedLength && s.careLength[draft.caretaker.expectedLength])}
+            {answered('care')}
+          </>
+        ) : null}
       </dl>
     )],
     [t(lang, 'sectionPeople'), 1, (

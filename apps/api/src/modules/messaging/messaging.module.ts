@@ -8,6 +8,8 @@ import { SECRET_SOURCE, type SecretSource } from '../../platform/origin.guard';
 import { ConsentService } from './consent.service';
 import { BudgetService } from './budget.service';
 import { ConfigService, SECRET_STORE, TWILIO_PORT } from './config.service';
+import { EmailTemplatesController, EmailWordingController } from './email-wording.controller';
+import { EmailWordingService } from './email-wording.service';
 import { HooksController } from './hooks.controller';
 import { InboundMediaController } from './inbound-media.controller';
 import { HooksService, MESSAGING_BASE_URL } from './hooks.service';
@@ -53,7 +55,7 @@ export class MessagingModule {
   static register(opts: MessagingOptions = {}): DynamicModule {
     return {
       module: MessagingModule,
-      controllers: [SettingsController, ConsentController, ConsentMigrationController, ConsentExceptionsController, HooksController, InboundMediaController, MessageActionsController, MessagesController, MessagingReviewController, TypesController],
+      controllers: [SettingsController, ConsentController, ConsentMigrationController, ConsentExceptionsController, EmailTemplatesController, EmailWordingController, HooksController, InboundMediaController, MessageActionsController, MessagesController, MessagingReviewController, TypesController],
       providers: [
         { provide: SECRET_STORE, useFactory: () => opts.secretStore ?? secretStoreFromEnv() },
         { provide: TWILIO_PORT, useFactory: () => opts.twilio ?? (process.env.NODE_ENV === 'test' ? new FakeTwilio() : new FetchTwilio()) },
@@ -66,6 +68,7 @@ export class MessagingModule {
         TypeSettingsService,
         ConsentService,
         BudgetService,
+        EmailWordingService,
         OutboxService,
         HooksService,
         MessageActionsService,

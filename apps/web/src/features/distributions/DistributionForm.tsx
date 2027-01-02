@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { AID_KINDS, FUND_RULES, Money, normalizeDigits, type AidKind, type CurrencyCode, type FundRule, type RecipientUnit } from '@bms/shared';
+import { AID_KINDS, countryForms, FUND_RULES, Money, normalizeDigits, type AidKind, type CurrencyCode, type FundRule, type RecipientUnit } from '@bms/shared';
 import { api } from '../../api/client';
 import { apiErrorText, refusalText } from '../../api/error-text';
 import { isCountryLocked } from '../../api/locked';
@@ -84,7 +84,7 @@ function FormScreen({ countryId, id, canAddLocation }: { countryId: string; id?:
   const programList = (programs.data?.items ?? []).filter((p) => p.active && (p.countryIds?.includes(countryId) ?? true));
   return (
     <FormBody
-      countryId={countryId} id={id} localCurrency={local} programs={programList} view={view.data} listed={recipients.data?.items ?? []}
+      countryId={countryId} id={id} localCurrency={local} allowUsd={countryForms(country?.code ?? '', country?.settings ?? {}).allowUsd} programs={programList} view={view.data} listed={recipients.data?.items ?? []}
       canAddLocation={canAddLocation} eyebrowCountry={country ? nameFor(country, i18n.language) : ''}
     />
   );
@@ -103,8 +103,8 @@ function initialForm(view: DistributionView | undefined, local: CurrencyCode, de
   };
 }
 
-function FormBody({ countryId, id, localCurrency, programs, view, listed, canAddLocation, eyebrowCountry }: {
-  countryId: string; id: string | undefined; localCurrency: CurrencyCode; programs: ProgramRow[]; view: DistributionView | undefined; listed: RecipientView[];
+function FormBody({ countryId, id, localCurrency, allowUsd, programs, view, listed, canAddLocation, eyebrowCountry }: {
+  countryId: string; id: string | undefined; localCurrency: CurrencyCode; allowUsd: boolean; programs: ProgramRow[]; view: DistributionView | undefined; listed: RecipientView[];
   canAddLocation: boolean; eyebrowCountry: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -120,7 +120,7 @@ function FormBody({ countryId, id, localCurrency, programs, view, listed, canAdd
   const locked = view?.status === 'closed' || view?.status === 'cancelled' || live;
   const itemsEditable = !editing || (view.status === 'pending' && view.recipientsTotal === 0);
 
-  const currencies = [...new Set<CurrencyCode>([localCurrency, 'USD'])];
+  const currencies = [...new Set<CurrencyCode>([localCurrency, ...(allowUsd ? ['USD' as const] : [])])];
   const defaultsOf = (pid: string): ProgramDefaults | undefined => {
     const p = programs.find((x) => x.id === pid);
     const s = p && settingsIn(p, countryId);

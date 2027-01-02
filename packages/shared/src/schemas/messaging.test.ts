@@ -50,6 +50,7 @@ describe('country messaging settings', () => {
       idDisplay: { photo: false, coveredMembers: true, programs: true, distributionDates: true, distributionLocations: true, beneficiarySince: true },
       messagingPaused: false, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '',
       postalAddress: '', contactEmail: '', privacyUrl: '', termsUrl: '', familyEmailWordingApproved: false,
+      staffIntakeOpen: true, formLanguage: 'ar', displacedHousing: true, allowUsd: true,
     });
   });
   it('keeps other keys and rejects bad values', () => {

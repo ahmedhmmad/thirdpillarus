@@ -13,7 +13,7 @@ export interface StepProps {
   /** An answer is finished: save soon, and look again at the errors shown. */
   blur: () => void;
   label: (id: string, today: string) => string;
-  form: PublicFormContext;
+  form: PublicFormContext & { displacedHousing?: boolean | undefined };
   /** The chosen files, by docKey, in this page's memory only. */
   files: Record<string, File[]>;
   setFiles: (key: string, files: File[]) => void;

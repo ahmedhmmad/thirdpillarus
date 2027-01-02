@@ -1,6 +1,6 @@
 import { askedNow, type IntakeAnswer, type IntakeBlock, type IntakeFacts } from '@bms/shared/src/forms/intake-questions';
 import { DOC_MISSING_REASONS, MAX_NAME_PART, PARENT_STATUS, SCHOOLING } from '@bms/shared/src/schemas/families';
-import { knownGender, PUBLIC_ADULT_RELATIONS, PUBLIC_CHILD_RELATIONS, PUBLIC_WEALTH_FIELDS } from '@bms/shared/src/schemas/public-application';
+import { inCare, knownGender, PUBLIC_ADULT_RELATIONS, PUBLIC_CHILD_RELATIONS, PUBLIC_WEALTH_FIELDS } from '@bms/shared/src/schemas/public-application';
 import { Check, Choice, Field, options, Select } from './fields';
 import { ASKED_NAME_PARTS, fifteen, personLabel, withEntry } from './model';
 import { Questions } from './Questions';
@@ -32,10 +32,10 @@ export function PersonCard({ index: i, facts, ...p }: StepProps & { index: numbe
     blur();
   };
 
-  // a wife is the spouse in a two-parent family; a couple without children has either
+  // a wife is the spouse in a two-parent family; a couple without children, or of caretakers, has either
   const applicant = members.find((x) => x.role === 'head');
-  const spouse = draft.familyType === 'two_parents' ? ['wife', 'co_wife'] : draft.familyType === 'no_children' ? (applicant?.gender === 'female' ? ['husband'] : ['wife', 'co_wife']) : [];
-  const relations = child ? PUBLIC_CHILD_RELATIONS : PUBLIC_ADULT_RELATIONS.filter((r) => !['husband', 'wife', 'co_wife'].includes(r) || spouse.includes(r) || m.relation === r);
+  const spouse = draft.familyType === 'two_parents' ? ['wife', 'co_wife'] : draft.familyType === 'no_children' || inCare(draft) ? (applicant?.gender === 'female' ? ['husband'] : ['wife', 'co_wife']) : [];
+  const relations = child ? PUBLIC_CHILD_RELATIONS.filter((r) => !inCare(draft) || !['son', 'daughter', 'stepchild'].includes(r) || m.relation === r) : PUBLIC_ADULT_RELATIONS.filter((r) => !['husband', 'wife', 'co_wife'].includes(r) || spouse.includes(r) || m.relation === r);
   const fixedMarital = draft.familyType === 'two_parents' && (head || m.role === 'spouse');
   const own = facts.ownFather;
   const others = members.filter((x) => x.key !== m.key && x.role === 'child' && x.relation && !['son', 'daughter'].includes(x.relation) && !x.father?.sameAs && (x.father?.status || x.father?.sayyid));

@@ -1,115 +1,109 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api/client';
-import { apiErrorText } from '../../api/error-text';
+import { useSearchParams } from 'react-router-dom';
+import { countryForms } from '@bms/shared';
 import { nameFor, useCountries, type CountryRow } from '../../api/hooks';
+import { useWorkspace } from '../../app/workspace';
 import { Badge } from '../../ui/Badge';
-import { Field, Notice } from '../../ui/Field';
-import { Ltr } from '../../ui/Ltr';
+import { Notice } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
-import { TextInput } from '../../ui/inputs';
 import { countriesWith, useMe } from '../auth/me';
+import { AddCountry } from './AddCountry';
 import { AlertSettings } from './AlertSettings';
-import { CountryMessagingSettings } from './CountryMessagingSettings';
 import './countries.css';
-import { FieldSettings } from './FieldSettings';
+import { CountryMessagingSettings } from './CountryMessagingSettings';
+import { CountryFacts, GeneralSettings } from './GeneralSettings';
+import { LockSettings } from './LockSettings';
 import { RetentionSettings } from './RetentionSettings';
 
-/** `settings` and `lock`: what the person may do here; a Country Manager can hold the lock without the settings. */
-function Editor({ country, settings, lock }: { country: CountryRow; settings: boolean; lock: boolean }) {
-  const { t } = useTranslation();
-  const qc = useQueryClient();
-  const [key, setKey] = useState('');
-  const [value, setValue] = useState('');
-  const [reason, setReason] = useState('');
-  const [missing, setMissing] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const m = useMutation({
-    mutationFn: async (fn: () => Promise<{ unlocked?: boolean } | undefined>) => fn(),
-    onSuccess: async (r) => {
-      setMsg(r && 'unlocked' in r ? t('countries.unlocked') : null);
-      // `me` too: locking a country takes it out of what a Country Manager can open, and unlocking brings it back.
-      await Promise.all([qc.invalidateQueries({ queryKey: ['countries'] }), qc.invalidateQueries({ queryKey: ['me'] })]);
-    },
-  });
-  const guarded = (fn: () => Promise<{ unlocked?: boolean } | undefined>, needsReason = true) => {
-    setMsg(null);
-    if (needsReason && !reason.trim()) return setMissing(true);
-    setMissing(false);
-    m.mutate(fn);
-  };
-  const base = `/api/countries/${country.id}`;
-  return (
-    <div className="tile ct-editor">
-      {(settings || !country.lockedAt) && <Field id={`cr-${country.id}`} label={t('common.reason')}>{(id) => <TextInput id={id} value={reason} onValueChange={setReason} />}</Field>}
-      {missing && <Notice kind="error">{t('common.reasonRequired')}</Notice>}
-      {settings && <><FieldSettings code={country.code} settings={country.settings} pending={m.isPending}
-        save={(settings) => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings, reason } }))} />
-      <div className="grid">
-        <Field id={`ck-${country.id}`} label={t('countries.settingKey')}>{(id) => <input id={id} dir="ltr" value={key} onChange={(e) => setKey(e.target.value)} />}</Field>
-        <Field id={`cv-${country.id}`} label={t('countries.settingValue')}>{(id) => <TextInput id={id} value={value} onValueChange={setValue} />}</Field>
-      </div>
-      <button type="button" className="neutral compact" disabled={!key.trim()} onClick={() => guarded(() => api(base + '/settings', { method: 'PATCH', json: { settings: { [key.trim()]: value }, reason } }))}>{t('countries.saveSetting')}</button></>}
-      {lock && <p>
-        {country.lockedAt
-          ? <button type="button" onClick={() => guarded(() => api<{ unlocked: boolean }>(`${base}/unlock`, { method: 'POST', json: {} }), false)}>{t('countries.unlock')}</button>
-          : <button type="button" className="danger compact" onClick={() => guarded(() => api(`${base}/lock`, { json: { reason } }))}>{t('countries.lock')}</button>}
-      </p>}
-      {m.isError && <Notice kind="error">{apiErrorText(m.error, t)}</Notice>}
-      {msg && <Notice kind="ok">{msg}</Notice>}
-      {settings && <CountryMessagingSettings country={country} />}
-      {settings && <AlertSettings country={country} />}
-      {settings && <RetentionSettings country={country} />}
-    </div>
-  );
-}
+/** Loaded when its section is opened, as its own page is: most visits here never need it. */
+const FormFields = lazy(() => import('../form-settings/FormSettings').then((m) => ({ default: m.FormFields })));
 
+type Section = 'general' | 'form' | 'messages' | 'safety';
+
+/** Country settings (CountrySettings.dc.html): a country, then its sections. What the mockup has no place for is in "Messages and cards" and "Security and data". */
 export function Countries() {
   const { t, i18n } = useTranslation();
   const q = useCountries();
-  const me = useMe().data;
-  const [open, setOpen] = useState<string | null>(null);
-  const editable = new Set(countriesWith(me, 'country_settings').map((c) => c.countryId));
-  const lockable = new Set([...countriesWith(me, 'country_lock').map((c) => c.countryId), ...(me?.lockedCountries ?? [])]);
+  const ws = useWorkspace().value;
+  const [sp, setSp] = useSearchParams();
+  const mayAdd = countriesWith(useMe().data, 'country_settings').length > 0;
+  const [adding, setAdding] = useState(false);
+  const items = q.data?.items ?? [];
+  const country = items.find((c) => c.id === sp.get('in')) ?? items.find((c) => c.id === ws) ?? items[0];
   return (
-    <section>
-      <PageHeader eyebrow={t('nav.admin')} title={t('countries.title')} />
-      {q.isPending ? <p>{t('common.loading')}</p> : q.isError ? <Notice kind="error">{t('common.error')}</Notice> : (
-        <div className="ct-grid">
-          {q.data.items.map((c) => {
-            const entries = Object.entries(c.settings);
-            return (
-              <article key={c.id} className="card ct-card">
-                <div className="ct-head">
-                  <h2>{nameFor(c, i18n.language)}</h2>
-                  {c.lockedAt && <Badge tone="neutral">{t('common.locked')}</Badge>}
-                </div>
-                <dl className="ct-pairs">
-                  <div><dt>{t('countries.code')}</dt><dd><Ltr>{c.code}</Ltr></dd></div>
-                  <div><dt>{t('countries.currency')}</dt><dd><Ltr>{c.currency}</Ltr></dd></div>
-                  <div><dt>{t('countries.phoneCode')}</dt><dd><Ltr>{c.phoneCode}</Ltr></dd></div>
-                  <div><dt>{t('countries.timeZone')}</dt><dd><Ltr>{c.timeZone}</Ltr></dd></div>
-                  <div className="ct-wide">
-                    <dt>{t('countries.settings')}</dt>
-                    <dd className="ct-settings">
-                      {entries.length
-                        ? entries.map(([k, v]) => <Badge key={k} tone="info"><Ltr>{k}: {JSON.stringify(v)}</Ltr></Badge>)
-                        : <Badge tone="muted">{t('countries.noSettings')}</Badge>}
-                    </dd>
-                  </div>
-                </dl>
-                {(editable.has(c.id) || lockable.has(c.id)) && (
-                  <div className="ct-actions">
-                    <button type="button" className="neutral compact" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)}>{t(editable.has(c.id) ? 'countries.edit' : 'countries.lockActions')}</button>
-                  </div>
-                )}
-                {open === c.id && <Editor country={c} settings={editable.has(c.id)} lock={lockable.has(c.id)} />}
-              </article>
-            );
-          })}
-        </div>
+    <section className="page">
+      <PageHeader eyebrow={t('nav.admin')} title={t('countries.title')} subtitle={t('countries.intro')}
+        actions={mayAdd && !adding && <button type="button" onClick={() => setAdding(true)}>{t('countries.add.open')}</button>} />
+      {adding && <AddCountry onCancel={() => setAdding(false)} onDone={(id) => { setAdding(false); setSp({ in: id }, { replace: true }); }} />}
+      {q.isPending ? <p>{t('common.loading')}</p> : !q.data ? <Notice kind="error">{t('common.error')}</Notice> : (
+        <>
+          {items.length > 1 && (
+            <div role="group" aria-label={t('countries.one.pick')} className="ct-countries">
+              {items.map((c) => {
+                const open = !c.lockedAt && (c.settings.applicationsOpen === true || countryForms(c.code, c.settings).staffIntakeOpen);
+                return (
+                  <button key={c.id} type="button" className="pill" aria-pressed={c.id === country?.id} onClick={() => setSp({ in: c.id }, { replace: true })}>
+                    {nameFor(c, i18n.language)}
+                    <span className="ct-dot" data-on={open || undefined} title={t(open ? 'countries.one.taking' : 'countries.one.notTaking')} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {/* A country left for another one stays in the page, hidden, so what was typed in it is not lost. */}
+          {items.map((c) => <CountryPanel key={c.id} country={c} shown={c.id === country?.id} named={items.length === 1} />)}
+        </>
       )}
     </section>
+  );
+}
+
+function CountryPanel({ country, shown, named }: { country: CountryRow; shown: boolean; named: boolean }) {
+  const { t, i18n } = useTranslation();
+  const me = useMe().data;
+  const has = (p: string) => countriesWith(me, p).some((c) => c.countryId === country.id);
+  const settings = has('country_settings');
+  const lock = has('country_lock') || Boolean(me?.lockedCountries?.includes(country.id));
+  const form = has('form_editor');
+  const [section, setSection] = useState<Section>('general');
+  const [visited, setVisited] = useState<Section[]>([]);
+  const [opened, setOpened] = useState(shown);
+  if (shown && !opened) setOpened(true);
+  if (!opened) return null;
+
+  const go = (s: Section) => { setVisited((v) => (v.includes(section) ? v : [...v, section])); setSection(s); };
+  const sections: Section[] = ['general', ...(form ? ['form' as const] : []), 'messages', 'safety'];
+  const body: Record<Section, () => JSX.Element> = {
+    general: () => <GeneralSettings country={country} onEditForm={form ? () => go('form') : undefined} />,
+    form: () => <Suspense fallback={<p>{t('common.loading')}</p>}><FormFields countryId={country.id} code={country.code} /></Suspense>,
+    messages: () => <CountryMessagingSettings country={country} />,
+    safety: () => <><LockSettings country={country} settings lock={lock} /><AlertSettings country={country} /><RetentionSettings country={country} /></>,
+  };
+  return (
+    <div className="ct-country" hidden={!shown}>
+      {(named || country.lockedAt) && (
+        <div className="ct-head">
+          <h2>{nameFor(country, i18n.language)}</h2>
+          {country.lockedAt && <Badge tone="neutral">{t('common.locked')}</Badge>}
+        </div>
+      )}
+      {settings ? (
+        <>
+          <nav className="ct-tabs" aria-label={t('countries.one.sections')}>
+            {sections.map((s) => <button key={s} type="button" aria-current={s === section ? 'page' : undefined} onClick={() => go(s)}>{t(`countries.one.${s}`)}</button>)}
+          </nav>
+          {sections.filter((s) => s === section || visited.includes(s)).map((s) => <div key={s} className="ct-section" hidden={s !== section}>{body[s]()}</div>)}
+        </>
+      ) : (
+        <>
+          <section className="card">
+            <h2>{t('countries.one.defaults')}</h2>
+            <CountryFacts country={country} />
+          </section>
+          {lock && <LockSettings country={country} settings={false} lock />}
+        </>
+      )}
+    </div>
   );
 }

@@ -1,11 +1,14 @@
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { sql } from 'kysely';
-import { ALERT_LIMIT_KEYS, ALERT_LIMIT_MAX, CountryReachSettingsSchema, MisuseSettingsSchema, RETENTION_KEYS, RETENTION_LIMITS, isRetentionPeriod, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type Page, type PageQuery } from '@bms/shared';
+import { sql, type Kysely } from 'kysely';
+import { ALERT_LIMIT_KEYS, ALERT_LIMIT_MAX, CountryReachSettingsSchema, MisuseSettingsSchema, RETENTION_KEYS, RETENTION_LIMITS, isRetentionPeriod, type CountryLockInput, type CountrySettingsNotice, type CountrySettingsPatch, type CreateCountryInput, type Page, type PageQuery } from '@bms/shared';
+import type { DB } from '../../platform/db';
 import { decodeCursor, toPage } from '../../platform/pagination';
 import { SessionService } from '../auth/session.service';
 import { lockAdminSet } from '../identity/admin-floor';
+import { PermissionsService } from '../identity/permissions.service';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { MessagingError } from '../messaging/messaging.errors';
+import { CountryError } from './countries.errors';
 
 export interface CountryRow {
   id: string; code: string; nameAr: string; nameEn: string; currency: string; phoneCode: string;
@@ -20,7 +23,38 @@ const toCountry = (r: Raw): CountryRow => ({
 
 @Injectable()
 export class CountriesService {
-  constructor(@Inject(SessionService) private readonly sessions: SessionService) {}
+  constructor(
+    @Inject(SessionService) private readonly sessions: SessionService,
+    @Inject(PermissionsService) private readonly permissions: PermissionsService,
+  ) {}
+
+  /** A new country. System Admins work in it at once; families cannot apply until its link is turned on. */
+  async create(ctx: RequestCtx, input: CreateCountryInput): Promise<CountryRow> {
+    const made = await withTx(ctx, async (tx) => {
+      const r = (await sql<Raw>`insert into countries (code, name_ar, name_en, currency, phone_code, time_zone, created_by)
+        values (${input.code}, ${input.nameAr}, ${input.nameEn}, ${input.currency}, ${input.phoneCode}, ${input.timeZone}, ${ctx.userId}::uuid)
+        on conflict (code) do nothing returning ${COLS}`.execute(tx)).rows[0];
+      if (!r) throw new CountryError('country_code_exists', `A country with the code ${input.code} is already set up. Choose another code, or open that country and change its settings.`, { code: input.code });
+      await sql`select app.audit_business('country_settings', null, ${JSON.stringify({ countryId: r.id, keys: ['created'] })}::jsonb)`.execute(tx);
+      return toCountry(r);
+    });
+    this.permissions.countriesChanged();
+    this.sessions.recheckAll();
+    return made;
+  }
+
+  /** Amounts are kept as a number in the currency of their day, and a phone may hold a registration with some: no change once there can be any. */
+  private async setCurrency(tx: Kysely<DB>, id: string, from: string, to: string): Promise<void> {
+    if (from === to) return;
+    const used = (await sql<{ used: boolean }>`select exists (select 1 from households where country_id = ${id}::uuid)
+        or exists (select 1 from intake_submissions where country_id = ${id}::uuid)
+        or exists (select 1 from distributions where country_id = ${id}::uuid)
+        or exists (select 1 from program_countries where country_id = ${id}::uuid and amount_minor is not null) as used`.execute(tx)).rows[0]!.used;
+    if (used) {
+      throw new CountryError('country_currency_fixed', `The currency stays ${from}, because this country already has registrations, distributions or program amounts in it. Nothing was saved. Set the currency back to ${from} and save again.`, { currency: from });
+    }
+    await sql`update countries set currency = ${to} where id = ${id}::uuid`.execute(tx);
+  }
 
   /** The countries in the caller's session scope (locked ones are already absent for non-admins), and locked ones they may unlock. */
   list(ctx: RequestCtx, q: PageQuery & { cursor?: string }): Promise<Page<CountryRow>> {
@@ -40,7 +74,7 @@ export class CountriesService {
    */
   updateSettings(ctx: RequestCtx, id: string, patch: CountrySettingsPatch): Promise<CountryRow & { notices: CountrySettingsNotice[] }> {
     return withTx(ctx, async (tx) => {
-      const cur = (await sql<{ settings: Record<string, unknown> }>`select settings from countries where id = ${id} for update`.execute(tx)).rows[0];
+      const cur = (await sql<{ settings: Record<string, unknown>; currency: string }>`select settings, currency from countries where id = ${id} for update`.execute(tx)).rows[0];
       if (!cur) throw new NotFoundException('country not found');
       const shape = { ...CountryReachSettingsSchema.shape, ...MisuseSettingsSchema.shape } as Record<string, { safeParse(v: unknown): { success: boolean } }>;
       for (const [key, value] of Object.entries(patch.settings)) {
@@ -71,9 +105,10 @@ export class CountriesService {
           throw new MessagingError('work_hours_invalid', 'The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.');
         }
       }
-      const r = await sql<Raw>`update countries set settings = settings || ${JSON.stringify(patch.settings)}::jsonb
+      if (patch.currency) await this.setCurrency(tx, id, cur.currency, patch.currency);
+      const r = await sql<Raw>`update countries set phone_code = coalesce(${patch.phoneCode ?? null}, phone_code), settings = settings || ${JSON.stringify(patch.settings)}::jsonb
         where id = ${id} returning ${COLS}`.execute(tx);
-      await sql`select app.audit_business('country_settings', ${patch.reason ?? null}, ${JSON.stringify({ countryId: id, keys: Object.keys(patch.settings) })}::jsonb)`.execute(tx);
+      await sql`select app.audit_business('country_settings', ${patch.reason ?? null}, ${JSON.stringify({ countryId: id, keys: [...(patch.currency && patch.currency !== cur.currency ? ['currency'] : []), ...(patch.phoneCode ? ['phoneCode'] : []), ...Object.keys(patch.settings)] })}::jsonb)`.execute(tx);
       const notices: CountrySettingsNotice[] = [];
       const budget = patch.settings.monthlyBudgetUsd;
       if (typeof budget === 'number') {

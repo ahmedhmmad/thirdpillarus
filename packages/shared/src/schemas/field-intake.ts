@@ -44,6 +44,10 @@ export const IntakeKitSchema = z.discriminatedUnion('wipe', [
     phoneCode: z.string().min(1),
     currency: z.enum(CURRENCY_CODES),
     holdsMedical: z.boolean(),
+    /** The country's switches for the form. A phone from before them keeps its own defaults. */
+    staffIntakeOpen: z.boolean().optional(),
+    gazaArrival: z.boolean().optional(),
+    displacedHousing: z.boolean().optional(),
     /** The questions are already resolved (`resolveForm(overrides, 'staff')`); version null: no version is published, today's form. */
     form: z.object({ version: z.number().int().positive().nullable(), questions: z.record(ResolvedQuestionSchema) }),
     wakalah: z.object({ label, textEn: WakalahTextSchema, textAr: WakalahTextSchema, approvedAt: dateTime.nullable() }),

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { ApiBody, ApiHeader, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import {
   AID_KINDS, LABEL_COLOURS, PROGRAM_CATEGORIES, ProgramCountrySettingsSchema, RECIPIENT_UNITS, type AllProgramRules, type ProgramCountrySettingsInput, type ProgramCountrySettingsView,
@@ -137,6 +137,16 @@ export class ProgramsController {
     @Req() req: { ctx: RequestCtx },
   ) {
     return this.programs.attachCountry(req.ctx, id, body.countryId);
+  }
+
+  @Delete(':id/countries/:countryId')
+  @HttpCode(200)
+  @Permission('programs', 'country')
+  @ApiResponse({ status: 409, description: 'program_in_use (programName, families, distributions) or program_schedule_on (programName)' })
+  detach(
+    @Param('id', new ZodPipe(uuidSchema)) id: string, @Param('countryId', new ZodPipe(uuidSchema)) countryId: string, @Req() req: { ctx: RequestCtx },
+  ) {
+    return this.programs.detachCountry(req.ctx, id, countryId);
   }
 
   /** Every program's saved rules by program id ("Families suggested by"); a program with none saved is left out. */

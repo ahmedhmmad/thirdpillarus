@@ -57,6 +57,9 @@ class IntakeKit {
       phoneCode: json['phoneCode'] as String,
       currency: json['currency'] as String,
       holdsMedical: json['holdsMedical'] as bool,
+      staffIntakeOpen: json['staffIntakeOpen'] as bool? ?? true,
+      gazaArrival: json['gazaArrival'] as bool?,
+      displacedHousing: json['displacedHousing'] as bool? ?? true,
       form: form,
       formVersion: form['version'] as int?,
       questions: form['questions'] as Map<String, dynamic>,
@@ -97,6 +100,9 @@ class IntakeKit {
     required this.phoneCode,
     required this.currency,
     required this.holdsMedical,
+    required this.staffIntakeOpen,
+    required this.gazaArrival,
+    required this.displacedHousing,
     required this.form,
     required this.formVersion,
     required this.questions,
@@ -123,6 +129,15 @@ class IntakeKit {
 
   /// The person signed in may write medical answers.
   final bool holdsMedical;
+
+  /// New registrations may be started. One that was started can always be finished and sent.
+  final bool staffIntakeOpen;
+
+  /// Whether the form asks who came from Gaza; null (a kit from before the setting): Egypt only.
+  final bool? gazaArrival;
+
+  /// Whether "displaced, shelter or tent" can be chosen.
+  final bool displacedHousing;
 
   /// `{version, questions}`, as a new draft keeps it.
   final Map<String, dynamic> form;

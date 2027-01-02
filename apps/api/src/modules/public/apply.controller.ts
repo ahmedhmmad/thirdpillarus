@@ -136,6 +136,9 @@ export class ApplyController {
   async config(@Req() req: ApplyRequest, @Res({ passthrough: true }) res: Reply, @Param('countryCode') code: string): Promise<{
     country: { code: string; nameAr: string; nameEn: string; phoneCode: string; currency: string };
     languages: ['ar', 'en'];
+    formLanguage: 'ar' | 'en';
+    gazaArrival: boolean;
+    displacedHousing: boolean;
     applicationsOpen: boolean;
     pausedMessage: Bilingual | null;
     helpline: string | null;
@@ -153,6 +156,9 @@ export class ApplyController {
     return {
       country: { code: cfg.code, nameAr: cfg.nameAr, nameEn: cfg.nameEn, phoneCode: cfg.phoneCode, currency: cfg.currency },
       languages: ['ar', 'en'],
+      formLanguage: cfg.formLanguage,
+      gazaArrival: cfg.gazaArrival,
+      displacedHousing: cfg.displacedHousing,
       applicationsOpen: cfg.applicationsOpen,
       pausedMessage: cfg.applicationsOpen ? null : pausedText(cfg),
       helpline: cfg.helpline ?? null,

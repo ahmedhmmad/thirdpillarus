@@ -26,7 +26,7 @@ it.each(['en', 'ar'] as const)('one press by one System Admin unlocks a locked c
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={qc}><I18nextProvider i18n={createI18n(lang)}><MemoryRouter><Countries /></MemoryRouter></I18nextProvider></QueryClientProvider>);
 
-  fireEvent.click(await screen.findByRole('button', { name: words.edit }));
+  fireEvent.click(await screen.findByRole('button', { name: words.one.safety }));
   fireEvent.click(screen.getByRole('button', { name: words.unlock }));
   expect(await screen.findByText(words.unlocked)).toBeTruthy();
   await waitFor(() => expect(screen.getByRole('button', { name: words.lock })).toBeTruthy());
@@ -60,9 +60,9 @@ it.each(['en', 'ar'] as const)('a Country Manager given the permission locks wit
   const all = lang === 'ar' ? ar : en;
   const words = all.countries;
   const calls = asManager(lang, true, false);
-  fireEvent.click(await screen.findByRole('button', { name: words.lockActions }));
+  await screen.findByRole('button', { name: words.lock });
   expect(screen.queryByText(words.offlineControls)).toBeNull();
-  expect(screen.queryByRole('button', { name: words.saveSetting })).toBeNull();
+  expect(screen.queryByRole('button', { name: words.one.general })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: words.lock }));
   expect(screen.getByText(all.common.reasonRequired)).toBeTruthy();
   expect(calls).toEqual([]);

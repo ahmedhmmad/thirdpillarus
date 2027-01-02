@@ -129,6 +129,18 @@
   "errors_consent_missing": "Someone on this form has not agreed, so the family was not registered. Ask each person who has not agreed yet, record their consent, then send the form again.",
   "errors_consent_person_not_found": "This person was not found in the country you are working in. Check the country, then try again.",
   "errors_countries_duplicate": "The same country was chosen more than once. Choose each country only once.",
+  "errors_country_code_exists": "A country with the code {code} is already set up. Choose another code, or open that country and change its settings.",
+  "@errors_country_code_exists": {
+    "placeholders": {
+      "code": {}
+    }
+  },
+  "errors_country_currency_fixed": "The currency stays {currency}, because this country already has registrations, distributions or program amounts in it. Nothing was saved. Set the currency back to {currency} and save again.",
+  "@errors_country_currency_fixed": {
+    "placeholders": {
+      "currency": {}
+    }
+  },
   "errors_country_locked": "{countryName} is locked, so nothing in it can be opened or changed right now. A System Admin can unlock it, or a Country Manager they gave that permission. Until then, work in another country, or ask a System Admin to unlock it.",
   "@errors_country_locked": {
     "placeholders": {
@@ -221,6 +233,16 @@
   "errors_dry_run_stale": "The data changed since this dry run (people, numbers or consent). Nothing was written. Run a new dry run, review it, then authorize that one.",
   "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
   "errors_duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
+  "errors_email_template_name_taken": "Another email is already named “{name}”. It may be hidden. Choose another name, or show that one again.",
+  "@errors_email_template_name_taken": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "errors_email_template_not_found": "This email was not found. Reload the page and choose an email from the list.",
+  "errors_email_template_not_ready": "This email can't be sent: it is hidden, or its text is not in use yet. A System Admin can change that in Messages → Message templates.",
+  "errors_email_text_changed": "Someone saved this text again after you opened it. Read the new text, then start using it.",
+  "errors_email_text_no_draft": "There is no saved draft of this email. Save the text first, then start using it. A System Admin can do both.",
   "errors_emergency_date_past": "The last collection date cannot be before today ({minDate}). Choose {minDate} or later.",
   "@errors_emergency_date_past": {
     "placeholders": {
@@ -267,6 +289,8 @@
     }
   },
   "errors_families_not_found": "Some of these families are not in this country, so nothing was changed. Reload the list and choose again.",
+  "errors_family_email_no_consent": "This person has not agreed to get assistance notifications by email, or has stopped them. Record their consent on this page first.",
+  "errors_family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messaging & public.",
   "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
   "errors_field_assistance_conflict": "Aid with this number was already recorded with other details, so this record was not saved and the first one stands. Ask a Country Manager to compare the two.",
   "errors_field_distribution_over": "This distribution is closed, cancelled or past its last day, so its hub and supervisor PINs can no longer be changed. Ask a Country Manager to reopen it or give it a later last day if work continues.",
@@ -633,8 +657,22 @@
   "errors_program_fit_not_open": "This family is already approved. Here you can put forward, or mark Not now, only a program it matches in the nightly check, or a program without a rule that families are enrolled in. This one was decided already, waits for an approver in Needs review, no longer matches, has rules that use medical answers, or is a one-time program without a rule, which takes families directly on its distribution. Reload the page to see where it stands.",
   "errors_program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
   "errors_program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
+  "errors_program_in_use": "“{programName}” cannot be taken out of this country yet. Families in it or waiting: {families}. Distributions not closed: {distributions}. End those enrollments, and close or cancel those distributions, then try again.",
+  "@errors_program_in_use": {
+    "placeholders": {
+      "programName": {},
+      "families": {},
+      "distributions": {}
+    }
+  },
   "errors_program_not_found": "This program does not exist. Reload the program list; ask a System Admin if it should be there.",
   "errors_program_not_offered": "This program is not offered in this country, so it has no settings there. A System Admin can offer it from Program settings.",
+  "errors_program_schedule_on": "“{programName}” still makes distributions in this country by itself. Turn its schedule off in the program settings, then try again.",
+  "@errors_program_schedule_on": {
+    "placeholders": {
+      "programName": {}
+    }
+  },
   "errors_queue_owner_only": "These records belong to {ownerName}. Ask {ownerName} to sign in on the original phone to send them. For sign-in help, contact a {needsRole}.",
   "@errors_queue_owner_only": {
     "placeholders": {
@@ -705,6 +743,12 @@
   "errors_signature_self_test_failed": "The webhook signature check failed with this Auth Token, so nothing was saved and the current settings are unchanged. Ask the system administrator to look at the logs if it keeps happening.",
   "errors_snapshot_stale": "The dashboard figures changed since you opened the page. Reload the dashboard, then export again.",
   "errors_spouse_cards_off": "Spouse cards are switched off for this country, so only the head of household can hold a card. A System Admin can switch them on in the country settings.",
+  "errors_staff_intake_off": "New registrations by staff are turned off in {countryName}. Ask a System Admin to turn the staff intake form on in Country settings.",
+  "@errors_staff_intake_off": {
+    "placeholders": {
+      "countryName": {}
+    }
+  },
   "errors_staff_not_assigned": "You are not assigned to the distribution {distributionRef}. Ask a Country Manager to add you to its staff.",
   "@errors_staff_not_assigned": {
     "placeholders": {
@@ -779,6 +823,13 @@
     }
   },
   "errors_twilio_unreachable": "Twilio could not be reached to check these credentials, so nothing was saved and the current settings are unchanged. Try again in a few minutes.",
+  "errors_usd_not_allowed": "US dollars are turned off in {countryName}, so nothing was saved. Enter the amount in {currency}, or ask a System Admin to allow USD in Country settings.",
+  "@errors_usd_not_allowed": {
+    "placeholders": {
+      "countryName": {},
+      "currency": {}
+    }
+  },
   "errors_user_not_found": "This person was not found, so nothing was changed. Reload the page and choose again. If they are still missing, ask a System Admin.",
   "errors_version_expired": "This earlier set of credentials was activated at {activatedAt} and is too old to restore: the secure store keeps only the latest 100 versions of each secret. Enter the credentials again instead.",
   "@errors_version_expired": {

@@ -49,6 +49,8 @@ export function withEntry<T>(record: Record<string, T> | undefined, id: string, 
 export const docKey = (personKey: string, question: string): string => `${personKey}.${question}`;
 
 export interface CheckContext extends PublicFormContext {
+  /** Whether "displaced, shelter or tent" is offered. Left out: yes. */
+  displacedHousing?: boolean | undefined;
   overrides?: FormOverrides;
   familyEmailAllowed?: boolean;
   /** The files in the page's memory, by docKey: a reload loses them, and then the family chooses them again. */
@@ -113,6 +115,10 @@ export function fieldLabel(field: string, d: Draft, lang: Lang, label: Label): s
   if (field === 'answers.aid') return t(lang, 'aidTitle');
   if (second === 'aid') return t(lang, 'ofPerson', { name: t(lang, 'aidEntry', { n: Number(parts[2]) + 1 }), what: asked ?? last });
   if (asked) return asked;
+  if (top === 'caretaker') {
+    const care: Record<string, string> = { ...s.care, fatherStatus: s.otherParent.single_mother, motherStatus: s.otherParent.single_father };
+    return care[last] ?? t(lang, 'explain');
+  }
   const own: Record<string, string> = {
     familyType: label('familyType', t(lang, 'familyType')), governorate: label('governorate', t(lang, 'governorate')), area: label('area', t(lang, 'area')), housing: label('housing', t(lang, 'housing')),
     otherParentStatus: s.otherParent[d.familyType === 'single_father' ? 'single_father' : 'single_mother'], otherParentExplanation: t(lang, 'explain'), fatherSayyid: t(lang, 'fatherSayyid'),

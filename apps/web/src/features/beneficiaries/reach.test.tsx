@@ -17,7 +17,7 @@ const SPOUSE = 'f2222222-2222-4222-8222-222222222222';
 const D1 = 'd1111111-1111-4111-8111-111111111111';
 
 const reach = (over: Partial<HouseholdReach> = {}): HouseholdReach => ({
-  familyEmailAllowed: false, spouseCards: false, digitalIdOnApproval: true,
+  language: 'ar', familyEmailAllowed: false, spouseCards: false, digitalIdOnApproval: true,
   persons: [
     { id: HEAD, nameAr: 'فاطمة أبو حسن', nameEn: 'Fatima Abu Hasan', role: 'head', deceased: false, contacts: [{ kind: 'phone', key: 'p:1', masked: '+970 59 ••• 4412' }] },
     { id: SPOUSE, nameAr: null, nameEn: 'Samir', role: 'spouse', deceased: false, contacts: [] },
@@ -318,5 +318,64 @@ describe('digital ID block', () => {
   it('read-only staff see the state and no buttons', () => {
     view(reach(), false);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('send an email', () => {
+  const E = en.reach.email;
+  const text = (s: string) => ({ subject: s, heading: s, body: `${s} body` });
+  const ready = { id: 't1', name: 'Office hours', hidden: false, texts: { en: text('Hours'), ar: text('ساعات العمل') } };
+  const agreed = reach({
+    persons: [
+      { id: HEAD, nameAr: 'فاطمة أبو حسن', nameEn: 'Fatima Abu Hasan', role: 'head', deceased: false, contacts: [{ kind: 'email', key: 'e:f@x.org', masked: 'f•••@x.org' }] },
+      { id: SPOUSE, nameAr: null, nameEn: 'Samir', role: 'spouse', deceased: false, contacts: [] },
+    ],
+    consent: [{ personId: HEAD, contactKey: 'e:f@x.org', channel: 'email', purpose: 'assistance_notifications', status: 'granted', source: 'staff_intake', recordedAt: '2026-12-11T08:00:00.000Z' }],
+  });
+  const open = async (r: HouseholdReach, templates: object[] = [ready], settings: object = { familyEmailAllowed: true, familyEmailWordingApproved: true }) => {
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit = {}) => {
+      const path = new URL(input, 'http://localhost').pathname;
+      if (path === '/api/messaging/email-templates') return new Response(JSON.stringify(templates), { status: 200 });
+      if (path === '/api/countries') return new Response(JSON.stringify({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', settings }], nextCursor: null }), { status: 200 });
+      return before(input, init);
+    }));
+    mount('en', <MessagingBlock reach={r} householdId={HH} countryId={GZ} canReply />);
+    fireEvent.click(screen.getByRole('button', { name: E.title }));
+    return screen.findByRole('form', { name: E.title });
+  };
+
+  it('shows the email in the language of the family, lists only who agreed, and sends it once', async () => {
+    answer = () => new Response(JSON.stringify({ outboxId: 'o', waits: 'quiet_hours' }), { status: 201 });
+    const form = await open(agreed, [ready, { ...ready, id: 't2', name: 'Hidden', hidden: true }, { ...ready, id: 't3', name: 'No text', texts: null }]);
+    const which = await within(form).findByLabelText(E.which);
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual([E.choose, 'Office hours']);
+    expect(within(within(form).getByLabelText(E.to)).getAllByRole('option').map((o) => o.textContent)).toEqual(['Fatima Abu Hasan']);
+    const button = within(form).getByRole('button', { name: E.send }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.change(which, { target: { value: 't1' } });
+    const frame = within(form).getByTitle(E.preview).getAttribute('srcdoc')!;
+    expect(frame).toContain('ساعات العمل body');
+    expect(frame).toContain('فاطمة');
+    fireEvent.click(button);
+    expect(await within(form).findByText(E.sent.quiet_hours)).toBeTruthy();
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ path: `/api/households/${HH}/emails`, body: { templateId: 't1', personId: HEAD } });
+    expect(posts[0]!.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(button.disabled).toBe(true); // nothing is chosen any more: a second press sends nothing
+  });
+
+  it('says why nothing can be sent: nobody agreed, no email is ready, email is off', async () => {
+    const say = async (...a: Parameters<typeof open>) => { const f = await open(...a); await waitFor(() => expect(f.querySelector('[aria-busy]')).toBeNull()); const text = f.textContent; cleanup(); return text; };
+    expect(await say(reach())).toContain(E.noConsent);
+    expect(await say(agreed, [])).toContain(E.none);
+    expect(await say(agreed, [ready], { familyEmailAllowed: true })).toContain(en.errors.family_email_off);
+  });
+
+  it('who may only read has no button; the history names the email', () => {
+    const item = { ...reach().thread.items[2]!, purpose: null, channel: 'email' as const, emailTemplate: 'Office hours' };
+    mount('en', <MessagingBlock reach={reach({ thread: { items: [item], nextCursor: null } })} householdId={HH} countryId={GZ} canReply={false} />);
+    expect(screen.queryByRole('button', { name: E.title })).toBeNull();
+    expect(screen.getByText('Office hours')).toBeTruthy();
   });
 });

@@ -35,6 +35,8 @@ export interface MessageRow {
   /** `+970 59 ••• 4412`, or null when nobody was reachable (suppressed before an address was chosen). */
   maskedPhone: string | null;
   purpose: MessagePurpose | null;
+  /** The name of an email staff sent by hand from a family's page (no purpose); null on every other row. */
+  emailTemplate: string | null;
   channel: 'whatsapp' | 'sms' | 'email';
   status: string;
   suppressReason: string | null;
@@ -114,7 +116,7 @@ interface Raw {
   id: string; e164: string | null; purpose: MessagePurpose | null; channel: MessageRow['channel']; status: string; suppress_reason: string | null;
   hold_reason: string | null; not_before: Date | null; outcome_unknown: boolean; cost_micros: string | null; est_cost_micros: string | null;
   language: 'ar' | 'en' | null; invitation: boolean; ref_code: string | null; fallback_of: string | null; household_id: string | null; person_id: string | null;
-  created_at: Date; sent_at: Date | null; created_key: string; last_error?: string | null;
+  created_at: Date; sent_at: Date | null; created_key: string; last_error?: string | null; email_template: string | null;
 }
 
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
@@ -126,7 +128,7 @@ function toRow(r: Raw): MessageRow {
   // What the actions of Task 8 accept: a final WhatsApp or SMS message to a family (or an invitation), that is not a harmless skip.
   const canResend = final && !benign && r.channel !== 'email' && r.purpose !== null && (r.invitation || (r.household_id !== null && r.person_id !== null));
   return {
-    id: r.id, maskedPhone: maskPhone(r.e164), purpose: r.purpose, channel: r.channel, status: r.status, suppressReason: r.suppress_reason,
+    id: r.id, maskedPhone: maskPhone(r.e164), purpose: r.purpose, emailTemplate: r.email_template, channel: r.channel, status: r.status, suppressReason: r.suppress_reason,
     holdReason: r.hold_reason, notBefore: iso(r.not_before), outcomeUnknown: r.outcome_unknown, costMicros: num(r.cost_micros), estCostMicros: num(r.est_cost_micros),
     language: r.language, invitation: r.invitation, householdRef: r.ref_code, fallbackOf: r.fallback_of, createdAt: r.created_at.toISOString(), sentAt: iso(r.sent_at),
     final, canResend, canSendOtherChannel: canResend && !r.invitation,
@@ -135,10 +137,11 @@ function toRow(r: Raw): MessageRow {
 
 const COLUMNS = sql`o.id, pn.e164, o.purpose, o.channel, o.status, o.suppress_reason, o.hold_reason, o.not_before, o.outcome_unknown,
   o.cost_micros::text as cost_micros, o.est_cost_micros::text as est_cost_micros, o.language, (o.invitation_id is not null) as invitation,
-  h.ref_code, o.fallback_of, o.household_id, o.person_id, o.created_at, o.sent_at,
+  h.ref_code, o.fallback_of, o.household_id, o.person_id, o.created_at, o.sent_at, et.name as email_template,
   to_char(o.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_key`;
 const FROM = sql`from outbox_messages o
   left join phone_numbers pn on pn.id = o.phone_number_id
+  left join email_templates et on et.id = o.email_template_id
   left join households h on h.id = o.household_id and h.country_id = o.country_id`;
 
 /**

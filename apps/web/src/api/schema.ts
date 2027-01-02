@@ -429,7 +429,7 @@ export interface paths {
         };
         get: operations["CountriesController_list"];
         put?: never;
-        post?: never;
+        post: operations["CountriesController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -559,6 +559,22 @@ export interface paths {
         put?: never;
         post: operations["ProgramsController_attach"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/countries/{countryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ProgramsController_detach"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1774,6 +1790,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["DigitalIdController_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/households/{id}/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DigitalIdController_sendEmail"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3636,6 +3668,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/messaging/email-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmailTemplatesController_list"];
+        put?: never;
+        post: operations["EmailTemplatesController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/email-templates/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["EmailTemplatesController_edit"];
+        trace?: never;
+    };
+    "/api/messaging/email-texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["EmailWordingController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/email-texts/{email}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["EmailWordingController_save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/messaging/email-texts/{email}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["EmailWordingController_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/inbound-media/{id}/url": {
         parameters: {
             query?: never;
@@ -4119,11 +4231,30 @@ export interface components {
             /** @description The access the admin was shown and the person gets back; 409 access_changed when it is no longer that */
             opened: components["schemas"]["CountryAccessDoc"][];
         };
+        CreateCountryDoc: {
+            /** @description Two letters, used in family IDs */
+            code: string;
+            nameEn: string;
+            nameAr: string;
+            /** @enum {string} */
+            currency: "USD" | "EGP" | "ILS" | "JOD";
+            /** @description Such as +962 */
+            phoneCode: string;
+            /** @description IANA name, such as Asia/Amman */
+            timeZone: string;
+        };
         SettingsDoc: {
             /** @description Merged into the existing settings */
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Refused (409 country_currency_fixed) once the country has registrations or amounts
+             * @enum {string}
+             */
+            currency?: "USD" | "EGP" | "ILS" | "JOD";
+            /** @description Such as +20 */
+            phoneCode?: string;
             /** @description Optional; recorded in the business audit log */
             reason?: string;
         };
@@ -5139,6 +5270,28 @@ export interface operations {
             };
         };
     };
+    CountriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCountryDoc"];
+            };
+        };
+        responses: {
+            /** @description country_code_exists (code) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CountriesController_settings: {
         parameters: {
             query?: never;
@@ -5382,6 +5535,24 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_detach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description program_in_use (programName, families, distributions) or program_schedule_on (programName) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7955,6 +8126,48 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DigitalIdController_sendEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per logical request; replays return the stored response. */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    templateId: string;
+                    personId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued. `waits`: paused or quiet_hours when it does not go at once */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description email_template_not_ready; family_email_off */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description family_email_no_consent; person_not_in_household */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13366,6 +13579,9 @@ export interface operations {
                         /** @enum {string} */
                         currency: "USD" | "EGP" | "ILS" | "JOD";
                         holdsMedical: boolean;
+                        staffIntakeOpen?: boolean;
+                        gazaArrival?: boolean;
+                        displacedHousing?: boolean;
                         form: {
                             version: number | null;
                             questions: {
@@ -14151,6 +14367,315 @@ export interface operations {
         };
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmailTemplatesController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        hidden: boolean;
+                        /** @description The text in use; null until one is */
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        } | null;
+                    }[];
+                };
+            };
+        };
+    };
+    EmailTemplatesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new email, still without a text */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                        hidden: boolean;
+                        /** @description The text in use; null until one is */
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        } | null;
+                    };
+                };
+            };
+            /** @description email_template_name_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmailTemplatesController_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    hidden: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Renamed, hidden or shown again */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description email_template_name_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EmailWordingController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder" | "custom";
+                        /**
+                         * Format: uuid
+                         * @description The email a System Admin made; null on an automatic one
+                         */
+                        templateId: string | null;
+                        /** @description null on the draft; version 1 is the original of an automatic email and has no row */
+                        version: number | null;
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        };
+                        editedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        approvedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        inUseFrom: string | null;
+                    }[];
+                };
+            };
+        };
+    };
+    EmailWordingController_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of the automatic emails (invitation, application_received, approval_digital_id, waiting_list, not_approved, additional_document, distribution_reminder), or the id of an email a System Admin made */
+                email: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Every field of this email: subject, heading and its paragraphs */
+                    en: {
+                        [key: string]: string;
+                    };
+                    /** @description Every field of this email: subject, heading and its paragraphs */
+                    ar: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The saved draft. Families keep getting the text in use until the draft is approved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder" | "custom";
+                        /**
+                         * Format: uuid
+                         * @description The email a System Admin made; null on an automatic one
+                         */
+                        templateId: string | null;
+                        /** @description null on the draft; version 1 is the original of an automatic email and has no row */
+                        version: number | null;
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        };
+                        editedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        approvedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        inUseFrom: string | null;
+                    };
+                };
+            };
+        };
+    };
+    EmailWordingController_approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of the automatic emails (invitation, application_received, approval_digital_id, waiting_list, not_approved, additional_document, distribution_reminder), or the id of an email a System Admin made */
+                email: unknown;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    editedAt: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The version now in use */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        /** @enum {string} */
+                        purpose: "invitation" | "application_received" | "approval_digital_id" | "waiting_list" | "not_approved" | "additional_document" | "distribution_reminder" | "custom";
+                        /**
+                         * Format: uuid
+                         * @description The email a System Admin made; null on an automatic one
+                         */
+                        templateId: string | null;
+                        /** @description null on the draft; version 1 is the original of an automatic email and has no row */
+                        version: number | null;
+                        texts: {
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            en: {
+                                [key: string]: string;
+                            };
+                            /** @description Every field of this email: subject, heading and its paragraphs */
+                            ar: {
+                                [key: string]: string;
+                            };
+                        };
+                        editedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        editedAt: string;
+                        approvedByName: {
+                            nameEn?: string | null;
+                            nameAr?: string | null;
+                        } | null;
+                        /** Format: date-time */
+                        inUseFrom: string | null;
+                    };
+                };
+            };
+            /** @description email_text_no_draft; email_text_changed (saved again since it was read) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

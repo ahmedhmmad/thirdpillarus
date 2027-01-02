@@ -13,6 +13,7 @@ import { OutboxService } from '../messaging/outbox.service';
 import { DistributionError } from './distributions.errors';
 import { itemsFor } from './recipient-amount';
 import { queueReminders, rescheduleReminders } from './reminders';
+import { assertUsdAllowed } from '../reference/usd-allowed';
 
 type CurrencyCode = CreateDistributionInput['currency'];
 type MoneyView = { amount: string; currency: CurrencyCode };
@@ -207,6 +208,7 @@ export class DistributionsService {
           programName: program.name_en, countryName: program.country_name,
         });
       }
+      await assertUsdAllowed(tx, countryId, input.currency);
       await this.assertLocation(tx, countryId, input.locationId);
       const items = input.items.map((it, i) => ({ it, minor: minorOf(it.money, input.currency, ['items', String(i), 'money']) }));
       const ref = (await sql<{ r: string }>`select app.next_distribution_ref(${countryId}::uuid) as r`.execute(tx)).rows[0]!.r;

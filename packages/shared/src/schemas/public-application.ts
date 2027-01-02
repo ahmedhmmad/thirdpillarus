@@ -53,12 +53,15 @@ export const PUBLIC_CONSENT_WORDING: PublicConsentWording = {
   },
 };
 
-export const PUBLIC_FAMILY_TYPES = ['single_mother', 'single_father', 'two_parents', 'no_children', 'elderly'] as const;
+export const PUBLIC_FAMILY_TYPES = ['single_mother', 'single_father', 'two_parents', 'kin', 'nonkin', 'no_children', 'elderly'] as const;
+/** A caretaker looks after children who are not their own, related (`kin`) or not (`nonkin`). */
+export const inCare = (d: { familyType?: string | undefined }): boolean => d.familyType === 'kin' || d.familyType === 'nonkin';
 export const PUBLIC_MEMBER_ROLES = ['head', 'spouse', 'child', 'other_adult'] as const;
 /** Each person's relation to the applicant (the same list as the staff form). `role` says whether it is an adult's or a child's. */
 export const PUBLIC_ADULT_RELATIONS = ['husband', 'wife', 'co_wife', 'father', 'mother', 'brother', 'sister', 'father_in_law', 'mother_in_law', 'son_in_law', 'daughter_in_law', 'other_male_relative', 'other_female_relative'] as const;
 export const PUBLIC_CHILD_RELATIONS = ['son', 'daughter', 'stepchild', 'grandchild', 'niece_nephew', 'sibling', 'cousin', 'other_child_relative', 'not_related'] as const;
 export const PUBLIC_WEALTH_FIELDS = ['monthlyIncome', 'cash', 'gold', 'silver', 'otherAssets', 'owedToThem', 'debts'] as const;
+export const CARE_LENGTHS = ['temporary', 'long_term'] as const;
 export const PUBLIC_MAX_MEMBERS = 20;
 /** The largest draft the server keeps: a bound on what an anonymous caller can store. */
 export const PUBLIC_MAX_DRAFT_BYTES = 64 * 1024;
@@ -116,6 +119,11 @@ export const PublicDraftSchema = z.object({
   otherParentStatus: z.enum(PARENT_STATUS).optional(),
   otherParentExplanation: text(1000).optional(),
   fatherSayyid: z.enum(TRI).optional(),
+  /** Caretaker families: the children's parents and the care. The father's Sayyid answer is `fatherSayyid`. */
+  caretaker: z.object({
+    relationship: text(100).optional(), description: text(2000).optional(), careSince: z.union([isoDate, z.literal('')]).optional(), expectedLength: z.enum(CARE_LENGTHS).optional(),
+    fatherStatus: z.enum(PARENT_STATUS).optional(), fatherExplanation: text(1000).optional(), motherStatus: z.enum(PARENT_STATUS).optional(), motherExplanation: text(1000).optional(),
+  }).strict().optional(),
   members: z.array(PublicMemberSchema).max(PUBLIC_MAX_MEMBERS).optional(),
   answers: z.object({
     family: answersOf('family').optional(),
@@ -168,7 +176,7 @@ export function currentDraft(d: PublicDraft): PublicDraft {
     ...(details?.trim() && !family?.buildingName ? { answers: { ...rest.answers, family: { ...family, buildingName: details } } } : {}),
     ...(rest.members ? { members: rest.members.map((x) => {
       const { name, ...m } = x;
-      const relation = m.relation ?? (m.role === 'spouse' ? (rest.familyType !== 'two_parents' && m.gender === 'male' ? 'husband' : 'wife') : m.role === 'child' && m.gender ? (m.gender === 'male' ? 'son' : 'daughter') : undefined);
+      const relation = m.relation ?? (m.role === 'spouse' ? (rest.familyType !== 'two_parents' && m.gender === 'male' ? 'husband' : 'wife') : m.role === 'child' && m.gender && !inCare(rest) ? (m.gender === 'male' ? 'son' : 'daughter') : undefined);
       const now: PublicMember = {
         ...m, ...(name !== undefined && !m.nameParts ? { nameParts: { first: name } } : {}), ...(relation ? { relation } : {}),
         ...(m.role === 'spouse' || m.role === 'other_adult' ? { role: relation === 'wife' || relation === 'husband' ? 'spouse' as const : 'other_adult' as const } : {}),
@@ -185,9 +193,10 @@ const hasArabic = (s: string): boolean => /[\u0600-\u06ff]/.test(s);
 
 const ROLE: Partial<Record<string, string>> = { husband: 'spouse', wife: 'spouse', father: 'parent', mother: 'parent', brother: 'sibling', sister: 'sibling' };
 const OWN_UNIT = ['father', 'mother', 'father_in_law', 'mother_in_law'];
-const roleOf = (m: PublicMember): string | undefined =>
+/** In a caretaker family every child is in the family's care, whatever the relation (as on the staff form). */
+const roleOf = (d: PublicDraft, m: PublicMember): string | undefined =>
   m.role === 'head' ? 'head'
-    : m.role === 'child' ? (m.relation === undefined || m.relation === 'son' || m.relation === 'daughter' ? 'child' : 'other_child')
+    : m.role === 'child' ? (inCare(d) || m.relation === undefined || m.relation === 'son' || m.relation === 'daughter' ? 'child' : 'other_child')
     : m.role === undefined ? undefined : ROLE[m.relation ?? ''] ?? (m.role === 'spouse' ? 'spouse' : 'other_adult');
 const blank = (v: unknown): boolean => v === undefined || v === null || v === '' || (typeof v === 'string' && v.trim() === '');
 const given = <T extends Record<string, unknown>>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => !blank(v))) as Partial<T>;
@@ -197,6 +206,8 @@ const hasId = (m: PublicMember): boolean => !!m.idLast4 || !!m.idNumber?.trim();
 export interface PublicFormContext {
   /** Some questions are for one country only. */
   country: string;
+  /** Whether the country asks who came from Gaza. Left out: Egypt only. */
+  gazaArrival?: boolean | undefined;
   currency: string;
   phoneCode?: string | undefined;
   /** The wakalah wording the family saw (its label). */
@@ -219,10 +230,12 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
   const head = members.find((m) => m.role === 'head');
   const single = d.familyType === 'single_mother' || d.familyType === 'single_father';
   const ticked = { whatsapp: d.whatsapp === true, sms: d.sms === true, email: false };
-  const fatherSayyid = d.familyType === 'single_mother' ? d.fatherSayyid : head?.sayyid;
+  const care = inCare(d);
+  const fatherSayyid = d.familyType === 'single_mother' || care ? d.fatherSayyid : head?.sayyid;
   const status = (s: string | undefined, explanation: string | undefined) => (s ? { status: { status: s, ...given({ explanation }) } } : {});
+  const parentStatus = (at: string, s: string | undefined, explanation: string | undefined) => (s ? { [at]: status(s, explanation).status } : {});
   const ownParents = (m: PublicMember): Record<string, unknown> => {
-    if (roleOf(m) !== 'other_child' || (m.relation === 'stepchild' && !m.parentKey)) return {};
+    if (roleOf(d, m) !== 'other_child' || (m.relation === 'stepchild' && !m.parentKey)) return {};
     const parent = m.relation === 'stepchild' ? members.find((x) => x.key === m.parentKey && x.role !== 'child') : undefined;
     if (parent?.gender === 'male') return { parentKey: parent.key };
     const same = m.father?.sameAs;
@@ -250,7 +263,7 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
           key: m.key,
           ...(name ? (hasArabic(name) ? { nameArParts: parts } : { nameEnParts: parts }) : {}),
           ...given({
-            dob: m.dob, gender: m.gender, roleInHousehold: roleOf(m), relationToHead: m.role === 'head' ? undefined : m.relation,
+            dob: m.dob, gender: m.gender, roleInHousehold: roleOf(d, m), relationToHead: m.role === 'head' ? undefined : m.relation,
             noIdReason: hasId(m) ? undefined : m.noIdReason, phone: m.role === 'head' ? d.phone : m.phone, maritalStatus: m.maritalStatus, muslim: m.muslim, sayyid: child ? fatherSayyid : m.sayyid,
           }),
           ...(m.hasWealth ? { wealth: wealth(m) } : {}),
@@ -262,6 +275,12 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
     address: given({ governorate: d.governorate, area: d.area }),
     children: members.filter((m) => m.role === 'child').map((m) => ({ personKey: m.key, ...given({ schooling: m.schooling }), ...ownParents(m) })),
     ...(single ? { fatherDetails: { ...(d.familyType === 'single_mother' ? given({ sayyid: d.fatherSayyid }) : {}), ...status(d.otherParentStatus, d.otherParentExplanation) } } : {}),
+    ...(care ? { caretaker: {
+      related: d.familyType === 'kin',
+      ...given(d.familyType === 'kin' ? { relationship: d.caretaker?.relationship } : { description: d.caretaker?.description }),
+      ...given({ careSince: d.caretaker?.careSince, expectedLength: d.caretaker?.expectedLength }),
+      ...parentStatus('fatherStatus', d.caretaker?.fatherStatus, d.caretaker?.fatherExplanation), ...parentStatus('motherStatus', d.caretaker?.motherStatus, d.caretaker?.motherExplanation),
+    } } : {}),
     preferredLanguage: d.lang ?? 'ar',
     consent: {
       privacyNoticeVersion: wordingVersion,
@@ -279,7 +298,7 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
   const all = { family: d.answers?.family ?? {}, people: Object.fromEntries(members.map((m) => [m.key, d.answers?.people?.[m.key] ?? {}])), aid: d.answers?.aid ?? [] };
   if (raw) return { ...base, answers: all, documents: [] };
 
-  const facts = factsIn({ ...base, answers: all } as unknown as IntakeInput, c.country);
+  const facts = factsIn({ ...base, answers: all } as unknown as IntakeInput, c);
   const kept = {
     family: keptAnswers('family', facts.family, all.family),
     people: Object.fromEntries(members.map((m) => [m.key, keptAnswers('person', facts.person(m.key), all.people[m.key])] as const).filter(([, a]) => Object.keys(a).length > 0)),
@@ -300,16 +319,16 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
   return { ...base, answers: kept, documents, ...(medical ? { medical } : {}) };
 }
 
-function factsIn(v: IntakeInput, country: string): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
+function factsIn(v: IntakeInput, { country, gazaArrival }: PublicFormContext): { family: IntakeFacts; person: (key: string) => IntakeFacts } {
   const members = v.units.flatMap((u) => u.members);
   return {
     family: intakeFamilyFacts(v, country),
-    person: (k) => { const m = members.find((x) => x.key === k); return m ? intakePersonFacts(v, { ...m, dob: m.dob ?? '' }, country) : {}; },
+    person: (k) => { const m = members.find((x) => x.key === k); return m ? intakePersonFacts(v, { ...m, dob: m.dob ?? '' }, country, undefined, gazaArrival) : {}; },
   };
 }
 /** What decides which questions of the list a draft shows (askedNow). */
 export const publicFacts = (draft: PublicDraft, c: PublicFormContext): ReturnType<typeof factsIn> =>
-  factsIn(shape(draft, c, '', true) as unknown as IntakeInput, c.country);
+  factsIn(shape(draft, c, '', true) as unknown as IntakeInput, c);
 
 /** What is wrong with an answer. The page has a text for each. */
 export type PublicProblemCode =
@@ -338,7 +357,7 @@ function draftField(path: ReadonlyArray<string | number>, d: PublicDraft, medica
     if (f === 'nameArParts' || f === 'nameEnParts') return sub ? at(`nameParts.${sub}`) : [...at('nameParts.first'), ...at('nameParts.family')];
     if (f === 'relationToHead' || f === 'roleInHousehold') return at('relation');
     if (f === 'phone') return m?.role === 'head' ? ['phone'] : at('phone');
-    if (f === 'sayyid' && m?.role === 'child') return d.familyType === 'single_mother' ? ['fatherSayyid'] : [`members.${members.findIndex((x) => x.role === 'head')}.sayyid`];
+    if (f === 'sayyid' && m?.role === 'child') return d.familyType === 'single_mother' || inCare(d) ? ['fatherSayyid'] : [`members.${members.findIndex((x) => x.role === 'head')}.sayyid`];
     if (f === 'wealth') return at(sub ? `wealth.${sub}` : 'hasWealth');
     return f === undefined ? ['members'] : at(String(f));
   }
@@ -349,6 +368,7 @@ function draftField(path: ReadonlyArray<string | number>, d: PublicDraft, medica
   }
   if (top === 'address') return [String(i ?? 'governorate')];
   if (top === 'fatherDetails') return [path.at(-1) === 'explanation' ? 'otherParentExplanation' : path[1] === 'sayyid' ? 'fatherSayyid' : 'otherParentStatus'];
+  if (top === 'caretaker') return [path.at(-1) === 'explanation' ? `caretaker.${String(i).replace('Status', 'Explanation')}` : path.join('.')];
   if (top === 'consent') return [i === 'wakalahAcknowledged' ? 'wakalahAccepted' : 'privacyAccepted'];
   if (top === 'medical') {
     const person = typeof path[2] === 'number' ? medical?.persons[path[2]] : undefined;
@@ -377,7 +397,7 @@ export function draftProblems(draft: PublicDraft, c: PublicFormContext & { overr
     else if (m.role !== 'child' && !hasId(m) && !m.noIdReason && resolved['member.idNumber']?.required) add(`members.${i}.idNumber`, 'required');
   });
   const ids = new Set(members.filter(hasId).map((m) => m.key));
-  for (const p of intakeProblems(toIntakeInput(d, c), { phoneCode: c.phoneCode, resolved, sealedIdKeys: ids, asOf, list: { country: c.country, medical: true } })) {
+  for (const p of intakeProblems(toIntakeInput(d, c), { phoneCode: c.phoneCode, resolved, sealedIdKeys: ids, asOf, list: { country: c.country, medical: true, gazaArrival: c.gazaArrival } })) {
     // without the family type nothing is known yet about who must be there
     if (p.path[0] === 'units' && p.path.length < 5 && !d.familyType) continue;
     const at = String(p.path.at(-1));

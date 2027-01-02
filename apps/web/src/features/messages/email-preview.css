@@ -1,0 +1,4 @@
+/* One family email as it will look, with its subject above it: the templates page and a family's page. */
+.tp-subject { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.tp-subject > span { font-weight: 400; color: var(--c-slate); }
+.tp-frame { inline-size: 100%; border: 1px solid var(--c-line); border-radius: var(--r-lg); }

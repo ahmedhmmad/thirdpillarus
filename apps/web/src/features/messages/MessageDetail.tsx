@@ -68,7 +68,7 @@ export function MessageDetail({ countryId, id, lang, onClose }: { countryId: str
           <dl className="msg-pairs">
             <div><dt>{t('messages.cols.to')}</dt><dd>{m.maskedPhone ? <Ltr>{m.maskedPhone}</Ltr> : t('messages.noNumber')}</dd></div>
             <div><dt>{t('messages.detail.family')}</dt><dd>{m.householdRef ? <Ltr>{m.householdRef}</Ltr> : '—'}</dd></div>
-            <div><dt>{t('messages.cols.message')}</dt><dd>{m.purpose ? t(`messages.purpose.${m.purpose}`) : '—'}</dd></div>
+            <div><dt>{t('messages.cols.message')}</dt><dd>{m.purpose ? t(`messages.purpose.${m.purpose}`) : m.emailTemplate ? <bdi>{m.emailTemplate}</bdi> : '—'}</dd></div>
             <div><dt>{t('messages.cols.channel')}</dt><dd>{t(`messages.channel.${m.channel}`)}</dd></div>
             <div><dt>{t('messages.detail.language')}</dt><dd>{m.language ? t(`messages.language.${m.language}`) : '—'}</dd></div>
             <div><dt>{t('messages.cols.status')}</dt><dd><Badge tone={statusTone(m.status)} compact>{t(`messages.status.${m.status}`, { defaultValue: m.status })}</Badge></dd></div>

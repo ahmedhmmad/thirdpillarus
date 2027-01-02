@@ -43,8 +43,8 @@ function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean 
   if (sp.get('tab') === 'templates') {
     return (
       <section className="page msg-page">
-        <PageHeader eyebrow={eyebrow} title={t('messages.templates.title')} subtitle={t('messages.templates.help')} actions={<Link className="msg-headlink msg-headlink-quiet" to="/messages">{t('messages.templates.back')}</Link>} />
-        <TemplatesPage countryId={countryId} />
+        <PageHeader eyebrow={country ? `${t('messages.templates.eyebrow')} · ${nameFor(country, i18n.language)}` : t('messages.templates.eyebrow')} title={t('messages.templates.title')} subtitle={t('messages.templates.help')} actions={<Link className="msg-headlink msg-headlink-quiet" to="/messages">{t('messages.templates.back')}</Link>} />
+        <TemplatesPage countryId={countryId} canEdit={canTypes} />
       </section>
     );
   }
@@ -186,7 +186,7 @@ function MessageList({ countryId, tab, filters, lang, onOpen }: { countryId: str
                     <span className="msg-who">{m.maskedPhone ? <Ltr>{m.maskedPhone}</Ltr> : who}</span>
                     <div className="msg-sub">{m.householdRef ? <Ltr>{m.householdRef}</Ltr> : t('messages.invitation')}{m.language ? ` · ${t(`messages.language.${m.language}`)}` : ''}</div>
                   </td>
-                  <td>{m.purpose ? t(`messages.purpose.${m.purpose}`) : '—'}{m.fallbackOf && <div className="msg-sub">{t('messages.fallbackOf')}</div>}</td>
+                  <td>{m.purpose ? t(`messages.purpose.${m.purpose}`) : m.emailTemplate ? <bdi>{m.emailTemplate}</bdi> : '—'}{m.fallbackOf && <div className="msg-sub">{t('messages.fallbackOf')}</div>}</td>
                   <td>{t(`messages.channel.${m.channel}`)}</td>
                   <td>
                     <Badge tone={statusTone(m.status)} compact>{t(`messages.status.${m.status}`, { defaultValue: m.status })}</Badge>
