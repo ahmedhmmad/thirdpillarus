@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Get, Headers, Inject, Post, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiCreatedResponse, ApiOkResponse, ApiProperty, ApiPropertyOptional, ApiQuery, ApiResponse } from '@nestjs/swagger';
-import { Permission } from '../../platform/permission';
+import { AnyPermission, Permission } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
 import { ZodPipe } from '../../platform/zod.pipe';
 import { ConfirmDaySchema, EnterRateSchema, RateForQuerySchema, type ConfirmDayInput, type EnterRateInput } from './rates.schemas';
@@ -68,7 +68,7 @@ function sameCountry(countryId: string | null | undefined, header: string): void
 }
 
 /**
- * Every route needs `rates` in the country the rate is about. A rate for all countries (no countryId) belongs to none: it needs `rates` in
+ * Every route (but reading one rate, see `for`) needs `rates` in the country the rate is about. A rate for all countries (no countryId) belongs to none: it needs `rates` in
  * the x-country-id country, so Finance of any open country enters and confirms it (spec §5, Rates: Finance).
  */
 @Controller('api/rates')
@@ -111,8 +111,9 @@ export class RatesController {
     return { countries: await this.rates.nisabBasis(req.ctx, open) };
   }
 
+  /** Also read by whoever holds `country_settings` (System Admin only): the Countries page shows the rate. Everything that changes a rate needs `rates`. */
   @Get('for')
-  @Permission('rates', 'country')
+  @AnyPermission(['rates', 'country_settings'], 'country')
   @ApiQuery({ name: 'currency', example: 'XAU' })
   @ApiQuery({ name: 'date', example: '2026-12-10' })
   @ApiQuery({ name: 'countryId', required: false })

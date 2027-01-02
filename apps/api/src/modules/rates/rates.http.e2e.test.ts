@@ -59,5 +59,29 @@ describe('POST /api/rates country scoping over HTTP', () => {
       await at(h.post('/api/rates', f, ils), gz).expect(201);
       expect((await at(h.post('/api/rates/confirm-day', f, { date: '2026-11-07' }), gz).expect(201)).body.confirmed).toBe(1);
     });
+
+    it('a System Admin reads the rate (the Countries page shows it) and changes nothing; a Country Manager does not read it', async () => {
+      const eg = h.country('EG');
+      const finance = await h.login(await h.newUser([[eg, 'finance']]));
+      const admin = await h.login(await h.newUser([[eg, 'system_admin']]));
+      const manager = await h.login(await h.newUser([[eg, 'country_manager']]));
+      const egp = (rateDate: string) => ({ rateDate, currency: 'EGP', usdPerUnit: '0.02', source: 'manual' });
+      await at(h.post('/api/rates', finance, egp('2026-11-09')), eg).expect(201);
+      await at(h.post('/api/rates/confirm-day', finance, { date: '2026-11-09' }), eg).expect(201);
+      await at(h.post('/api/rates', finance, egp('2026-11-10')), eg).expect(201);
+
+      const read = `/api/rates/for?currency=EGP&date=2026-11-10&countryId=${eg}`;
+      expect((await at(h.get(read, admin), eg).expect(200)).body).toMatchObject({ usdPerUnit: '0.0200000000', rateDate: '2026-11-09' });
+      expect(code(await at(h.get(read, manager), eg))).toEqual([403, 'permission_denied']);
+
+      for (const t of [
+        h.post('/api/rates', admin, egp('2026-11-11')),
+        h.post('/api/rates/fetch', admin, {}),
+        h.post('/api/rates/confirm-day', admin, { date: '2026-11-10' }),
+        h.get('/api/rates/nisab', admin),
+      ]) expect(code(await at(t, eg))).toEqual([403, 'permission_denied']);
+      expect(await h.admin(`select rate_date::text as d, status from rates where currency = 'EGP' and rate_date between '2026-11-10' and '2026-11-11'`))
+        .toEqual([{ d: '2026-11-10', status: 'proposed' }]);
+    });
   });
 });

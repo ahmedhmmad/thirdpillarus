@@ -10,7 +10,8 @@ import { Countries } from './Countries';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const PERMS = ['country_settings', 'country_lock', 'programs', 'rates'];
+// A System Admin does not hold `rates`: the page shows the rate to them read-only.
+const PERMS = ['country_settings', 'country_lock', 'programs'];
 const country = (id: string, code: string, nameEn: string, nameAr: string, settings: Record<string, unknown>) =>
   ({ id, code, nameEn, nameAr, currency: 'EGP', phoneCode: '+20', timeZone: 'Africa/Cairo', settings, lockedAt: null });
 
