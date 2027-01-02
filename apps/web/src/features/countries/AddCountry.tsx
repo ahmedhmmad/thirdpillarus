@@ -43,7 +43,7 @@ export function AddCountry({ onDone, onCancel }: { onDone: (id: string) => void;
     <form className="card" aria-labelledby="ca-title" noValidate onSubmit={submit}>
       <h2 id="ca-title">{t('countries.add.title')}</h2>
       <p className="ct-hint">{t('countries.add.hint')}</p>
-      <div className="ct-fields">
+      <div className="ct-fields ct-fields-3">
         <Field {...field('nameAr')} label={t('countries.add.nameAr')}>{(i, a) => <input id={i} {...a} {...input('nameAr', 'rtl')} />}</Field>
         <Field {...field('nameEn')} label={t('countries.add.nameEn')}>{(i, a) => <input id={i} {...a} {...input('nameEn', 'ltr')} />}</Field>
         <Field {...field('code')} label={t('countries.add.code')}>{(i, a) => <input id={i} maxLength={2} placeholder="JO" {...a} {...input('code', 'ltr')} />}</Field>

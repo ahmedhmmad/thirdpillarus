@@ -19,6 +19,7 @@
 .ct-head h2 { margin: 0; overflow-wrap: anywhere; }
 
 .ct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: var(--sp-14); align-items: start; }
+.ct-fields-3 { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
 .ct-pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: var(--sp-12) var(--sp-14); margin: 0; }
 .ct-pairs > div { display: flex; flex-direction: column; gap: var(--sp-2); min-inline-size: 0; }
 .ct-pairs dt { font-size: var(--fs-control); font-weight: 600; color: var(--c-ink-2); }
