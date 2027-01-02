@@ -185,7 +185,7 @@ describe('field sync of registrations', () => {
     const p = await phone();
     await h.patch(`/api/countries/${gz}/settings`, admin, { settings: { staffIntakeOpen: false, askGazaArrival: true } }).expect(200);
     try {
-      expect((await p.kit()).body).toMatchObject({ staffIntakeOpen: false, gazaArrival: true, displacedHousing: true });
+      expect((await p.get('/api/field/intake/kit')).body).toMatchObject({ staffIntakeOpen: false, gazaArrival: true, displacedHousing: true });
       expect(await answer(p, item())).toEqual({ status: 'accepted' });
     } finally {
       await h.patch(`/api/countries/${gz}/settings`, admin, { settings: { staffIntakeOpen: true, askGazaArrival: false } }).expect(200);

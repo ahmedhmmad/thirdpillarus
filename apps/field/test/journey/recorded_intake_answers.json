@@ -2,12 +2,15 @@
   "note": "Written by apps/api/src/modules/field/intake-journey.e2e.test.ts (RECORD_INTAKE_JOURNEY=1). Answers of the real API; no real data.",
   "kit": {
     "wipe": null,
-    "issuedAt": "2026-12-30T19:53:47.805Z",
-    "countryId": "ec1e1e05-7bc9-44db-9b01-31ef812ace22",
+    "issuedAt": "2027-01-02T02:13:59.611Z",
+    "countryId": "40e8e40f-f9b2-4cbc-ae79-4a7f2763d603",
     "countryCode": "GZ",
     "phoneCode": "+970",
     "currency": "ILS",
     "holdsMedical": true,
+    "staffIntakeOpen": true,
+    "gazaArrival": false,
+    "displacedHousing": true,
     "form": {
       "version": null,
       "questions": {
@@ -239,7 +242,7 @@
     },
     "documentTypes": [
       {
-        "id": "1c256e77-b20e-40a4-b5f3-5f6bdf9cbc42",
+        "id": "e76fd8d5-bf49-4529-b7d4-6fb42c57db58",
         "nameEn": "Birth Certificate",
         "nameAr": "شهادة الميلاد",
         "fields": [
@@ -247,7 +250,7 @@
         ]
       },
       {
-        "id": "19bab096-5345-4e29-ad9a-49223ffd2135",
+        "id": "456ed2e8-94f1-472b-ac8d-0f288b2b9a4b",
         "nameEn": "Death Certificate",
         "nameAr": "شهادة الوفاة",
         "fields": [
@@ -255,7 +258,7 @@
         ]
       },
       {
-        "id": "580097cc-e5bf-43a0-a548-a67d2fc46a24",
+        "id": "3fd7d1ad-1032-4130-9815-53c7dcb0091b",
         "nameEn": "Guardianship Document",
         "nameAr": "وثيقة الوصاية",
         "fields": [
@@ -263,7 +266,7 @@
         ]
       },
       {
-        "id": "ae07a7ca-d9dc-448a-8183-b22f33495837",
+        "id": "4207b670-4571-4f8d-b671-b019adb0db53",
         "nameEn": "Lease Agreement",
         "nameAr": "عقد الإيجار",
         "fields": [
@@ -271,7 +274,7 @@
         ]
       },
       {
-        "id": "99501485-4b03-4bec-8762-901c247ed3e7",
+        "id": "2dd80e5c-c24b-4b5f-8013-327c5ec38fc7",
         "nameEn": "MOU",
         "nameAr": "مذكرة تفاهم",
         "fields": [
@@ -279,7 +282,7 @@
         ]
       },
       {
-        "id": "dbb1037f-e4f7-457a-ba9c-d0998afa83e3",
+        "id": "b0e1cc2e-cd2d-469e-b624-027730fb95db",
         "nameEn": "National ID/Passport",
         "nameAr": "الهوية الوطنية / جواز السفر",
         "fields": [
@@ -287,7 +290,7 @@
         ]
       },
       {
-        "id": "6334b5b2-a1da-48f0-bf78-d9f7a7dc4ab1",
+        "id": "5d9a107b-9b59-45c7-ab99-d4299d91588a",
         "nameEn": "Other Document",
         "nameAr": "وثيقة أخرى",
         "fields": [
@@ -295,7 +298,7 @@
         ]
       },
       {
-        "id": "5e49f9ef-85cf-478b-bb36-f14d363f3f5e",
+        "id": "ea54cfe9-5ca6-4216-8f62-3008f2de17f1",
         "nameEn": "Partner Legal Document",
         "nameAr": "وثيقة قانونية للشريك",
         "fields": [
@@ -303,7 +306,7 @@
         ]
       },
       {
-        "id": "ac331851-fb23-4a81-b3e4-a27c28cb806b",
+        "id": "0dde8677-e5ea-4074-b416-7347f8b88d99",
         "nameEn": "Photo for ID Card",
         "nameAr": "صورة للبطاقة الشخصية",
         "fields": [
@@ -311,7 +314,7 @@
         ]
       },
       {
-        "id": "a3eda431-2288-4f85-86b7-817ed73433fa",
+        "id": "ae9b7d86-a55b-4c58-bc47-c06e2fc960ca",
         "nameEn": "Project Proposal",
         "nameAr": "مقترح مشروع",
         "fields": [
@@ -319,7 +322,7 @@
         ]
       },
       {
-        "id": "b0876d64-400e-48f2-8314-8d5e6530e282",
+        "id": "681efcfc-d60d-4752-b786-108589c2fbba",
         "nameEn": "Visa Document",
         "nameAr": "وثيقة التأشيرة",
         "fields": [
@@ -331,14 +334,14 @@
   "sync": {
     "items": [
       {
-        "id": "61b64cb7-38d1-40a5-8018-e4837904af62",
+        "id": "58595c8f-8b75-47bd-9737-a5db811bd380",
         "status": "accepted"
       }
     ]
   },
   "presign": {
-    "url": "memory://put/intake%2Fd6358b5c-9b0a-4343-a0a8-fc40820adf87%2F61b64cb7-38d1-40a5-8018-e4837904af62%2F7cbdbf82-09c9-41aa-9615-3b68d4a8d365?ct=image%2Fjpeg&size=71",
-    "expiresAt": "2026-12-30T20:01:20.458Z"
+    "url": "memory://put/intake%2Feb7763a8-da9f-4c9f-8614-4e1afa1b0db6%2F58595c8f-8b75-47bd-9737-a5db811bd380%2F48d2daf1-2a4c-4ca5-be70-ebf5819bec2c?ct=image%2Fjpeg&size=71",
+    "expiresAt": "2027-01-02T02:20:08.694Z"
   },
   "complete": {
     "ok": true
