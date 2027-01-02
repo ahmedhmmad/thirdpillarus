@@ -210,7 +210,8 @@ describe('public digital ID', () => {
     const [phone] = await h.admin<{ id: string }>(`insert into phone_numbers (e164) values ('+970599123456') returning id`);
     await h.admin(`insert into person_contacts (country_id, person_id, phone_number_id, contact_role) values ($1,$2,$3,'own')`, [gz, f.head, phone!.id]);
     const text = JSON.stringify((await open(f.token).expect(200)).body);
-    for (const secret of ['7788', '599123456', '+970', 'id_number', 'idLast4', 'Zaynab', 'زينب', other.hh, other.token]) expect(text, secret).not.toContain(secret);
+    // the '#' in the made-up ID ending keeps it out of random ids, which can hold any four digits
+    for (const secret of ['77#88', '599123456', '+970', 'id_number', 'idLast4', 'Zaynab', 'زينب', other.hh, other.token]) expect(text, secret).not.toContain(secret);
   });
 
   it('is a public route (no sign-in needed) and a body without a token is a 422', async () => {

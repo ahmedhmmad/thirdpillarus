@@ -55,7 +55,7 @@ describe('money read APIs', () => {
   async function person(hh: string, nameAr: string | null = 'س', nameEn: string | null = `P-${randomUUID().slice(0, 6)}`, country = gz): Promise<string> {
     const [p] = await h.admin<{ id: string }>(
       `insert into persons (country_id, household_id, role_in_household, name_ar, name_en, dob, gender, id_last4, details)
-       values ($1,$2,'head',$3,$4,'1985-01-01','female','9876','{"medical":{"conditions":["asthma"]}}') returning id`,
+       values ($1,$2,'head',$3,$4,'1985-01-01','female','98#76','{"medical":{"conditions":["asthma"]}}') returning id`,
       [country, hh, nameAr, nameEn]);
     return p!.id;
   }
@@ -282,7 +282,8 @@ describe('money read APIs', () => {
       const all = await get(fin1, '/api/ledger/holders?limit=200').expect(200);
       const text = JSON.stringify(all.body);
       for (const key of ['idLast4', 'id_last4', 'idNumber', 'id_number', 'idHmac', 'medical', 'details', 'dob']) expect(text).not.toContain(`"${key}"`);
-      expect(text).not.toContain('9876');
+      // the '#' in the made-up ID ending keeps it out of random ids, which can hold any four digits
+      expect(text).not.toContain('98#76');
       expect(text).not.toContain('asthma');
     });
 
