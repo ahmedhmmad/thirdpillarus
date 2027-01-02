@@ -180,7 +180,8 @@ export class AssistanceService {
           // the event date comes from the same clock, so somebody must look at it
           if (listed.gap) reasons.add('clock_gap');
         }
-        if (!field) await assertUsdAllowed(tx, countryId, input.money.currency);
+        // held money is paid out in the currency it was collected in, also where new dollars are off
+        if (!field && input.fundingSource !== 'held_trust') await assertUsdAllowed(tx, countryId, input.money.currency);
         const today = await this.today(tx, countryId);
         const c = await checkEvent(tx, { ...input, countryId }, today);
         if (!c.found) throw new NotFoundException('person not found');

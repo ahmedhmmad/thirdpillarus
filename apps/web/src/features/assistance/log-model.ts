@@ -196,7 +196,7 @@ const CODES: Record<string, string> = {
  */
 export function logErrorText(e: unknown, lang: Lang): Text {
   if (!(e instanceof ApiError)) return { key: 'assistance.err.network', vars: {} };
-  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; previous?: CheckView['duplicate']; issues?: Array<{ message?: string }>; params?: { count?: unknown } };
+  const b = (e.body && typeof e.body === 'object' ? e.body : {}) as { error?: unknown; previous?: CheckView['duplicate']; issues?: Array<{ message?: string }>; params?: { count?: unknown; countryName?: unknown; currency?: unknown } };
   const code = typeof b.error === 'string' ? b.error : '';
   if (code === 'possible_duplicate' && b.previous) {
     return {
@@ -211,6 +211,7 @@ export function logErrorText(e: unknown, lang: Lang): Text {
   }
   // the money is still in the balance, but handovers waiting for a decision already gave it to the family: the ledger page's own text
   if (code === 'held_handovers_waiting') return { key: 'ledger.err.heldHandoversWaiting', vars: { action: 'spend', count: String(b.params?.count ?? '') } };
+  if (code === 'usd_not_allowed') return { key: 'errors.usd_not_allowed', vars: { countryName: String(b.params?.countryName ?? ''), currency: String(b.params?.currency ?? '') } };
   if (CODES[code]) return { key: `assistance.err.${CODES[code]}`, vars: { date: '', amount: '' } };
   if (e.status === 404) return { key: 'assistance.err.personNotFound', vars: {} };
   if (e.status === 403) return { key: 'assistance.err.forbidden', vars: {} };

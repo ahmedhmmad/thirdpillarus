@@ -121,6 +121,10 @@ describe('logErrorText', () => {
     expect(text(ar, 'ar', big)).not.toMatch(/assistance\.err/);
     const q = new ApiError(422, { error: 'validation_failed', issues: [{ path: ['quantity'], message: 'quantity_too_large: x' }] });
     expect(logErrorText(q, 'en').key).toBe('assistance.err.quantityTooLarge');
+    // the country turned US dollars off
+    const usd = new ApiError(422, { error: 'usd_not_allowed', params: { countryName: 'Egypt', currency: 'EGP' } });
+    expect(text(en, 'en', usd)).toMatch(/turned off in Egypt.*in EGP/);
+    expect(text(ar, 'ar', usd)).toMatch(/EGP/);
     // held zakat that handovers waiting in Needs review already gave to the family
     expect(logErrorText(new ApiError(409, { error: 'held_handovers_waiting', params: { count: 2 } }), 'en')).toEqual({ key: 'ledger.err.heldHandoversWaiting', vars: { action: 'spend', count: '2' } });
   });
