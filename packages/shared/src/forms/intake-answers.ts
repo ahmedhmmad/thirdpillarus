@@ -22,6 +22,8 @@ export const MAX_AID_ENTRIES = 20;
 export interface IntakeRules {
   /** The country code (EG, GZ, WB): some questions are for one country only. */
   country: string;
+  /** Whether the country asks who came from Gaza. Left out: Egypt only. */
+  gazaArrival?: boolean | undefined;
   /** Whether the answers of the medical section are part of this form (the submitter may hold them). */
   medical: boolean;
   /** Whether a question of the form settings is required. */
@@ -60,7 +62,7 @@ export function ownFather(v: IntakeInput, m: Member): 'none' | 'unset' | 'onform
 }
 
 /** What the questions about one person depend on. */
-export function intakePersonFacts(v: IntakeInput, m: Member, country: string, asOf: Date = new Date()): IntakeFacts {
+export function intakePersonFacts(v: IntakeInput, m: Member, country: string, asOf: Date = new Date(), gazaArrival: boolean = country === 'EG'): IntakeFacts {
   const child = isChild(m);
   const c = v.children.find((x) => x.personKey === m.key);
   const own = ownFather(v, m);
@@ -71,7 +73,7 @@ export function intakePersonFacts(v: IntakeInput, m: Member, country: string, as
   const everMarried = child && /^\d{4}-\d\d-\d\d$/.test(m.dob) && ageOn(m.dob, asOf) >= 15 && !!m.maritalStatus && m.maritalStatus !== 'single';
   return {
     ...v.answers?.people?.[m.key],
-    country, familyType: v.familyType, role: child ? 'child' : m.key === applicantKey(v) ? 'applicant' : 'adult',
+    country, gazaArrival: yesNo(gazaArrival), familyType: v.familyType, role: child ? 'child' : m.key === applicantKey(v) ? 'applicant' : 'adult',
     maritalStatus: m.maritalStatus, schooling: c?.schooling, noIdNumber: yesNo(!!m.noIdReason && !m.idNumber),
     ownFather: own, fatherStatus: v.familyType === 'single_father' ? undefined : status, orphan: yesNo(v.familyType !== 'single_father' && status === 'deceased'),
     everMarried: yesNo(everMarried),
@@ -153,7 +155,7 @@ export function checkAnswers(v: IntakeInput, rules: IntakeRules, bad: Bad): void
       if (!c?.father?.status) bad(['children', ci, 'father', 'status'], 'required');
       else if (c.father.status.status === 'other' && !c.father.status.explanation) bad(['children', ci, 'father', 'status', 'explanation'], 'explain the status');
     }
-    check('person', intakePersonFacts(v, m, rules.country, rules.asOf), v.answers.people[m.key], ['answers', 'people', m.key], m.key);
+    check('person', intakePersonFacts(v, m, rules.country, rules.asOf, rules.gazaArrival), v.answers.people[m.key], ['answers', 'people', m.key], m.key);
   }));
 
   // whoever is named is checked, also when the family's own answer says nobody needs support: what is named is saved

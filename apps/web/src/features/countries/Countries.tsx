@@ -1,12 +1,14 @@
 import { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { countryForms } from '@bms/shared';
 import { nameFor, useCountries, type CountryRow } from '../../api/hooks';
 import { useWorkspace } from '../../app/workspace';
 import { Badge } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { countriesWith, useMe } from '../auth/me';
+import { AddCountry } from './AddCountry';
 import { AlertSettings } from './AlertSettings';
 import './countries.css';
 import { CountryMessagingSettings } from './CountryMessagingSettings';
@@ -25,17 +27,21 @@ export function Countries() {
   const q = useCountries();
   const ws = useWorkspace().value;
   const [sp, setSp] = useSearchParams();
+  const mayAdd = countriesWith(useMe().data, 'country_settings').length > 0;
+  const [adding, setAdding] = useState(false);
   const items = q.data?.items ?? [];
   const country = items.find((c) => c.id === sp.get('in')) ?? items.find((c) => c.id === ws) ?? items[0];
   return (
     <section className="page">
-      <PageHeader eyebrow={t('nav.admin')} title={t('countries.title')} subtitle={t('countries.intro')} />
+      <PageHeader eyebrow={t('nav.admin')} title={t('countries.title')} subtitle={t('countries.intro')}
+        actions={mayAdd && !adding && <button type="button" onClick={() => setAdding(true)}>{t('countries.add.open')}</button>} />
+      {adding && <AddCountry onCancel={() => setAdding(false)} onDone={(id) => { setAdding(false); setSp({ in: id }, { replace: true }); }} />}
       {q.isPending ? <p>{t('common.loading')}</p> : !q.data ? <Notice kind="error">{t('common.error')}</Notice> : (
         <>
           {items.length > 1 && (
             <div role="group" aria-label={t('countries.one.pick')} className="ct-countries">
               {items.map((c) => {
-                const open = !c.lockedAt && c.settings.applicationsOpen === true;
+                const open = !c.lockedAt && (c.settings.applicationsOpen === true || countryForms(c.code, c.settings).staffIntakeOpen);
                 return (
                   <button key={c.id} type="button" className="pill" aria-pressed={c.id === country?.id} onClick={() => setSp({ in: c.id }, { replace: true })}>
                     {nameFor(c, i18n.language)}

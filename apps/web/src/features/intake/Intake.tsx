@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { ageOn, FAMILY_TYPES, INTAKE_QUESTION, type FamilyType } from '@bms/shared';
+import { ageOn, countryForms, FAMILY_TYPES, INTAKE_QUESTION, type FamilyType } from '@bms/shared';
 import { api } from '../../api/client';
-import { useCountries } from '../../api/hooks';
+import { nameFor, useCountries } from '../../api/hooks';
 import { screenCountry } from '../../app/workspace-model';
 import { useWorkspace } from '../../app/workspace';
 import { WorkspaceNotice } from '../../app/WorkspaceGate';
@@ -53,6 +53,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   const row = countries?.find((c) => c.id === country.countryId);
   const currency = row?.currency ?? 'USD';
   const includeMedical = country.permissions.includes('medical');
+  const { gazaArrival, displacedHousing, staffIntakeOpen } = countryForms(country.code, row?.settings ?? {});
   // the active country's published form version: its labels and required flags, and its number on the submit (none: today's form)
   const published = usePublishedForm(country.countryId);
   const formSettings = published.settings;
@@ -78,8 +79,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     setForm((f) => ({ ...f, ...(typeof patch === 'function' ? patch(f) : patch) }));
   };
   const people = useMemo(() => allPeople(form), [form]);
-  const payload = useMemo(() => toPayload(form, { currency, country: country.code, includeMedical, withIds: true, wakalahVersion }), [form, currency, country.code, includeMedical, wakalahVersion]);
-  const facts = useMemo(() => factsOf(form, { currency, country: country.code, includeMedical, withIds: false }), [form, currency, country.code, includeMedical]);
+  const payload = useMemo(() => toPayload(form, { currency, country: country.code, gazaArrival, includeMedical, withIds: true, wakalahVersion }), [form, currency, country.code, gazaArrival, includeMedical, wakalahVersion]);
+  const facts = useMemo(() => factsOf(form, { currency, country: country.code, gazaArrival, includeMedical, withIds: false }), [form, currency, country.code, gazaArrival, includeMedical]);
   const draft = useIntakeDraft(country.countryId, payload, touched && !done);
 
   // ---- names and labels ----
@@ -108,8 +109,8 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
   // ---- problems ----
   const [serverProblems, setServerProblems] = useState<Problem[]>([]);
   const clientProblems = useMemo(
-    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, country: country.code, includeMedical, wakalahVersion, resolved }) : []),
-    [attempted, form, row?.phoneCode, currency, country.code, includeMedical, wakalahVersion, resolved],
+    () => (attempted ? validateForm(form, { phoneCode: row?.phoneCode, currency, country: country.code, gazaArrival, includeMedical, wakalahVersion, resolved }) : []),
+    [attempted, form, row?.phoneCode, currency, country.code, gazaArrival, includeMedical, wakalahVersion, resolved],
   );
   const idServer: Problem[] = failure?.kind === 'id' && failure.memberKey
     ? [{ path: ['units', 0, 'members', people.findIndex((p) => p.key === failure.memberKey), 'idNumber'], key: 'intake.err.idRange' }]
@@ -147,7 +148,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
     setFailure(null);
     setServerProblems([]);
     if (published.state !== 'ready' || wording.state !== 'ready') return;
-    if (validateForm(form, { phoneCode: row?.phoneCode, currency, country: country.code, includeMedical, wakalahVersion, resolved }).length > 0) return;
+    if (validateForm(form, { phoneCode: row?.phoneCode, currency, country: country.code, gazaArrival, includeMedical, wakalahVersion, resolved }).length > 0) return;
     setSubmitting(true);
     try {
       const id = await draft.flush();
@@ -194,6 +195,11 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
         <Link to="/beneficiaries">{t('nav.beneficiaries')}</Link>
       </div>
     );
+  }
+
+  // off: no new form, but one with answers in it can still be finished
+  if (!staffIntakeOpen && !touched) {
+    return <Notice kind="error">{t('errors.staff_intake_off', { countryName: nameFor(row!, lang) })}</Notice>;
   }
 
   const body = (
@@ -267,7 +273,7 @@ function IntakeFormView({ country }: { country: CountryCtx }) {
 
       {type !== '' && (
         <Section n={sec()} title={t('intake.s.address')}>
-          <Address form={form} facts={facts.family} errors={errors} listErrors={familyErrors} onChange={update} onDoc={familyDoc} />
+          <Address displaced={displacedHousing} form={form} facts={facts.family} errors={errors} listErrors={familyErrors} onChange={update} onDoc={familyDoc} />
         </Section>
       )}
 

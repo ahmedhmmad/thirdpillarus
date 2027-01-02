@@ -350,6 +350,11 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 ### Staff and settings
 - `users`, `user_country_roles`, `user_permission_overrides`
 - `countries`: currency, phone code, time zone and settings. Settings include hub required, supervisor PIN required, family email on or off, message kill switch and message budget.
+  - *(Amended 2027-01-02, from the country settings mockup.)* A System Admin **adds a country** on the Countries page, and sets its currency and phone code there. **The currency is fixed** once the country has registrations, distributions or program amounts.
+  - **New registrations by staff** can be turned off, apart from the family link. Registrations already started, and those a phone sends later, are still accepted.
+  - **On the form:** "Did this person come from Gaza?" (starts on in Egypt only) and the "displaced, shelter or tent" housing answer (starts on everywhere) are settings. The family link opens in **the country's form language** (starts as Arabic).
+  - **Aid in US dollars** can be turned off for new assistance and new distributions. Existing ones, program amounts and aid recorded on phones stay as they are.
+  - **A program can be taken out of a country** while no family is active or waiting in it there, no distribution is open and its schedule is off.
 
 ### Messages
 - `message_templates`: Twilio Content SID, variable names, a read-only copy of the wording, urgent flag, and segment count.
@@ -682,7 +687,7 @@ One list of questions decides what the three forms ask, when, and what must be a
 - **Required** means the form can't be sent until it is answered. When something is missing, the form lists each field still needed, and whose it is.
 - **A required document** can be attached, or marked "I don't have this now" with a reason. Both count as answered. The files are sent after the form is accepted. Until a file arrives, its document shows as expected on the family's page.
 - **Names:** the first and family name are required in Arabic or English. The father's name is optional. This replaces the four-part name in both languages.
-- **Egypt only:** whether the person came from Gaza; if so, the date of arrival and the visa. **Not asked in Gaza:** medical evacuation.
+- **Egypt, and any country where the setting is on** *(amended 2027-01-02)*: whether the person came from Gaza; if so, the date of arrival and the visa. **Not asked in Gaza:** medical evacuation.
 - **ID number:** required for adults, or a reason why there is none. A child needs the ID document, or a reason.
 - **Consent:** nothing starts ticked. Each adult ticks for themselves, the head of the family unit ticks for its children as their guardian, and the wakalah and the privacy notice are ticked too; all are required to send the form *(owner's decision, 2026-12-31, as in the document for the scholar; it replaces "start ticked" of the same day)*. A person added later has not agreed yet, and when the wakalah text changes everyone agrees again. Messages by SMS and WhatsApp are never ticked beforehand.
 - **Head of the family unit:** set from the answers, never asked. A single mother or father is the head whoever lives with them, her own married parents too. Otherwise it is the husband of a married couple, then the parent; for caretakers the man, or the woman if there is no man.

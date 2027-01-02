@@ -136,7 +136,7 @@ export class DraftsService {
       if (stale(row.last_saved_at)) throw new DraftRefusal(410, 'draft_expired');
 
       const answers = PublicDraftSchema.parse(row.payload.answers ?? {});
-      const form: PublicFormContext = { country: country.code, currency: country.currency, phoneCode: country.phoneCode, wakalahVersion: body.wakalahVersion, medical: body.medical };
+      const form: PublicFormContext = { country: country.code, gazaArrival: country.gazaArrival, currency: country.currency, phoneCode: country.phoneCode, wakalahVersion: body.wakalahVersion, medical: body.medical };
       // the draft's own form version (a draft from before versions has none: today's form), even if a newer one was published since
       const overrides = row.form_version === null ? {} : await formOverrides(tx, country.countryId, row.form_version);
       const problems = draftProblems(answers, { ...form, overrides, familyEmailAllowed: country.familyEmailAllowed });

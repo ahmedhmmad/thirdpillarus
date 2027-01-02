@@ -104,7 +104,7 @@ class _IntakeHomeScreenState extends State<IntakeHomeScreen> {
 
   Future<void> _new() async {
     final kit = _kit;
-    if (kit == null || _busy) return;
+    if (kit == null || !kit.staffIntakeOpen || _busy) return;
     final t = AppLocalizations.of(context);
     setState(() => _busy = true);
     try {
@@ -186,10 +186,22 @@ class _IntakeHomeScreenState extends State<IntakeHomeScreen> {
                       ),
                     const SizedBox(height: 14),
                   ],
+                  if (usable && !kit.staffIntakeOpen) ...[
+                    NoticeBanner(
+                      key: const Key('intake-off'),
+                      tone: NoticeTone.info,
+                      text: t.errors_staff_intake_off(
+                        widget.session.countryCode ?? '',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   IntakePrimary(
                     key: const Key('intake-new'),
                     label: t.field_intake_new,
-                    onPressed: usable && !_busy ? _new : null,
+                    onPressed: usable && kit.staffIntakeOpen && !_busy
+                        ? _new
+                        : null,
                   ),
                   const SizedBox(height: 24),
                   Text(

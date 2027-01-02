@@ -33,6 +33,7 @@ Map<String, Object?> kitJson({
   String wakalah = 'v1.0',
   String? approvedAt = '2026-12-01T08:00:00.000Z',
   bool fields = true,
+  Map<String, Object?> forms = const {},
 }) {
   Map<String, Object?> wording(String lang) => {
     for (final field in const [
@@ -63,6 +64,7 @@ Map<String, Object?> kitJson({
     'phoneCode': '+970',
     'currency': 'ILS',
     'holdsMedical': medical,
+    ...forms,
     'form': {
       'version': 3,
       'questions': {
@@ -127,6 +129,7 @@ Future<void> putKit(
   String? approvedAt = '2026-12-01T08:00:00.000Z',
   bool fields = true,
   String code = 'GZ',
+  Map<String, Object?> forms = const {},
 }) {
   final time = at ?? DateTime.utc(2026, 12, 20, 9);
   return db
@@ -144,6 +147,7 @@ Future<void> putKit(
               approvedAt: approvedAt,
               fields: fields,
               code: code,
+              forms: forms,
             ),
           ),
           issuedAt: time,

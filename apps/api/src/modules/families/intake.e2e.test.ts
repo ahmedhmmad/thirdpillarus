@@ -450,8 +450,11 @@ describe('staff intake API', () => {
   it('refuses an intake wakalah that ends in the past with 422 and creates nothing', async () => {
     const f = form({ husbandId: '400009103' });
     (f.consent.perPerson[0] as Record<string, unknown>).wakalah = { scopes: ['rent'], consentMethod: 'signature', validUntil: '2020-01-01' };
+    // counted, not looked up by the last four digits: the other people of this file have random ID numbers
+    const people = () => h.admin('select count(*) from persons');
+    const before = await people();
     await submit(intake, await draftWith(intake, f)).expect(422);
-    expect(await h.admin(`select 1 from persons where id_hmac is not null and id_last4 = '9103'`)).toHaveLength(0);
+    expect(await people()).toEqual(before);
   });
 
   it('refuses a wakalah with other and no project, or verbal consent without witnesses, with 422', async () => {

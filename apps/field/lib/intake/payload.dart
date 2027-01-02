@@ -13,6 +13,7 @@ class IntakeContext {
     required this.includeMedical,
     required this.questions,
     required this.versions,
+    this.gazaArrival,
   });
 
   /// The day the family signs; its UTC day counts, on the phone as in the shared code.
@@ -20,6 +21,9 @@ class IntakeContext {
 
   /// The country code: some questions are for one country only.
   final String country;
+
+  /// Whether the country asks who came from Gaza; null (an older kit): Egypt only.
+  final bool? gazaArrival;
 
   /// The country's calling code ("+970"), for phone numbers typed without it.
   final String phoneCode;
@@ -228,6 +232,7 @@ IntakeFacts _facts(IntakeForm f, Json payload, IntakeContext c) =>
           f.people[i].answers,
           c.country,
           c.today,
+          gazaArrival: c.gazaArrival,
         ),
     });
 

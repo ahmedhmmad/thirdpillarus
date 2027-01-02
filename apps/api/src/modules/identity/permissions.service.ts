@@ -58,6 +58,11 @@ export class PermissionsService {
     return { admin, roles, overrides, off };
   }
 
+  /** A country was added: read the list again. */
+  countriesChanged(): void {
+    this.allCountries = undefined;
+  }
+
   private countries(): Promise<string[]> {
     if (!this.allCountries) {
       const p = sql<{ id: string }>`select id from countries`.execute(this.db).then((r) => r.rows.map((x) => x.id));

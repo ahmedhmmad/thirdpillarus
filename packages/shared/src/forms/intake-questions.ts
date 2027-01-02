@@ -110,7 +110,8 @@ const docs = q('person', 'documents');
 const medical = q('medical', 'medical');
 const aid = q('aid', 'aid');
 
-const EGYPT = is('country', 'EG');
+/** The country asks who came from Gaza (the setting askGazaArrival; Egypt unless it was changed). */
+const GAZA_ARRIVAL = is('gazaArrival', 'yes');
 /** A tent, the street or a hospital has no building to name (as in the mockup). */
 const HAS_BUILDING = [not('housing', 'displaced', 'homeless', 'hospital')];
 const IN_CARE = is('familyType', 'kin', 'nonkin');
@@ -181,8 +182,8 @@ export const INTAKE_QUESTIONS: readonly IntakeQuestion[] = [
   care('guardianship', 'file', 'Guardianship document or written agreement', 'وثيقة الولاية أو اتفاق مكتوب', { field: 'guardianship', show: [IN_CARE], need: ALWAYS }),
 
   // 2. each person
-  adult('cameFromGaza', 'choice', 'Did this person come from Gaza?', 'هل قدِم هذا الشخص من غزة؟', { choices: 'yesNo', show: [EGYPT], need: ALWAYS }),
-  adult('arrivalDate', 'date', 'Date of arrival in Egypt from Gaza', 'تاريخ الوصول إلى مصر من غزة', { show: [EGYPT, is('role', 'applicant', 'adult'), is('cameFromGaza', 'yes')], need: ALWAYS }),
+  adult('cameFromGaza', 'choice', 'Did this person come from Gaza?', 'هل قدِم هذا الشخص من غزة؟', { choices: 'yesNo', show: [GAZA_ARRIVAL], need: ALWAYS }),
+  adult('arrivalDate', 'date', 'Date of arrival in Egypt from Gaza', 'تاريخ الوصول إلى مصر من غزة', { show: [GAZA_ARRIVAL, is('role', 'applicant', 'adult'), is('cameFromGaza', 'yes')], need: ALWAYS }),
   adult('working', 'choice', 'Are you working?', 'هل تعمل؟', { choices: 'yesNo', show: [is('role', 'applicant', 'adult')] }),
 
   child('grade', 'choice', 'Grade / year', 'الصف / السنة الدراسية', { choices: 'grade', show: [is('role', 'child'), is('schooling', 'in_school')], need: ALWAYS }),
@@ -203,7 +204,7 @@ export const INTAKE_QUESTIONS: readonly IntakeQuestion[] = [
   docs('photo', 'file', 'Portrait photo for the digital ID and printed card', 'صورة شخصية للهوية الرقمية والبطاقة المطبوعة', { field: 'portrait_photo', need: ALWAYS }),
   docs('birthCertificate', 'file', 'Birth certificate (scan or photo)', 'شهادة الميلاد (مسح أو صورة)', { field: 'birth_certificate', show: [is('role', 'child')], need: ALWAYS }),
   docs('idDocument', 'file', 'National ID or passport (scan or photo)', 'الهوية الوطنية أو جواز السفر (مسح أو صورة)', { field: 'id_document', neverHad: true, show: [not('noIdNumber', 'yes')], need: ALWAYS }),
-  docs('visaDocument', 'file', 'Visa or entry document to Egypt (scan or photo)', 'التأشيرة أو وثيقة الدخول إلى مصر (مسح أو صورة)', { field: 'visa', show: [EGYPT, is('cameFromGaza', 'yes')], need: ALWAYS }),
+  docs('visaDocument', 'file', 'Visa or entry document to Egypt (scan or photo)', 'التأشيرة أو وثيقة الدخول إلى مصر (مسح أو صورة)', { field: 'visa', show: [GAZA_ARRIVAL, is('cameFromGaza', 'yes')], need: ALWAYS }),
   docs('otherDocuments', 'file', 'Other document (referral letter, UNRWA card)', 'وثيقة أخرى (رسالة إحالة، بطاقة الأونروا)', { field: 'other_documents', show: [is('role', 'applicant', 'adult')] }),
 
   // 5. medical. `conditions` to `medicalRecords` are asked for each person who needs support, and kept with the medical records only.

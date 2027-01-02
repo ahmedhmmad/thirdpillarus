@@ -13,6 +13,10 @@ export interface Bilingual { ar: string; en: string }
 export interface ApplyConfig {
   country: { code: string; nameAr: string; nameEn: string; phoneCode: string; currency: string };
   languages: Lang[];
+  /** The country's settings (an older server leaves them out): the language the page opens in, and two switches of the form. */
+  formLanguage?: Lang;
+  gazaArrival?: boolean;
+  displacedHousing?: boolean;
   applicationsOpen: boolean;
   pausedMessage: Bilingual | null;
   /** The country's helpline (settings.helpline), or null when none is set. */

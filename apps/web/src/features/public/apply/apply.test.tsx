@@ -78,6 +78,33 @@ const open = async (props: { initialLang?: 'ar' | 'en' } = { initialLang: 'en' }
 };
 const next = () => fireEvent.click(screen.getByRole('button', { name: /Continue|متابعة/ }));
 
+describe("the country's settings", () => {
+  it('opens in the language of the country, and a family that saved a draft keeps its own', async () => {
+    responder = happy(config({ formLanguage: 'ar' }));
+    await open({});
+    expect(screen.getByRole('button', { name: /متابعة/ })).toBeTruthy();
+    cleanup();
+    responder = happy(config({ formLanguage: 'en' }));
+    await open({});
+    expect(screen.getByRole('button', { name: /Continue/ })).toBeTruthy();
+    cleanup();
+    responder = happy(config({ formLanguage: 'ar' }), full);
+    await open({});
+    expect(screen.getByRole('button', { name: /Continue/ })).toBeTruthy();
+  });
+
+  it('offers "displaced" only where the country does, and keeps it where it was chosen', async () => {
+    const has = () => document.querySelector('#housing option[value="displaced"]') !== null;
+    for (const [displacedHousing, housing, offered] of [[undefined, 'owned', true], [false, 'owned', false], [false, 'displaced', true]] as const) {
+      responder = happy(config(displacedHousing === undefined ? {} : { displacedHousing }), { ...full, housing });
+      await open();
+      await waitFor(() => expect(document.querySelector('#housing')).toBeTruthy());
+      expect(has()).toBe(offered);
+      cleanup();
+    }
+  });
+});
+
 describe('helpers', () => {
   it('reads the country from the path, or from ?country on a server that does not rewrite', () => {
     expect(countryFromPath('/apply/GZ')).toBe('GZ');

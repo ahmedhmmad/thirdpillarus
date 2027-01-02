@@ -41,7 +41,13 @@ class AddressStep extends StatelessWidget {
           'housing',
           ask.words('housing', t.intake_address_housing),
           form.housing,
-          housings(t),
+          [
+            for (final h in housings(t))
+              if (h.$1 != 'displaced' ||
+                  flow.kit.displacedHousing ||
+                  form.housing == h.$1)
+                h,
+          ],
           (v) => flow.edit((f) => f.housing = v),
           required: flow.asks('housing'),
         ),

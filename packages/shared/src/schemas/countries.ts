@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CURRENCY_CODES } from '../currencies';
 import { optionalReasonSchema, reasonSchema } from './common';
 import type { MessagePurpose } from './messaging';
 
@@ -11,6 +12,9 @@ export function fieldPolicy(code: string, settings: Record<string, unknown>): z.
   };
 }
 
+/** "+20": what a phone number typed without a country code starts with. */
+const phoneCode = z.string().trim().regex(/^\+[1-9]\d{0,3}$/);
+
 export const CountrySettingsPatchSchema = z.object({
   settings: z.record(z.string(), z.unknown()).superRefine((settings, ctx) => {
     for (const key of ['hubRequired', 'supervisorPinRequired']) {
@@ -19,10 +23,27 @@ export const CountrySettingsPatchSchema = z.object({
       }
     }
   }),
+  /** The country's own columns. The currency is fixed once the country has a family or an amount (country_currency_fixed). */
+  currency: z.enum(CURRENCY_CODES).optional(),
+  phoneCode: phoneCode.optional(),
   /** Optional: routine settings need no written reason (not in the design or the mockup). The audit row records who and what. */
   reason: optionalReasonSchema,
 });
 export type CountrySettingsPatch = z.output<typeof CountrySettingsPatchSchema>;
+
+/** A new country (CountrySettings.dc.html "Add country"). It takes no applications from families until that is turned on. */
+export const CreateCountrySchema = z.object({
+  code: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/),
+  nameEn: z.string().trim().min(1).max(80),
+  nameAr: z.string().trim().min(1).max(80),
+  currency: z.enum(CURRENCY_CODES),
+  phoneCode,
+  timeZone: z.string().trim().refine(isTimeZone, 'Expected a time zone such as Africa/Cairo'),
+}).strict();
+export type CreateCountryInput = z.output<typeof CreateCountrySchema>;
+function isTimeZone(v: string): boolean {
+  try { new Intl.DateTimeFormat('en', { timeZone: v }); return /^[A-Za-z_]+\/[A-Za-z_/+-]+$/.test(v); } catch { return false; }
+}
 
 export const CountryLockSchema = z.object({ reason: reasonSchema });
 export type CountryLockInput = z.output<typeof CountryLockSchema>;
@@ -50,6 +71,16 @@ export const CountryReachSettingsSchema = z.object({
   quietStart: hhmm.default('21:00'),
   quietEnd: hhmm.default('07:00'),
   fallbackHours: z.number().min(0).max(72).default(6),
+  /** Whether staff may start a new registration. What a phone already registered is always accepted. */
+  staffIntakeOpen: z.boolean().default(true),
+  /** The language the application page opens in. */
+  formLanguage: z.enum(['ar', 'en']).default('ar'),
+  /** Who came from Gaza, when they arrived in Egypt and their visa. Not set: asked in Egypt only (asksGazaArrival). */
+  askGazaArrival: z.boolean().optional(),
+  /** Whether "displaced, shelter or tent" can be chosen as the housing. */
+  displacedHousing: z.boolean().default(true),
+  /** Whether new assistance and distributions may be in USD where the local currency is another one. */
+  allowUsd: z.boolean().default(true),
   /** The Phase 4b migration sets this to true for Egypt. */
   familyEmailAllowed: z.boolean().default(false),
   digitalIdOnApproval: z.boolean().default(true),
@@ -70,6 +101,15 @@ export const CountryReachSettingsSchema = z.object({
   familyEmailWordingApproved: z.boolean().default(false),
 }).passthrough();
 export type CountryReachSettings = z.output<typeof CountryReachSettingsSchema>;
+
+const given = (settings: Record<string, unknown>, key: string): boolean | undefined => (typeof settings[key] === 'boolean' ? (settings[key] as boolean) : undefined);
+/** One country's switches for the forms of staff, each with its default. */
+export const countryForms = (code: string, settings: Record<string, unknown>) => ({
+  staffIntakeOpen: given(settings, 'staffIntakeOpen') ?? true,
+  gazaArrival: given(settings, 'askGazaArrival') ?? code === 'EG',
+  displacedHousing: given(settings, 'displacedHousing') ?? true,
+  allowUsd: given(settings, 'allowUsd') ?? true,
+});
 
 /** Whether this country sends this message by email at all (its switch per type comes on top). The approval email went before the sign-off existed. */
 export const familyEmailOn = (s: Pick<CountryReachSettings, 'familyEmailAllowed' | 'familyEmailWordingApproved'>, purpose: MessagePurpose | 'custom'): boolean =>

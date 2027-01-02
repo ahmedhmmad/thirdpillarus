@@ -103,6 +103,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const withSettings = (s: Record<string, unknown>) => ({ 'GET /api/countries': () => ({ body: { ...countries, items: [{ ...countries.items[0]!, settings: s }] } }) });
+
+it('where new registrations are off, says who turns them on instead of showing the form', async () => {
+  const { calls } = setup({ routes: withSettings({ staffIntakeOpen: false }) });
+  expect(await screen.findByText(/Gaza.*Ask a System Admin/)).toBeTruthy();
+  expect(screen.queryByLabelText('Single mother with children')).toBeNull();
+  expect(draftBodies(calls)).toEqual([]);
+});
+
+it('offers "displaced" and asks about arriving from Gaza as the country is set', async () => {
+  setup({ routes: withSettings({ displacedHousing: false, askGazaArrival: true }) });
+  await choose('Single mother with children');
+  expect(document.querySelectorAll('option[value="renting"]').length).toBeGreaterThan(0);
+  expect(document.querySelectorAll('option[value="displaced"]')).toHaveLength(0);
+  expect(document.body.textContent).toMatch(/from Gaza/i);
+});
+
 /** A valid single-mother form, as far as the client and the schema are concerned. */
 async function fillSingleMother(city = 'Governorate / city', agree = true) {
   await choose('Single mother with children');

@@ -429,7 +429,7 @@ export interface paths {
         };
         get: operations["CountriesController_list"];
         put?: never;
-        post?: never;
+        post: operations["CountriesController_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -559,6 +559,22 @@ export interface paths {
         put?: never;
         post: operations["ProgramsController_attach"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/programs/{id}/countries/{countryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["ProgramsController_detach"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4167,11 +4183,30 @@ export interface components {
             /** @description The access the admin was shown and the person gets back; 409 access_changed when it is no longer that */
             opened: components["schemas"]["CountryAccessDoc"][];
         };
+        CreateCountryDoc: {
+            /** @description Two letters, used in family IDs */
+            code: string;
+            nameEn: string;
+            nameAr: string;
+            /** @enum {string} */
+            currency: "USD" | "EGP" | "ILS" | "JOD";
+            /** @description Such as +962 */
+            phoneCode: string;
+            /** @description IANA name, such as Asia/Amman */
+            timeZone: string;
+        };
         SettingsDoc: {
             /** @description Merged into the existing settings */
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Refused (409 country_currency_fixed) once the country has registrations or amounts
+             * @enum {string}
+             */
+            currency?: "USD" | "EGP" | "ILS" | "JOD";
+            /** @description Such as +20 */
+            phoneCode?: string;
             /** @description Optional; recorded in the business audit log */
             reason?: string;
         };
@@ -5187,6 +5222,28 @@ export interface operations {
             };
         };
     };
+    CountriesController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCountryDoc"];
+            };
+        };
+        responses: {
+            /** @description country_code_exists (code) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     CountriesController_settings: {
         parameters: {
             query?: never;
@@ -5430,6 +5487,24 @@ export interface operations {
         };
         responses: {
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ProgramsController_detach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description program_in_use (programName, families, distributions) or program_schedule_on (programName) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13387,6 +13462,9 @@ export interface operations {
                         /** @enum {string} */
                         currency: "USD" | "EGP" | "ILS" | "JOD";
                         holdsMedical: boolean;
+                        staffIntakeOpen?: boolean;
+                        gazaArrival?: boolean;
+                        displacedHousing?: boolean;
                         form: {
                             version: number | null;
                             questions: {

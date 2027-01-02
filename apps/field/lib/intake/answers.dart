@@ -72,8 +72,9 @@ Facts personFacts(
   Json member,
   Answers answers,
   String country,
-  DateTime today,
-) {
+  DateTime today, {
+  bool? gazaArrival,
+}) {
   final child = isChildRole(member['roleInHousehold']);
   final entry = _childOf(payload, member['key']);
   final own = ownFather(payload, member);
@@ -103,6 +104,7 @@ Facts personFacts(
   return {
     ...answers,
     'country': country,
+    'gazaArrival': _yesNo(gazaArrival ?? country == 'EG'),
     'familyType': type,
     'role': child
         ? 'child'
@@ -283,7 +285,14 @@ void checkAnswers(Json payload, IntakeContext c, BadAnswer bad) {
     final theirs = (people[key] as Answers?) ?? const {};
     check(
       'person',
-      personFacts(payload, m, theirs, c.country, c.today),
+      personFacts(
+        payload,
+        m,
+        theirs,
+        c.country,
+        c.today,
+        gazaArrival: c.gazaArrival,
+      ),
       theirs,
       ['answers', 'people', key],
       key,
