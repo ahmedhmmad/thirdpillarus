@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:bms_field/intake/answers.dart' show personFacts;
 import 'package:bms_field/intake/form.dart';
 import 'package:bms_field/intake/kit.dart';
 import 'package:bms_field/intake/payload.dart';
@@ -306,6 +307,45 @@ void main() {
     expect(typeOf(kit(), 'guardianship'), uuid(904));
     expect(typeOf(kit(fields: false), 'photo'), isNull);
     expect(kit(fields: false).outdated, isTrue);
+  });
+
+  test('the switches of the country come with the kit; an older kit keeps the form as it was', () {
+    IntakeKit kit(Map<String, Object?> forms) => IntakeKit.parse(
+      jsonDecode(jsonEncode(kitJson(forms: forms))) as Map<String, dynamic>,
+      fetchedAt: DateTime.utc(2026, 12, 20),
+    );
+    (bool, bool?, bool) of(IntakeKit k) =>
+        (k.staffIntakeOpen, k.gazaArrival, k.displacedHousing);
+    expect(of(kit({})), (true, null, true));
+    expect(
+      of(
+        kit({
+          'staffIntakeOpen': false,
+          'gazaArrival': true,
+          'displacedHousing': false,
+        }),
+      ),
+      (false, true, false),
+    );
+
+    const member = {'key': 'a', 'roleInHousehold': 'head'};
+    const payload = {
+      'units': [
+        {
+          'members': [member],
+        },
+      ],
+    };
+    Object? asks(String country, [bool? on]) => personFacts(
+      payload,
+      member,
+      const {},
+      country,
+      DateTime.utc(2026, 12, 20),
+      gazaArrival: on,
+    )['gazaArrival'];
+    expect([asks('EG'), asks('GZ')], ['yes', 'no']);
+    expect([asks('EG', false), asks('GZ', true)], ['no', 'yes']);
   });
 
   test('an ID number counts without its separators, in any digits', () {

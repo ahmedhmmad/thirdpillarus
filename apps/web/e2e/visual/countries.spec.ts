@@ -26,7 +26,9 @@ forEachLook('countries', async ({ page, lang, vp }) => {
   await expect(page.getByRole('navigation', { name: T.countries.one.sections }).getByRole('button')).toHaveText([T.countries.one.general, T.countries.one.messages, T.countries.one.safety]);
   const cols = await page.locator('.ct-grid').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
   expect(cols).toBe(vp === 'mobile' ? 1 : 2);
-  await expect(page.locator('dd bdi').filter({ hasText: DATA.items[0]!.phoneCode })).toHaveCSS('direction', 'ltr');
+  const phone = page.getByLabel(T.countries.phoneCode);
+  await expect(phone).toHaveValue(DATA.items[0]!.phoneCode);
+  await expect(phone).toHaveCSS('direction', 'ltr');
   await expect(page.locator('.ct-program')).toHaveCount(2);
 
   // No raw setting names or values.
@@ -39,6 +41,23 @@ forEachLook('countries', async ({ page, lang, vp }) => {
   await expectFocusVisible(page, page.getByLabel(T.countries.reach.helpline));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `countries-${lang}-${vp}`, { fullPage: true });
+});
+
+// "Add country", with what is missing named under each box.
+forEachLook('countries-add', async ({ page, lang, vp }) => {
+  const T = (lang === 'ar' ? ar : en) as typeof en;
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/countries': DATA, 'GET /api/programs': PROGRAMS });
+  await page.goto('/countries');
+  await page.getByRole('button', { name: T.countries.add.open }).click();
+  const form = page.getByRole('form', { name: T.countries.add.title });
+  await form.getByLabel(T.countries.add.nameAr).fill('الأردن');
+  await form.getByLabel(T.countries.add.nameEn).fill('Jordan');
+  await form.getByRole('button', { name: T.countries.add.save }).click();
+  await expect(form.getByText(T.countries.add.required)).toHaveCount(4);
+  await expectNoPageOverflow(page);
+  await expectContrast(page, 'main.app-main *');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await snap(page, `countries-add-${lang}-${vp}`, { fullPage: true });
 });
 
 // A Country Manager who was given "Lock and unlock the country": the country is closed to them too, and the page says they can open it.
