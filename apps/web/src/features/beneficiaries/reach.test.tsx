@@ -113,7 +113,7 @@ describe('stop emails', () => {
     expect(screen.getByRole('button', { name: ar.reach.consent.stop.button })).toBeTruthy();
     cleanup();
     mount('en', ui(withEmail('withdrawn')));
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: en.reach.consent.stop.button })).toBeNull();
     expect(screen.getByText(en.reach.consent.stop.stopped)).toBeTruthy();
     cleanup();
     mount('en', ui(withEmail('granted'), false));
@@ -128,6 +128,49 @@ describe('stop emails', () => {
     fireEvent.click(screen.getByRole('button', { name: en.reach.consent.stop.confirm }));
     expect(await screen.findByText(en.errors.consent_contact_not_on_person)).toBeTruthy();
     expect((screen.getByLabelText(en.reach.consent.stop.reason) as HTMLInputElement).value).toBe('Asked');
+  });
+});
+
+describe('record agreement to emails', () => {
+  const G = en.reach.consent.grant;
+  const P = en.reach.consent.purposes;
+  const person = (deceased = false) => ({ id: HEAD, nameAr: null, nameEn: 'Amal', role: 'head' as const, deceased, contacts: [{ kind: 'phone' as const, key: 'p:1', masked: '+970' }, { kind: 'email' as const, key: 'e:amal@x.org', masked: 'a@x.org' }] });
+  const said = (purpose: 'application_updates' | 'digital_id' | 'assistance_notifications' | 'distribution_reminders', status: 'granted' | 'withdrawn') => ({ personId: HEAD, contactKey: 'e:amal@x.org', channel: 'email' as const, purpose, status, source: 'public_form', recordedAt: '2026-12-11T08:00:00.000Z' });
+  const ui = (r: HouseholdReach, canEdit = true) => <ConsentBlock reach={r} householdId={HH} countryId={GZ} canEdit={canEdit} />;
+
+  it('nothing is ticked beforehand, and only the kinds the person agreed to are saved', async () => {
+    mount('en', ui(reach({ persons: [person()], consent: [said('application_updates', 'granted')] })));
+    fireEvent.click(screen.getByRole('button', { name: G.button }));
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    expect(boxes).toHaveLength(3); // the fourth is already agreed
+    expect(boxes.some((b) => b.checked)).toBe(false);
+    expect(screen.queryByText(G.stoppedNote)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: G.confirm }));
+    expect(screen.getByRole('alert').textContent).toBe(G.required);
+    expect(posts).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText(P.distribution_reminders));
+    fireEvent.click(screen.getByRole('button', { name: G.confirm }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]!.path).toBe(`/api/persons/${HEAD}/messaging-consent`);
+    expect(posts[0]!.headers.get('x-country-id')).toBe(GZ);
+    expect(posts[0]!.body).toEqual({ contact: { email: 'amal@x.org' }, status: 'granted', purposes: ['distribution_reminders'], channels: ['email'] });
+    await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull());
+  });
+
+  it('after emails were stopped it says the person must have asked for them again', () => {
+    mount('ar', ui(reach({ persons: [person()], consent: [said('application_updates', 'withdrawn'), said('digital_id', 'withdrawn'), said('assistance_notifications', 'withdrawn'), said('distribution_reminders', 'withdrawn')] })));
+    fireEvent.click(screen.getByRole('button', { name: ar.reach.consent.grant.button }));
+    expect(screen.getByText(ar.reach.consent.grant.stoppedNote)).toBeTruthy();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+  });
+
+  it('is not offered without the right to edit, for someone who died, when all is agreed, or for a phone', () => {
+    const all = (['application_updates', 'digital_id', 'assistance_notifications', 'distribution_reminders'] as const).map((x) => said(x, 'granted'));
+    for (const el of [ui(reach({ persons: [person()], consent: [] }), false), ui(reach({ persons: [person(true)], consent: [] })), ui(reach({ persons: [person()], consent: all })), ui(reach())]) {
+      mount('en', el);
+      expect(screen.queryByRole('button', { name: G.button })).toBeNull();
+      cleanup();
+    }
   });
 });
 
