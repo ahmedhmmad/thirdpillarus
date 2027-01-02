@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, Post, Query, Req } from '@nestjs/common';
-import { ApiBody, ApiQuery } from '@nestjs/swagger';
+import { ApiBody, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { HouseholdReplySchema, reasonSchema, uuidSchema, type HouseholdReplyInput } from '@bms/shared';
+import { SendFamilyEmailSchema, type FamilyEmailQueued, type SendFamilyEmailInput } from '@bms/shared/src/messaging/family-email-texts';
 import { z } from 'zod';
 import { AnyPermission, Idempotent, Permission, requireBeneficiaries } from '../../platform/permission';
 import type { RequestCtx } from '../../platform/tx';
@@ -48,6 +49,20 @@ export class DigitalIdController {
   reply(@Param('id', uuidParam) id: string, @Body(new ZodPipe(HouseholdReplySchema)) body: HouseholdReplyInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<{ outboxId: string; quietHoursWarning: boolean; segments: number }> {
     requireBeneficiaries(req.ctx, c.toLowerCase());
     return this.service.reply(req.ctx, c.toLowerCase(), id, body);
+  }
+
+  /** Staff send one of the emails a System Admin made to one person of this family, who agreed to it. Who may: the same as for a reply. */
+  @Post(':id/emails')
+  @AnyPermission(['records_edit', 'messages'], 'country')
+  @Idempotent()
+  @HttpCode(201)
+  @ApiBody({ schema: toSchema(SendFamilyEmailSchema) })
+  @ApiResponse({ status: 201, description: 'Queued. `waits`: paused or quiet_hours when it does not go at once' })
+  @ApiResponse({ status: 409, description: 'email_template_not_ready; family_email_off' })
+  @ApiResponse({ status: 422, description: 'family_email_no_consent; person_not_in_household' })
+  sendEmail(@Param('id', uuidParam) id: string, @Body(new ZodPipe(SendFamilyEmailSchema)) body: SendFamilyEmailInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx }): Promise<FamilyEmailQueued> {
+    requireBeneficiaries(req.ctx, c.toLowerCase());
+    return this.service.sendEmail(req.ctx, c.toLowerCase(), id, body);
   }
 
   /** Sends the existing digital ID again, on the same link (one holder, or every holder). */

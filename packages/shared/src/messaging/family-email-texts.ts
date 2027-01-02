@@ -9,6 +9,8 @@ import type { MessagePurpose } from '../schemas/messaging';
 export type EmailLang = 'en' | 'ar';
 export type EmailText = Record<string, string>;
 export type EmailTexts = Record<EmailLang, EmailText>;
+/** The seven automatic emails, and 'custom': one a System Admin made (email_templates, 0129), which staff send by hand from a family's page. */
+export type EmailKind = MessagePurpose | 'custom';
 
 /** The details a country or a family may not have: their words must be able to drop out. */
 const MAY_BE_MISSING = ['phone', 'programs'];
@@ -16,7 +18,7 @@ const MAY_BE_MISSING = ['phone', 'programs'];
 interface FieldRule { /** details this field can fill in */ fills?: readonly string[]; /** the detail it must not lose */ needs?: string; /** paragraphs, not one line */ long?: boolean }
 
 const PHONE = { fills: ['phone'], long: true } as const;
-export const EMAIL_FIELDS: Record<MessagePurpose, Record<string, FieldRule>> = {
+export const EMAIL_FIELDS: Record<EmailKind, Record<string, FieldRule>> = {
   invitation: { subject: {}, heading: {}, intro: { fills: ['country'], long: true }, beforeButton: { long: true }, button: {}, small: { fills: ['expires'], needs: 'expires', long: true }, end: PHONE },
   application_received: { subject: { fills: ['reference'] }, heading: {}, intro: { long: true }, keep: {}, next: { long: true }, upload: {}, uploadLink: {} },
   approval_digital_id: { subject: {}, heading: {}, intro: { long: true }, bring: {}, note: {} },
@@ -24,11 +26,13 @@ export const EMAIL_FIELDS: Record<MessagePurpose, Record<string, FieldRule>> = {
   additional_document: { subject: {}, heading: {}, intro: { fills: ['count'], long: true }, beforeButton: { long: true }, button: {}, small: PHONE },
   waiting_list: { subject: {}, heading: {}, intro: { fills: ['programs'], long: true }, next: { long: true }, end: PHONE },
   not_approved: { subject: {}, heading: {}, intro: { long: true }, end: PHONE },
+  custom: { subject: {}, heading: {}, body: PHONE },
 };
-export const emailFields = (purpose: MessagePurpose): string[] => Object.keys(EMAIL_FIELDS[purpose]);
+export const emailFields = (purpose: EmailKind): string[] => Object.keys(EMAIL_FIELDS[purpose]);
 
-/** The owner's approved document "Email notifications – content for approval" (2026-12-30), word for word: version 1 of every email. */
-export const ORIGINAL_EMAIL_TEXTS: Record<MessagePurpose, EmailTexts> = {
+/** The owner's approved document "Email notifications – content for approval" (2026-12-30), word for word: version 1 of every automatic email. One made later starts empty. */
+export const ORIGINAL_EMAIL_TEXTS: Record<EmailKind, EmailTexts> = {
+  custom: { en: { subject: '', heading: '', body: '' }, ar: { subject: '', heading: '', body: '' } },
   invitation: {
     en: {
       subject: 'Apply For Assistance with Third Pillar Charity', heading: 'Apply for assistance',
@@ -132,7 +136,7 @@ export const EMAIL_TEXT_MAX = { line: 200, long: 2000 } as const;
 /** What is wrong with a field, and the detail it is about. The page turns `kind` into words. */
 export interface EmailTextProblem { kind: 'required' | 'long' | 'line' | 'unknown' | 'missing' | 'brackets'; mark: string }
 
-export function emailTextProblem(purpose: MessagePurpose, field: string, text: string): EmailTextProblem | null {
+export function emailTextProblem(purpose: EmailKind, field: string, text: string): EmailTextProblem | null {
   const rule = EMAIL_FIELDS[purpose][field] ?? {};
   const no = (kind: EmailTextProblem['kind'], mark = ''): EmailTextProblem => ({ kind, mark });
   const value = text.trim();
@@ -151,19 +155,35 @@ export function emailTextProblem(purpose: MessagePurpose, field: string, text: s
 }
 
 const clean = (v: unknown): unknown => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').trim() : v);
-const textSchema = (purpose: MessagePurpose) => z.object(Object.fromEntries(emailFields(purpose).map((f) => [f, z.preprocess(clean, z.string().superRefine((v, ctx) => {
+const textSchema = (purpose: EmailKind) => z.object(Object.fromEntries(emailFields(purpose).map((f) => [f, z.preprocess(clean, z.string().superRefine((v, ctx) => {
   const p = emailTextProblem(purpose, f, v);
   if (p) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${p.kind}${p.mark ? ` ${p.mark}` : ''}` });
 }))]))).strict();
 
 /** Both languages, every field of this email. */
-export const emailTextsSchema = (purpose: MessagePurpose) => z.object({ en: textSchema(purpose), ar: textSchema(purpose) }).strict() as unknown as z.ZodType<EmailTexts, z.ZodTypeDef, unknown>;
+export const emailTextsSchema = (purpose: EmailKind) => z.object({ en: textSchema(purpose), ar: textSchema(purpose) }).strict() as unknown as z.ZodType<EmailTexts, z.ZodTypeDef, unknown>;
 /** `editedAt` is the draft the person read: if somebody saved it again since, it is refused. */
 export const ApproveEmailTextSchema = z.object({ editedAt: z.string().datetime() }).strict();
 
 interface StaffName { nameEn: string | null; nameAr: string | null }
-/** One saved text as the API returns it. Version 1 is the original above and has no row. `version` and `inUseFrom` are null on a draft. */
+/** One saved text as the API returns it. Version 1 is the original above and has no row. `version` and `inUseFrom` are null on a draft. `templateId`: for 'custom' only. */
 export interface EmailTextVersion {
-  id: string; purpose: MessagePurpose; version: number | null; texts: EmailTexts;
+  id: string; purpose: EmailKind; templateId: string | null; version: number | null; texts: EmailTexts;
   editedByName: StaffName | null; editedAt: string; approvedByName: StaffName | null; inUseFrom: string | null;
 }
+
+export const EMAIL_TEMPLATE_NAME_MAX = 80;
+const templateName = z.string().trim().min(1).max(EMAIL_TEMPLATE_NAME_MAX);
+export const NewEmailTemplateSchema = z.object({ name: templateName }).strict();
+/** Another name, or out of (and back into) the list staff choose from. */
+export const EditEmailTemplateSchema = z.object({ name: templateName, hidden: z.boolean() }).strict();
+/** An email staff send by hand. `texts`: the text in use, null until a System Admin started using one. */
+export interface EmailTemplate { id: string; name: string; hidden: boolean; texts: EmailTexts | null }
+
+/** Staff send one of these emails to one person of a family. */
+export const SendFamilyEmailSchema = z.object({ templateId: z.string().uuid(), personId: z.string().uuid() }).strict();
+export type SendFamilyEmailInput = z.infer<typeof SendFamilyEmailSchema>;
+/** `waits`: why it does not go at once. */
+export interface FamilyEmailQueued { outboxId: string; waits: 'paused' | 'quiet_hours' | null }
+/** What a family agrees to for these emails (the "assistance notifications" of the consent forms). */
+export const CUSTOM_EMAIL_CONSENT = 'assistance_notifications';

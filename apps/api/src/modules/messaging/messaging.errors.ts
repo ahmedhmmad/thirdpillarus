@@ -67,6 +67,11 @@ export const MESSAGING_ERRORS = {
   person_not_in_household: { status: 422, params: [] },
   email_text_no_draft: { status: 409, params: [] },
   email_text_changed: { status: 409, params: [] },
+  email_template_not_found: { status: 404, params: [] },
+  email_template_name_taken: { status: 409, params: ['name'] },
+  email_template_not_ready: { status: 409, params: [] },
+  family_email_off: { status: 409, params: [] },
+  family_email_no_consent: { status: 422, params: [] },
 } as const satisfies Record<string, { status: number; params: readonly string[] }>;
 
 export type MessagingErrorCode = keyof typeof MESSAGING_ERRORS;

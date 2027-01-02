@@ -359,6 +359,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 ### Messages
 - `message_templates`: Twilio Content SID, variable names, a read-only copy of the wording, urgent flag, and segment count.
 - `email_wordings` (added 2027-01-02): the changed versions of the family emails' words, in English and Arabic, with who saved and who approved them. One draft at most per email. Version 1 is the approved document of 2026-12-30 and stays in the code. A version that is or was in use never changes and is never deleted.
+- `email_templates` (added 2027-01-02): emails a System Admin makes beside the seven automatic ones: a name only staff see, and whether staff still see it in their list; never deleted. Its words are `email_wordings` rows (purpose `custom`, with the template's id), so it has a draft, versions and no original; it cannot be sent before a version is in use. Staff who may answer a family send it by hand from the family's page, to one person who agreed to `assistance_notifications` by email; there is no sending to many families. The outbox row has template `custom_email` and no purpose; consent, the pauses, quiet hours and the stop link apply as to every family email.
 - `outbox_messages`: **one row per message for its whole lifecycle**, holding the idempotency key, status (queued, sending, sent, delivered, read, failed), Twilio id and cost.
 - `inbound_messages`
 

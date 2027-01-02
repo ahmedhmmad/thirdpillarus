@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { sql, type Kysely } from 'kysely';
 import { CountryReachSettingsSchema, type Channel, type ConsentPurpose, type ConsentSource, type ConsentStatus, type HouseholdReplyInput, type MessagePurpose } from '@bms/shared';
+import type { FamilyEmailQueued, SendFamilyEmailInput } from '@bms/shared/src/messaging/family-email-texts';
 import type { DB } from '../../platform/db';
 import { invalidCursor } from '../../platform/pagination';
 import { withTx, type RequestCtx } from '../../platform/tx';
@@ -36,6 +37,8 @@ export interface ThreadItem {
   purpose: MessagePurpose | null; status: string | null; suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
   /** A staff free-text reply (no purpose): the page labels it "Reply from staff". Its text is not shown either. */
   freeText: boolean;
+  /** The name of an email staff sent by hand (no purpose); null on every other row. */
+  emailTemplate: string | null;
   /** A reply's attachments (Task 8): a kept one opens through GET /api/inbound-media/:id/url; a refused one only says so. */
   media?: ThreadMedia[];
 }
@@ -60,6 +63,8 @@ export interface ProfileDigitalId {
   lastMessage: { status: string; suppressReason: string | null; channel: Channel; createdAt: string } | null;
 }
 export interface HouseholdReach {
+  /** The language messages to this family are in. */
+  language: 'ar' | 'en';
   familyEmailAllowed: boolean;
   spouseCards: boolean;
   digitalIdOnApproval: boolean;
@@ -253,7 +258,9 @@ export class DigitalIdService {
 
       const thread = await this.threadPage(tx, countryId, householdId, null);
 
+      const language = (await sql<{ l: 'ar' | 'en' }>`select preferred_language as l from households where id = ${householdId}::uuid`.execute(tx)).rows[0]!.l;
       return {
+        language,
         familyEmailAllowed: settings.familyEmailAllowed,
         spouseCards: settings.spouseCards,
         digitalIdOnApproval: settings.digitalIdOnApproval,
@@ -277,6 +284,14 @@ export class DigitalIdService {
     });
   }
 
+  /** Staff send this family one of the emails a System Admin made: see OutboxService.queueTemplateEmail. */
+  sendEmail(ctx: RequestCtx, countryId: string, householdId: string, input: SendFamilyEmailInput): Promise<FamilyEmailQueued> {
+    return withTx(ctx, async (tx) => {
+      await this.requireHousehold(tx, countryId, householdId);
+      return this.outbox.queueTemplateEmail(tx, { countryId, householdId, ...input });
+    });
+  }
+
   /** The household thread after `cursor`: messages sent and replies received, newest first. */
   thread(ctx: RequestCtx, countryId: string, householdId: string, cursor: string | undefined): Promise<ThreadPage> {
     const after = decodeThreadCursor(cursor);
@@ -290,22 +305,22 @@ export class DigitalIdService {
     // Inbound ids are zero-padded so the (at, id) order of the text key is the order of the number.
     const rows = (await sql<{
       key: string; dir: 'out' | 'in'; at: string; person_id: string | null; channel: Channel; purpose: MessagePurpose | null; status: string | null;
-      suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null; free_text: boolean;
+      suppress_reason: string | null; link_ref: string | null; sent_at: Date | null; body: string | null; free_text: boolean; email_template: string | null;
       media: Array<{ id: string; contentType: string; refused: 'type' | 'size' | null }> | null;
     }>`
       select t.key, t.dir, to_char(t.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at, t.person_id, t.channel, t.purpose, t.status,
-             t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text,
+             t.suppress_reason, t.link_ref, t.sent_at, t.body, t.free_text, t.email_template,
              (select json_agg(json_build_object('id', x.id::text, 'contentType', x.content_type, 'refused', x.refused) order by x.n)
               from inbound_media x where x.inbound_id = t.inbound_id) as media
       from (
         -- a staff reply that failed at send time shows why (its window closed) in place of a suppress reason
         select 'o:' || o.id::text as key, 'out' as dir, o.created_at as at, o.person_id, o.channel, o.purpose, o.status,
                case when o.template = 'free_text' and o.status = 'failed' then o.last_error else o.suppress_reason end as suppress_reason,
-               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body, o.template = 'free_text' as free_text, null::bigint as inbound_id
-        from outbox_messages o
+               o.vars ->> 'linkRef' as link_ref, o.sent_at, null::text as body, o.template = 'free_text' as free_text, e.name as email_template, null::bigint as inbound_id
+        from outbox_messages o left join email_templates e on e.id = o.email_template_id
         where o.household_id = ${householdId}::uuid and o.country_id = ${countryId}::uuid and o.recipient_kind = 'household'
         union all
-        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body, false, m.id
+        select 'i:' || lpad(m.id::text, 19, '0'), 'in', m.received_at, m.person_id, m.channel, null, null, null, null, null, m.body, false, null, m.id
         from inbound_messages m
         where m.household_id = ${householdId}::uuid and m.country_id = ${countryId}::uuid
       ) t
@@ -317,7 +332,7 @@ export class DigitalIdService {
     return {
       items: page.map((r) => ({
         id: r.key, direction: r.dir, at: r.at, personId: r.person_id, channel: r.channel, purpose: r.purpose, status: r.status, suppressReason: r.suppress_reason,
-        digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body, freeText: r.free_text,
+        digitalIdId: r.link_ref?.startsWith('digital:') ? r.link_ref.slice(8) : null, sentAt: r.sent_at ? r.sent_at.toISOString() : null, body: r.body, freeText: r.free_text, emailTemplate: r.email_template,
         ...(r.media ? { media: r.media.map((x): ThreadMedia => (x.refused ? { refused: x.refused, contentType: x.contentType } : { id: x.id, contentType: x.contentType })) } : {}),
       })),
       nextCursor: rows.length > THREAD_PAGE && last ? encodeThreadCursor(last.at, last.key) : null,

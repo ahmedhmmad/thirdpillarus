@@ -111,6 +111,40 @@ describe('email.send job: family approval email', () => {
     expect(await sendEmail(deps(), waiting.id)).toBe('sent');
   });
 
+  it('an email staff sent by hand has the text in use of its template; it needs the consent for these emails and the sign-off, and no type switch', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true, familyEmailWordingApproved: true, helpline: '' });
+    const [user] = await admin<{ id: string }>(`select id from users where is_system`);
+    const [t] = await admin<{ id: string }>(`insert into email_templates (name, created_by) values ('Visit', $1) returning id`, [user!.id]);
+    const byHand = async (purposes: string) => {
+      const m = await queued({ consent: false });
+      await admin(`insert into messaging_consents (country_id, person_id, email, status, purposes, channels, source) select country_id, person_id, email, 'granted', $2::text[], '{email}', 'staff_recorded' from outbox_messages where id = $1`, [m.id, purposes]);
+      await admin(`update outbox_messages set template = 'custom_email', email_template_id = $2, purpose = null, vars = '{}' where id = $1`, [m.id, t!.id]);
+      return m;
+    };
+    const textless = await byHand('{assistance_notifications}');
+    expect(await sendEmail(deps(), textless.id)).toBe('failed');
+    const text = (body: string) => JSON.stringify({ en: { subject: 'A visit', heading: 'Title', body }, ar: { subject: 'زيارة', heading: 'عنوان', body: 'نص' } });
+    await admin(`insert into email_wordings (purpose, template_id, texts, edited_by) values ('custom', $1, $2::jsonb, $3)`, [t!.id, text('We will visit you[, or call {phone}].'), user!.id]);
+    await admin(`update email_wordings set version = 2, in_use_from = now(), approved_by = $2 where template_id = $1`, [t!.id, user!.id]);
+    await admin(`insert into email_wordings (purpose, template_id, texts, edited_by) values ('custom', $1, $2::jsonb, $3)`, [t!.id, text('A draft'), user!.id]);
+    const good = await byHand('{assistance_notifications}');
+    expect(await sendEmail(deps(), good.id)).toBe('sent');
+    expect(sender.sent).toHaveLength(1);
+    expect(sender.sent[0]!).toMatchObject({ to: good.email, subject: 'A visit', family: true });
+    expect(sender.sent[0]!.text).toContain('Amal');
+    expect(sender.sent[0]!.text).toContain('We will visit you.');
+    expect(sender.sent[0]!.unsubscribe).toContain('/one-click/');
+    const other = await byHand('{application_updates}');
+    await sendEmail(deps(), other.id);
+    expect(await state(other.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'no_consent' });
+    await setSettings({ familyEmailWordingApproved: false });
+    const off = await byHand('{assistance_notifications}');
+    await sendEmail(deps(), off.id);
+    expect(await state(off.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'type_disabled' });
+    expect(sender.sent).toHaveLength(1);
+  });
+
   it('an address given on the application gets the approval email without a consent, unless email was withdrawn since; another address needs a consent', async () => {
     sender = new FakeSender();
     await setSettings({ familyEmailAllowed: true });
@@ -192,7 +226,7 @@ describe('email.send job: family approval email', () => {
     await setSettings({ familyEmailAllowed: true });
     const save = (mark: string) => admin(`insert into email_wordings (purpose, texts, edited_by) values ('approval_digital_id', $1, (select id from users where is_system))`,
       [JSON.stringify({ en: { subject: `Good news ${mark}` }, ar: { subject: `خبر سار ${mark}` } })]);
-    const approve = (version: number) => admin(`update email_wordings set version = $1, in_use_from = now(), approved_by = edited_by where in_use_from is null`, [version]);
+    const approve = (version: number) => admin(`update email_wordings set version = $1, in_use_from = now(), approved_by = edited_by where purpose = 'approval_digital_id' and in_use_from is null`, [version]);
     await save('two'); await approve(2);
     await save('three'); await approve(3);
     await save('draft');

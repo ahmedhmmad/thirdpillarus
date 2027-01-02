@@ -231,6 +231,14 @@
   "errors_dry_run_stale": "The data changed since this dry run (people, numbers or consent). Nothing was written. Run a new dry run, review it, then authorize that one.",
   "errors_duplicate_already_reversed": "The aid of this second collection was already reversed, so it cannot be moved to sadaqah or reversed again, and nothing was recorded. Choose Keep as recorded to close the item.",
   "errors_duplicate_name": "A document type with this name already exists. Use a different name, or edit the existing type.",
+  "errors_email_template_name_taken": "Another email is already named “{name}”. It may be hidden. Choose another name, or show that one again.",
+  "@errors_email_template_name_taken": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "errors_email_template_not_found": "This email was not found. Reload the page and choose an email from the list.",
+  "errors_email_template_not_ready": "This email can't be sent: it is hidden, or its text is not in use yet. A System Admin can change that in Messages → Message templates.",
   "errors_email_text_changed": "Someone saved this text again after you opened it. Read the new text, then start using it.",
   "errors_email_text_no_draft": "There is no saved draft of this email. Save the text first, then start using it. A System Admin can do both.",
   "errors_emergency_date_past": "The last collection date cannot be before today ({minDate}). Choose {minDate} or later.",
@@ -279,6 +287,8 @@
     }
   },
   "errors_families_not_found": "Some of these families are not in this country, so nothing was changed. Reload the list and choose again.",
+  "errors_family_email_no_consent": "This person has not agreed to get assistance notifications by email, or has stopped them. Record their consent on this page first.",
+  "errors_family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messaging & public.",
   "errors_family_token_not_found": "This household has no active family card to revoke. If the card was lost, issue a new one instead.",
   "errors_field_assistance_conflict": "Aid with this number was already recorded with other details, so this record was not saved and the first one stands. Ask a Country Manager to compare the two.",
   "errors_field_distribution_over": "This distribution is closed, cancelled or past its last day, so its hub and supervisor PINs can no longer be changed. Ask a Country Manager to reopen it or give it a later last day if work continues.",
