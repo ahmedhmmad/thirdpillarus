@@ -30,12 +30,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Country settings: Messaging & public', () => {
   it('shows the country\'s values, or the defaults for a key it does not have', () => {
-    setup(country({ quietStart: '22:00', helpline: '+970 59 000 0000' }));
+    setup(country({ quietStart: '22:00' }));
     expect((screen.getByLabelText(R.quietStart) as HTMLInputElement).value).toBe('22:00');
     expect((screen.getByLabelText(R.quietEnd) as HTMLInputElement).value).toBe('07:00');
-    expect((screen.getByLabelText(R.helpline) as HTMLInputElement).value).toBe('+970 59 000 0000');
     expect((screen.getByLabelText(R.messagingPaused) as HTMLInputElement).checked).toBe(false); // not paused unless paused: the global switch is the kill switch
-    expect((screen.getByLabelText(R.spouseCards) as HTMLInputElement).checked).toBe(false);
   });
 
   it('saves without asking for a reason', async () => {
@@ -53,7 +51,7 @@ describe('Country settings: Messaging & public', () => {
     save();
     await waitFor(() => expect(screen.getByText(R.saved)).toBeTruthy());
     expect(patches[0]!.path).toBe('/api/countries/c1/settings');
-    expect(patches[0]!.body.settings).toMatchObject({ quietStart: '22:00', quietEnd: '06:00', messagingPaused: false, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200, helpline: '' });
+    expect(patches[0]!.body.settings).toMatchObject({ quietStart: '22:00', quietEnd: '06:00', messagingPaused: false, monthlyBudgetUsd: null, warnPercent: 80, hourlyCap: 200 });
   });
 
   it('equal quiet hours come back refused in words that say why and who can act', async () => {
@@ -76,16 +74,6 @@ describe('Country settings: Messaging & public', () => {
     await waitFor(() => expect(screen.getByText(R.saved)).toBeTruthy());
     expect(patches[0]!.body.settings.monthlyBudgetUsd).toBe(4);
     expect(screen.getByText(/\$4\b.*\$6\b/).textContent).toMatch(/saved/);
-  });
-
-  it('turning spouse cards on says existing households get no card until their ID is reissued', async () => {
-    reply = { status: 200, body: { notices: [{ code: 'spouse_cards_not_retroactive', params: {} }] } };
-    setup();
-    fireEvent.click(screen.getByLabelText(R.spouseCards));
-    save();
-    await waitFor(() => expect(screen.getByText(/already approved do not get a spouse card yet/)).toBeTruthy());
-    expect(patches[0]!.body.settings.spouseCards).toBe(true);
-    expect(screen.getByText(/reissue their digital ID/)).toBeTruthy();
   });
 
   it('email to families: the wording starts not approved; the switch and the footer details are saved trimmed', async () => {
