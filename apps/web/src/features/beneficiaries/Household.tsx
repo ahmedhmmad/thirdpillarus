@@ -26,6 +26,7 @@ import { HomeAnswers } from './FormAnswers';
 import { ErasureNotice, ErasureRequest } from './ErasureBlock';
 import { check, EField, errorKey, Problem } from './errors';
 import { Medical } from './Medical';
+import { WouldRent } from './WouldRent';
 import { TagChips, TagsChangedNote } from './TagChips';
 import { MessagingBlock } from './MessagingBlock';
 import { OutsideAid } from './OutsideAid';
@@ -296,6 +297,7 @@ export function Household() {
             </div>
             {canEdit && adding && <PersonEditor mode="add" countryId={countryId} phoneCode={phoneCode} householdId={h.id} onDone={() => { setAdding(false); changed(); }} onCancel={() => setAdding(false)} />}
             {canEdit && <ChangeHead household={h} countryId={countryId} onChanged={changed} />}
+            <WouldRent household={h} countryId={countryId} canEdit={canEdit} onChanged={changed} />
             {canEdit && <ApplicationNeeded household={h} countryId={countryId} />}
             <HomeAnswers household={h} />
             <section className="card" aria-labelledby="hh-links">

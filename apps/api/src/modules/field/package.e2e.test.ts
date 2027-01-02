@@ -463,6 +463,17 @@ describe('field offline package', () => {
     expect((await download(manager, held.id)).status).toBe(201);
   });
 
+  it('a phone gets the name families may see, never the private name of the program', async () => {
+    const worker = await phone([[gz, 'case_worker']]);
+    const d = await setup(1);
+    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en, public_name_ar, public_name_en, one_off) values ($1,'مساعدة لمرضى السرطان','Cash – Cancer Patients','مساعدة عامة','General Assistance',true) returning id`, [`PK-${randomUUID().slice(0, 8)}`]);
+    await h.admin(`insert into program_countries (program_id, country_id) values ($1,$2)`, [p!.id, gz]);
+    await h.admin(`update distributions set program_id = $2, title = 'Cash – Cancer Patients – January' where id = $1`, [d.id, p!.id]);
+    const res = await worker.get('/api/field/distributions');
+    expect((res.body.items as Array<{ id: string; title: string }>).find((x) => x.id === d.id)!.title).toBe('General Assistance – January');
+    expect(JSON.stringify((await download(worker, d.id)).body)).not.toContain('Cancer');
+  });
+
   it('carries the wakalah of a held-trust beneficiary', async () => {
     const manager = await phone([[gz, 'country_manager']]);
     const d = await setup(1, { fundingSource: 'held_trust', fundRule: 'zakat_only' });

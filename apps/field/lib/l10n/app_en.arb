@@ -51,6 +51,8 @@
     }
   },
   "errors_already_decided_now": "This item was just decided by someone else. Reload the page.",
+  "errors_amount_fixed": "This amount can no longer change: the distribution is no longer Pending, or a phone has already downloaded its list. Take the family off the list, add it again with the right amount, then download the list again on the phones.",
+  "errors_amount_needs_cash": "This distribution gives no cash, so nobody on it can have a cash amount of their own. Leave the amount empty, or create a distribution that gives cash.",
   "errors_app_update_required": "This version of the app is too old to work with the system. Update the app to version {minVersion} or later, then try again. Anything already saved on the phone is kept.",
   "@errors_app_update_required": {
     "placeholders": {
@@ -626,6 +628,12 @@
       "countryName": {}
     }
   },
+  "errors_program_fit_any_member": "Confirming {program} needs at least one person of the family. Choose who to put forward; if someone is missing, a staff member who can edit records can add them on the family profile.",
+  "@errors_program_fit_any_member": {
+    "placeholders": {
+      "program": {}
+    }
+  },
   "errors_program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
   "@errors_program_fit_cash_details": {
     "placeholders": {
@@ -646,7 +654,7 @@
       "programs": {}
     }
   },
-  "errors_program_fit_not_open": "This family is already approved, so only programs it matches in the nightly check can be put forward or marked Not now here. This one was decided already, waits for an approver in Needs review, no longer matches, or is not part of the nightly check because its rules use medical answers or it is open to every family. Reload the page to see where it stands.",
+  "errors_program_fit_not_open": "This family is already approved. Here you can put forward, or mark Not now, only a program it matches in the nightly check, or a program without a rule that families are enrolled in. This one was decided already, waits for an approver in Needs review, no longer matches, has rules that use medical answers, or is a one-time program without a rule, which takes families directly on its distribution. Reload the page to see where it stands.",
   "errors_program_fit_not_sent": "Intake staff have started program fit for this family but have not sent it for approval. Ask the intake staff member to finish it and press Send for approval, then decide.",
   "errors_program_fit_program_unavailable": "This program is not active in this country, so it cannot be chosen. Reload the page; a System Admin can switch the program on for this country.",
   "errors_program_in_use": "“{programName}” cannot be taken out of this country yet. Families in it or waiting: {families}. Distributions not closed: {distributions}. End those enrollments, and close or cancel those distributions, then try again.",
@@ -837,6 +845,7 @@
     }
   },
   "errors_work_hours_invalid": "The working hours start and end at the same time, so nothing was saved. Choose different times: an end earlier than the start means people work through the night. Only a System Admin can change country settings.",
+  "errors_would_rent_not_displaced": "This question is only for a displaced family, and this family is recorded with another living situation. Reload the page to see its current record.",
   "field_appName": "Third Pillar Field",
   "field_assistanceLog_amount": "Amount",
   "field_assistanceLog_bank_transfer": "Bank transfer",

@@ -69,6 +69,20 @@ describe('the answers of the registration form', () => {
     expect(of('kid').answers).toMatchObject({ grade: 'g3' });
   });
 
+  it('the answer to "would you rent?" reaches the rent rule, on Program fit and in the nightly check', async () => {
+    const [p] = await h.admin<{ id: string }>(`insert into programs (code, name_ar, name_en) values ('RENT-FORM', 'إيجار', 'Rent') returning id`);
+    await h.admin(`insert into program_countries (program_id, country_id) values ($1, $2)`, [p!.id, gz]);
+    await h.admin(`insert into program_rules (program_id, rules) values ($1, $2::jsonb)`, [p!.id, JSON.stringify([{ field: 'needsRent', op: 'is', value: true }])]);
+    for (const [said, fit, nightly] of [['yes', 'strong', true], ['no', undefined, false], ['unsure', 'possible', null]] as const) {
+      const { householdIds } = await send({ housing: 'displaced', family: { wouldRent: said } });
+      const id = (await h.admin<{ id: string }>(`select household_id as id from persons where household_id = any ($1::uuid[]) and name_en like 'mother%'`, [householdIds]))[0]!.id;
+      const programs = (await inGz(h.get(`/api/households/${id}/program-fit`, manager)).expect(200)).body.programs as Array<{ programId: string; strength: string }>;
+      await h.admin(`update households set status = 'active' where id = $1`, [id]);
+      const [job] = await h.admin<{ would_rent: boolean | null }>(`select would_rent from app.suggestion_households(null, 1000) where id = $1`, [id]);
+      expect({ said, fit: programs.find((x) => x.programId === p!.id)?.strength, nightly: job!.would_rent }).toEqual({ said, fit, nightly });
+    }
+  });
+
   it('a form with an answer missing is refused, and every missing field is named', async () => {
     const d = (await inGz(h.post('/api/intake/drafts', intake, {})).expect(201)).body.id as string;
     const payload = completeIntake(form() as unknown as Parameters<typeof completeIntake>[0], { country: 'GZ' }) as unknown as { answers: { family: IntakeAnswers }; documents: DocumentAnswer[] };

@@ -385,6 +385,43 @@ describe('email.send job: family approval email', () => {
       expect(await state(late.id)).toMatchObject({ status: 'suppressed', suppress_reason: 'reminder_not_needed' });
     });
 
+    it.each([
+      ['approval_digital_id', 'en'], ['approval_digital_id', 'ar'], ['waiting_list', 'en'], ['waiting_list', 'ar'], ['distribution_reminder', 'en'], ['distribution_reminder', 'ar'],
+    ] as const)('%s in %s shows only the name for families of a program that has one, and the normal name of one that has none', async (purpose, lang) => {
+      sender = new FakeSender();
+      await on();
+      await setSettings({ idDisplay: {} });
+      const real = { ar: 'مساعدة مرضى السرطان', en: 'Help for Cancer Patients' };
+      const shown = { ar: 'الدعم العام', en: 'General Support' };
+      const plain = { ar: 'سلة الشتاء ع', en: 'سلة الشتاء' };
+      const hidden = await program('x');
+      await admin(`update programs set name_ar = $2, name_en = $3, public_name_ar = $4, public_name_en = $5 where id = $1`, [hidden, real.ar, real.en, shown.ar, shown.en]);
+      const open = await program(plain.en);
+      const loc = (await admin<{ id: string }>(`insert into locations (country_id, name, address, map_url) values ($1,$2,'Main St','https://maps.google.com/?q=1,2') returning id`, [gz, `Hall ${randomUUID()}`]))[0]!.id;
+      const send = async (programs: string[], title: string) => {
+        const m = purpose === 'approval_digital_id' ? await queued({ lang }) : await row(purpose);
+        await admin(`update outbox_messages set language = $2 where id = $1`, [m.id, lang]);
+        const hh = (await state(m.id)).household_id as string;
+        for (const p of programs) await admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,$4)`, [gz, hh, p, purpose === 'waiting_list' ? 'waiting_list' : 'active']);
+        if (purpose !== 'waiting_list') {
+          const d = (await admin<{ id: string }>(`insert into distributions (country_id, ref_code, program_id, title, status, date, start_time, end_time, location_id, fund_rule, currency)
+            values ($1,$2,$3,$4,'scheduled','2099-03-10','09:00','15:00',$5,'sadaqah_only','ILS') returning id`, [gz, `D-${randomUUID().slice(0, 8)}`, programs[0], title, loc]))[0]!.id;
+          const r = (await admin<{ id: string }>(`insert into distribution_recipients (distribution_id, country_id, household_id, status) values ($1,$2,$3,'waiting') returning id`, [d, gz, hh]))[0]!.id;
+          if (purpose === 'distribution_reminder') {
+            await admin(`update outbox_messages set vars = $2::jsonb where id = $1`, [m.id, JSON.stringify({ distributionId: d, recipientId: r, scheduleVersion: '1', reminderDate: '2099-03-08', distributionDate: '2099-03-10', locationId: loc })]);
+          }
+        }
+        expect(await sendEmail(deps(), m.id)).toBe('sent');
+        return sender.sent.at(-1)!;
+      };
+      const a = await send(purpose === 'distribution_reminder' ? [hidden] : [hidden, open], `${real[lang]} 2099`);
+      for (const part of [a.subject, a.text, a.html]) for (const name of [real.ar, real.en]) expect(part).not.toContain(name);
+      expect(a.text).toContain(shown[lang]);
+      expect(a.html).toContain(shown[lang]);
+      const b = purpose === 'distribution_reminder' ? await send([open], 'T') : a;
+      expect(b.text).toContain(plain[lang]);
+    });
+
     it('an invitation goes with its own consent and link; a held one is not shown as sent; a cancelled one is not sent', async () => {
       sender = new FakeSender();
       await on();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, rowFundBadge, toCreatePayload, toUpdatePayload, totalMinor, withProgram, listStatus, type DistributionForm, type ProgramDefaults,
+  blockReason, EMPTY_FORM, fundNote, newIdempotencyKey, ownAmount, ownAmounts, rowFundBadge, toCreatePayload, toUpdatePayload, totalMinor, withProgram, listStatus, type DistributionForm, type ProgramDefaults,
 } from './distribution-model';
 
 const base: DistributionForm = {
@@ -56,6 +56,13 @@ describe('withProgram', () => {
     expect(withProgram(a, 'p1', vouchers, cash, ['EGP', 'USD'], true)).toMatchObject({ programId: 'p1', kinds: ['clothing_voucher'], amounts: {}, unit: 'household' });
     expect(pick({ ...start, unit: 'person' }, 'p2', cash).unit).toBe('person');
     expect(pick(pick(start, 'p1', vouchers), '', undefined, vouchers).unit).toBe('household');
+  });
+  it('takes the program’s fund source, unless staff chose another', () => {
+    const zakat = { ...cash, fundRule: 'zakat_only' as const };
+    const a = pick(start, 'p1', zakat);
+    expect(a.fundRule).toBe('zakat_only');
+    expect(pick({ ...a, heldTrust: true }, 'p2', cash, zakat)).toMatchObject({ fundRule: 'zakat_and_sadaqah', heldTrust: false });
+    expect(pick({ ...start, fundRule: 'sadaqah_only' }, 'p1', zakat).fundRule).toBe('sadaqah_only');
   });
   it('leaves out an amount in a currency this country does not use here', () => {
     expect(pick(start, 'p1', { ...vouchers, amount: { amount: '9.00', currency: 'ILS' } })).toMatchObject({ amounts: {}, currency: 'EGP' });
@@ -124,6 +131,13 @@ describe('totals and status', () => {
   it('multiplies the summed item amounts by the families', () => {
     expect(totalMinor({ ...base, kinds: ['cash', 'blankets'], amounts: { cash: '100', blankets: '20.50' } }, 3)).toBe(36150n);
     expect(totalMinor({ ...base, amounts: { cash: '' } }, 3)).toBeNull();
+  });
+  it('one family’s own cash counts in the total and is sent only for cash', () => {
+    const f = { ...base, kinds: ['cash' as const, 'blankets' as const], amounts: { cash: '100', blankets: '20' } };
+    expect(totalMinor(f, 3, ['150', '75'])).toBe(38500n);
+    expect(ownAmounts(f, [{ id: 'a', own: '١٥٠' }, { id: 'b' }])).toEqual({ a: '150' });
+    expect(ownAmounts({ ...f, kinds: ['blankets'] }, [{ id: 'a', own: '150' }])).toEqual({});
+    expect([ownAmount(undefined, 'EGP'), ownAmount('', 'EGP'), ownAmount('0', 'EGP'), ownAmount('9', 'EGP')]).toEqual([null, undefined, undefined, '9']);
   });
   it('live is its own status, cancelled and closed stay as stored', () => {
     expect(listStatus({ status: 'scheduled', live: true })).toBe('live');

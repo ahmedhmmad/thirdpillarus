@@ -8,16 +8,37 @@ import { IsoDateSchema } from './families';
 /** EligibilityRules.dc.html's lists, as stable codes (0092 checks the same values). */
 export const PROGRAM_CATEGORIES = ['cash', 'sponsorship', 'housing', 'medical', 'food', 'education', 'events'] as const;
 export const LABEL_COLOURS = ['plum', 'teal', 'blue', 'rose', 'green', 'navy', 'amber', 'slate'] as const;
-export const PROGRAM_FREQUENCIES = ['one_time', 'monthly', 'quarterly', 'every_six_months', 'yearly'] as const;
+export const PROGRAM_FREQUENCIES = ['one_time', 'monthly', 'quarterly', 'monthly_or_quarterly', 'every_six_months', 'yearly'] as const;
 export type ProgramCategory = (typeof PROGRAM_CATEGORIES)[number];
 export type LabelColour = (typeof LABEL_COLOURS)[number];
 export type ProgramFrequency = (typeof PROGRAM_FREQUENCIES)[number];
 
-/** How a program runs in one country. `amount` null: set per distribution. `slots` null: variable. */
+/** Draft: being prepared. Archived: no longer run. Only an active program is offered, suggested or scheduled. */
+export const PROGRAM_STATUSES = ['draft', 'active', 'archived'] as const;
+export type ProgramStatus = (typeof PROGRAM_STATUSES)[number];
+
+/** What a distribution of the program pays: amounts in the currency it is paid in, the first one suggested. */
+export interface ProgramPay {
+  currency: (typeof CURRENCY_CODES)[number];
+  /** Empty: set per distribution, or no confirmed rate (`rateMissing`). "Monthly or quarterly" gives one month and three months. */
+  choices: string[];
+  /** Set when the amounts were converted from US dollars: the date of the rate Finance confirmed. */
+  rateDate: string | null;
+  rateMissing: boolean;
+}
+
+/** How a program runs in one country. `amount` null: set per distribution, or picked from `amountOptions`. `slots` null: variable. */
 export interface ProgramCountrySettings {
   countryId: string;
   frequency: ProgramFrequency;
   amount: { amount: string; currency: (typeof CURRENCY_CODES)[number] } | null;
+  /** Preset amounts staff pick from for each family, or enter another. In one currency, the amount's when there is one. */
+  amountOptions: Array<{ amount: string; currency: (typeof CURRENCY_CODES)[number] }>;
+  /** The fund a new distribution, and the schedule, uses. */
+  fundRule: FundRule;
+  /** Amounts are set in US dollars and paid in the country's currency at the confirmed rate. */
+  payLocal: boolean;
+  pay: ProgramPay;
   slots: number | null;
   startMonth: number | null;
   endMonth: number | null;
@@ -42,6 +63,8 @@ export const DistributionScheduleSchema = z.object({
   lateDays: z.number().int().min(0).max(90).default(0),
   daysBefore: z.number().int().min(1).max(60).default(7),
   addFamilies: z.boolean().default(true),
+  /** A "monthly or quarterly" program: every 3 months, with three months' amount. */
+  quarterly: z.boolean().default(false),
 }).strict().refine((s) => !s.startTime || !s.endTime || s.endTime > s.startTime, { message: 'the end time must be after the start time', path: ['endTime'] });
 export type DistributionScheduleInput = z.output<typeof DistributionScheduleSchema>;
 
@@ -53,7 +76,13 @@ export const ProgramCountrySettingsSchema = z.object({
   startMonth: month.nullable(),
   endMonth: month.nullable(),
   schedule: DistributionScheduleSchema.nullable(),
+  /** Left out: kept as they are. */
+  amountOptions: z.array(MoneySchema).max(12).optional(),
+  fundRule: z.enum(FUND_RULES).optional(),
+  payLocal: z.boolean().optional(),
 }).strict()
+  .refine((v) => new Set([...(v.amount ? [v.amount] : []), ...(v.amountOptions ?? [])].map((m) => m.currency)).size <= 1, { message: 'the amount and the preset amounts use one currency', path: ['amountOptions'] })
+  .refine((v) => !v.payLocal || [...(v.amount ? [v.amount] : []), ...(v.amountOptions ?? [])].every((m) => m.currency === 'USD'), { message: 'amounts paid in local currency are set in US dollars', path: ['payLocal'] })
   .refine((v) => (v.startMonth === null) === (v.endMonth === null), { message: 'give both the start and the end month, or neither', path: ['endMonth'] })
   .refine((v) => !v.schedule?.active || v.amount !== null, { message: 'an active schedule needs an amount', path: ['amount'] })
   .refine((v) => !v.schedule?.active || v.frequency !== 'one_time' || v.schedule.onDate !== null, { message: 'a one-time schedule needs its date', path: ['schedule', 'onDate'] });
@@ -74,7 +103,7 @@ export const PROGRAM_SHARED_FIELDS = {
 };
 export type { FundRule };
 
-const EVERY: Record<Exclude<ProgramFrequency, 'one_time'>, number> = { monthly: 1, quarterly: 3, every_six_months: 6, yearly: 12 };
+const EVERY: Record<Exclude<ProgramFrequency, 'one_time' | 'monthly_or_quarterly'>, number> = { monthly: 1, quarterly: 3, every_six_months: 6, yearly: 12 };
 
 export interface ScheduleRule {
   frequency: ProgramFrequency;
@@ -83,6 +112,8 @@ export interface ScheduleRule {
   onDate: string | null;
   startMonth: number | null;
   endMonth: number | null;
+  /** Which of the two a "monthly or quarterly" program runs; read for no other frequency. */
+  quarterly?: boolean;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -95,7 +126,7 @@ const inRun = (m: number, start: number | null, end: number | null) =>
  */
 export function scheduleDates(s: ScheduleRule, from: string, count: number): string[] {
   if (s.frequency === 'one_time') return s.onDate !== null && s.onDate >= from ? [s.onDate] : [];
-  const step = EVERY[s.frequency];
+  const step = EVERY[s.frequency === 'monthly_or_quarterly' ? (s.quarterly ? 'quarterly' : 'monthly') : s.frequency];
   const out: string[] = [];
   let year = Number(from.slice(0, 4));
   let m = Number(from.slice(5, 7));

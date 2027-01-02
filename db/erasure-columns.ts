@@ -63,7 +63,7 @@ export const ROWS_STAY: Record<string, { cleared: string; kept: string }> = {
   },
   distribution_recipients: {
     cleared: 'override_note denied_reason',
-    kept: 'id country_id distribution_id household_id person_id station_id via status added_by added_at override_reason removed_at',
+    kept: 'id country_id distribution_id household_id person_id station_id via status added_by added_at override_reason removed_at amount_minor',
   },
   collection_files: {
     cleared: 'removed_at',

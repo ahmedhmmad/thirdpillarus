@@ -3,13 +3,16 @@ import { useRef, useState } from 'react';
 import { errorText } from '../../api/locked';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { DISTRIBUTION_DENY_REASONS, type DistributionDenyReason } from '@bms/shared';
+import { DISTRIBUTION_DENY_REASONS, Money, type DistributionDenyReason } from '@bms/shared';
 import { api } from '../../api/client';
 import { refusal } from '../../api/error-text';
-import { formatDate, formatNumber, type Lang } from '../../i18n/format';
+import { formatDate, formatMoney, formatNumber, type Lang } from '../../i18n/format';
 import { Badge, type Tone } from '../../ui/Badge';
 import { Notice } from '../../ui/Field';
 import { Ltr } from '../../ui/Ltr';
+import { CashAmount } from './CashAmount';
+import { ownAmount } from './distribution-model';
+import { useCashChoices } from './useCashChoices';
 import { HandoverFiles } from './HandoverFiles';
 import { ReversalRequest } from './ReversalRequest';
 import { isolate, newCollectionId, recipientActions, type DistView, type RecipientData, type RecipientPerms } from './detail-model';
@@ -71,7 +74,23 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
     onSuccess: () => { setProblem(null); onChanged(); },
     onError: fail,
   });
-  const busy = receive.isPending || mark.isPending || undo.isPending || move.isPending;
+  // One person's own cash: only while the distribution is pending (the API says why when a phone already holds the list).
+  const cash = dist.items.find((i) => i.kind === 'cash');
+  const canPrice = cash !== undefined && dist.status === 'pending' && row.status === 'waiting' && !perms.readOnly;
+  const [own, setOwn] = useState<string | undefined>(undefined);
+  const [pricing, setPricing] = useState(false);
+  const choices = useCashChoices(dist, countryId, pricing);
+  const price = useMutation({
+    mutationFn: (amount: string | null) => api(`/api/distributions/${dist.id}/recipients/${row.id}/amount`, { method: 'PUT', headers, json: { amount } }),
+    onSuccess: () => { setProblem(null); setPricing(false); onChanged(); },
+    onError: fail,
+  });
+  const savePrice = () => {
+    const amount = ownAmount(own, dist.currency);
+    if (amount === undefined) setProblem(t('distributions.detail.row.badAmount'));
+    else price.mutate(amount);
+  };
+  const busy = price.isPending || receive.isPending || mark.isPending || undo.isPending || move.isPending;
 
   const items = dist.items.map((i) => t(`distributions.kinds.${i.kind}`)).join(' + ');
   const when = row.collection ? formatDate(new Date(row.collection.receivedAt), tz, Intl.DateTimeFormat().resolvedOptions().timeZone, lang) : '';
@@ -99,6 +118,22 @@ export function RecipientRow({ row, dist, countryId, lang, tz, perms, onChanged 
         </span>
       </div>
       {dist.unit === 'person' && <p className="dl-hint">{t('distributions.detail.row.guardianNote')}</p>}
+      {cash && (row.amount || canPrice) && (
+        <div className="dd-own">
+          {pricing ? (
+            <>
+              <CashAmount name={row.name} value={own ?? ''} choices={choices} usual={cash.money.amount} currency={dist.currency} disabled={busy} onChange={(v, other) => setOwn(v === '' && !other ? undefined : v)} />
+              <button type="button" className="primary compact" disabled={busy} onClick={savePrice}>{t('distributions.detail.row.saveAmount')}</button>
+              <button type="button" className="neutral compact" disabled={busy} onClick={() => { setPricing(false); setProblem(null); }}>{t('common.cancel')}</button>
+            </>
+          ) : (
+            <>
+              <span>{t('distributions.detail.row.cash', { amount: isolate(formatMoney(Money.parse(row.amount ?? cash.money.amount, dist.currency), lang)) })}</span>
+              {canPrice && <button type="button" className="quiet compact" aria-label={`${t('distributions.detail.row.changeAmount')} · ${row.name}`} onClick={() => { setOwn(row.amount ?? undefined); setPricing(true); }}>{t('distributions.detail.row.changeAmount')}</button>}
+            </>
+          )}
+        </div>
+      )}
 
       {row.status === 'collected' && row.collection && (
         <p className="dd-note">{t('distributions.detail.row.loggedAt', { when })}</p>

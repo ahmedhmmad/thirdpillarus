@@ -7,7 +7,7 @@ import {
   makePersonPatchSchema,
   normalizePhone,
   type AddMemberInput,
-  type AddNoteInput,
+  type AddNoteInput, type WouldRentInput,
   type ChangeHeadInput,
   type EvacuationUpdate,
   type HouseholdListQuery,
@@ -488,6 +488,20 @@ export class HouseholdsService {
       const x = r.rows[0];
       if (!x) return null;
       return { refCode: x.ref_code, name: (lang === 'ar' ? x.name_ar ?? x.name_en : x.name_en ?? x.name_ar) ?? '' };
+    });
+  }
+
+  /** The registration form's answer to "would you rent?" (housing.answers.wouldRent) of a displaced family; the nightly check then knows whether housing support fits it. */
+  async patchWouldRent(ctx: RequestCtx, countryId: string, householdId: string, { wouldRent }: WouldRentInput): Promise<{ id: string }> {
+    return withTx(ctx, async (tx) => {
+      const h = (await sql<{ type: string | null }>`select housing ->> 'type' as type from households where id = ${householdId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0];
+      if (!h) throw new NotFoundException({ error: 'household_not_found', message: 'This household is not in your countries. Check the family, or ask a Country Manager if it should be listed.' });
+      if (h.type !== 'displaced') {
+        throw new ConflictException({ error: 'would_rent_not_displaced', message: 'This question is only for a displaced family, and this family is recorded with another living situation. Reload the page.' });
+      }
+      await sql`update households set housing = housing || jsonb_build_object('answers', coalesce(housing -> 'answers', '{}'::jsonb) || jsonb_build_object('wouldRent', ${wouldRent}::text)) where id = ${householdId}::uuid`.execute(tx);
+      await retagHousehold(tx, ctx, householdId);
+      return { id: householdId };
     });
   }
 

@@ -14,6 +14,7 @@ import { COLLECTION_FILE_TYPES, collectionFileKey } from './collection-files';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
 import { assertOfflineAllowed, clockGap, OFFLINE_CONFLICT_REASON, reviewReceipt, ReviewTrail, type OfflineOptions } from './offline-policy';
 import { CLOSED_MESSAGE, lockOpenDistribution } from './distributions.service';
+import { itemsFor, totalMinor } from './recipient-amount';
 import { RecipientsService, type RecipientRow } from './recipients.service';
 
 export interface CollectionView {
@@ -47,7 +48,7 @@ interface Dist {
   id: string; country_id: string; ref_code: string; status: string; program_id: string; unit: string; fund_rule: string; funding_source: string;
   currency: CurrencyCode; date: string; late_until: string | null; today: string;
 }
-interface Rec { id: string; household_id: string; person_id: string | null; station_id: string; status: string; station_name: string; ref: string | null }
+interface Rec { id: string; household_id: string; person_id: string | null; station_id: string; status: string; station_name: string; ref: string | null; amount_minor: string | null }
 interface Known { distributionId: string; householdId: string | null; stationId: string | null }
 interface CollRow {
   id: string; distribution_id: string; recipient_id: string; household_id: string; station_id: string; method: 'scan' | 'manual'; mode: 'online' | 'offline';
@@ -290,12 +291,12 @@ export class CollectionsService {
     }
 
     // The fund, decided now on the distribution date from the person the aid is for.
-    const items = (await sql<{ id: string; kind: AidKind; amount_minor: string; item: string | null; quantity: number | null }>`
-      select id, kind, amount_minor::text, item, quantity from distribution_items where distribution_id = ${distributionId}::uuid order by kind`.execute(tx)).rows;
+    const items = itemsFor((await sql<{ id: string; kind: AidKind; amount_minor: string; item: string | null; quantity: number | null }>`
+      select id, kind, amount_minor::text, item, quantity from distribution_items where distribution_id = ${distributionId}::uuid order by kind`.execute(tx)).rows, r.amount_minor);
     const itemViews: DistributionItemView[] = items.map((i) => ({
       id: i.id, kind: i.kind, money: { amount: Money.fromMinor(BigInt(i.amount_minor), d.currency).toString(), currency: d.currency }, item: i.item, quantity: i.quantity,
     }));
-    const total = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
+    const total = totalMinor(items);
     const heldTrust = d.funding_source === 'held_trust';
     // The aid is for the person on the list: the child on a person distribution, else the living head of household. With no
     // living head the fund and zakat eligibility would be decided on someone the aid is not for: refused online.
@@ -444,7 +445,7 @@ export class CollectionsService {
   }
 
   private async lockRecipient(tx: Kysely<DB>, countryId: string, distributionId: string, recipientId: string): Promise<Rec> {
-    const r = (await sql<Rec>`select r.id, r.household_id, r.person_id, r.station_id, r.status, s.name as station_name, h.ref_code as ref
+    const r = (await sql<Rec>`select r.id, r.household_id, r.person_id, r.station_id, r.status, s.name as station_name, h.ref_code as ref, r.amount_minor::text
       from distribution_recipients r join distribution_stations s on s.id = r.station_id join households h on h.id = r.household_id
       where r.id = ${recipientId}::uuid and r.distribution_id = ${distributionId}::uuid and r.country_id = ${countryId}::uuid for update of r`.execute(tx)).rows[0];
     if (!r || r.status === 'removed') throw recipientNotFound();

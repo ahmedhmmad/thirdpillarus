@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import { ApiBody, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiQuery } from '@nestjs/swagger';
 import {
-  AddRecipientsSchema, CreateDistributionSchema, DISTRIBUTION_STATUSES, FundingSchema, PageQuerySchema, StationSchema, EmergencyEditSchema, UpdateDistributionSchema, uuidSchema,
+  AddRecipientsSchema, RecipientAmountSchema, type RecipientAmountInput, CreateDistributionSchema, DISTRIBUTION_STATUSES, FundingSchema, PageQuerySchema, StationSchema, EmergencyEditSchema, UpdateDistributionSchema, uuidSchema,
   RECIPIENT_STATUSES, type AddRecipientsInput, type CreateDistributionInput, type FundingInput, type Page, type StationInput, type EmergencyEditInput, type UpdateDistributionInput,
 } from '@bms/shared';
 import { z } from 'zod';
@@ -184,7 +184,7 @@ export class DistributionsController {
   addRecipients(
     @Param('id', uuidParam) id: string, @Body(new ZodPipe(AddRecipientsSchema)) body: AddRecipientsInput, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
   ): Promise<AddResult> {
-    return this.recipients.add(req.ctx, country(c), id, body.ids);
+    return this.recipients.add(req.ctx, country(c), id, body.ids, body.amounts);
   }
 
   @Post('distributions/:id/recipients/station')
@@ -194,6 +194,17 @@ export class DistributionsController {
     @Param('id', uuidParam) id: string, @Body(new ZodPipe(AssignSchema)) body: z.output<typeof AssignSchema>, @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
   ): Promise<void> {
     return this.recipients.assignStation(req.ctx, country(c), id, body.recipientIds, body.stationId);
+  }
+
+  /** One family's own cash amount, while the distribution is pending and no phone has its list. */
+  @Put('distributions/:id/recipients/:rid/amount')
+  @Permission('distributions', 'country')
+  @ApiBody({ schema: toSchema(RecipientAmountSchema) })
+  setAmount(
+    @Param('id', uuidParam) id: string, @Param('rid', uuidParam) rid: string, @Body(new ZodPipe(RecipientAmountSchema)) body: RecipientAmountInput,
+    @Headers('x-country-id') c: string, @Req() req: { ctx: RequestCtx },
+  ): Promise<RecipientRow> {
+    return this.recipients.setAmount(req.ctx, country(c), id, rid, body.amount);
   }
 
   @Delete('distributions/:id/recipients/:rid')

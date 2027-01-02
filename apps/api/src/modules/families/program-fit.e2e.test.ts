@@ -120,6 +120,35 @@ describe('program fit', () => {
     expect(await h.admin(`select child_person_ids::text[] as k from program_fit_decisions where household_id = $1`, [f.id])).toEqual([{ k: [kid] }]);
   });
 
+  it('a program for any member (students) takes a person of any age, with or without a date of birth, and names itself when none is chosen', async () => {
+    const p = await program(null, { chooseChildren: true });
+    await h.admin(`update programs set choose_any_member = true where id = $1`, [p]);
+    const f = await family();
+    const kid = await child(f.id, '2016-05-05', false);
+    const adult = await child(f.id, '2000-05-05', false);
+    const [grown] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en) select country_id, id, 'other_adult', 'No date' from households where id = $1 returning id`, [f.id]);
+    const [gone] = await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, deceased) select country_id, id, 'child', 'Gone', true from households where id = $1 returning id`, [f.id]);
+    const fit = (await getFit(f.id).expect(200)).body;
+    const offered = fit.members.map((c: { personId: string }) => c.personId);
+    for (const id of [kid, adult, grown!.id]) expect(offered).toContain(id);
+    expect(offered).not.toContain(gone!.id);
+    expect(fit.members.find((c: { personId: string }) => c.personId === grown!.id).ageYears).toBeNull();
+    expect(fit.orphanChildren).toEqual([]);
+    expect(fit.programs.find((x: Prog) => x.programId === p).anyMember).toBe(true);
+    const no = await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [gone!.id] }]).expect(400);
+    expect(no.body).toMatchObject({ error: 'program_fit_any_member', params: { program: expect.stringContaining('P p_') } });
+    await save(f.id, [{ programId: p, decision: 'confirm', childPersonIds: [kid, adult, grown!.id] }]).expect(200);
+  });
+
+  it('a program without rules needs no decision before sending for approval', async () => {
+    const f = await family('single_father');
+    const list = (await getFit(f.id).expect(200)).body.programs as Prog[];
+    const ruled = list.filter((p) => p.strength !== 'available');
+    expect(ruled.length).toBeLessThan(list.length);
+    if (ruled.length) await save(f.id, rest(ruled, [])).expect(200);
+    await submit(f.id).expect(200);
+  });
+
   it("add a program the rules didn't suggest", async () => {
     const failing = await program([{ field: 'familyType', op: 'is', value: 'elderly' }]);
     const f = await family();
@@ -172,8 +201,8 @@ describe('program fit', () => {
     expect(res.body.household.status).toBe('active');
     const enr = await h.admin<{ program_id: string; status: string }>(`select program_id, status from enrollments where household_id = $1 order by status`, [f.id]);
     expect(enr).toEqual([{ program_id: a, status: 'active' }, { program_id: b, status: 'waiting_list' }]);
-    // once approved, only a match can be answered, and there is none
-    expect((await save(f.id, []).expect(409)).body.error).toBe('program_fit_not_open');
+    // once approved, a program the family is in cannot be answered again
+    expect((await save(f.id, [{ programId: a, decision: 'confirm' }]).expect(409)).body.error).toBe('program_fit_not_open');
     await inGz(h.post(`/api/review/${f.item}/undo`, mgr, {})).expect(201);
     expect(await h.admin(`select 1 from enrollments where household_id = $1`, [f.id])).toEqual([]);
     // the household waiting list puts every chosen program on the waiting list
@@ -270,12 +299,13 @@ describe('program fit', () => {
       expect(await h.admin(`select program_id, status from enrollments where household_id = $1`, [f.id])).toEqual([{ program_id: a, status: 'active' }]);
     });
 
-    it('Waitlist, Not now and an empty save stay refused for a waiting program', async () => {
+    it('Waitlist and Not now stay refused for a waiting program, and an empty save leaves it alone', async () => {
       const a = await program(null, { extraCashDetails: true });
       const f = await waitingFor([a]);
-      for (const decisions of [[{ programId: a, decision: 'waitlist' }], [{ programId: a, decision: 'not_now', reason: 'no_funding' }], []]) {
+      for (const decisions of [[{ programId: a, decision: 'waitlist' }], [{ programId: a, decision: 'not_now', reason: 'no_funding' }]]) {
         expect((await save(f.id, decisions).expect(409)).body.error).toBe('program_fit_not_open');
       }
+      await save(f.id, []);
       expect(await answers(f.id)).toEqual([{ program_id: a, decision: 'waitlist', extra: {} }]);
     });
 

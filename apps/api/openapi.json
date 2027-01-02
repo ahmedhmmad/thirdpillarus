@@ -4165,6 +4165,28 @@
         }
       }
     },
+    "/api/households/{id}/would-rent": {
+      "patch": {
+        "operationId": "HouseholdsController_patchWouldRent",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "WouldRentSchema: {wouldRent: yes | no | unsure}",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/api/persons/{id}/evacuation": {
       "patch": {
         "operationId": "HouseholdsController_patchEvacuation",
@@ -5081,6 +5103,27 @@
     "/api/households/{id}/application/reopen": {
       "post": {
         "operationId": "ReviewController_reopenApplication",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/households/{id}/programs/{programId}/end": {
+      "post": {
+        "operationId": "ReviewController_endPlace",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -11801,6 +11844,9 @@
                             "currency"
                           ]
                         },
+                        "families": {
+                          "type": "number"
+                        },
                         "fund": {
                           "type": "string",
                           "enum": [
@@ -11811,7 +11857,6 @@
                       },
                       "required": [
                         "partnerId",
-                        "budget",
                         "fund"
                       ]
                     }
@@ -11948,6 +11993,10 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "amounts": {
+                    "type": "object",
+                    "additionalProperties": true
                   }
                 },
                 "required": [
@@ -11995,6 +12044,36 @@
         },
         "responses": {
           "201": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/api/distributions/{id}/recipients/{rid}/amount": {
+      "put": {
+        "operationId": "DistributionsController_setAmount",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "amount"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
             "description": ""
           }
         }
@@ -20460,7 +20539,7 @@
             ]
           },
           "childPersonIds": {
-            "description": "Orphan Sponsorship on confirm: children under 18 with the Orphan tag, else 400 program_fit_children",
+            "description": "On confirm, when the program asks: children under 18 with the Orphan tag (else 400 program_fit_children), or any living member for a program open to them (else 400 program_fit_any_member)",
             "type": "array",
             "items": {
               "type": "string"

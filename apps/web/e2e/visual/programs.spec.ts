@@ -22,7 +22,7 @@ forEachLook('programs', async ({ page, lang, vp }) => {
   await expect(rows.first().locator('.pg-name-sub')).toHaveText(T.programs.categories.sponsorship);
   await expect(rows.first().locator('.pg-rule')).toHaveCount(2);
   await expect(rows.first().locator('.pg-partners')).toContainText('Masjid Al-Noor');
-  await expect(rows.nth(3).locator('.badge.tone-muted')).toHaveText(T.common.inactive);
+  await expect(rows.nth(3).locator('.badge.tone-warn')).toHaveText(T.programs.statuses.draft);
   await expect(rows.first().getByRole('link')).toHaveAttribute('href', `/program-settings?in=${GZ}&program=${catalogue.items[0]!.id}`);
 
   await expectNoPageOverflow(page);

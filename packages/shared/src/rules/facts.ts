@@ -26,6 +26,8 @@ export const HOUSEHOLD_FIELDS: ReadonlyArray<FieldDef> = [
   { id: 'governorate', labelEn: 'Governorate', labelAr: 'المحافظة', type: 'text', ops: OPS_IS, questionId: 'governorate' },
   { id: 'memberCount', labelEn: 'Number of members', labelAr: 'عدد الأفراد', type: 'number', ops: OPS_NUM },
   { id: 'housing', labelEn: 'Housing situation', labelAr: 'وضع السكن', type: 'text', ops: OPS_IS, questionId: 'housing' },
+  // Two answers in one, because every condition must hold: renting now, or displaced and would rent if helped.
+  { id: 'needsRent', labelEn: 'Rents, or is displaced and would rent', labelAr: 'تستأجر سكنًا، أو نازحة وترغب في الاستئجار', type: 'boolean', ops: ['is'], questionId: 'housing' },
   { id: 'anyCondition', labelEn: 'Anyone has a medical condition', labelAr: 'لدى أحد الأفراد حالة طبية', type: 'boolean', ops: ['is'], questionId: 'medical.condition' },
   { id: 'highestUrgency', labelEn: 'Highest medical urgency', labelAr: 'أعلى درجة استعجال طبي', type: 'text', ops: OPS_IS, questionId: 'medical.urgency' },
   { id: 'headTags', labelEn: 'Tags of the head of household', labelAr: 'وسوم رب الأسرة', type: 'list', ops: OPS_LIST },
@@ -52,7 +54,7 @@ export type RulePersonInput = {
 /** `anyCondition` and `highestUrgency` are null when the reader may not see medical answers (unknown, never no). */
 export type RuleHouseholdInput = {
   familyType?: string | null; governorate?: string | null; memberCount?: number | null;
-  housing?: string | null; anyCondition?: boolean | null; highestUrgency?: string | null; headId?: string | null;
+  housing?: string | null; wouldRent?: boolean | null; anyCondition?: boolean | null; highestUrgency?: string | null; headId?: string | null;
 };
 export type RuleEnrollmentInput = { programId: string; status: string };
 
@@ -89,6 +91,10 @@ export function personFacts(p: RulePersonInput, _household: RuleHouseholdInput, 
   };
 }
 
+/** Unknown (null) while a displaced family has not been asked "Would you rent?", so nobody is ruled out by a question never asked. */
+const needsRent = (h: RuleHouseholdInput): boolean | null =>
+  (h.housing == null ? null : h.housing === 'renting' ? true : h.housing === 'displaced' ? h.wouldRent ?? null : false);
+
 /** Facts about a household. `tags` are the tag ids held by any member; `enrolments` the programs it holds a live place in. */
 export function householdFacts(h: RuleHouseholdInput, tagsByPerson: Record<string, string[]>, enrollments: RuleEnrollmentInput[]): Record<string, unknown> {
   const tags = [...new Set(Object.values(tagsByPerson).flat())];
@@ -98,6 +104,7 @@ export function householdFacts(h: RuleHouseholdInput, tagsByPerson: Record<strin
     governorate: h.governorate ?? null,
     memberCount: h.memberCount ?? null,
     housing: h.housing ?? null,
+    needsRent: needsRent(h),
     anyCondition: h.anyCondition ?? null,
     highestUrgency: h.highestUrgency ?? null,
     headTags: h.headId ? (tagsByPerson[h.headId] ?? []) : null,
@@ -108,11 +115,14 @@ export function householdFacts(h: RuleHouseholdInput, tagsByPerson: Record<strin
 
 /**
  * The facts a denied program suggestion is remembered by, as text: while they stay the same it is not suggested again. Medical answers
- * and the programs the family is in are left out: the nightly job never reads the first, and a decision on another program is not news.
+ * and the programs the family is in are left out: the first must not reach a table every reviewer can read, and a decision on another program is not news.
  */
 export function suggestionFactsKey(facts: Record<string, unknown>): string {
   const sorted = (v: unknown) => (Array.isArray(v) ? [...v].sort() : v ?? null);
-  return JSON.stringify(['familyType', 'governorate', 'memberCount', 'housing', 'headTags', 'tags'].map((k) => sorted(facts[k])));
+  const keys = ['familyType', 'governorate', 'memberCount', 'housing', 'headTags', 'tags'];
+  // only when it says more than `housing` does: the text of every other family, and so its denials, stays as it was
+  if (facts.housing === 'displaced' && typeof facts.needsRent === 'boolean') keys.push('needsRent');
+  return JSON.stringify(keys.map((k) => sorted(facts[k])));
 }
 
 /** The form questions a list of conditions reads (fields without a question, such as tags, add none). */

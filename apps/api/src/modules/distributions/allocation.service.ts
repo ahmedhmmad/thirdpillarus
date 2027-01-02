@@ -20,6 +20,8 @@ export interface FundingSummaryRow {
   /** null is Third Pillar (the web shows its own name). */
   name: string | null;
   budget: MoneyView | null;
+  /** The partner pays for up to this many families instead of up to an amount. */
+  familiesLimit: number | null;
   fund: 'zakat' | 'sadaqah' | null;
   covered: MoneyView;
   families: number;
@@ -70,9 +72,9 @@ export class AllocationService {
       byHousehold.set(e.household_id, g);
     }
     const groups = [...byHousehold.values()];
-    const funders = (await sql<{ id: string; budget_minor: string | null; fund: 'zakat' | 'sadaqah' | null }>`
-      select id, budget_minor::text, fund from distribution_funding where distribution_id = ${id}::uuid order by position`.execute(tx)).rows
-      .map((f): Funder => ({ fundingId: f.id, fund: f.fund ?? 'sadaqah', budgetMinor: f.budget_minor === null ? null : BigInt(f.budget_minor) }));
+    const funders = (await sql<{ id: string; budget_minor: string | null; families_limit: number | null; fund: 'zakat' | 'sadaqah' | null }>`
+      select id, budget_minor::text, families_limit, fund from distribution_funding where distribution_id = ${id}::uuid order by position`.execute(tx)).rows
+      .map((f): Funder => ({ fundingId: f.id, fund: f.fund ?? 'sadaqah', budgetMinor: f.budget_minor === null ? null : BigInt(f.budget_minor), familiesLimit: f.families_limit }));
     return { groups, funders, ...allocate(groups, funders) };
   }
 
@@ -181,8 +183,8 @@ export class AllocationService {
           covered.set(f, c);
         }
       }
-      const funding = (await sql<{ id: string; partner_id: string | null; name: string | null; budget_minor: string | null; fund: 'zakat' | 'sadaqah' | null }>`
-        select f.id, f.partner_id, p.name, f.budget_minor::text, f.fund from distribution_funding f left join partners p on p.id = f.partner_id
+      const funding = (await sql<{ id: string; partner_id: string | null; name: string | null; budget_minor: string | null; families_limit: number | null; fund: 'zakat' | 'sadaqah' | null }>`
+        select f.id, f.partner_id, p.name, f.budget_minor::text, f.families_limit, f.fund from distribution_funding f left join partners p on p.id = f.partner_id
          where f.distribution_id = ${id}::uuid order by f.position`.execute(tx)).rows;
       return {
         runNo: d.allocation_run, stored,
@@ -191,7 +193,7 @@ export class AllocationService {
           const budget = f.budget_minor === null ? null : BigInt(f.budget_minor);
           return {
             fundingId: f.id, partnerId: f.partner_id, name: f.name, fund: f.fund,
-            budget: budget === null ? null : mv(budget, d.currency), covered: mv(c.minor, d.currency), families: c.families,
+            budget: budget === null ? null : mv(budget, d.currency), familiesLimit: f.families_limit, covered: mv(c.minor, d.currency), families: c.families,
             unspent: budget === null ? null : mv(budget - c.minor, d.currency),
           };
         }),

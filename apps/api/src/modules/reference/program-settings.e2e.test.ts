@@ -44,7 +44,7 @@ describe('program settings', () => {
   it('one country\'s settings: money in minor units, never another country\'s, read-only for a Case Worker', async () => {
     const p = await make('cs');
     const saved = await put(p.id, admin, { ...base, frequency: 'quarterly', amount: { amount: '150.50', currency: 'USD' }, slots: 260, startMonth: 1, endMonth: 12 }).expect(200);
-    expect(saved.body).toEqual({ countryId: gz, frequency: 'quarterly', amount: { amount: '150.50', currency: 'USD' }, slots: 260, startMonth: 1, endMonth: 12, schedule: null });
+    expect(saved.body).toEqual({ countryId: gz, frequency: 'quarterly', amount: { amount: '150.50', currency: 'USD' }, slots: 260, startMonth: 1, endMonth: 12, schedule: null, amountOptions: [], fundRule: 'zakat_and_sadaqah', payLocal: false, pay: { currency: 'USD', choices: ['150.50'], rateDate: null, rateMissing: false } });
     expect(await h.admin(`select amount_minor::text, currency from program_countries where program_id = $1 and country_id = $2`, [p.id, gz])).toEqual([{ amount_minor: '15050', currency: 'USD' }]);
     expect((await get(p.id, admin, eg).expect(200)).body).toMatchObject({ frequency: 'monthly', amount: null, slots: null });
     expect((await get(p.id, cw).expect(200)).body.slots).toBe(260);
@@ -54,7 +54,7 @@ describe('program settings', () => {
     await put(p.id, admin, { ...base, amount: { amount: '0', currency: 'USD' } }).expect(422);
     // the list carries them: every country for a System Admin, the reader's own otherwise
     expect((await row(p.id)).settings).toHaveLength(2);
-    expect((await row(p.id, cw)).settings).toEqual([{ countryId: gz, frequency: 'quarterly', amount: { amount: '150.50', currency: 'USD' }, slots: 260, startMonth: 1, endMonth: 12 }]);
+    expect((await row(p.id, cw)).settings).toEqual([{ countryId: gz, frequency: 'quarterly', amount: { amount: '150.50', currency: 'USD' }, slots: 260, startMonth: 1, endMonth: 12, amountOptions: [], fundRule: 'zakat_and_sadaqah', payLocal: false, pay: { currency: 'USD', choices: ['150.50'], rateDate: null, rateMissing: false } }]);
   });
 
   it('the frequency and the one-time flag never disagree', async () => {
@@ -78,7 +78,7 @@ describe('program settings', () => {
     const amount = { amount: '50.00', currency: 'USD' };
     const schedule = { active: true, firstMonth: 1, day: 5, onDate: null, startTime: '10:00', endTime: '13:00', locationId: loc, fundRule: 'zakat_only', lateDays: 14, daysBefore: 7, addFamilies: true };
     const ok = await h.put(`/api/programs/${p.id}/settings`, admin, { ...base, amount, schedule }).set(inC(gz)).set('accept-language', 'ar').expect(200);
-    expect(ok.body.schedule).toEqual({ ...schedule, locationName: 'Hall', locationActive: true, createdMonths: [] });
+    expect(ok.body.schedule).toEqual({ ...schedule, quarterly: false, locationName: 'Hall', locationActive: true, createdMonths: [] });
     expect(await h.admin(`select title_lang from distribution_schedules where program_id = $1`, [p.id])).toEqual([{ title_lang: 'ar' }]);
     expect((await put(p.id, admin, { ...base, amount, schedule: { ...schedule, locationId: locEg } }).expect(404)).body.error).toBe('location_not_found');
     expect((await put(p.id, admin, { ...base, schedule }).expect(422)).body.error).toBe('validation_failed'); // no amount
@@ -91,6 +91,63 @@ describe('program settings', () => {
     await h.admin(`update locations set active = true where id = $1`, [loc]);
     await put(p.id, admin, { ...base, amount, schedule }).expect(200);
     expect((await put(p.id, admin, { ...base, amount }).expect(200)).body.schedule.active).toBe(false);
+  });
+
+  it('draft, active, archived; the name families see; any child', async () => {
+    const p = await make('st', { status: 'draft' });
+    expect(p).toMatchObject({ status: 'draft', active: false });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { status: 'active' }).expect(200)).body).toMatchObject({ status: 'active', active: true });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { status: 'archived' }).expect(200)).body).toMatchObject({ status: 'archived', active: false });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { active: true }).expect(200)).body).toMatchObject({ status: 'active', active: true });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { publicNameEn: 'Support', publicNameAr: 'دعم' }).expect(200)).body).toMatchObject({ publicNameEn: 'Support', publicNameAr: 'دعم' });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { status: 'active' }).expect(200)).body).toMatchObject({ publicNameEn: 'Support' }); // left out: kept
+    await h.patch(`/api/programs/${p.id}`, admin, { publicNameEn: 'Support' }).expect(422); // one language only
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { publicNameEn: null, publicNameAr: null }).expect(200)).body).toMatchObject({ publicNameEn: null, publicNameAr: null });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { chooseChildren: true, chooseAnyMember: true }).expect(200)).body).toMatchObject({ chooseChildren: true, chooseAnyMember: true });
+    expect((await h.patch(`/api/programs/${p.id}`, admin, { chooseChildren: false }).expect(200)).body).toMatchObject({ chooseChildren: false, chooseAnyMember: false });
+  });
+
+  it('preset amounts, the program\'s fund, and amounts paid in local money at the confirmed rate', async () => {
+    const p = await make('pay');
+    const usd = (amount: string) => ({ amount, currency: 'USD' });
+    const body = { ...base, frequency: 'one_time', amountOptions: [usd('200'), usd('100'), usd('100')], fundRule: 'sadaqah_only', payLocal: true };
+    const noRate = (await put(p.id, admin, body, eg).expect(200)).body;
+    expect(noRate).toMatchObject({ amount: null, amountOptions: [usd('100.00'), usd('200.00')], fundRule: 'sadaqah_only', payLocal: true, pay: { currency: 'EGP', choices: [], rateDate: null, rateMissing: true } });
+    await h.admin(`insert into rates (rate_date, currency, usd_per_unit, source, status) values ('2026-01-02','EGP',0.02,'manual','confirmed')`);
+    expect((await get(p.id, admin, eg).expect(200)).body.pay).toEqual({ currency: 'EGP', choices: ['5000.00', '10000.00'], rateDate: '2026-01-02', rateMissing: false });
+    // left out: kept
+    expect((await put(p.id, admin, { ...base, frequency: 'monthly_or_quarterly', amount: usd('50'), amountOptions: [] }, eg).expect(200)).body)
+      .toMatchObject({ fundRule: 'sadaqah_only', payLocal: true, amountOptions: [], pay: { choices: ['2500.00', '7500.00'] } });
+    expect((await put(p.id, admin, { ...base, amount: { amount: '50', currency: 'EGP' } }, eg).expect(422)).body.message).toContain('US dollars');
+    await put(p.id, admin, { ...base, amount: usd('50'), amountOptions: [{ amount: '5', currency: 'ILS' }] }, eg).expect(422);
+    // a schedule uses the program's fund, and a copy has it all
+    await put(p.id, admin, { ...base, frequency: 'monthly_or_quarterly', amount: usd('50'), fundRule: 'zakat_only', schedule: { active: true, locationId: locEg, fundRule: 'zakat_and_sadaqah', quarterly: true } }, eg).expect(200);
+    expect(await h.admin(`select fund_rule, quarterly from distribution_schedules where program_id = $1`, [p.id])).toEqual([{ fund_rule: 'zakat_only', quarterly: true }]);
+    const copy = (await h.post(`/api/programs/${p.id}/duplicate`, admin).expect(201)).body;
+    expect(copy.status).toBe('draft');
+    expect((await get(copy.id, admin, eg).expect(200)).body).toMatchObject({ fundRule: 'zakat_only', payLocal: true, schedule: { quarterly: true } });
+  });
+
+  it('places count children when the aid is for each child', async () => {
+    const p = await make('kids');
+    await h.patch(`/api/programs/${p.id}`, admin, { aidUnit: 'person', chooseChildren: true }).expect(200);
+    const hh = (await h.admin<{ id: string }>(`insert into households (country_id, status, intake_source, preferred_language) values ($1,'active','staff','ar') returning id`, [gz]))[0]!.id;
+    const kids = (await h.admin<{ id: string }>(`insert into persons (country_id, household_id, role_in_household, name_en, dob) select $1,$2,'child','K'||n,'2020-01-01' from generate_series(1,3) n returning id`, [gz, hh])).map((k) => k.id);
+    await h.admin(`insert into enrollments (country_id, household_id, program_id, status) values ($1,$2,$3,'active')`, [gz, hh, p.id]);
+    const count = async () => (await h.get('/api/programs/active-counts', cm).set(inC(gz)).expect(200)).body.counts[p.id];
+    expect(await count()).toBe(1);
+    await h.admin(`insert into program_fit_decisions (household_id, program_id, country_id, decision, child_person_ids) values ($1,$2,$3,'confirm',$4)`, [hh, p.id, gz, kids.slice(0, 2)]);
+    expect(await count()).toBe(2);
+    // a child who turns 18 frees their place, and the last one frees the family's
+    await h.admin(`update persons set dob = (now() - interval '18 years')::date where id = $1`, [kids[0]]);
+    expect(await count()).toBe(1);
+    await h.admin(`update persons set dob = (now() - interval '19 years')::date where id = $1`, [kids[1]]);
+    expect(await count()).toBe(0);
+    // a program for any member (students) keeps them
+    await h.patch(`/api/programs/${p.id}`, admin, { chooseAnyMember: true }).expect(200);
+    expect(await count()).toBe(2);
+    await h.patch(`/api/programs/${p.id}`, admin, { aidUnit: 'household' }).expect(200);
+    expect(await count()).toBe(1);
   });
 
   it('a program not offered in the country says so and who can offer it', async () => {

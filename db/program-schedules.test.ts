@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { sql } from 'kysely';
-import { bootstrapMasterRoles, startTestDb, type TestDb } from '@bms/test-db';
+import { bootstrapMasterRoles, dropSeededPrograms, startTestDb, type TestDb } from '@bms/test-db';
 import { migrate } from './migrate';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -38,6 +38,7 @@ describe('program settings and schedules (0092, 0093)', () => {
     once = await prog('once_p', 'one_off');
     for (const p of [monthly, orphans, once]) await a(`insert into program_countries (program_id, country_id) values ($1, $2)`, [p, gz]);
     await migrate(db.url);
+    await dropSeededPrograms(db.url);
     loc = (await one(`insert into locations (country_id, name, address, map_url) values ($1,'Hall','S1','https://maps.google.com/?q=1') returning id`, [gz])).id;
   });
   afterAll(() => db?.stop());
@@ -156,6 +157,16 @@ describe('program settings and schedules (0092, 0093)', () => {
     const told = async (x: string) => (await one(`select payload from staff_notifications where payload ->> 'programId' = $1`, [x])).payload;
     expect(await told(p)).toMatchObject({ count: 1, leftOut: 1 });
     expect(await told(q)).toMatchObject({ count: 2, leftOut: 1 }); // two families, three children
+  });
+
+  it('a program for any member (students) lists the chosen people whatever their age', async () => {
+    const p = (await one(`insert into programs (code, name_ar, name_en, aid_unit, choose_children, choose_any_member) values ('study','s','Study','person',true,true) returning id`)).id;
+    await a(`insert into program_countries (program_id, country_id, amount_minor, currency) values ($1,$2,100,'USD')`, [p, gz]);
+    const f = await family({ program: p, children: [{ dob: '2005-01-01' }, { dob: '2020-01-01' }, { dob: null }, { dob: '2004-01-01' }] });
+    await a(`insert into program_fit_decisions (household_id, program_id, country_id, decision, child_person_ids) values ($1,$2,$3,'confirm',$4)`, [f.hh, p, gz, f.kids.slice(0, 3)]);
+    await go(await schedule(p), '2031-01-05');
+    expect((await listed((await dists(p))[0]!.id)).map((x) => x.person_id).sort()).toEqual(f.kids.slice(0, 3).sort());
+    expect((await one(`select payload from staff_notifications where payload ->> 'programId' = $1`, [p])).payload).toMatchObject({ count: 1, leftOut: 0 });
   });
 
   it('Zakat only lists the eligible only, and says how many were left out', async () => {

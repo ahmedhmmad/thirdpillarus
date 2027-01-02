@@ -10,6 +10,7 @@ import type { AttachmentKind } from './collection-files';
 import { DistributionError, type DistributionErrorCode } from './distributions.errors';
 import { OutboxService } from '../messaging/outbox.service';
 import { lockOpenDistribution } from './distributions.service';
+import { itemsFor, totalMinor } from './recipient-amount';
 import { queueReminders } from './reminders';
 
 export interface RecipientRow {
@@ -27,6 +28,8 @@ export interface RecipientRow {
   via: string;
   /** What the aid would be on the distribution date: null means not eligible under Zakat only. */
   fund: 'zakat' | 'sadaqah' | null;
+  /** This recipient's own cash amount, in the distribution currency; null: the distribution's. */
+  amount: string | null;
   /** Held-trust distributions only: the beneficiary's held zakat balance in the distribution currency. */
   heldBalance: string | null;
   /** The living adults of the household who may collect, the head of household first (the page's "Collected by"). */
@@ -48,7 +51,7 @@ const recipientNotFound = () => new NotFoundException({ error: 'recipient_not_fo
 export class RecipientsService {
   constructor(@Inject(OutboxService) private readonly outbox: OutboxService) {}
 
-  async add(ctx: RequestCtx, countryId: string, distributionId: string, ids: string[]): Promise<AddResult> {
+  async add(ctx: RequestCtx, countryId: string, distributionId: string, ids: string[], amounts: Record<string, string> = {}): Promise<AddResult> {
     return withTx(ctx, async (tx) => {
       const d = await lockOpenDistribution(tx, countryId, distributionId);
       const unique = [...new Set(ids)];
@@ -82,7 +85,7 @@ export class RecipientsService {
         throw new DistributionError('household_in_distribution', first.message, first.params);
       }
       const items = (await sql<{ kind: AidKind; amount_minor: string }>`select kind, amount_minor::text from distribution_items where distribution_id = ${distributionId}::uuid`.execute(tx)).rows;
-      const itemsTotal = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
+      const own = new Map(Object.entries(amounts).map(([id, a]) => [id, this.cashMinor(a, d.currency, items).toString()]));
       const refused: Refusal[] = [];
       const accepted: Beneficiary[] = [];
       for (const b of found) {
@@ -90,18 +93,20 @@ export class RecipientsService {
           refused.push({ id: b.key, ...duplicate(b.key) });
           continue;
         }
-        const why = await this.refusal(tx, countryId, d, b, items, itemsTotal);
+        const mine = itemsFor(items, own.get(b.key));
+        const why = await this.refusal(tx, countryId, d, b, mine, totalMinor(mine));
         if (why) refused.push({ id: b.key, ...why });
         else accepted.push(b);
       }
       const added: string[] = [];
       const revivedIds: string[] = [];
       for (const b of accepted) {
-        const revived = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now()
+        const revived = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'listed', added_by = ${ctx.userId}::uuid, added_at = now(),
+            amount_minor = ${own.get(b.key) ?? null}::bigint
           where distribution_id = ${distributionId}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid and status = 'removed' returning id`.execute(tx)).rows[0];
         if (!revived) {
-          added.push((await sql<{ id: string }>`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by)
-            values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid) returning id`.execute(tx)).rows[0]!.id);
+          added.push((await sql<{ id: string }>`insert into distribution_recipients (country_id, distribution_id, household_id, person_id, station_id, via, added_by, amount_minor)
+            values (${countryId}::uuid, ${distributionId}::uuid, ${b.householdId}::uuid, ${b.personId}::uuid, null, 'listed', ${ctx.userId}::uuid, ${own.get(b.key) ?? null}::bigint) returning id`.execute(tx)).rows[0]!.id);
         } else revivedIds.push(revived.id);
       }
       // Only these recipients: the others' reminders (and the version) are untouched. A returning one still has its own rows (removal keeps them).
@@ -143,12 +148,12 @@ export class RecipientsService {
       throw new DistributionError('household_in_distribution', `${b.ref ?? b.name} is already on this distribution, so there is nothing to add. Open the recipients list to find them.`, { householdRef: b.ref ?? b.name });
     }
     const items = (await sql<{ kind: AidKind; amount_minor: string }>`select kind, amount_minor::text from distribution_items where distribution_id = ${d.id}::uuid`.execute(tx)).rows;
-    const total = items.reduce((s, i) => s + BigInt(i.amount_minor), 0n);
+    const total = totalMinor(items);
     const why = await this.refusal(tx, countryId, d, b, items, total);
     if (why) throw new DistributionError(why.error, why.message, why.params);
     let id: string;
     if (listed) {
-      id = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'override', override_reason = ${input.reason}, override_note = ${input.note ?? null},
+      id = (await sql<{ id: string }>`update distribution_recipients set status = 'waiting', denied_reason = null, via = 'override', amount_minor = null, override_reason = ${input.reason}, override_note = ${input.note ?? null},
         added_by = ${ctx.userId}::uuid, added_at = now()
         where distribution_id = ${d.id}::uuid and household_id = ${b.householdId}::uuid and person_id is not distinct from ${b.personId}::uuid returning id`.execute(tx)).rows[0]!.id;
     } else {
@@ -157,6 +162,43 @@ export class RecipientsService {
     }
     await sql`update distributions set recipients_total = recipients_total + 1 where id = ${d.id}::uuid`.execute(tx);
     return id;
+  }
+
+  /** An amount typed for one recipient, in minor units. Only a distribution with cash has one. */
+  private cashMinor(amount: string, currency: CurrencyCode, items: { kind: AidKind }[]): bigint {
+    if (!items.some((i) => i.kind === 'cash')) {
+      throw new DistributionError('amount_needs_cash', 'This distribution gives no cash, so a family cannot have an amount of its own. Leave the amount empty, or make a distribution with cash.');
+    }
+    let minor = 0n;
+    try { minor = Money.parse(amount, currency).minor; } catch { /* refused below */ }
+    if (minor <= 0n) {
+      throw new UnprocessableEntityException({ error: 'validation_failed', message: 'Enter an amount greater than zero.', issues: [{ code: 'custom', path: ['amount'], message: 'Enter an amount greater than zero.' }] });
+    }
+    return minor;
+  }
+
+  /** The cash of one recipient (null: the distribution's own amount). Fixed once the distribution is scheduled or a phone holds the list. */
+  async setAmount(ctx: RequestCtx, countryId: string, distributionId: string, recipientId: string, amount: string | null): Promise<RecipientRow> {
+    return withTx(ctx, async (tx) => {
+      const d = await lockOpenDistribution(tx, countryId, distributionId);
+      const r = (await sql<{ status: string; household_id: string; person_id: string | null }>`select status, household_id, person_id from distribution_recipients
+        where id = ${recipientId}::uuid and distribution_id = ${distributionId}::uuid and country_id = ${countryId}::uuid for update`.execute(tx)).rows[0];
+      if (!r || r.status === 'removed') throw recipientNotFound();
+      const onPhone = (await sql`select 1 from field_packages where distribution_id = ${distributionId}::uuid limit 1`.execute(tx)).rows.length > 0;
+      if (d.status !== 'pending' || r.status !== 'waiting' || onPhone) {
+        throw new DistributionError('amount_fixed', 'This amount can no longer change: the distribution is scheduled, or a phone has already downloaded its list. Take the family off the list, add it again with the right amount, then download the list again on the phones.');
+      }
+      const items = (await sql<{ kind: AidKind; amount_minor: string }>`select kind, amount_minor::text from distribution_items where distribution_id = ${distributionId}::uuid`.execute(tx)).rows;
+      const minor = amount === null ? null : this.cashMinor(amount, d.currency, items).toString();
+      if (d.funding_source === 'held_trust') {
+        const b = (r.person_id ? await this.byPerson(tx, countryId, [r.person_id]) : await this.byHousehold(tx, countryId, [r.household_id]))[0]!;
+        const mine = itemsFor(items, minor);
+        const why = await this.refusal(tx, countryId, d, b, mine, totalMinor(mine));
+        if (why) throw new DistributionError(why.error, why.message, why.params);
+      }
+      await sql`update distribution_recipients set amount_minor = ${minor}::bigint where id = ${recipientId}::uuid`.execute(tx);
+      return (await this.rowById(tx, countryId, distributionId, recipientId))!;
+    });
   }
 
   async remove(ctx: RequestCtx, countryId: string, distributionId: string, recipientId: string): Promise<void> {
@@ -200,11 +242,11 @@ export class RecipientsService {
       if (!dist) throw new NotFoundException({ error: 'distribution_not_found', message: 'This distribution does not exist in this country. Reload the list; it may belong to another country.' });
       const rows = (await sql<{
         id: string; household_id: string; ref: string | null; person_id: string | null; name: string; size: string; status: string; station_id: string;
-        station_name: string; via: string; fund: 'zakat' | 'sadaqah' | null; held: string | null;
+        station_name: string; via: string; fund: 'zakat' | 'sadaqah' | null; held: string | null; own_cash: string | null;
         collectors: { id: string; name: string; role: string }[]; received_at: string | null; late: boolean | null; collected_by: string | null; event_ids: string[] | null; denied_reason: string | null;
         collection_id: string | null; attachments: AttachmentKind[] | null;
       }>`select r.id, r.household_id, h.ref_code as ref, r.person_id, coalesce(bp.name, h.ref_code, '') as name, (select count(*) from persons m where m.household_id = r.household_id and not m.deceased)::text as size,
-          r.status, r.station_id, s.name as station_name, r.via,
+          r.status, r.station_id, s.name as station_name, r.via, r.amount_minor::text as own_cash,
           case d.fund_rule when 'sadaqah_only' then 'sadaqah' when 'zakat_only' then (case when el.ok then 'zakat' end) else (case when el.ok then 'zakat' else 'sadaqah' end) end as fund,
           case when d.funding_source = 'held_trust' then (select coalesce(a.balance_minor, 0)::text from ledger_accounts a
             where a.person_id = bp.id and a.kind = 'held' and a.currency = d.currency and a.closed_at is null limit 1) end as held,
@@ -240,6 +282,7 @@ export class RecipientsService {
         rows: rows.map((r) => ({
           id: r.id, householdId: r.household_id, householdRef: r.ref, personId: r.person_id, name: r.name, size: Number(r.size), status: r.status,
           stationId: r.station_id, stationName: r.station_name, via: r.via, fund: r.fund,
+          amount: r.own_cash === null ? null : Money.fromMinor(BigInt(r.own_cash), dist.currency).toString(),
           heldBalance: r.held === null ? null : Money.fromMinor(BigInt(r.held), dist.currency).toString(),
           collectors: r.collectors,
           collection: r.received_at === null ? null : { receivedAt: r.received_at, late: r.late === true, collectedByName: r.collected_by, eventIds: r.event_ids ?? [],

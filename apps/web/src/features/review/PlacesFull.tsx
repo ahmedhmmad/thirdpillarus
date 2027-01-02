@@ -15,7 +15,7 @@ export function PlacesFull({ programIds, countryId }: { programIds: readonly str
     <>
       {limited.map(({ p, slots }) => {
         const n = active.data?.counts[p.id] ?? 0;
-        return n >= slots && <p key={p.id} role="status" className="rv-full">{t('review.placesFull', { program: nameFor(p, i18n.language), slots, active: n })}</p>;
+        return n >= slots && <p key={p.id} role="status" className="rv-full">{t(p.aidUnit === 'person' ? 'review.placesFullChildren' : 'review.placesFull', { program: nameFor(p, i18n.language), slots, active: n })}</p>;
       })}
     </>
   );

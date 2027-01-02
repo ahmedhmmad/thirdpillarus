@@ -24,6 +24,9 @@ import './beneficiaries.css';
 
 const TONES: Record<ProgramMemberStatus, Tone> = { active: 'solid', waiting_list: 'warn', completed: 'neutral', ended: 'muted' };
 
+/** What an approver can do from each status. */
+const ASKS: Partial<Record<ProgramMemberStatus, string>> = { active: 'end', waiting_list: 'enrol', ended: 'enrolAgain' };
+
 /** Program enrolments belong to one country: under "All countries" the pills choose which one is shown (`in`), without switching the workspace. */
 export function ByProgram() {
   const { t, i18n } = useTranslation();
@@ -59,7 +62,8 @@ export function ByProgramList({ countryId, canExport, canDistribute = false, can
   const headers = { 'x-country-id': countryId };
   const [csvError, setCsvError] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const [enrolling, setEnrolling] = useState<string | null>(null);
+  /** The family being asked about, in the chosen program. */
+  const [asking, setAsking] = useState<string | null>(null);
   const q = useDeferredValue(text.trim());
   const country = useCountries().data?.items.find((c) => c.id === countryId);
 
@@ -106,7 +110,7 @@ export function ByProgramList({ countryId, canExport, canDistribute = false, can
     <div className="bp-layout">
       <nav className="card bp-programs" aria-label={t('byProgram.programs')}>
         {offered.map((p) => (
-          <button key={p.id} type="button" aria-pressed={p.id === programId} onClick={() => { setText(''); setEnrolling(null); setParams({ program: p.id, status: '' }); }}>
+          <button key={p.id} type="button" aria-pressed={p.id === programId} onClick={() => { setText(''); setAsking(null); setParams({ program: p.id, status: '' }); }}>
             <span dir="auto">{nameFor(p, lang)}</span>
             {counts.data && <span className="bp-programs-n">{t('byProgram.activeCount', { count: counts.data.counts[p.id] ?? 0 })}</span>}
           </button>
@@ -159,14 +163,14 @@ export function ByProgramList({ countryId, canExport, canDistribute = false, can
                       <td>{formatNumber(r.covers, lang)}</td>
                       <td><Badge tone={TONES[r.status]} compact>{t(`byProgram.status.${r.status}`)}</Badge>
                         {/* No family number yet: the family itself is on the waiting list, and is reviewed again on its profile. */}
-                        {canApprove && r.status === 'waiting_list' && r.familyId && enrolling !== r.householdId && <button type="button" className="compact bp-enrol" onClick={() => setEnrolling(r.householdId)}>{t('byProgram.enrol')}</button>}
+                        {canApprove && r.status in ASKS && r.familyId && asking !== r.householdId && <button type="button" className="compact bp-enrol" onClick={() => setAsking(r.householdId)}>{t(`byProgram.${ASKS[r.status]}`)}</button>}
                       </td>
                       <td className="bn-nowrap"><DateText>{formatDay(r.enrolledOn, lang)}</DateText></td>
                       <td className="bn-nowrap">{r.lastAidOn ? <DateText>{formatDay(r.lastAidOn, lang)}</DateText> : '—'}</td>
                       <td dir="auto">{r.caseWorker ?? '—'}</td>
                     </tr>
-                    {canApprove && r.status === 'waiting_list' && enrolling === r.householdId && (
-                      <tr><td colSpan={6}><EnrolConfirm householdId={r.householdId} name={r.name} programId={programId} program={nameFor(current, lang)} countryId={countryId} onClose={() => setEnrolling(null)} /></td></tr>
+                    {canApprove && r.status in ASKS && asking === r.householdId && (
+                      <tr><td colSpan={6}><PlaceConfirm key={r.status} end={r.status === 'active'} householdId={r.householdId} name={r.name} programId={programId} program={nameFor(current, lang)} countryId={countryId} onClose={() => setAsking(null)} /></td></tr>
                     )}
                     </Fragment>
                   ))}
@@ -179,28 +183,28 @@ export function ByProgramList({ countryId, canExport, canDistribute = false, can
   );
 }
 
-/** The question before a waiting family is enrolled: nothing on this page takes it back. */
-function EnrolConfirm({ householdId, name, programId, program, countryId, onClose }: { householdId: string; name: string; programId: string; program: string; countryId: string; onClose: () => void }) {
+/** The question before a family is enrolled, or its place ends. */
+function PlaceConfirm({ end, householdId, name, programId, program, countryId, onClose }: { end: boolean; householdId: string; name: string; programId: string; program: string; countryId: string; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const key = useRef(crypto.randomUUID()).current;
   const m = useMutation({
-    mutationFn: () => api(`/api/households/${householdId}/programs/${programId}/enrol`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key } }),
+    mutationFn: () => api(`/api/households/${householdId}/programs/${programId}/${end ? 'end' : 'enrol'}`, { method: 'POST', headers: { 'x-country-id': countryId, 'Idempotency-Key': key } }),
     onSuccess: async () => {
       for (const queryKey of [['households'], ['program-fit', householdId]]) void qc.invalidateQueries({ queryKey });
       await qc.invalidateQueries({ queryKey: ['program-members'] });
       onClose();
     },
   });
-  const ask = t('byProgram.enrolConfirm', { name, program });
+  const ask = t(end ? 'byProgram.endConfirm' : 'byProgram.enrolConfirm', { name, program });
   return (
     <div role="group" aria-label={ask} className="bp-confirm">
       <p>{ask}</p>
-      <PlacesFull programIds={[programId]} countryId={countryId} />
+      {!end && <PlacesFull programIds={[programId]} countryId={countryId} />}
       {m.isError && <Notice kind="error">{t(reviewErrorKey(m.error))}</Notice>}
       {m.isError && bodyOf(m.error).error === 'suggestion_needs_details' && <Link to={fitPath(householdId, countryId)}>{t('byProgram.openFit')}</Link>}
       <div className="bp-actions">
-        <button type="button" className="primary compact" disabled={m.isPending} onClick={() => m.mutate()}>{t('byProgram.enrol')}</button>
+        <button type="button" className="primary compact" disabled={m.isPending} onClick={() => m.mutate()}>{t(end ? 'byProgram.end' : 'byProgram.enrol')}</button>
         <button type="button" className="compact" disabled={m.isPending} onClick={onClose}>{t('common.cancel')}</button>
       </div>
     </div>

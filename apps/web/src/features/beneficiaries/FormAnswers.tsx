@@ -24,6 +24,8 @@ export function HomeAnswers({ household }: { household: Household }) {
   const { t } = useTranslation();
   const address = household.address ?? {};
   const housing = household.housing ?? {};
+  // "Would you rent?" has its own card, where staff can change it.
+  const living = Object.fromEntries(Object.entries(housing.answers ?? {}).filter(([id]) => id !== 'wouldRent'));
   const answers = Object.fromEntries(Object.entries(address).filter((e): e is [string, string] => typeof e[1] === 'string'));
   const parts = INTAKE_QUESTIONS.some((q) => q.block === 'address' && answers[q.id]);
   const rows: Array<[string, string]> = [
@@ -37,7 +39,7 @@ export function HomeAnswers({ household }: { household: Household }) {
   return (
     <section className="card" aria-labelledby="hh-home">
       <h2 id="hh-home">{t('intake.s.address')}</h2>
-      <AnswerLines rows={rows} answers={{ ...answers, ...housing.answers }} />
+      <AnswerLines rows={rows} answers={{ ...answers, ...living }} />
     </section>
   );
 }

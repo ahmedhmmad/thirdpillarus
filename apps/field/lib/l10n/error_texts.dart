@@ -23,6 +23,8 @@ String? errorTextFor(
     ),
     'already_decided' => t.errors_already_decided(p('previousAt')),
     'already_decided_now' => t.errors_already_decided_now,
+    'amount_fixed' => t.errors_amount_fixed,
+    'amount_needs_cash' => t.errors_amount_needs_cash,
     'app_update_required' => t.errors_app_update_required(p('minVersion')),
     'applications_off' => t.errors_applications_off,
     'assistance_not_on_list' => t.errors_assistance_not_on_list,
@@ -274,6 +276,7 @@ String? errorTextFor(
       p('programName'),
       p('countryName'),
     ),
+    'program_fit_any_member' => t.errors_program_fit_any_member(p('program')),
     'program_fit_cash_details' => t.errors_program_fit_cash_details(
       p('program'),
     ),
@@ -362,6 +365,7 @@ String? errorTextFor(
       p('current'),
     ),
     'work_hours_invalid' => t.errors_work_hours_invalid,
+    'would_rent_not_displaced' => t.errors_would_rent_not_displaced,
     _ => null,
   };
 }

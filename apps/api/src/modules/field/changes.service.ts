@@ -49,7 +49,7 @@ export class ChangesService {
       }
       const dist = (await sql<{ status: DistributionStatus; late_until: string | null; locked: boolean; title: string; date: string; location_name: string; location_address: string }>`
         select d.status, to_char(d.late_until, 'YYYY-MM-DD') as late_until, c.locked_at is not null as locked,
-               d.title, to_char(d.date, 'YYYY-MM-DD') as date, l.name as location_name, l.address as location_address
+               app.family_facing_title(d.title, d.program_id) as title, to_char(d.date, 'YYYY-MM-DD') as date, l.name as location_name, l.address as location_address
         from distributions d join countries c on c.id = d.country_id join locations l on l.id = d.location_id
         where d.id = ${distributionId}::uuid and d.country_id = ${countryId}::uuid
           and (d.funding_source <> 'held_trust' or ${lead}::boolean

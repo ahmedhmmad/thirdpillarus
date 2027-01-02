@@ -8,6 +8,7 @@ import {
 import type { DB } from '../../platform/db';
 import { withTx, type RequestCtx } from '../../platform/tx';
 import { DistributionError } from './distributions.errors';
+import { itemsFor } from './recipient-amount';
 import { TokensService, type CardHolder } from './tokens.service';
 
 export const SCAN_LIMIT_PER_MINUTE = 120;
@@ -70,7 +71,7 @@ export function mayReceiveOf(a: {
 }
 
 interface DistRow { id: string; status: DistributionStatus; unit: RecipientUnit; fund_rule: FundRule; currency: CurrencyCode }
-interface RecRow { id: string; person_id: string | null; station_id: string; station_name: string; status: RecipientStatus }
+interface RecRow { id: string; person_id: string | null; station_id: string; station_name: string; status: RecipientStatus; amount_minor: string | null }
 
 @Injectable()
 export class ScanService {
@@ -167,7 +168,7 @@ export class ScanService {
 
   /** On a person distribution a household may list several children: a waiting one comes first. */
   private async recipientOf(tx: Kysely<DB>, distributionId: string, householdId: string): Promise<RecRow | undefined> {
-    return (await sql<RecRow>`select r.id, r.person_id, r.station_id, s.name as station_name, r.status
+    return (await sql<RecRow>`select r.id, r.person_id, r.station_id, s.name as station_name, r.status, r.amount_minor::text
       from distribution_recipients r join distribution_stations s on s.id = r.station_id
       where r.distribution_id = ${distributionId}::uuid and r.household_id = ${householdId}::uuid and r.status <> 'removed'
       order by (r.status = 'waiting') desc, r.added_at, r.id limit 1`.execute(tx)).rows[0];
@@ -211,7 +212,7 @@ export class ScanService {
       status: rec?.status ?? null,
       fund,
       mayReceive,
-      items: items.map((i) => ({
+      items: itemsFor(items, rec?.amount_minor).map((i) => ({
         kind: i.kind, amount: Money.fromMinor(BigInt(i.amount_minor), d.currency).toString(),
         ...(i.item ? { item: i.item } : {}), ...(i.quantity !== null ? { quantity: i.quantity } : {}),
       })),

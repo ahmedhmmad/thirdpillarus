@@ -88,6 +88,35 @@ describe('distribution recipients', () => {
     expect(res.body.refused.find((r: { id: string }) => r.id === outside.hh).params).toMatchObject({ names: 'Outside', programName: 'Monthly' });
   });
 
+  it('one family can get its own cash amount: when added, and until the distribution is scheduled', async () => {
+    const d = await dist({ status: 'pending' });
+    const [a, b] = [await household('Own', false), await household('Same', false)];
+    await idem(inC(h.post(`/api/distributions/${d.id}/recipients`, worker, { ids: [a.hh, b.hh], amounts: { [a.hh]: '150' } }))).expect(201);
+    const rows = async () => Object.fromEntries(((await list(d.id).expect(200)).body.items as { id: string; householdId: string; amount: string | null }[]).map((r) => [r.householdId, r]));
+    const [ra, rb] = [(await rows())[a.hh]!, (await rows())[b.hh]!];
+    expect([ra.amount, rb.amount]).toEqual(['150.00', null]);
+    const set = (rid: string, amount: string | null) => inC(h.put(`/api/distributions/${d.id}/recipients/${rid}/amount`, worker, { amount }));
+    expect((await set(rb.id, '200.50').expect(200)).body.amount).toBe('200.50');
+    // the totals count each family's own amount: 150 + 200.50
+    const totals = async () => (await inC(h.get(`/api/distributions/${d.id}`, worker)).expect(200)).body;
+    expect(await totals()).toMatchObject({ listedValue: { amount: '350.50' }, givenValue: { amount: '0.00' }, ownAmounts: true });
+    expect((await set(ra.id, null).expect(200)).body.amount).toBeNull();
+    expect(await totals()).toMatchObject({ listedValue: { amount: '300.50' }, ownAmounts: true });
+    await set(ra.id, '0').expect(422);
+    // the family's own page shows what it will get
+    const own = (await inC(h.get(`/api/households/${b.hh}/distributions`, worker)).expect(200)).body;
+    expect((Array.isArray(own) ? own : own.items)[0].items[0].money.amount).toBe('200.50');
+    await inC(h.patch(`/api/distributions/${d.id}`, worker, { status: 'scheduled' })).expect(200);
+    const no = await set(rb.id, '10').expect(409);
+    expect(no.body).toMatchObject({ error: 'amount_fixed', message: expect.stringContaining('add it again') });
+    // taken off and added again with another amount
+    await inC(h.del(`/api/distributions/${d.id}/recipients/${rb.id}`, worker)).expect(200);
+    await idem(inC(h.post(`/api/distributions/${d.id}/recipients`, worker, { ids: [b.hh], amounts: { [b.hh]: '75' } }))).expect(201);
+    expect((await rows())[b.hh]!.amount).toBe('75.00');
+    const food = await dist({ status: 'pending', items: [{ kind: 'food_parcel', money: { amount: '20.00', currency: 'ILS' } }] });
+    expect((await idem(inC(h.post(`/api/distributions/${food.id}/recipients`, worker, { ids: [a.hh], amounts: { [a.hh]: '5' } }))).expect(422)).body.error).toBe('amount_needs_cash');
+  });
+
   it('under Zakat & Sadaqah the same household is added and its row shows sadaqah', async () => {
     const d = await dist();
     const c = await household('Carmel', false);

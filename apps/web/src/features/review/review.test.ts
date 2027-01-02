@@ -66,7 +66,7 @@ describe('reviewErrorKey', () => {
   const cases: Array<[number, string]> = [
     [422, 'safeguarding_pending'], [403, 'own_intake'], [409, 'already_decided'], [409, 'changed_since'], [409, 'stale_assessment'], [422, 'no_settings'],
     [409, 'not_pending_review'], [422, 'program_unavailable'], [422, 'visit_in_future'], [403, 'not_decider'], [422, 'undo_window_closed'], [409, 'not_decided'], [422, 'wrong_kind'],
-    [409, 'not_on_waiting_list'], [409, 'not_waiting_for_program'],
+    [409, 'not_on_waiting_list'], [409, 'not_waiting_for_program'], [409, 'not_in_program'],
   ];
   it('maps every API code to a translated message in both catalogs', () => {
     for (const [status, error] of cases) {

@@ -18,6 +18,8 @@ export interface RecipientData {
   via: 'listed' | 'override' | string;
   /** null: not eligible for the fund (Zakat only). */
   fund: 'zakat' | 'sadaqah' | null;
+  /** This recipient's own cash; null: the distribution's amount. */
+  amount?: string | null;
   heldBalance: string | null;
   collectors: { id: string; name: string; role: string }[];
   /** `id` and `attachments` come only for a viewer with the `records` permission. */
@@ -127,6 +129,8 @@ export interface DistView {
   startTime: string | null; endTime: string | null; programId: string; programNameAr: string; programNameEn: string; locationName: string;
   unit: 'household' | 'person' | string; fundRule: string; fundingSource: string; currency: CurrencyCode; recipientsTotal: number; recipientsCollected: number;
   closedWithoutSheet: boolean; closedAt: string | null; duplicateCount: number; pendingRateCount: number;
+  /** What everyone on the list gets and what was given, counting the cash amounts some recipients have of their own (`ownAmounts`). */
+  listedValue?: { amount: string; currency: CurrencyCode }; givenValue?: { amount: string; currency: CurrencyCode }; ownAmounts?: boolean;
   /** Files (signature, strokes, thumbprint, family photo, document) that had not arrived when it was closed: a snapshot, a file can still arrive later. */
   filesMissing?: { collectionId: string; kind: 'signature' | 'signature_strokes' | 'thumbprint' | 'family_photo' | 'document' }[];
   /** Files still missing now. */
@@ -141,7 +145,7 @@ export interface DistView {
 /** GET /api/distributions/:id/funding-summary. */
 export interface FundingSummaryData {
   funders: {
-    fundingId: string; partnerId: string | null; name: string | null; budget: { amount: string; currency: CurrencyCode } | null; fund: 'zakat' | 'sadaqah' | null;
+    fundingId: string; partnerId: string | null; name: string | null; budget: { amount: string; currency: CurrencyCode } | null; /** Pays for up to this many families instead. */ familiesLimit?: number | null; fund: 'zakat' | 'sadaqah' | null;
     covered: { amount: string; currency: CurrencyCode }; families: number; unspent: { amount: string; currency: CurrencyCode } | null;
   }[];
   runNo: number;

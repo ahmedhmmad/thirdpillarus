@@ -115,15 +115,31 @@ export function blockReason(f: DistributionForm, families: number, ineligible = 
   return null;
 }
 
-/** Sum of the items' amounts times the families, in minor units; null while an amount is not valid. */
-export function totalMinor(f: DistributionForm, families: number): bigint | null {
+/** A cash amount typed for one family, ready to send: null when it is the distribution's own, undefined when it is not an amount above zero. */
+export function ownAmount(typed: string | undefined, currency: CurrencyCode): string | null | undefined {
+  if (typed === undefined) return null;
+  const a = normalizeDigits(typed.trim());
+  return validAmount(a, currency) ? a : undefined;
+}
+
+/** The amounts to send with the families being added, by family. Only cash has them. */
+export function ownAmounts(f: DistributionForm, picked: ReadonlyArray<{ id: string; own?: string | undefined }>): Record<string, string> {
+  if (!f.kinds.includes('cash')) return {};
+  return Object.fromEntries(picked.flatMap((p) => { const a = ownAmount(p.own, f.currency); return a ? [[p.id, a]] : []; }));
+}
+
+/** What everyone on the list gets together, in minor units; null while an amount is not valid. `own`: the cash of the families that have their own. */
+export function totalMinor(f: DistributionForm, families: number, own: readonly string[] = []): bigint | null {
   let sum = 0n;
+  let cash = 0n;
   for (const k of f.kinds) {
     const a = amountOf(f, k);
     if (!validAmount(a, f.currency)) return null;
-    sum += Money.parse(a, f.currency).minor;
+    const { minor } = Money.parse(a, f.currency);
+    sum += minor;
+    if (k === 'cash') cash = minor;
   }
-  return sum * BigInt(families);
+  return own.reduce((s, a) => s + Money.parse(a, f.currency).minor - cash, sum * BigInt(families));
 }
 
 /** The list's status: "live" is derived (scheduled and today inside the window), the rest as stored. */
@@ -136,15 +152,18 @@ export function suggestTitle(programName: string, date: string, lang: string): s
 }
 
 /** What Program settings say a distribution of this program usually is. */
-export interface ProgramDefaults { aidKind?: AidKind; aidUnit?: RecipientUnit; amount: { amount: string; currency: CurrencyCode } | null }
+export interface ProgramDefaults { aidKind?: AidKind; aidUnit?: RecipientUnit; amount: { amount: string; currency: CurrencyCode } | null; fundRule?: FundRule }
 
 /**
  * The form after another program is chosen: its usual kind, amount, currency and recipient. A suggestion only: once staff have typed an
  * amount or picked other kinds of aid (`prev` is what the last program filled in), everything stays as they left it. Who the aid is for
  * stays too once staff chose it or picked families (`picked`); the usual amount is then left empty, as it is for the other recipient.
+ * The fund source is the program's, unless staff had chosen another than the last program's.
  */
 export function withProgram(f: DistributionForm, programId: string, next: ProgramDefaults | undefined, prev: ProgramDefaults | undefined, currencies: readonly CurrencyCode[], picked = false): DistributionForm {
-  const chosen = { ...f, programId };
+  const anyFund: FundRule = 'zakat_and_sadaqah';
+  const fundRule = f.fundRule === (prev?.fundRule ?? anyFund) ? next?.fundRule ?? anyFund : f.fundRule;
+  const chosen = { ...f, programId, fundRule, heldTrust: fundRule === 'zakat_only' && f.heldTrust };
   const typed = Object.entries(f.amounts).some(([k, v]) => v.trim() !== '' && !(prev?.amount && k === (prev.aidKind ?? 'cash') && v === prev.amount.amount));
   const otherKinds = f.kinds.length !== 1 || f.kinds[0] !== (prev?.aidKind ?? 'cash');
   if (typed || otherKinds) return chosen;

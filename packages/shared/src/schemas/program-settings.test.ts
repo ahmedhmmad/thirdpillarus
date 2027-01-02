@@ -32,6 +32,14 @@ describe('scheduleDates', () => {
   });
 });
 
+describe('monthly or quarterly', () => {
+  const s: ScheduleRule = { frequency: 'monthly_or_quarterly', firstMonth: 1, day: 5, onDate: null, startMonth: 1, endMonth: 12 };
+  it('runs every month, or every 3 months when chosen', () => {
+    expect(scheduleDates(s, '2027-01-01', 3)).toEqual(['2027-01-05', '2027-02-05', '2027-03-05']);
+    expect(scheduleDates({ ...s, quarterly: true }, '2027-01-01', 3)).toEqual(['2027-01-05', '2027-04-05', '2027-07-05']);
+  });
+});
+
 describe('scheduleDue', () => {
   it('is due from daysBefore days ahead up to the day itself, so a missed night is caught up', () => {
     const s = { ...rule(), daysBefore: 7 };

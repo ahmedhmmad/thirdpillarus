@@ -3,8 +3,8 @@ import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  AID_KINDS, HOUSEHOLD_FIELDS, LABEL_COLOURS, PROGRAM_CATEGORIES, nextRunDay, type AidKind, type AllProgramRules, type Condition, type CurrencyCode, type ProgramCategory,
-  type ProgramCountrySettingsView, type RuleTestResult, type Tag,
+  AID_KINDS, HOUSEHOLD_FIELDS, LABEL_COLOURS, PROGRAM_CATEGORIES, PROGRAM_STATUSES, nextRunDay, type AidKind, type AllProgramRules, type Condition, type CurrencyCode, type ProgramCategory,
+  type ProgramCountrySettingsView, type ProgramStatus, type RuleTestResult, type Tag,
 } from '@bms/shared';
 import { api, ApiError } from '../../api/client';
 import { apiErrorText } from '../../api/error-text';
@@ -24,8 +24,8 @@ import { FamilySelect } from '../tags/Subject';
 import { RuleEditor } from '../tags/RuleEditor';
 import { toRules } from '../tags/rules-model';
 import { ScheduleCard, type LocationChoice } from './ScheduleCard';
-import { amountText, codeFrom, monthName, programError, ruleNames, ruleValue, type PartnerRef, type ProgramRow, type RuleNames } from './program-model';
-import { amountOf, changedParts, countryBody, draftFrom, settingsProblem, sharedBody, type SettingsDraft, type SettingsPart } from './settings-model';
+import { amountText, codeFrom, monthName, programError, ruleNames, ruleValue, statusOf, type PartnerRef, type ProgramRow, type RuleNames } from './program-model';
+import { amountOf, changedParts, countryBody, draftFrom, optionsOf, settingsProblem, sharedBody, type SettingsDraft, type SettingsPart } from './settings-model';
 import '../tags/tags.css';
 import './programs.css';
 
@@ -95,7 +95,7 @@ export function ProgramSettings() {
           <div className="ps-pick">
             <Field id="ps-program" label={t('programs.settings.program')}>{(id) => (
               <select id={id} value={program?.id ?? ''} disabled={offered.length === 0} onChange={(e) => go({ program: e.target.value })}>
-                {offered.map((p) => <option key={p.id} value={p.id}>{nameFor(p, lang)}{p.active ? '' : ` (${t('common.inactive')})`}</option>)}
+                {offered.map((p) => <option key={p.id} value={p.id}>{nameFor(p, lang)}{statusOf(p) === 'active' ? '' : ` (${t(`programs.statuses.${statusOf(p)}`)})`}</option>)}
               </select>
             )}</Field>
             <button type="button" className="primary" aria-expanded={adding} onClick={() => go(adding ? { ...(program ? { program: program.id } : {}) } : { ...(program ? { program: program.id } : {}), new: '1' })}><span aria-hidden="true">＋ </span>{t('programs.new')}</button>
@@ -124,7 +124,7 @@ export function ProgramSettings() {
   );
 }
 
-/** "＋ New program": the names and a code; it starts Inactive in this country and opens below to be set up. */
+/** "＋ New program": the names and a code; it starts as a Draft in this country and opens below to be set up. */
 function NewProgram({ countryId, countryName, onCreated }: { countryId: string; countryName: string; onCreated: (id: string) => void }) {
   const { t } = useTranslation();
   const [nameEn, setNameEn] = useState('');
@@ -132,7 +132,7 @@ function NewProgram({ countryId, countryName, onCreated }: { countryId: string; 
   const [typed, setTyped] = useState<string | null>(null);
   const code = typed ?? codeFrom(nameEn);
   const create = useMutation({
-    mutationFn: () => api<{ id: string }>('/api/programs', { json: { code: code.trim(), nameEn: nameEn.trim(), nameAr: nameAr.trim(), active: false, countryIds: [countryId] } }),
+    mutationFn: () => api<{ id: string }>('/api/programs', { json: { code: code.trim(), nameEn: nameEn.trim(), nameAr: nameAr.trim(), status: 'draft', countryIds: [countryId] } }),
     onSuccess: (r) => onCreated(r.id),
   });
   const err = create.isError ? programError(create.error, 'create') : null;
@@ -270,7 +270,8 @@ function SettingsForm({ program, programs, countryId, countryName, localCurrency
   };
 
   const amount = amountOf(d);
-  const shown = { countryId, frequency: d.frequency, amount: amount ? { amount, currency: d.currency } : null, slots: null, startMonth: null, endMonth: null };
+  const shown = { frequency: d.frequency, amount: amount ? { amount, currency: d.currency } : null, amountOptions: (optionsOf(d) ?? []).map((x) => ({ amount: x, currency: d.currency })) };
+  const samePay = (['amount', 'currency', 'amountOptions', 'payLocal', 'frequency'] as const).every((k) => d[k] === saved[k]);
   const monthSelect = (key: 'startMonth' | 'endMonth', label: string) => (
     <label className="ps-tile"><span>{label}</span>
       <select value={d[key]} onChange={(e) => set({ [key]: e.target.value })}>
@@ -296,12 +297,15 @@ function SettingsForm({ program, programs, countryId, countryName, localCurrency
               </select>
             )}</Field>
             <Field id="ps-status" label={t('programs.settings.status')}>{(id) => (
-              <select id={id} value={d.active ? 'active' : 'inactive'} onChange={(e) => set({ active: e.target.value === 'active' })}>
-                <option value="active">{t('common.active')}</option>
-                <option value="inactive">{t('common.inactive')}</option>
+              <select id={id} value={d.status} aria-describedby="ps-status-h" onChange={(e) => set({ status: e.target.value as ProgramStatus })}>
+                {PROGRAM_STATUSES.map((s) => <option key={s} value={s}>{t(`programs.statuses.${s}`)}</option>)}
               </select>
             )}</Field>
+            <Field id="ps-pub-en" label={t('programs.settings.publicEn')}>{(id) => <TextInput id={id} aria-describedby="ps-pub-h" maxLength={200} value={d.publicNameEn} onValueChange={(v) => set({ publicNameEn: v })} />}</Field>
+            <Field id="ps-pub-ar" label={t('programs.settings.publicAr')}>{(id) => <TextInput id={id} aria-describedby="ps-pub-h" maxLength={200} value={d.publicNameAr} onValueChange={(v) => set({ publicNameAr: v })} />}</Field>
           </div>
+          <span className="ps-hint" id="ps-pub-h">{t('programs.settings.publicHelp')}</span>
+          <span className="ps-hint" id="ps-status-h">{t('programs.settings.statusHelp')}</span>
 
           <div className="ps-tiles">
             <div className="ps-tile"><span>{t('programs.settings.country')}</span><strong>{countryName}</strong></div>
@@ -361,7 +365,7 @@ function SettingsForm({ program, programs, countryId, countryName, localCurrency
 
           <fieldset className="ps-box">
             <legend>{t('programs.fitSettings')}</legend>
-            {(['chooseChildren', 'extraCashDetails'] as const).map((k) => (
+            {(['chooseChildren', ...(d.chooseChildren ? ['chooseAnyMember' as const] : []), 'extraCashDetails'] as const).map((k) => (
               <div key={k}>
                 <label className="pg-check"><input type="checkbox" checked={d[k]} aria-describedby={`ps-${k}`} onChange={(e) => set({ [k]: e.target.checked })} /> <span>{t(`programs.${k}`)}</span></label>
                 <span className="ps-hint" id={`ps-${k}`}>{t(`programs.${k}Help`)}</span>
@@ -370,7 +374,7 @@ function SettingsForm({ program, programs, countryId, countryName, localCurrency
           </fieldset>
         </section>
 
-        <ScheduleCard d={d} set={set} locations={locations} localCurrency={localCurrency} name={name} today={nextRunDay(Date.now())} createdMonths={settings.schedule?.createdMonths ?? []} />
+        <ScheduleCard d={d} set={set} locations={locations} localCurrency={localCurrency} name={name} today={nextRunDay(Date.now())} createdMonths={settings.schedule?.createdMonths ?? []} pay={samePay ? settings.pay : null} />
 
         <section className="card tg-card" aria-labelledby="pr-h">
           <div className="tg-card-head">

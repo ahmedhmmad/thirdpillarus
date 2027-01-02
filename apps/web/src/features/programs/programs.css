@@ -86,3 +86,4 @@
 .ps-sample dl > div { display: flex; justify-content: space-between; gap: var(--sp-12); padding-block: var(--sp-8); border-block-end: 1px solid var(--c-line-soft); font-size: var(--fs-control); }
 .ps-sample dt { color: var(--c-slate); }
 .ps-sample dd { font-weight: 700; text-align: end; overflow-wrap: anywhere; }
+.ps-local { display: flex; flex-direction: column; gap: var(--sp-4); }
