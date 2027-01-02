@@ -13,7 +13,8 @@ for (const [path, heading, me] of [
   ['/audit', 'Audit log', adminMe], ['/rates', 'Rates', financeMe],
 ] as const) {
   // Programs reads the programs and, in one call, every program's rules and partners; with the bell's notices that is three.
-  const most = path === '/programs' ? 3 : 2;
+  // Countries reads the programs and the exchange rate (shown to System Admins since 2027-01-02): also three with the bell.
+  const most = path === '/programs' || path === '/countries' ? 3 : 2;
   test(`cold load of ${path} makes <=${most} screen-specific API calls; me and countries at most once each`, async ({ page }) => {
     const seen = await mockApi(page, me);
     await page.goto(path);

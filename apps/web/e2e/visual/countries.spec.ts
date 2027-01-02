@@ -12,9 +12,11 @@ const PROGRAMS = { items: [
   { id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', code: 'orphans', nameAr: 'كفالة الأيتام', nameEn: 'Orphan Sponsorship', active: true, category: 'sponsorship', countryIds: [] },
 ], nextCursor: null };
 
+const RATE = { id: 'r1', usdPerUnit: '0.2700000000', rateDate: '2026-11-17', stale: false };
+
 forEachLook('countries', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
-  await mockApi(page, withLang(adminMe, lang), { 'GET /api/countries': DATA, 'GET /api/programs': PROGRAMS });
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/countries': DATA, 'GET /api/programs': PROGRAMS, 'GET /api/rates/for': RATE });
   await page.goto('/countries');
   await expect(page.locator('.page-header h1')).toHaveText(T.countries.title);
   await expect(page.locator('.page-header .eyebrow')).toHaveText(T.nav.admin);
@@ -31,6 +33,9 @@ forEachLook('countries', async ({ page, lang, vp }) => {
   await expect(phone).toHaveCSS('direction', 'ltr');
   await expect(page.locator('.ct-program')).toHaveCount(2);
 
+  // The rate is shown to a System Admin, who cannot change it here.
+  await expect(page.locator('.ct-country')).toContainText('1 USD = 3.70');
+
   // No raw setting names or values.
   await expect(page.locator('main.app-main')).not.toContainText(/idDisplay|applicationsOpen|[{}]/);
 
@@ -46,7 +51,7 @@ forEachLook('countries', async ({ page, lang, vp }) => {
 // "Add country", with what is missing named under each box.
 forEachLook('countries-add', async ({ page, lang, vp }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
-  await mockApi(page, withLang(adminMe, lang), { 'GET /api/countries': DATA, 'GET /api/programs': PROGRAMS });
+  await mockApi(page, withLang(adminMe, lang), { 'GET /api/countries': DATA, 'GET /api/programs': PROGRAMS, 'GET /api/rates/for': RATE });
   await page.goto('/countries');
   await page.getByRole('button', { name: T.countries.add.open }).click();
   const form = page.getByRole('form', { name: T.countries.add.title });

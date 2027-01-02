@@ -219,7 +219,7 @@ Each action must pass all three checks:
 ### Locked permissions (no per-person override can grant them outside these roles)
 - **Document types, country settings and users:** System Admin only. *(Amended 2026-12-22: programs are no longer locked; see "Per-person permissions".)*
 - **Zakat settings:** a separate locked permission, held by System Admin and **Sharia Reviewer** only.
-- **Rates and ledger** (receipt, payout, reversal, opening balances): **Finance only**. System Admin does not hold them.
+- **Rates and ledger** (receipt, payout, reversal, opening balances): **Finance only**. System Admin does not hold them. *(Added 2027-01-02: a System Admin sees the exchange rate on the Countries page, read-only; entering and confirming rates stays with Finance.)*
 - **Held-zakat spends at a distribution** are the exception. They are posted by the money service on the **distribution's authority**: a Case Worker assigned to that distribution can trigger the spend journal only through a collection, never directly.
 - **Approve applications, overrides and corrections:** Country Manager and System Admin.
 - **Medical:** off by default for every role, and granted per person.

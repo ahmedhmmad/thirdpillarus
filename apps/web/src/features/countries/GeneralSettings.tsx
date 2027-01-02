@@ -26,9 +26,10 @@ export function CountryFacts({ country }: { country: CountryRow }) {
 }
 
 interface Rate { perUsd: string; date: string }
-/** Today's rate, for a person who may see rates in this country; null: there is none yet. Finance changes it on the Rates page. */
+/** Today's rate, read-only, for Finance and System Admins of this country; null: there is none yet. Finance changes it on the Rates page. */
 function useRate(country: CountryRow, currency: string): Rate | null | undefined {
-  const may = countriesWith(useMe().data, 'rates').some((c) => c.countryId === country.id) && currency !== 'USD';
+  const me = useMe().data;
+  const may = currency !== 'USD' && (['rates', 'country_settings'] as const).some((p) => countriesWith(me, p).some((c) => c.countryId === country.id));
   const date = new Date().toISOString().slice(0, 10);
   const q = useQuery({
     queryKey: ['rate-for', country.id, currency, date], enabled: may, retry: false,
