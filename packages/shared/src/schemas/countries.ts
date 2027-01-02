@@ -72,7 +72,7 @@ export const CountryReachSettingsSchema = z.object({
 export type CountryReachSettings = z.output<typeof CountryReachSettingsSchema>;
 
 /** Whether this country sends this message by email at all (its switch per type comes on top). The approval email went before the sign-off existed. */
-export const familyEmailOn = (s: Pick<CountryReachSettings, 'familyEmailAllowed' | 'familyEmailWordingApproved'>, purpose: MessagePurpose): boolean =>
+export const familyEmailOn = (s: Pick<CountryReachSettings, 'familyEmailAllowed' | 'familyEmailWordingApproved'>, purpose: MessagePurpose | 'custom'): boolean =>
   s.familyEmailAllowed && (purpose === 'approval_digital_id' || s.familyEmailWordingApproved);
 export type IdDisplay = z.output<typeof IdDisplaySchema>;
 

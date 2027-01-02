@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import ar from '../../../../packages/shared/src/i18n/ar.json' with { type: 'json' };
 import en from '../../../../packages/shared/src/i18n/en.json' with { type: 'json' };
-import { caseWorkerMe, GZ, mockApi } from '../helpers';
+import { caseWorkerMe, countries, GZ, mockApi } from '../helpers';
 import { expectFocusVisible } from './a11y';
 import { LONG_AR_NAME, REF } from './fixtures';
 import { expectNoClippedText, expectNoPageOverflow, forEachLook, snap, withLang } from './visual';
@@ -25,7 +25,7 @@ const household = {
   links: [], notes: [], documents: [],
 };
 const reach = {
-  familyEmailAllowed: true, spouseCards: true, digitalIdOnApproval: true,
+  language: 'ar', familyEmailAllowed: true, spouseCards: true, digitalIdOnApproval: true,
   persons: [
     { id: HEAD, nameAr: LONG_AR_NAME, nameEn: null, role: 'head', deceased: false, contacts: [{ kind: 'phone', key: 'p:1', masked: '+970 59 ••• 4412' }, { kind: 'email', key: 'e:f@example.org', masked: 'f•••@example.org' }] },
     { id: SPOUSE, nameAr: 'سمير', nameEn: 'Samir', role: 'spouse', deceased: false, contacts: [{ kind: 'phone', key: 'p:2', masked: '+970 59 ••• 7731' }] },
@@ -35,6 +35,7 @@ const reach = {
     { personId: HEAD, contactKey: 'p:1', channel: 'whatsapp', purpose: 'digital_id', status: 'granted', source: 'staff_intake', recordedAt: '2026-12-01T08:00:00.000Z' },
     { personId: HEAD, contactKey: 'p:1', channel: 'sms', purpose: 'digital_id', status: 'withdrawn', source: 'staff_withdrawal', recordedAt: '2026-12-05T08:00:00.000Z' },
     { personId: HEAD, contactKey: 'e:f@example.org', channel: 'email', purpose: 'digital_id', status: 'granted', source: 'public_form', recordedAt: '2026-12-01T08:00:00.000Z' },
+    { personId: HEAD, contactKey: 'e:f@example.org', channel: 'email', purpose: 'assistance_notifications', status: 'granted', source: 'public_form', recordedAt: '2026-12-01T08:00:00.000Z' },
   ],
   digitalIds: [
     { id: D1, holderPersonId: HEAD, holderRole: 'head', issuedAt: '2026-12-01T09:00:00.000Z', revokedAt: null, revokeReason: null, lastMessage: { status: 'delivered', suppressReason: null, channel: 'whatsapp', createdAt: '2026-12-01T09:00:01.000Z' } },
@@ -60,6 +61,11 @@ forEachLook('household-reach', async ({ page, lang }) => {
   const T = (lang === 'ar' ? ar : en) as typeof en;
   await mockApi(page, withLang(me, lang), {
     [`GET /api/households/${HH}`]: household, [`GET /api/persons/${HEAD}/wakalah`]: [], [`GET /api/households/${HH}/reach`]: reach,
+    'GET /api/countries': { ...countries, items: countries.items.map((c) => ({ ...c, settings: { familyEmailAllowed: true, familyEmailWordingApproved: true, helpline: '+970 8 555 0100', contactEmail: 'office@example.org' } })) },
+    'GET /api/messaging/email-templates': [{ id: 'e1111111-1111-4111-8111-111111111111', name: 'Office hours', hidden: false, texts: {
+      en: { subject: 'New office hours', heading: 'New office hours', body: 'Our office is open from 9:00 to 14:00, Sunday to Thursday.' },
+      ar: { subject: 'مواعيد المكتب الجديدة', heading: 'مواعيد المكتب الجديدة', body: 'المكتب مفتوح من 9:00 إلى 14:00، من الأحد إلى الخميس.\n\nللاستفسار راسلونا عبر واتساب[ أو اتصلوا على {phone}].' },
+    } }],
   });
   // four hours after the family's reply: the free-text reply box is open under it
   await page.clock.setFixedTime(new Date('2026-12-02T12:15:00Z'));
@@ -107,6 +113,16 @@ forEachLook('household-reach', async ({ page, lang }) => {
   await expectFocusVisible(page, head.getByRole('button', { name: T.reach.id.resend }));
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await snap(page, `household-reach-${lang}-${vp(page)}`, { fullPage: true });
+
+  // Send an email: staff see it as the family will, before they press Send.
+  await page.getByRole('button', { name: T.reach.email.title }).click();
+  const form = page.getByRole('form', { name: T.reach.email.title });
+  await form.getByLabel(T.reach.email.which).selectOption('Office hours');
+  await expect(form.frameLocator('iframe').locator('h1')).toBeVisible();
+  await expect(form.getByRole('button', { name: T.reach.email.send })).toBeEnabled();
+  await expectNoPageOverflow(page);
+  await expectNoClippedText(page, '.reach-email label, .reach-email button, .reach-email p');
+  await snap(page, `household-email-${lang}-${vp(page)}`, { fullPage: true });
 });
 
 function vp(page: { viewportSize(): { width: number } | null }): 'desktop' | 'mobile' {

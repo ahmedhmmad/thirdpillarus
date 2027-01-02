@@ -2789,6 +2789,11 @@
   "errors": {
     "email_text_no_draft": "There is no saved draft of this email. Save the text first, then start using it. A System Admin can do both.",
     "email_text_changed": "Someone saved this text again after you opened it. Read the new text, then start using it.",
+    "email_template_not_found": "This email was not found. Reload the page and choose an email from the list.",
+    "email_template_name_taken": "Another email is already named “{name}”. It may be hidden. Choose another name, or show that one again.",
+    "email_template_not_ready": "This email can't be sent: it is hidden, or its text is not in use yet. A System Admin can change that in Messages → Message templates.",
+    "family_email_off": "Email to families is off in this country, or its wording is not approved yet. Someone who may change country settings can set both in Countries → Messaging & public.",
+    "family_email_no_consent": "This person has not agreed to get assistance notifications by email, or has stopped them. Record their consent on this page first.",
     "program_fit_incomplete": "Every suggested program needs a decision before sending for approval. Still open: {programs}. Choose Confirm, Waitlist or Not now for each; the staff member doing the intake can do this.",
     "program_fit_cash_details": "Confirming {program} needs what the cash is for and the amount requested. Fill in both, then save.",
     "program_fit_children": "Confirming {program} needs at least one child under 18 with the Orphan tag. Choose the children to put forward; if a child is missing, check the father’s status on the profile.",
@@ -4221,6 +4226,22 @@
     }
   },
   "reach": {
+    "email": {
+      "title": "Send an email",
+      "which": "Email",
+      "choose": "Choose an email",
+      "to": "To",
+      "who": "Only people who agreed to assistance notifications by email are listed.",
+      "preview": "The email as the family will see it",
+      "send": "Send this email",
+      "noConsent": "Nobody in this family has agreed to get assistance notifications by email. When someone agrees, record it in the consent section below.",
+      "none": "There is no email ready to send. A System Admin can make one in Messages → Message templates.",
+      "sent": {
+        "now": "The email is on its way. It shows in the history below.",
+        "quiet_hours": "It is quiet hours here. The email goes when they end, and shows in the history below.",
+        "paused": "Sending is paused for this country, so the email waits. A System Admin can end the pause."
+      }
+    },
     "notSent": "Not sent: {reason}",
     "reason": {
       "no_consent": "no consent",
@@ -4323,6 +4344,20 @@
   },
   "emailTemplates": {
     "card": "Email · Amazon SES",
+    "own": {
+      "title": "Emails staff send by hand",
+      "new": "New email template",
+      "name": "Name of this email",
+      "nameHelp": "Only staff see this name. Families see the subject.",
+      "create": "Create",
+      "rename": "Rename",
+      "saveName": "Save name",
+      "hide": "Hide from staff",
+      "show": "Show to staff again",
+      "how": "Staff send this email from a family's page, to one person who agreed to assistance notifications by email. It is never sent to many families at once. Hiding it keeps its texts and history.",
+      "intro": "Shown with an invented family and the contact details of this country. One text is used in every country. The greeting, the closing and the footer are placed by the system.",
+      "draftWaits": "{name} saved a draft on {date}. Staff cannot send this email until you start using its text."
+    },
     "email": "{name}: the email",
     "choose": "Choose a message",
     "subject": "Subject:",
@@ -4332,7 +4367,9 @@
     "status": {
       "on": "Ready to send",
       "approval": "Waits until the wording is approved",
-      "off": "Email to families is off"
+      "off": "Email to families is off",
+      "noText": "No text in use yet",
+      "hidden": "Hidden"
     },
     "where": "The contact details, and whether these emails are sent, are set in Countries → Messaging & public, by someone who may change country settings.",
     "intro": "Shown with an invented family and the contact details of this country. One text is used in every country. The greeting, the links, the ID card, the distribution box and the footer are placed by the system.",
@@ -4369,7 +4406,8 @@
       "upload": "Text before the upload link (only when documents are missing)",
       "uploadLink": "Words of the upload link",
       "bring": "What to bring (in the distribution box)",
-      "note": "Note at the bottom of the email"
+      "note": "Note at the bottom of the email",
+      "body": "Text of the email"
     },
     "err": {
       "required": "Write this text. Every field is needed in both languages.",
@@ -4403,7 +4441,8 @@
       "documents": "The missing documents",
       "uploadLink": "Private upload link, works for 14 days",
       "waitingPrograms": "Programs the family is waiting for",
-      "phone": "Helpline of the country"
+      "phone": "Helpline of the country",
+      "person": "First name of the person it is sent to"
     }
   },
   "messages": {

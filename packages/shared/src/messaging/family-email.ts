@@ -1,5 +1,4 @@
-import type { MessagePurpose } from '../schemas/messaging';
-import { fillEmailText, ORIGINAL_EMAIL_TEXTS, type EmailText } from './family-email-texts';
+import { fillEmailText, ORIGINAL_EMAIL_TEXTS, type EmailKind, type EmailText } from './family-email-texts';
 
 /**
  * The seven family emails, as pictured (and, until somebody changes a text, worded: family-email-texts.ts) in the owner's document "Email notifications – content for approval" (2026-12-30): a navy
@@ -25,7 +24,7 @@ export interface FamilyEmailData {
 }
 
 export interface FamilyEmailInput {
-  purpose: MessagePurpose;
+  purpose: EmailKind;
   language: Lang;
   data: FamilyEmailData;
   /** The text in use, in this language; the original words when nobody changed them. */
@@ -172,6 +171,8 @@ function content(i: FamilyEmailInput): Content {
     }
     case 'not_approved':
       return { ...all, label: en ? 'APPLICATION' : 'الطلب', blocks: [...p('intro'), ...p('end')] };
+    case 'custom':
+      return { ...all, label: en ? 'MESSAGE' : 'رسالة', blocks: p('body') };
   }
 }
 

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ORIGINAL_EMAIL_TEXTS, type EmailTexts, type EmailTextVersion } from '@bms/shared/src/messaging/family-email-texts';
+import { ORIGINAL_EMAIL_TEXTS, type EmailTemplate, type EmailTexts, type EmailTextVersion } from '@bms/shared/src/messaging/family-email-texts';
 import en from '../../../../../packages/shared/src/i18n/en.json';
 import { createI18n } from '../../i18n';
 import { TemplatesPage } from './TemplatesPage';
@@ -14,11 +14,12 @@ const P = en.messages.purpose;
 const L = en.messages.language;
 const at = '2027-01-02T10:00:00.000Z';
 const version = (over: Partial<EmailTextVersion>): EmailTextVersion => ({
-  id: 'v', purpose: 'not_approved', version: null, texts: ORIGINAL_EMAIL_TEXTS.not_approved, editedByName: { nameEn: 'Mona', nameAr: null }, editedAt: at, approvedByName: null, inUseFrom: null, ...over,
+  id: 'v', purpose: 'not_approved', templateId: null, version: null, texts: ORIGINAL_EMAIL_TEXTS.not_approved, editedByName: { nameEn: 'Mona', nameAr: null }, editedAt: at, approvedByName: null, inUseFrom: null, ...over,
 });
 const withIntro = (intro: string): EmailTexts => ({ ...ORIGINAL_EMAIL_TEXTS.not_approved, en: { ...ORIGINAL_EMAIL_TEXTS.not_approved.en, intro } });
 let settings: object;
 let saved: EmailTextVersion[];
+let own: EmailTemplate[];
 let calls: Array<{ method: string; path: string; body: unknown }>;
 
 function setup(canEdit = true) {
@@ -29,8 +30,23 @@ function setup(canEdit = true) {
     if (path === '/api/countries') return json({ items: [{ id: GZ, code: 'GZ', nameEn: 'Gaza', nameAr: 'غزة', settings }], nextCursor: null });
     if (path === '/api/messaging/templates') return json([]);
     if (path === '/api/messaging/email-texts') return json(saved);
+    if (path === '/api/messaging/email-templates' && method === 'GET') return json(own);
     const body = JSON.parse(String(init.body));
     calls.push({ method, path, body });
+    if (path === '/api/messaging/email-templates') {
+      if (own.some((x) => x.name === body.name)) return json({ error: 'email_template_name_taken', message: 'x', params: { name: body.name } }, 409);
+      own = [...own, { id: 't1', name: body.name, hidden: false, texts: null }];
+      return json(own.at(-1), 201);
+    }
+    if (path.startsWith('/api/messaging/email-templates/')) {
+      own = own.map((x) => (path.endsWith(x.id) ? { ...x, ...body } : x));
+      return new Response(null, { status: 204 });
+    }
+    if (path.includes('/email-texts/t1/')) {
+      const made = version({ purpose: 'custom', templateId: 't1', ...(path.endsWith('/draft') ? { texts: body as EmailTexts } : { texts: saved.at(-1)!.texts, version: 2, inUseFrom: at, approvedByName: { nameEn: 'Mona', nameAr: null } }) });
+      saved = [made];
+      return json(made, path.endsWith('/draft') ? 200 : 201);
+    }
     if (path.endsWith('/draft')) {
       saved = [...saved.filter((v) => v.version !== null), version({ texts: body as EmailTexts })];
       return json(saved.at(-1));
@@ -46,7 +62,7 @@ const choose = async (name: string) => fireEvent.click(within(await screen.findB
 const field = (label: string, n = 0) => screen.getAllByLabelText(label)[n] as HTMLTextAreaElement;
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 
-beforeEach(() => { settings = {}; saved = []; calls = []; });
+beforeEach(() => { settings = {}; saved = []; own = []; calls = []; });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Message templates: the email', () => {
@@ -133,5 +149,53 @@ describe('Message templates: the email', () => {
     expect(field(E.f.intro).value).toBe('Half done');
     fireEvent.click(button(E.load.replace('{n}', '1')));
     expect(field(E.f.intro).value).toBe(ORIGINAL_EMAIL_TEXTS.not_approved.en.intro);
+  });
+});
+
+describe('Message templates: emails made here', () => {
+  const O = E.own;
+  const group = () => screen.findByRole('group', { name: O.title });
+
+  it('a System Admin makes one, writes its text in both languages, and starts using it: it has no WhatsApp card', async () => {
+    setup();
+    fireEvent.click(within(await group()).getByRole('button', { name: O.new }));
+    fireEvent.change(screen.getByLabelText(O.name), { target: { value: ' Office hours ' } });
+    fireEvent.click(button(O.create));
+    expect((await within(await group()).findByRole('button', { name: 'Office hours' })).getAttribute('aria-pressed')).toBe('true');
+    expect(calls[0]).toEqual({ method: 'POST', path: '/api/messaging/email-templates', body: { name: 'Office hours' } });
+    expect(screen.queryByRole('region', { name: en.messages.templates.whatsapp })).toBeNull();
+    fireEvent.click(button(E.save));
+    expect(screen.getAllByText(E.err.required)).toHaveLength(6);
+    for (const [n, l] of ['en', 'ar'].entries()) for (const f of ['subject', 'heading', 'body'] as const) fireEvent.change(field(E.f[f], n), { target: { value: `${f} ${l}` } });
+    fireEvent.click(button(E.save));
+    await waitFor(() => expect(button(E.use).disabled).toBe(false));
+    expect(calls[1]).toMatchObject({ method: 'PUT', path: '/api/messaging/email-texts/t1/draft', body: { en: { body: 'body en' }, ar: { subject: 'subject ar' } } });
+    fireEvent.click(button(E.use));
+    expect(await screen.findByText(E.nowUsed.replace('{n}', '1'))).toBeTruthy();
+    expect(screen.queryByText(E.original)).toBeNull();
+  });
+
+  it('a name that is taken says so; renaming and hiding keep the other value', async () => {
+    own = [{ id: 't1', name: 'Hours', hidden: false, texts: null }];
+    setup();
+    fireEvent.click(within(await group()).getByRole('button', { name: O.new }));
+    fireEvent.change(screen.getByLabelText(O.name), { target: { value: 'Hours' } });
+    fireEvent.click(button(O.create));
+    expect((await screen.findByRole('alert')).textContent).toContain('Hours');
+    fireEvent.click(within(await group()).getByRole('button', { name: 'Hours' }));
+    fireEvent.click(await screen.findByRole('button', { name: O.rename }));
+    fireEvent.change(screen.getByLabelText(O.name), { target: { value: 'Opening hours' } });
+    fireEvent.click(button(O.saveName));
+    await within(await group()).findByRole('button', { name: 'Opening hours' });
+    fireEvent.click(button(O.hide));
+    expect(await screen.findByRole('button', { name: O.show })).toBeTruthy();
+    expect(calls.slice(1).map((c) => c.body)).toEqual([{ name: 'Opening hours', hidden: false }, { name: 'Opening hours', hidden: true }]);
+  });
+
+  it('who may not edit sees the emails, without the buttons', async () => {
+    own = [{ id: 't1', name: 'Hours', hidden: false, texts: null }];
+    setup(false);
+    fireEvent.click(within(await group()).getByRole('button', { name: 'Hours' }));
+    for (const name of [O.new, O.rename, O.hide, E.edit]) expect(screen.queryByRole('button', { name })).toBeNull();
   });
 });

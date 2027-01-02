@@ -141,6 +141,8 @@ export interface ThreadItem {
   suppressReason: string | null; digitalIdId: string | null; sentAt: string | null; body: string | null;
   /** A staff free-text reply (no purpose; its text is not shown). */
   freeText: boolean;
+  /** The name of an email staff sent by hand (no purpose). */
+  emailTemplate?: string | null;
   /** A reply's attachments: a kept one opens through GET /api/inbound-media/:id/url; a refused one was not kept. */
   media?: Array<{ id: string; contentType: string } | { refused: 'type' | 'size'; contentType: string }>;
 }
@@ -150,6 +152,8 @@ export interface ReachDigitalId {
   lastMessage: { status: string; suppressReason: string | null; channel: ReachChannel; createdAt: string } | null;
 }
 export interface HouseholdReach {
+  /** The language messages to this family are in. */
+  language: 'ar' | 'en';
   familyEmailAllowed: boolean;
   spouseCards: boolean;
   digitalIdOnApproval: boolean;

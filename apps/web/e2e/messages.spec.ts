@@ -56,12 +56,21 @@ const byTab = (r: Request) => {
   const tab = new URL(r.url()).searchParams.get('tab');
   return { items: tab === 'attention' ? ATTENTION : tab === 'queued' ? [] : SENT, nextCursor: null };
 };
+/** An email a System Admin made, which staff send by hand. */
+const OWN = {
+  id: 'e1111111-1111-4111-8111-111111111111', name: 'Office hours', hidden: false,
+  texts: {
+    en: { subject: 'New office hours', heading: 'New office hours', body: 'Our office is open from 9:00 to 14:00, Sunday to Thursday.\n\nIf you have questions, message us on WhatsApp[ or call {phone}].' },
+    ar: { subject: 'مواعيد المكتب الجديدة', heading: 'مواعيد المكتب الجديدة', body: 'المكتب مفتوح من 9:00 إلى 14:00، من الأحد إلى الخميس.\n\nللاستفسار راسلونا عبر واتساب[ أو اتصلوا على {phone}].' },
+  },
+};
 const routes = {
   'GET /api/messages': byTab,
   'GET /api/messages/summary': SUMMARY,
   'GET /api/messages/replies': { items: REPLIES, nextCursor: null },
   'GET /api/messaging/templates': TEMPLATES,
-  'GET /api/messaging/email-texts': [],
+  'GET /api/messaging/email-texts': [{ id: 'w1', purpose: 'custom', templateId: OWN.id, version: 2, texts: OWN.texts, editedByName: { nameEn: 'Mona Adel', nameAr: 'منى عادل' }, editedAt: '2026-12-10T09:00:00.000Z', approvedByName: { nameEn: 'Mona Adel', nameAr: 'منى عادل' }, inUseFrom: '2026-12-10T10:00:00.000Z' }],
+  'GET /api/messaging/email-templates': [OWN],
   'GET /api/messaging/types': TYPES,
   'GET /api/households': { items: HOUSEHOLDS, nextCursor: null },
   ...Object.fromEntries([...SENT, ...ATTENTION].map((row) => [`GET /api/messages/${row.id}`, detailOf(row)])),
@@ -162,6 +171,14 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await expect(page.frameLocator('iframe').first().getByText('Call')).toBeVisible();
       await check();
       await snap(page, `messages-templates-edit-${lang}-1280`, { fullPage: true });
+      // an email made here: no WhatsApp card, and the form for another one
+      await page.getByRole('button', { name: OWN.name }).click();
+      await page.getByRole('button', { name: L.emailTemplates.own.new }).click();
+      await expect(page.getByLabel(L.emailTemplates.own.name)).toBeFocused();
+      await expect(page.getByRole('region', { name: L.messages.templates.whatsapp })).toHaveCount(0);
+      await expect(page.frameLocator('iframe').first().locator('h1')).toBeVisible();
+      await check();
+      await snap(page, `messages-templates-own-${lang}-1280`, { fullPage: true });
       await page.getByRole('link', { name: L.messages.templates.back }).click();
       // Replies to assign (Task 9): a shared number's earlier reply is offered unticked
       await page.getByRole('tab', { name: L.messages.tabs.replies }).click();

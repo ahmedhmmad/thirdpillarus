@@ -39,6 +39,18 @@ describe('the texts of the family emails', () => {
     expect(m.html).toContain('An update on your application</h1>');
   });
 
+  it('an email made later starts empty and needs every field; its text stands between the greeting and the closing', () => {
+    expect(emailTextsSchema('custom').safeParse(ORIGINAL_EMAIL_TEXTS.custom).success).toBe(false);
+    const one = { subject: 'News', heading: 'Title', body: 'First\n\nSecond[, call {phone}]' };
+    expect(emailTextsSchema('custom').safeParse({ en: one, ar: one }).success).toBe(true);
+    const m = renderFamilyEmail({
+      purpose: 'custom', language: 'en', texts: one, data: { name: { en: 'Fatima Hasan', ar: null } }, link: '', stopLink: 'https://x.example/s', baseUrl: 'https://x.example',
+      contact: { helpline: '123', postalAddress: '', contactEmail: '', privacyUrl: '', termsUrl: '' },
+    });
+    expect(m.text).toMatch(/Fatima,\n\nFirst\n\nSecond, call \S+\n\nMay Allah/);
+    expect(m.text).toContain('https://x.example/s');
+  });
+
   it('refuses a missing language, a missing field and an unknown one', () => {
     const o = ORIGINAL_EMAIL_TEXTS.not_approved;
     for (const bad of [{ en: o.en }, { en: { ...o.en, extra: 'x' }, ar: o.ar }, { en: { subject: 'x' }, ar: o.ar }]) expect(emailTextsSchema('not_approved').safeParse(bad).success).toBe(false);

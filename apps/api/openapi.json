@@ -5347,6 +5347,55 @@
         }
       }
     },
+    "/api/households/{id}/emails": {
+      "post": {
+        "operationId": "DigitalIdController_sendEmail",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per logical request; replays return the stored response.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "templateId": {
+                    "type": "string"
+                  },
+                  "personId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "templateId",
+                  "personId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Queued. `waits`: paused or quiet_hours when it does not go at once"
+          },
+          "409": {
+            "description": "email_template_not_ready; family_email_off"
+          },
+          "422": {
+            "description": "family_email_no_consent; person_not_in_household"
+          }
+        }
+      }
+    },
     "/api/households/{id}/digital-id/resend": {
       "post": {
         "operationId": "DigitalIdController_resend",
@@ -17775,6 +17824,186 @@
         }
       }
     },
+    "/api/messaging/email-templates": {
+      "get": {
+        "operationId": "EmailTemplatesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "name",
+                      "hidden",
+                      "texts"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "hidden": {
+                        "type": "boolean"
+                      },
+                      "texts": {
+                        "type": "object",
+                        "required": [
+                          "en",
+                          "ar"
+                        ],
+                        "properties": {
+                          "en": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "Every field of this email: subject, heading and its paragraphs"
+                          },
+                          "ar": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "Every field of this email: subject, heading and its paragraphs"
+                          }
+                        },
+                        "nullable": true,
+                        "description": "The text in use; null until one is"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "EmailTemplatesController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new email, still without a text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name",
+                    "hidden",
+                    "texts"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "hidden": {
+                      "type": "boolean"
+                    },
+                    "texts": {
+                      "type": "object",
+                      "required": [
+                        "en",
+                        "ar"
+                      ],
+                      "properties": {
+                        "en": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Every field of this email: subject, heading and its paragraphs"
+                        },
+                        "ar": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Every field of this email: subject, heading and its paragraphs"
+                        }
+                      },
+                      "nullable": true,
+                      "description": "The text in use; null until one is"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "email_template_name_taken"
+          }
+        }
+      }
+    },
+    "/api/messaging/email-templates/{id}": {
+      "patch": {
+        "operationId": "EmailTemplatesController_edit",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "hidden": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "name",
+                  "hidden"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Renamed, hidden or shown again"
+          },
+          "409": {
+            "description": "email_template_name_taken"
+          }
+        }
+      }
+    },
     "/api/messaging/email-texts": {
       "get": {
         "operationId": "EmailWordingController_list",
@@ -17791,6 +18020,7 @@
                     "required": [
                       "id",
                       "purpose",
+                      "templateId",
                       "version",
                       "texts",
                       "editedByName",
@@ -17812,13 +18042,20 @@
                           "waiting_list",
                           "not_approved",
                           "additional_document",
-                          "distribution_reminder"
+                          "distribution_reminder",
+                          "custom"
                         ]
+                      },
+                      "templateId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true,
+                        "description": "The email a System Admin made; null on an automatic one"
                       },
                       "version": {
                         "type": "number",
                         "nullable": true,
-                        "description": "null on the draft; version 1 is the original and has no row"
+                        "description": "null on the draft; version 1 is the original of an automatic email and has no row"
                       },
                       "texts": {
                         "type": "object",
@@ -17889,26 +18126,16 @@
         }
       }
     },
-    "/api/messaging/email-texts/{purpose}/draft": {
+    "/api/messaging/email-texts/{email}/draft": {
       "put": {
         "operationId": "EmailWordingController_save",
         "parameters": [
           {
-            "name": "purpose",
+            "name": "email",
             "required": true,
             "in": "path",
-            "schema": {
-              "enum": [
-                "invitation",
-                "application_received",
-                "approval_digital_id",
-                "waiting_list",
-                "not_approved",
-                "additional_document",
-                "distribution_reminder"
-              ],
-              "type": "string"
-            }
+            "description": "One of the automatic emails (invitation, application_received, approval_digital_id, waiting_list, not_approved, additional_document, distribution_reminder), or the id of an email a System Admin made",
+            "schema": {}
           }
         ],
         "requestBody": {
@@ -17951,6 +18178,7 @@
                   "required": [
                     "id",
                     "purpose",
+                    "templateId",
                     "version",
                     "texts",
                     "editedByName",
@@ -17972,13 +18200,20 @@
                         "waiting_list",
                         "not_approved",
                         "additional_document",
-                        "distribution_reminder"
+                        "distribution_reminder",
+                        "custom"
                       ]
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true,
+                      "description": "The email a System Admin made; null on an automatic one"
                     },
                     "version": {
                       "type": "number",
                       "nullable": true,
-                      "description": "null on the draft; version 1 is the original and has no row"
+                      "description": "null on the draft; version 1 is the original of an automatic email and has no row"
                     },
                     "texts": {
                       "type": "object",
@@ -18048,26 +18283,16 @@
         }
       }
     },
-    "/api/messaging/email-texts/{purpose}/approve": {
+    "/api/messaging/email-texts/{email}/approve": {
       "post": {
         "operationId": "EmailWordingController_approve",
         "parameters": [
           {
-            "name": "purpose",
+            "name": "email",
             "required": true,
             "in": "path",
-            "schema": {
-              "enum": [
-                "invitation",
-                "application_received",
-                "approval_digital_id",
-                "waiting_list",
-                "not_approved",
-                "additional_document",
-                "distribution_reminder"
-              ],
-              "type": "string"
-            }
+            "description": "One of the automatic emails (invitation, application_received, approval_digital_id, waiting_list, not_approved, additional_document, distribution_reminder), or the id of an email a System Admin made",
+            "schema": {}
           }
         ],
         "requestBody": {
@@ -18098,6 +18323,7 @@
                   "required": [
                     "id",
                     "purpose",
+                    "templateId",
                     "version",
                     "texts",
                     "editedByName",
@@ -18119,13 +18345,20 @@
                         "waiting_list",
                         "not_approved",
                         "additional_document",
-                        "distribution_reminder"
+                        "distribution_reminder",
+                        "custom"
                       ]
+                    },
+                    "templateId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "nullable": true,
+                      "description": "The email a System Admin made; null on an automatic one"
                     },
                     "version": {
                       "type": "number",
                       "nullable": true,
-                      "description": "null on the draft; version 1 is the original and has no row"
+                      "description": "null on the draft; version 1 is the original of an automatic email and has no row"
                     },
                     "texts": {
                       "type": "object",
