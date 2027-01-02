@@ -21,7 +21,6 @@ export function adminTabs(me: Me | undefined): Tab[] {
   if (hasPermission(me, 'form_editor')) tabs.push({ to: '/form-settings', labelKey: 'nav.formSettings' });
   if (hasPermission(me, 'tags')) tabs.push({ to: '/tags', labelKey: 'nav.tags' });
   if (hasPermission(me, 'messaging_settings')) tabs.push({ to: '/settings/messaging', labelKey: 'nav.messaging' });
-  if (hasPermission(me, 'messages') || hasPermission(me, 'messaging_settings')) tabs.push({ to: '/settings/emails', labelKey: 'nav.emailTemplates' });
   if (hasPermission(me, 'consent_migration')) tabs.push({ to: '/consent-migration', labelKey: 'nav.consentMigration' });
   if (hasPermission(me, 'audit')) tabs.push({ to: '/audit', labelKey: 'nav.audit' });
   return tabs;

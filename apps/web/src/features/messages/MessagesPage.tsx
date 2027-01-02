@@ -44,7 +44,7 @@ function Screen({ countryId, canTypes }: { countryId: string; canTypes: boolean 
     return (
       <section className="page msg-page">
         <PageHeader eyebrow={eyebrow} title={t('messages.templates.title')} subtitle={t('messages.templates.help')} actions={<Link className="msg-headlink msg-headlink-quiet" to="/messages">{t('messages.templates.back')}</Link>} />
-        <TemplatesPage countryId={countryId} />
+        <TemplatesPage countryId={countryId} canEdit={canTypes} />
       </section>
     );
   }

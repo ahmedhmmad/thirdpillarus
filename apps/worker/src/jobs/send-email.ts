@@ -6,6 +6,7 @@ import { emailStopped, emailWithdrawn, hasConsent, quietUntil } from '@bms/messa
 import type { AlertHook, EmailSender } from '../email-ports';
 import type { LinkResolver } from '../messaging/link';
 import { QR_CID, renderFamilyEmail, type FamilyEmailData } from '@bms/shared/src/messaging/family-email';
+import type { EmailTexts } from '@bms/shared/src/messaging/family-email-texts';
 import { renderStaffEmail } from '../render';
 
 export interface SendEmailDeps {
@@ -173,13 +174,15 @@ async function sendFamilyEmail(deps: SendEmailDeps, row: Row, fail: (detail: str
 
   const data = (await sql<{ d: FamilyEmailData | null }>`select app.family_email(${row.id}::uuid, ${now}::timestamptz) as d`.execute(db)).rows[0]?.d;
   if (!data) return fail('nothing to show for this email');
+  // the text a System Admin approved last (0128); none = the original words
+  const texts = (await sql<{ texts: EmailTexts }>`select texts from email_wordings where purpose = ${row.purpose} and in_use_from is not null order by in_use_from desc limit 1`.execute(db)).rows[0]?.texts;
   // a new code for each sending; only its hash is kept, and before the email goes, so that the link works from the first moment
   const code = `tp1.${randomBytes(32).toString('base64url')}`;
   const base = (deps.baseUrl ?? '').replace(/\/+$/, '');
   await sql`update outbox_messages set unsubscribe_hash = decode(${createHash('sha256').update(code, 'utf8').digest('hex')}, 'hex') where id = ${row.id}::uuid`.execute(db);
   try {
     const mail = renderFamilyEmail({
-      purpose: row.purpose, language: row.language, data, link, baseUrl: base, stopLink: `${base}/apply/e#${code}`,
+      purpose: row.purpose, language: row.language, data, ...(texts ? { texts: texts[row.language] } : {}), link, baseUrl: base, stopLink: `${base}/apply/e#${code}`,
       contact: { helpline: reach.helpline, postalAddress: reach.postalAddress, contactEmail: reach.contactEmail, privacyUrl: reach.privacyUrl, termsUrl: reach.termsUrl },
     });
     const inline = mail.qr ? [{ cid: QR_CID, fileName: 'family-id.png', contentType: 'image/png', data: await QRCode.toBuffer(mail.qr, { width: 336, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#02155A', light: '#FFFFFF' } }) }] : undefined;

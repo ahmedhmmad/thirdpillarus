@@ -353,6 +353,7 @@ PostgreSQL 16. Every table has a UUID `id`, `created_at` and `created_by`. Every
 
 ### Messages
 - `message_templates`: Twilio Content SID, variable names, a read-only copy of the wording, urgent flag, and segment count.
+- `email_wordings` (added 2027-01-02): the changed versions of the family emails' words, in English and Arabic, with who saved and who approved them. One draft at most per email. Version 1 is the approved document of 2026-12-30 and stays in the code. A version that is or was in use never changes and is never deleted.
 - `outbox_messages`: **one row per message for its whole lifecycle**, holding the idempotency key, status (queued, sending, sent, delivered, read, failed), Twilio id and cost.
 - `inbound_messages`
 
@@ -646,7 +647,7 @@ The app follows the user's setting, with full RTL. Its ARB files are exported fr
 | Cognito | Staff sign-in, Google and Microsoft sign-in, TOTP | 1 | Invite-only. Free at this size (Microsoft sign-in is free up to 50 users a month). Its emails go through SES |
 | Twilio WhatsApp | Messages to families | 4 | Meta-approved templates only. The app stores the Content SID, the variable names and a read-only copy of the wording |
 | Twilio SMS | Fallback | 4 | One sender per country. **Start Egypt's sender ID approval early.** Test delivery to +970 and +972 numbers before Phase 4 |
-| Amazon SES | Family and staff email | 1 (staff), 4 | Bilingual templates in the repo, sent from a verified domain with SPF, DKIM and DMARC. **Request production access in Phase 1** |
+| Amazon SES | Family and staff email | 1 (staff), 4 | Bilingual templates in the repo; a System Admin changes the words of the family emails in Messages → Message templates (2027-01-02), sent from a verified domain with SPF, DKIM and DMARC. **Request production access in Phase 1** |
 | Open Exchange Rates | FX (EGP, ILS, JOD) and XAU/XAG | 4 | A daily fetch saved as *proposed*. Finance confirms. Nonprofit-discounted plan |
 | Google Maps and Drive | Location and partner media links | 3–4 | Validated URLs only. No API calls |
 | PDF | Exports, sign sheets, statements, cards | 3–4 | Headless Chromium in the worker, one job at a time |

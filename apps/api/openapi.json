@@ -17775,6 +17775,429 @@
         }
       }
     },
+    "/api/messaging/email-texts": {
+      "get": {
+        "operationId": "EmailWordingController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "purpose",
+                      "version",
+                      "texts",
+                      "editedByName",
+                      "editedAt",
+                      "approvedByName",
+                      "inUseFrom"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "purpose": {
+                        "type": "string",
+                        "enum": [
+                          "invitation",
+                          "application_received",
+                          "approval_digital_id",
+                          "waiting_list",
+                          "not_approved",
+                          "additional_document",
+                          "distribution_reminder"
+                        ]
+                      },
+                      "version": {
+                        "type": "number",
+                        "nullable": true,
+                        "description": "null on the draft; version 1 is the original and has no row"
+                      },
+                      "texts": {
+                        "type": "object",
+                        "required": [
+                          "en",
+                          "ar"
+                        ],
+                        "properties": {
+                          "en": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "Every field of this email: subject, heading and its paragraphs"
+                          },
+                          "ar": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "string"
+                            },
+                            "description": "Every field of this email: subject, heading and its paragraphs"
+                          }
+                        }
+                      },
+                      "editedByName": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "nameEn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nameAr": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "editedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "approvedByName": {
+                        "type": "object",
+                        "nullable": true,
+                        "properties": {
+                          "nameEn": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "nameAr": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      },
+                      "inUseFrom": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/messaging/email-texts/{purpose}/draft": {
+      "put": {
+        "operationId": "EmailWordingController_save",
+        "parameters": [
+          {
+            "name": "purpose",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "invitation",
+                "application_received",
+                "approval_digital_id",
+                "waiting_list",
+                "not_approved",
+                "additional_document",
+                "distribution_reminder"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "en",
+                  "ar"
+                ],
+                "properties": {
+                  "en": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Every field of this email: subject, heading and its paragraphs"
+                  },
+                  "ar": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    },
+                    "description": "Every field of this email: subject, heading and its paragraphs"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved draft. Families keep getting the text in use until the draft is approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "purpose",
+                    "version",
+                    "texts",
+                    "editedByName",
+                    "editedAt",
+                    "approvedByName",
+                    "inUseFrom"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "invitation",
+                        "application_received",
+                        "approval_digital_id",
+                        "waiting_list",
+                        "not_approved",
+                        "additional_document",
+                        "distribution_reminder"
+                      ]
+                    },
+                    "version": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "null on the draft; version 1 is the original and has no row"
+                    },
+                    "texts": {
+                      "type": "object",
+                      "required": [
+                        "en",
+                        "ar"
+                      ],
+                      "properties": {
+                        "en": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Every field of this email: subject, heading and its paragraphs"
+                        },
+                        "ar": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Every field of this email: subject, heading and its paragraphs"
+                        }
+                      }
+                    },
+                    "editedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "editedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "approvedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "inUseFrom": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/messaging/email-texts/{purpose}/approve": {
+      "post": {
+        "operationId": "EmailWordingController_approve",
+        "parameters": [
+          {
+            "name": "purpose",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "enum": [
+                "invitation",
+                "application_received",
+                "approval_digital_id",
+                "waiting_list",
+                "not_approved",
+                "additional_document",
+                "distribution_reminder"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "editedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "editedAt"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The version now in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "purpose",
+                    "version",
+                    "texts",
+                    "editedByName",
+                    "editedAt",
+                    "approvedByName",
+                    "inUseFrom"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "enum": [
+                        "invitation",
+                        "application_received",
+                        "approval_digital_id",
+                        "waiting_list",
+                        "not_approved",
+                        "additional_document",
+                        "distribution_reminder"
+                      ]
+                    },
+                    "version": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "null on the draft; version 1 is the original and has no row"
+                    },
+                    "texts": {
+                      "type": "object",
+                      "required": [
+                        "en",
+                        "ar"
+                      ],
+                      "properties": {
+                        "en": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Every field of this email: subject, heading and its paragraphs"
+                        },
+                        "ar": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "description": "Every field of this email: subject, heading and its paragraphs"
+                        }
+                      }
+                    },
+                    "editedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "editedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "approvedByName": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "nameEn": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "nameAr": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      }
+                    },
+                    "inUseFrom": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "email_text_no_draft; email_text_changed (saved again since it was read)"
+          }
+        }
+      }
+    },
     "/api/inbound-media/{id}/url": {
       "get": {
         "operationId": "InboundMediaController_url",

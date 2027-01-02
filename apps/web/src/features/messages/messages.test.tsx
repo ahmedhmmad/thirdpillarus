@@ -211,8 +211,9 @@ describe('Messages page', () => {
     fireEvent.click(await screen.findByRole('link', { name: T.editTemplates }));
     const link = await screen.findByRole('link', { name: T.templates.edit });
     expect(link.getAttribute('href')).toBe('https://console.twilio.com/us1/develop/sms/content-template-builder');
-    expect(screen.getByText(T.templates.states.approved)).toBeTruthy();
-    expect(screen.getByText(T.language.ar)).toBeTruthy();
+    expect(await screen.findByText(T.templates.states.approved)).toBeTruthy();
+    expect(screen.getByText('invite_ar')).toBeTruthy();
+    expect(screen.getByText(T.templates.notChosen)).toBeTruthy(); // English has none
   });
 
   it('replies show a masked number and mark an unknown one', async () => {

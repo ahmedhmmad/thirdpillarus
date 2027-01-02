@@ -187,6 +187,21 @@ describe('email.send job: family approval email', () => {
     await setSettings({ quietStart: '00:00', quietEnd: '00:00' });
   });
 
+  it('uses the text approved last, in the language of the family, and never a draft', async () => {
+    sender = new FakeSender();
+    await setSettings({ familyEmailAllowed: true });
+    const save = (mark: string) => admin(`insert into email_wordings (purpose, texts, edited_by) values ('approval_digital_id', $1, (select id from users where is_system))`,
+      [JSON.stringify({ en: { subject: `Good news ${mark}` }, ar: { subject: `خبر سار ${mark}` } })]);
+    const approve = (version: number) => admin(`update email_wordings set version = $1, in_use_from = now(), approved_by = edited_by where in_use_from is null`, [version]);
+    await save('two'); await approve(2);
+    await save('three'); await approve(3);
+    await save('draft');
+    await sendEmail(deps(), (await queued({ lang: 'en' })).id);
+    await sendEmail(deps(), (await queued({ lang: 'ar' })).id);
+    expect(sender.sent.map((m) => m.subject)).toEqual(['Good news three', 'خبر سار three']);
+    expect(sender.sent[0]!.text).toContain('We are pleased to tell you'); // a field the saved text does not have
+  });
+
   it('a country that no longer allows family email suppresses the row (no_contact) and sends nothing', async () => {
     sender = new FakeSender();
     await setSettings({ familyEmailAllowed: false });

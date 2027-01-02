@@ -59,7 +59,6 @@ const ProgramSettings = lazy(() => import('../features/programs/ProgramSettings'
 const FormSettings = lazy(() => import('../features/form-settings/FormSettings').then((m) => ({ default: m.FormSettings })));
 const Tags = lazy(() => import('../features/tags/Tags').then((m) => ({ default: m.Tags })));
 const TwilioSettings = lazy(() => import('../features/messaging-settings/TwilioSettings').then((m) => ({ default: m.TwilioSettings })));
-const EmailTemplatesPage = lazy(() => import('../features/email-templates/EmailTemplatesPage').then((m) => ({ default: m.EmailTemplatesPage })));
 // The Messages page (Phase 4b) stays out of the starting bundle.
 const InvitationsPage = lazy(() => import('../features/invitations/InvitationsPage').then((m) => ({ default: m.InvitationsPage })));
 // The legacy consent migration (System Admin) and the consent follow-up items (System Admin, Country Manager) stay out of the starting bundle.
@@ -149,7 +148,6 @@ export const routes: RouteObject[] = [
           { path: '/audit', handle: ADMIN, element: <RequirePermission permission="audit" title="audit.title"><Audit /></RequirePermission> },
           { path: '/messages', element: <RequirePermission permission="messages" title="messages.title" naming><Suspense fallback={<Loading />}><MessagesPage /></Suspense></RequirePermission> },
           { path: '/settings/messaging', handle: ADMIN, element: <RequirePermission permission="messaging_settings" title="messaging.title"><Suspense fallback={<Loading />}><TwilioSettings /></Suspense></RequirePermission> },
-          { path: '/settings/emails', handle: ADMIN, element: <RequirePermission permission={['messages', 'messaging_settings']} title="emailTemplates.title" naming><Suspense fallback={<Loading />}><EmailTemplatesPage /></Suspense></RequirePermission> },
           { path: '/consent-migration', handle: ADMIN, element: <RequirePermission permission="consent_migration" title="consentMigration.title" naming><Suspense fallback={<Loading />}><ConsentMigrationPage /></Suspense></RequirePermission> },
           { path: '/consent-exceptions', handle: BENEFICIARIES, element: <RequirePermission permission={['consent_migration', 'approve_overrides']} title="consentFollowUp.title" naming><Suspense fallback={<Loading />}><ExceptionsPage /></Suspense></RequirePermission> },
           { path: '/settings', element: <Suspense fallback={<Loading />}><Settings /></Suspense> },

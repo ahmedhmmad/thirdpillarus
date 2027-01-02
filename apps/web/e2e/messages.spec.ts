@@ -61,6 +61,7 @@ const routes = {
   'GET /api/messages/summary': SUMMARY,
   'GET /api/messages/replies': { items: REPLIES, nextCursor: null },
   'GET /api/messaging/templates': TEMPLATES,
+  'GET /api/messaging/email-texts': [],
   'GET /api/messaging/types': TYPES,
   'GET /api/households': { items: HOUSEHOLDS, nextCursor: null },
   ...Object.fromEntries([...SENT, ...ATTENTION].map((row) => [`GET /api/messages/${row.id}`, detailOf(row)])),
@@ -109,12 +110,14 @@ test('a failed message opens with its timeline and can be sent again; an unconfi
   expect(seen.find((r) => r.path === '/api/messages/a1/resend')?.body).toMatchObject({ actionId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 });
 
-test('templates show the language, approval state and an Edit in Twilio link that leaves the app', async ({ page }) => {
+test('templates show the WhatsApp approval state with an Edit in Twilio link that leaves the app, and the email beside it', async ({ page }) => {
   await mockApi(page, manager, routes);
   await page.goto('/messages');
   await page.getByRole('link', { name: T.editTemplates }).click();
   await expect(page).toHaveURL(/\/messages\?tab=templates$/);
-  await expect(page.getByRole('row').filter({ hasText: 'invitation_en' })).toContainText(T.templates.states.pending);
+  const whatsapp = page.getByRole('region', { name: T.templates.whatsapp });
+  await expect(whatsapp.locator('.tp-tile').filter({ hasText: 'invitation_en' })).toContainText(T.templates.states.pending);
+  await expect(page.getByRole('region', { name: en.emailTemplates.card })).toContainText('Apply For Assistance with Third Pillar Charity');
   const link = page.getByRole('link', { name: T.templates.edit }).first();
   await expect(link).toHaveAttribute('href', 'https://console.twilio.com/us1/develop/sms/content-template-builder');
   await expect(link).toHaveAttribute('rel', /noopener/);
@@ -146,9 +149,19 @@ for (const lang of ['en', 'ar'] as const satisfies readonly Lang[]) {
       await check();
       await snap(page, `messages-attention-${lang}-1280`, { fullPage: true });
       await page.getByRole('link', { name: L.messages.editTemplates }).click();
-      await expect(page.locator('.msg-table tbody tr')).toHaveCount(3);
+      // the approval email: its code is drawn after the page, and the frames take the height of their email
+      await page.getByRole('button', { name: L.messages.purpose.approval_digital_id }).click();
+      await expect(page.locator('iframe[srcdoc*="data:image/png"]')).toHaveCount(2);
+      await expect(page.frameLocator('iframe').first().locator('h1')).toBeVisible();
       await check();
       await snap(page, `messages-templates-${lang}-1280`, { fullPage: true });
+      await page.getByRole('button', { name: L.messages.purpose.waiting_list }).click();
+      await page.getByRole('button', { name: L.emailTemplates.edit }).click();
+      await page.getByLabel(L.emailTemplates.f.end).first().fill('Call {phone}');
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.frameLocator('iframe').first().getByText('Call')).toBeVisible();
+      await check();
+      await snap(page, `messages-templates-edit-${lang}-1280`, { fullPage: true });
       await page.getByRole('link', { name: L.messages.templates.back }).click();
       // Replies to assign (Task 9): a shared number's earlier reply is offered unticked
       await page.getByRole('tab', { name: L.messages.tabs.replies }).click();

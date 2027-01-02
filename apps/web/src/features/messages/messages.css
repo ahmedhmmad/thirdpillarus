@@ -90,3 +90,31 @@
 .msg-assign-form { display: flex; flex-direction: column; gap: var(--sp-10); padding-block: var(--sp-8); }
 .msg-assign-earlier { display: flex; flex-direction: column; gap: var(--sp-6); margin: 0; padding: var(--sp-8) var(--sp-12); border: 1px solid var(--c-line-soft); border-radius: var(--r-card, 8px); }
 .msg-assign-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); font-size: var(--fs-control); }
+
+/* Message templates (TemplateEditor.dc.html): message pills, WhatsApp and email side by side, then the email itself and the details filled in. */
+.tp-page { display: flex; flex-direction: column; gap: var(--sp-18); min-inline-size: 0; }
+.tp-pick { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.tp-cards, .tp-mails { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--sp-18); align-items: start; }
+.card.tp-card { display: flex; flex-direction: column; gap: var(--sp-12); padding: var(--sp-22); min-inline-size: 0; }
+.tp-card h2, .tp-card h3 { margin: 0; }
+.tp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.tp-tile { display: flex; flex-direction: column; gap: var(--sp-6); padding: var(--sp-12); border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-tile); overflow-wrap: anywhere; }
+.tp-tile-head { font-size: var(--fs-small); font-weight: 700; color: var(--c-slate-2); }
+.tp-wa-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.tp-id { flex-basis: 100%; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: var(--fs-small); color: var(--c-slate-2); }
+.tp-twilio { align-self: flex-start; }
+.tp-subject { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.tp-subject > span { font-weight: 400; color: var(--c-slate); }
+.tp-draft { font-weight: 700; color: var(--tone-warn-fg); }
+.tp-form, .tp-mail, .tp-actions { display: flex; flex-direction: column; gap: var(--sp-12); min-inline-size: 0; }
+.tp-mail textarea, .tp-mail input { inline-size: 100%; box-sizing: border-box; }
+.tp-can { font-size: var(--fs-small); color: var(--c-slate); }
+.tp-frame { inline-size: 100%; border: 1px solid var(--c-line); border-radius: var(--r-lg); }
+.tp-fills { display: flex; flex-direction: column; margin: 0; font-size: var(--fs-control); }
+.tp-fills > div { display: flex; flex-wrap: wrap; gap: var(--sp-10); padding-block: var(--sp-8); border-block-start: 1px solid var(--c-line); }
+.tp-fills dt { min-inline-size: 11rem; font-weight: 700; color: var(--c-navy); }
+.tp-fills dd { margin: 0; color: var(--c-slate); }
+.tp-history > summary, .tp-unused > summary { inline-size: fit-content; font-weight: 600; color: var(--c-navy); cursor: pointer; }
+.tp-history ul { display: flex; flex-direction: column; gap: var(--sp-8); margin-block: var(--sp-10) 0; padding: 0; list-style: none; }
+.tp-history li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-10); }
+.tp-unused ul { margin-block: var(--sp-10) 0; padding-inline-start: var(--sp-22); }

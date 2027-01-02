@@ -1,9 +1,10 @@
 import type { MessagePurpose } from '../schemas/messaging';
+import { fillEmailText, ORIGINAL_EMAIL_TEXTS, type EmailText } from './family-email-texts';
 
 /**
- * The seven family emails, word for word and as pictured in the owner's document "Email notifications – content for approval" (2026-12-30): a navy
+ * The seven family emails, as pictured (and, until somebody changes a text, worded: family-email-texts.ts) in the owner's document "Email notifications – content for approval" (2026-12-30): a navy
  * header with the logo and the kind of message, a white card, tan buttons and the footer; tables, 600 px, right to left in Arabic, and readable
- * with images blocked. Shared, because the worker sends them and the Message templates page shows them; imported by path, not from the index. A contact detail the country has not filled in leaves its words out. The link is passed in by the worker and
+ * with images blocked. Shared, because the worker sends them and the Email templates page shows them; imported by path, not from the index. A contact detail the country has not filled in leaves its words out. The link is passed in by the worker and
  * is never stored. Nothing sensitive: no ID number, zakat status, income, medical information or photo.
  */
 type Lang = 'ar' | 'en';
@@ -27,6 +28,8 @@ export interface FamilyEmailInput {
   purpose: MessagePurpose;
   language: Lang;
   data: FamilyEmailData;
+  /** The text in use, in this language; the original words when nobody changed them. */
+  texts?: EmailText;
   /** The private link of the message, '' when it has none. */
   link: string;
   contact: EmailContact;
@@ -90,72 +93,56 @@ const LABELS = {
     next: 'التوزيع القادم', map: 'الاتجاهات', qrAlt: 'رمز QR الخاص ببطاقة العائلة', org: 'مؤسسة ثيرد بيلر', privacy: 'سياسة الخصوصية', terms: 'الشروط والأحكام', stop: 'إلغاء الاشتراك في هذه الرسائل', comma: '، ' },
 } as const;
 
-/** `label`: beside the logo. `heading`: the title of the card, where it is not the subject. */
-interface Content { subject: string; label: string; heading?: string; greetName: string; blocks: Block[]; help?: boolean; note?: string }
+/** `label`: beside the logo. `heading`: the title of the card. */
+interface Content { subject: string; label: string; heading: string; greetName: string; blocks: Block[]; help?: boolean; note?: string }
 
 function content(i: FamilyEmailInput): Content {
   const { language: lang, data: d, link } = i;
   const en = lang === 'en';
   const w = LABELS[lang];
+  // a field the saved text does not have (added by a later release) keeps its original words
+  const words: EmailText = { ...ORIGINAL_EMAIL_TEXTS[i.purpose][lang], ...i.texts };
   const pick = (n: Name | undefined): string => ((en ? n?.en || n?.ar : n?.ar || n?.en) ?? '').trim();
   const first = (n: Name | undefined): string => firstName(pick(n));
   const list = (ns: Name[] | undefined, f = pick): string => (ns ?? []).map(f).filter(Boolean).join(w.comma);
   const phone = i.contact.helpline.trim() ? tel(i.contact.helpline.trim()) : '';
-  const call = phone ? (en ? ` or call ${phone}` : ` أو اتصلوا على ${phone}`) : '';
-  const p = (...lines: string[]): TextBlock => ({ kind: 'text', lines: lines.filter(Boolean) });
-  const greetName = first(d.name);
+  const line = (field: string, values: Record<string, string> = {}): string => fillEmailText(words[field] ?? '', { phone, ...values });
+  /** A field as paragraphs: an empty line starts a new one. */
+  const p = (field: string, values: Record<string, string> = {}, look: Partial<TextBlock> = {}): TextBlock[] =>
+    line(field, values).split(/\n\s*\n/).filter((x) => x.trim()).map((x) => ({ kind: 'text', lines: x.split('\n'), ...look }));
+  const all = { subject: line('subject'), heading: line('heading'), greetName: first(d.name) };
 
   const distribution = (): Block[] => {
     const x = d.distribution;
     if (!x) return [];
     const hours = [x.start, x.start && x.end].filter((v): v is string => !!v).map(ltr).join('–'); // in Arabic the start is on the right, as pictured
-    return [
-      { kind: 'distribution', title: pick(x.name), when: [x.date ? dayDate(x.date, lang) : '', hours].filter(Boolean).join(' · '), where: [x.place, x.address].filter((v): v is string => !!v).map(own), map: https(x.mapUrl),
-        bring: en ? 'Please bring your National ID Card/Passport & Charity Digital ID. Only adults listed in your family can collect.'
-          : 'يرجى إحضار البطاقة الوطنية/جواز السفر والبطاقة الرقمية للمؤسسة. يحق الاستلام فقط للبالغين المسجّلين في أسرتكم.' },
-    ];
+    return [{
+      kind: 'distribution', title: pick(x.name), when: [x.date ? dayDate(x.date, lang) : '', hours].filter(Boolean).join(' · '), where: [x.place, x.address].filter((v): v is string => !!v).map(own), map: https(x.mapUrl),
+      bring: line('bring'),
+    }];
   };
 
   switch (i.purpose) {
     case 'invitation': {
       const inv = d.invitation;
-      const until = inv ? shortDate(inv.expires, lang) : '';
       return {
-        subject: en ? 'Apply For Assistance with Third Pillar Charity' : 'التقديم للحصول على مساعدة من مؤسسة ثيرد بيلر',
-        label: en ? 'INVITATION' : 'دعوة', heading: en ? 'Apply for assistance' : 'التقديم للحصول على مساعدة',
-        greetName: firstName(inv?.name ?? ''),
-        blocks: en ? [
-          p(`You are invited to apply for assistance from Third Pillar Charity in ${pick(inv?.country)}.`),
-          p('Use your personal link to fill in the application. It takes about 15 minutes:'),
-          { kind: 'button', label: 'Start my application', href: link },
-          { ...p(`This link is only for your family and works until ${until}.`), muted: true },
-          p(`If you have questions, message us on WhatsApp${call}.`),
-        ] : [
-          p(`ندعوك للتقديم للحصول على مساعدة من مؤسسة ثيرد بيلر في ${pick(inv?.country)}.`),
-          p('استخدم رابطك الخاص لتعبئة الطلب، ويستغرق ذلك حوالي 15 دقيقة:'),
-          { kind: 'button', label: 'ابدأ طلبي', href: link },
-          { ...p(`هذا الرابط خاص بأسرتك فقط، وصالح حتى ${until}.`), muted: true },
-          p(`للاستفسار راسلنا عبر واتساب${phone ? ` أو اتصل على ${phone}` : ''}.`),
+        ...all, label: en ? 'INVITATION' : 'دعوة', greetName: firstName(inv?.name ?? ''),
+        blocks: [
+          ...p('intro', { country: pick(inv?.country) }), ...p('beforeButton'), { kind: 'button', label: line('button'), href: link },
+          ...p('small', { expires: inv ? shortDate(inv.expires, lang) : '' }, { muted: true }), ...p('end'),
         ],
       };
     }
     case 'application_received': {
       const ref = d.householdId ? referenceOf(d.householdId) : '';
-      const upload: Block[] = link ? [{
-        ...p(en ? 'Some documents are still needed. You can upload them here: ' : 'لا تزال بعض الوثائق مطلوبة. يمكنكم رفعها هنا: '),
-        muted: true, link: { label: en ? 'Upload documents' : 'رفع الوثائق', href: link },
-      }] : [];
+      const keep = line('keep');
       return {
-        subject: en ? `Application Received (${ref})` : `تم استلام الطلب (${ref})`,
-        label: en ? 'APPLICATION' : 'الطلب', heading: en ? 'Application received' : 'تم استلام الطلب', greetName, help: true,
-        blocks: en ? [
-          p('Thank you. We have received your family’s application to Third Pillar Charity.'),
-          { kind: 'reference', label: 'YOUR REFERENCE NUMBER', code: ref, keep: 'Please keep it for any questions.', text: `Your reference number is ${ref}. Please keep it for any questions.` },
-          p('Our team will review your application and contact you if we have any additional follow up required.'), ...upload,
-        ] : [
-          p('شكراً لك. استلمنا طلب أسرتك لدى مؤسسة ثيرد بيلر.'),
-          { kind: 'reference', label: 'رقمك المرجعي', code: ref, keep: 'يرجى الاحتفاظ به لأي استفسار.', text: `رقمك المرجعي هو ${ltr(ref)}، يرجى الاحتفاظ به لأي استفسار.` },
-          p('سيراجع فريقنا الطلب ويتواصل معكم إذا احتجنا إلى أي متابعة إضافية.'), ...upload,
+        ...all, subject: line('subject', { reference: ref }), label: en ? 'APPLICATION' : 'الطلب', help: true,
+        blocks: [
+          ...p('intro'),
+          { kind: 'reference', label: en ? 'YOUR REFERENCE NUMBER' : 'رقمك المرجعي', code: ref, keep, text: en ? `Your reference number is ${ref}. ${keep}` : `رقمك المرجعي هو ${ltr(ref)}، ${keep}` },
+          ...p('next'),
+          ...(link ? [{ kind: 'text', lines: [`${line('upload')} `], muted: true, link: { label: line('uploadLink'), href: link } } as Block] : []),
         ],
       };
     }
@@ -163,74 +150,28 @@ function content(i: FamilyEmailInput): Content {
       const rows: Array<[string, string]> = [[en ? 'Programs' : 'البرامج', list(d.programs)], [en ? 'Covers' : 'يشمل', list(d.covers, first)]];
       const shown = rows.filter(([, v]) => v);
       return {
-        subject: en ? 'Your Application has been approved' : 'تمت الموافقة على طلبكم',
-        label: en ? 'FAMILY ID' : 'بطاقة العائلة', heading: en ? 'Your application has been approved' : 'تمت الموافقة على طلبكم', greetName, help: true,
-        note: en ? 'This one-time message is sent to every approved family. It contains your Family ID, so please do not forward it.'
-          : 'تُرسل هذه الرسالة مرة واحدة لكل أسرة تمت الموافقة عليها. تحتوي على رقم العائلة، لذا يرجى عدم إعادة توجيهها.',
-        blocks: [
-          p(en ? 'We are pleased to tell you that your family’s application to Third Pillar Charity has been approved. Your Family ID is below. Please keep this email.'
-            : 'يسعدنا إبلاغكم بأنه تمت الموافقة على طلب أسرتكم لدى مؤسسة ثيرد بيلر. تجدون رقم العائلة أدناه، يرجى الاحتفاظ بهذه الرسالة.'),
-          { kind: 'card', name: pick(d.name), id: d.familyId?.trim() ?? '', href: link },
-          ...(shown.length ? [{ kind: 'rows', rows: shown } as Block] : []),
-          ...distribution(),
-        ],
+        ...all, label: en ? 'FAMILY ID' : 'بطاقة العائلة', help: true, note: line('note'),
+        blocks: [...p('intro'), { kind: 'card', name: pick(d.name), id: d.familyId?.trim() ?? '', href: link }, ...(shown.length ? [{ kind: 'rows', rows: shown } as Block] : []), ...distribution()],
       };
     }
-    case 'distribution_reminder': {
-      const date = d.distribution?.date ? dayDate(d.distribution.date, lang) : '';
+    case 'distribution_reminder':
       return {
-        subject: en ? `Reminder: Aid Distribution on ${date}` : `تذكير: موعد توزيع المساعدات ${date}`,
-        label: en ? 'REMINDER' : 'تذكير', heading: en ? 'Reminder: aid distribution' : 'تذكير: موعد توزيع المساعدات', greetName,
-        blocks: [
-          p(en ? 'This is a reminder about your next distribution.' : 'هذا تذكير بموعد التوزيع القادم.'),
-          ...distribution(),
-          p(en ? `If you can’t come, message us on WhatsApp${call}.` : `إذا لم تتمكنوا من الحضور، راسلونا عبر واتساب${call}.`),
-        ],
+        ...all, subject: line('subject', { date: d.distribution?.date ? dayDate(d.distribution.date, lang) : '' }), label: en ? 'REMINDER' : 'تذكير',
+        blocks: [...p('intro'), ...distribution(), ...p('end')],
       };
-    }
     case 'additional_document': {
       const docs = (d.documents ?? []).map(pick).filter(Boolean);
       return {
-        subject: en ? 'An additional document is needed' : 'مطلوب وثيقة إضافية',
-        label: en ? 'DOCUMENTS' : 'الوثائق', greetName,
-        blocks: [
-          p(en ? `To continue with your family’s file, we need ${docs.length} more document(s):` : `لمتابعة ملف أسرتكم، نحتاج إلى ${docs.length} وثيقة إضافية:`),
-          { kind: 'list', items: docs },
-          p(en ? 'Please upload them using this secure link:' : 'يرجى رفعها عبر هذا الرابط الآمن:'),
-          { kind: 'button', label: en ? 'Upload documents' : 'رفع الوثائق', href: link },
-          { ...p(en ? `The link works for 14 days. If you can’t get a document, reply on WhatsApp${call} and tell us why.`
-            : `الرابط صالح لمدة 14 يوماً. إذا لم تتمكنوا من الحصول على وثيقة، راسلونا عبر واتساب${call} وأخبرونا بالسبب.`), muted: true },
-        ],
+        ...all, label: en ? 'DOCUMENTS' : 'الوثائق',
+        blocks: [...p('intro', { count: String(docs.length) }), { kind: 'list', items: docs }, ...p('beforeButton'), { kind: 'button', label: line('button'), href: link }, ...p('small', {}, { muted: true })],
       };
     }
     case 'waiting_list': {
       const programs = list(d.programs);
-      return {
-        subject: en ? 'Your application is on the waiting list' : 'طلبكم على قائمة الانتظار',
-        label: en ? 'WAITING LIST' : 'قائمة الانتظار', heading: en ? 'You are on the waiting list' : 'طلبكم على قائمة الانتظار', greetName,
-        blocks: en ? [
-          { ...p(`Thank you for your patience. Your family’s application has been reviewed and added to the waiting list${programs ? ` for ${programs}` : ''}.`), bold: programs },
-          p('We will contact you as soon as a place is available. You don’t need to apply again.'),
-          p(`If your situation changes, message us on WhatsApp${call}.`),
-        ] : [
-          { ...p(`شكراً لصبركم. تمت مراجعة طلب أسرتكم وإضافته إلى قائمة الانتظار${programs ? ` لبرنامج ${programs}` : ''}.`), bold: programs },
-          p('سنتواصل معكم فور توفّر مكان، ولا حاجة لإعادة التقديم.'),
-          p(`إذا تغيّر وضعكم، راسلونا عبر واتساب${call}.`),
-        ],
-      };
+      return { ...all, label: en ? 'WAITING LIST' : 'قائمة الانتظار', blocks: [...p('intro', { programs }, { bold: programs }), ...p('next'), ...p('end')] };
     }
     case 'not_approved':
-      return {
-        subject: en ? 'An update on your application' : 'تحديث بشأن طلبكم',
-        label: en ? 'APPLICATION' : 'الطلب', greetName,
-        blocks: en ? [
-          p('Thank you for applying to Third Pillar Charity. After reviewing your application, we are not able to approve it at this time.'),
-          p(`If you have questions, please contact us on WhatsApp${call}.`),
-        ] : [
-          p('شكراً لتقديمكم طلباً لدى مؤسسة ثيرد بيلر. بعد مراجعة الطلب، لا يمكننا الموافقة عليه في الوقت الحالي.'),
-          p(`للاستفسار، يرجى التواصل معنا عبر واتساب${phone ? ` أو الاتصال على ${phone}` : ''}.`),
-        ],
-      };
+      return { ...all, label: en ? 'APPLICATION' : 'الطلب', blocks: [...p('intro'), ...p('end')] };
   }
 }
 
@@ -308,7 +249,7 @@ ${b.when || b.where.length ? `<table role="presentation" cellpadding="0" cellspa
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" dir="${dir}" style="width:100%;max-width:600px;background:#FFFFFF;border-radius:10px;color:#1A1F36">
 <tr><td style="background:#02155A;padding:20px 28px;border-radius:10px 10px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="text-align:${align}"><img src="${esc(base)}/brand/logo-email-white.png" width="185" height="36" alt="${esc(w.org)}" style="display:inline-block;vertical-align:middle;color:#FDF5E8;font-family:${font};font-size:18px;font-weight:700"></td>
 <td data-part="label" style="font-family:${font};font-size:12px;font-weight:700;letter-spacing:${en ? '0.08em' : '0'};color:#EFD3B0;text-align:${end};vertical-align:middle">${esc(c.label)}</td></tr></table></td></tr>
-${row(`<h1 style="margin:0;font-size:24px;font-weight:700;color:#02155A;line-height:1.4">${esc(c.heading ?? c.subject)}</h1>`, '28px 28px 4px')}
+${row(`<h1 style="margin:0;font-size:24px;font-weight:700;color:#02155A;line-height:1.4">${esc(c.heading)}</h1>`, '28px 28px 4px')}
 ${blocks.map(html1).join('\n')}
 <tr><td height="20" style="font-size:0;line-height:20px">&nbsp;</td></tr>
 <tr><td style="background:#F1EADF;padding:18px 28px;border-radius:0 0 10px 10px;font-family:${font};font-size:12px;line-height:1.7;color:#5A6070;text-align:${align}">
