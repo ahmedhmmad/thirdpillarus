@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import { askedNow, choiceLabel, type IntakeBlock } from '@bms/shared/src/forms/intake-questions';
-import { inCare, publicFacts } from '@bms/shared/src/schemas/public-application';
+import { askedOnForm, inCare, publicFacts } from '@bms/shared/src/schemas/public-application';
 import { fieldLabel, personLabel } from './model';
 import type { StepProps } from './step';
 import { t, tt } from './strings';
@@ -13,7 +13,7 @@ export function StepReview({ lang, draft, form, medical, files, goTo, turnstileH
   const members = draft.members ?? [];
   const facts = publicFacts(draft, form).family;
   const row = (name: string, value: string | undefined) => (value ? <div key={name} className="apl-row"><dt>{name}</dt><dd dir="auto">{value}</dd></div> : null);
-  const answered = (...blocks: IntakeBlock[]) => blocks.flatMap((b) => askedNow('family', facts, b)).filter((q) => q.type !== 'file').map((q) => {
+  const answered = (...blocks: IntakeBlock[]) => blocks.flatMap((b) => askedNow('family', facts, b)).filter((q) => q.type !== 'file' && askedOnForm(draft, q.id)).map((q) => {
     const a = draft.answers?.family?.[q.id];
     return typeof a === 'string' && a.trim() ? row(q.label[lang], q.type === 'choice' ? choiceLabel(q.id, a, lang) : a) : null;
   });

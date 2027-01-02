@@ -156,6 +156,13 @@ describe('public application draft', () => {
       expect(at(kin({ caretaker: { ...care, fatherStatus: 'other', motherStatus: 'other' } }))).toEqual({ 'caretaker.fatherExplanation': 'required', 'caretaker.motherExplanation': 'required' });
     });
 
+    it('a caretaker is asked only for the children in their care: an own-children answer counts for nothing', () => {
+      expect(at(kin({ answers: family({ ownChildren: '', otherChildren: '1' }) }))).toEqual({});
+      expect(at(kin({ answers: family({ ownChildren: '1', otherChildren: '0' }) }))).toEqual({ 'answers.family.otherChildren': 'childrenCount' });
+      const r = parse(kin({ answers: family({ ownChildren: '2', otherChildren: '1' }) }));
+      expect(r.success && r.data.answers?.family).toMatchObject({ ownChildren: '0', otherChildren: '1' });
+    });
+
     it('a child whose sex is given first does not become a son or daughter of the caretaker', () => {
       const d = currentDraft(kin({ members: [aunt, kid({ relation: undefined })] }));
       expect(d.members![1]!.relation).toBeUndefined();

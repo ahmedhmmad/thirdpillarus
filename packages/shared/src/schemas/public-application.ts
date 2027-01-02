@@ -56,6 +56,8 @@ export const PUBLIC_CONSENT_WORDING: PublicConsentWording = {
 export const PUBLIC_FAMILY_TYPES = ['single_mother', 'single_father', 'two_parents', 'kin', 'nonkin', 'no_children', 'elderly'] as const;
 /** A caretaker looks after children who are not their own, related (`kin`) or not (`nonkin`). */
 export const inCare = (d: { familyType?: string | undefined }): boolean => d.familyType === 'kin' || d.familyType === 'nonkin';
+/** A caretaker is asked only for the children in their care: every child on their form gets the father of those children, so an own child would be recorded wrongly. */
+export const askedOnForm = (d: { familyType?: string | undefined }, question: string): boolean => question !== 'ownChildren' || !inCare(d);
 export const PUBLIC_MEMBER_ROLES = ['head', 'spouse', 'child', 'other_adult'] as const;
 /** Each person's relation to the applicant (the same list as the staff form). `role` says whether it is an adult's or a child's. */
 export const PUBLIC_ADULT_RELATIONS = ['husband', 'wife', 'co_wife', 'father', 'mother', 'brother', 'sister', 'father_in_law', 'mother_in_law', 'son_in_law', 'daughter_in_law', 'other_male_relative', 'other_female_relative'] as const;
@@ -299,8 +301,10 @@ function shape(d: PublicDraft, c: PublicFormContext, wordingVersion: string, raw
   if (raw) return { ...base, answers: all, documents: [] };
 
   const facts = factsIn({ ...base, answers: all } as unknown as IntakeInput, c);
+  const family = keptAnswers('family', facts.family, all.family);
+  if (care && facts.family.hasChildren === 'yes') family.ownChildren = '0'; // not asked (askedOnForm)
   const kept = {
-    family: keptAnswers('family', facts.family, all.family),
+    family,
     people: Object.fromEntries(members.map((m) => [m.key, keptAnswers('person', facts.person(m.key), all.people[m.key])] as const).filter(([, a]) => Object.keys(a).length > 0)),
     aid: all.family.aidReceived === 'yes' ? all.aid.map((a) => ({ ...keptAnswers('aid', a, a), ...given({ givenTo: a.givenTo }) })) : [],
   };
@@ -350,6 +354,8 @@ const CODES: Record<string, PublicProblemCode> = {
 function draftField(path: ReadonlyArray<string | number>, d: PublicDraft, medical: PublicMedical | undefined): string[] {
   const [top, i, , mi, f, sub] = path;
   const members = d.members ?? [];
+  // the number a caretaker is not asked: the one they gave is beside it
+  if (top === 'answers' && path[2] === 'ownChildren' && inCare(d)) return ['answers.family.otherChildren'];
   if (top === 'units') {
     if (typeof mi !== 'number') return ['members'];
     const m = members[mi];
